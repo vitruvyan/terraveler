@@ -112,8 +112,11 @@ INGESTION_SPEC = GraphSpec.from_dict({
     "entry": "load_sources",
     "nodes": ([{"name": "load_sources", "effect_class": "recorded_effect",
                 "reads_declared": [],
+                # eu_clearance: the per-source EU life+70 / item-admission
+                # decision for opted-in voyages (PR #146). Undeclared, it made
+                # the Motus runtime abort load_sources on the first real run.
                 "writes_declared": ["text_sources", "image_docs",
-                                    "licence_gate", "sources"]}]
+                                    "licence_gate", "sources", "eu_clearance"]}]
               + _CODEX_NODES + _TAIL_NODES),
     "transitions": {"load_sources": {"kind": "next", "to": "codex_restore"},
                     **_CODEX_TRANSITIONS, **_TAIL_TRANSITIONS},
