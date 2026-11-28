@@ -276,7 +276,7 @@ class EnrichAssembly(unittest.TestCase):
     def test_optional_plate_fields_are_carried(self):
         p = copy.deepcopy(self.payload)
         p["waypoints"][0]["plates"][0].update(alt_text="alt", rights_note="rn", depiction="period-artwork",
-                                              receipt_id="r1", receipt_sha256="ab" * 32)
+                                              receipt_id=UUID, receipt_sha256="ab" * 32)
         res = self.run97(payload=p)
         media = [m for w in res.bundle["waypoints"] for m in w.get("media") or []
                  if m["url"] == p["waypoints"][0]["plates"][0]["url"]][0]
@@ -289,10 +289,13 @@ class EnrichAssembly(unittest.TestCase):
         self.assertEqual(self.run97(payload=p).refusals[0].code, "type_mismatch")
 
 
+UUID = "123e4567-e89b-42d3-a456-426614174000"
+
+
 def references():
     return [{"id": "r1", "title": "Bougainville (1772)", "url": "https://www.gutenberg.org/ebooks/73429",
              "rights": "Public domain",
-             "receipt": {"source_receipt_id": "rc1", "mcp_snapshot_sha256": "a" * 64,
+             "receipt": {"source_receipt_id": UUID, "mcp_snapshot_sha256": "a" * 64,
                          "source_response_sha256": "b" * 64}}]
 
 
@@ -321,7 +324,7 @@ class Sections(unittest.TestCase):
         self.assertTrue(res.ok, res.refusals)
         b = res.bundle
         self.assertEqual(b["editorial"]["submission_id"], 97)
-        self.assertEqual(b["references"][0]["receipt"]["source_receipt_id"], "rc1")
+        self.assertEqual(b["references"][0]["receipt"]["source_receipt_id"], UUID)
         self.assertEqual(b["plates"][0]["date"], "1768")
         self.assertEqual(A.validate_bundle(b, mode="enrich"), [])
 
@@ -393,6 +396,151 @@ class Sections(unittest.TestCase):
 
     def test_plates_missing_a_field_are_refused_at_voyage_level_too(self):
         self.assertFalse(self.run97({"plates": [plate(date=None)]}).ok)
+
+
+class Hardening(unittest.TestCase):
+    """Review findings: host parsing, payload text, reference merge, no-crash, legacy bundles."""
+
+    def setUp(self):
+        self.bundle = load("boudeuse_pre97_bundle.json")
+        self.payload = load("submission_97_payload.json")
+        self.spans = synthetic_spans(self.payload)
+
+    def run97(self, extra, bundle=None, sid=97, spans=None, drop_wps=False):
+        p = copy.deepcopy(self.payload)
+        p.update(extra)
+        if drop_wps:
+            p["waypoints"] = []
+        return A.assemble_enrich(copy.deepcopy(bundle if bundle is not None else self.bundle), p,
+                                 self.spans if spans is None else spans, {**PROV, "submission_id": sid},
+                                 submission_id=sid)
+
+    # 1 host parsing
+    def test_hosts_that_a_browser_reads_differently_are_refused(self):
+        for bad in ("https://evil.com\\.wikimedia.org/x.jpg", "https://evil.com;.wikimedia.org/x.jpg",
+                    "https://evil.com%2f.wikimedia.org/x.jpg", "https://evil.com%5c.wikimedia.org/x",
+                    "https://wikimedia.org\\@evil.com/x", "https://a@wikimedia.org/x",
+                    "https://wikimedia.org./x", "https://.wikimedia.org/x", "https://wiki media.org/x",
+                    "https://upload.wikimedia.org/a\\b.jpg", "https://upload.wikimedia.org/x\n.jpg",
+                    "https://WIKIMEDIA.org:444/x", "https://üwikimedia.org/x"):
+            self.assertFalse(A.domain_ok(bad), bad)
+        self.assertTrue(A.domain_ok("https://Upload.Wikimedia.org:443/x.jpg"))
+        res = self.run97({"plates": [plate(url="https://evil.com\\.wikimedia.org/x.jpg")]})
+        self.assertFalse(res.ok)
+
+    # 2 payload text
+    def test_payload_free_text_is_typed_capped_and_cleaned(self):
+        r = references(); r[0]["rights"] = {"excerpt": "FULL CHAPTER " * 50}
+        self.assertFalse(self.run97({"references": r}).ok)
+        r = references(); r[0]["rights"] = "x" * 201
+        self.assertFalse(self.run97({"references": r}).ok)
+        r = references(); r[0]["title"] = ["a"]
+        self.assertFalse(self.run97({"references": r}).ok)
+        r = references(); r[0]["rights"] = "Public\x00 domain"
+        self.assertEqual(self.run97({"references": r}).bundle["references"][0]["rights"], "Public  domain")
+        ed = {"title": {"x": 1}, "paragraphs": paragraphs()}
+        self.assertFalse(self.run97({"references": references(), "editorial": ed}).ok)
+        for bad in ({"big": "x"}, "x" * 201):
+            d = {"entries": [{"date": "1768", "place": bad, "paragraphs": paragraphs()}]}
+            self.assertFalse(self.run97({"references": references(), "diary": d}).ok)
+        d = {"entries": [{"date": {"x": 1}, "paragraphs": paragraphs()}]}
+        self.assertFalse(self.run97({"references": references(), "diary": d}).ok)
+        for f in ("depiction", "rights_note", "alt_text"):
+            for bad in ({"x": 1}, "x" * 2000):
+                self.assertFalse(self.run97({"plates": [plate(**{f: bad})]}).ok, f)
+
+    def test_supersedes_must_be_an_integer_even_with_nothing_to_supersede(self):
+        for bad in ({"text": "LONG " * 50}, "50", True, 1.5):
+            ed = {"title": "T", "paragraphs": paragraphs(), "supersedes": bad}
+            self.assertFalse(self.run97({"references": references(), "editorial": ed}).ok, bad)
+
+    def test_receipts_are_hashes_and_uuids(self):
+        for f, bad in (("source_receipt_id", "rc1"), ("mcp_snapshot_sha256", "A" * 64),
+                       ("source_response_sha256", "z" * 64), ("mcp_snapshot_sha256", "a" * 63)):
+            r = references(); r[0]["receipt"][f] = bad
+            self.assertFalse(self.run97({"references": r}).ok, (f, bad))
+        self.assertFalse(self.run97({"plates": [plate(receipt_sha256="nope")]}).ok)
+        self.assertFalse(self.run97({"plates": [plate(receipt_id="nope")]}).ok)
+
+    # 3 references merge
+    def test_references_merge_by_id_and_existing_citations_keep_resolving(self):
+        first = self.run97({"references": references(), "diary": {"entries": [
+            {"date": "1768", "paragraphs": paragraphs()}]}})
+        self.assertTrue(first.ok, first.refusals)
+        other = references(); other[0]["id"] = "zz"; other[0]["url"] = "https://archive.org/details/other"
+        second = self.run97({"references": other, "editorial": {"title": "T", "paragraphs": paragraphs("zz")}},
+                            bundle=first.bundle, sid=200, drop_wps=True, spans={})
+        self.assertTrue(second.ok, second.refusals)
+        self.assertEqual([r["id"] for r in second.bundle["references"]], ["r1", "zz"])
+        self.assertEqual(A.validate_bundle(second.bundle, mode="enrich", touched_seqs=[]), [])
+        # the same id re-declared identically is fine; re-pointed is refused
+        same = self.run97({"references": references()}, bundle=first.bundle, sid=201, drop_wps=True, spans={})
+        self.assertTrue(same.ok, same.refusals)
+        self.assertEqual(len(same.bundle["references"]), 1)
+        moved = references(); moved[0]["url"] = "https://archive.org/details/SOMETHING_ELSE"
+        res = self.run97({"references": moved}, bundle=first.bundle, sid=202, drop_wps=True, spans={})
+        self.assertEqual([r.code for r in res.refusals][-1], "reference_conflict")
+        newrc = references(); newrc[0]["receipt"]["mcp_snapshot_sha256"] = "c" * 64
+        self.assertFalse(self.run97({"references": newrc}, bundle=first.bundle, sid=203,
+                                    drop_wps=True, spans={}).ok)
+
+    # 4 legacy bundles
+    def test_a_noop_enrichment_of_every_bundle_in_data_validates(self):
+        checked = 0
+        for f in sorted((ROOT / "data").glob("*.json")):
+            try:
+                b = json.loads(f.read_text(encoding="utf-8"))
+            except ValueError:
+                continue
+            if not isinstance(b, dict) or "waypoints" not in b:
+                continue
+            res = A.assemble_enrich(b, {"meta": {"type": "waypoint-enrichment"}, "waypoints": []}, {},
+                                    {**PROV, "submission_id": 999}, submission_id=999)
+            self.assertTrue(res.ok, (f.name, res.refusals))
+            v = A.validate_bundle(res.bundle, mode="enrich", touched_seqs=res.touched_seqs)
+            self.assertEqual(v, [], (f.name, [x.reason for x in v][:3]))
+            checked += 1
+        self.assertGreater(checked, 10)
+
+    def test_enrich_validate_still_checks_touched_waypoints(self):
+        res = self.run97({})
+        self.assertTrue(res.ok, res.refusals)
+        b = copy.deepcopy(res.bundle)
+        b["waypoints"][res.touched_seqs[0] - 1]["latitude"] = None
+        self.assertTrue(A.validate_bundle(b, mode="enrich", touched_seqs=res.touched_seqs))
+
+    # 5 never crash
+    def test_malformed_plates_and_payloads_refuse_instead_of_raising(self):
+        self.assertFalse(self.run97({"plates": [plate(url=["x"])]}).ok)
+        self.assertFalse(self.run97({"plates": "nope"}).ok)
+        p = copy.deepcopy(self.payload)
+        p["waypoints"][0]["plates"] = ["https://upload.wikimedia.org/x.jpg"]
+        res = A.assemble_enrich(copy.deepcopy(self.bundle), p, self.spans, PROV, submission_id=97)
+        self.assertFalse(res.ok)
+        p["waypoints"][0]["plates"] = {"a": 1}
+        self.assertEqual(A.assemble_enrich(copy.deepcopy(self.bundle), p, self.spans, PROV,
+                                           submission_id=97).refusals[0].code, "payload_shape")
+        p["waypoints"] = ["x"]
+        self.assertEqual(A.assemble_enrich(copy.deepcopy(self.bundle), p, self.spans, PROV,
+                                           submission_id=97).refusals[0].code, "payload_shape")
+        sp = load("submission_102_payload.json")
+        sp["waypoints"][0]["plates"] = ["str"]
+        self.assertFalse(A.assemble_create(sp, load("submission_102_spans.json"), {**PROV, "submission_id": 102},
+                                           submission_id=102).ok)
+
+    # low
+    def test_provenance_must_name_the_submission(self):
+        res = A.assemble_enrich(self.bundle, self.payload, self.spans, {**PROV, "submission_id": 5},
+                                submission_id=97)
+        self.assertEqual(res.refusals[0].code, "provenance_mismatch")
+
+    def test_diary_source_url_prefers_the_spans_own(self):
+        spans = copy.deepcopy(self.spans)
+        for v in spans.values():
+            v["source_url"] = "https://www.gutenberg.org/cache/epub/1/span.txt"
+        res = self.run97({}, spans=spans)
+        added = [w for _, w, _ in res.matches if w.get("diary_source_url", "").endswith("span.txt")]
+        self.assertTrue(added)
 
 
 class Create(unittest.TestCase):

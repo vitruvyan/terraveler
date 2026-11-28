@@ -199,23 +199,37 @@ def clean_text(v, limit: int = 200):
     return re.sub(r"[\x00-\x1f\x7f]", " ", str(v))[:limit].strip() or None
 
 
+_HOST_RE = re.compile(r"^[a-z0-9.-]+$")
+
+
 def _host_ok(url) -> bool:
-    """lib/gate.ts domainOk: plain http(s), no userinfo, no non-default port,
-    host equal to or a subdomain of a whitelisted domain."""
+    """lib/gate.ts domainOk, made stricter where Python's urlsplit and a
+    browser's WHATWG parser disagree about where the host ends (a backslash is a
+    slash to a browser; `;` and `%2f` can hide a different host). Anything that
+    is not a plain `scheme://host[:default-port]/...` is refused: no control
+    characters or whitespace, no backslash anywhere, and an authority with no
+    userinfo, percent-escape or semicolon, and a hostname of [a-z0-9.-] only."""
     from urllib.parse import urlsplit
-    if not isinstance(url, str):
+    if not isinstance(url, str) or not url or len(url) > 2048:
+        return False
+    if re.search(r"[\\\x00-\x20\x7f]", url):
+        return False
+    m = re.match(r"^(https?)://([^/?#]*)", url, re.I)
+    if not m:
+        return False
+    authority = m.group(2)
+    if re.search(r"[@%;\\]", authority):
         return False
     try:
         p = urlsplit(url)
-        if p.scheme not in ("http", "https") or not p.hostname:
-            return False
-        if p.username or p.password:
-            return False
-        if p.port is not None and not ((p.scheme == "https" and p.port == 443)
-                                       or (p.scheme == "http" and p.port == 80)):
-            return False
-        host = p.hostname.lower()
+        host = (p.hostname or "").lower()
+        port = p.port
     except ValueError:
+        return False
+    if not host or not _HOST_RE.match(host) or ".." in host or host.startswith(".") or host.endswith("."):
+        return False
+    scheme = p.scheme.lower()
+    if port is not None and not ((scheme == "https" and port == 443) or (scheme == "http" and port == 80)):
         return False
     return any(host == d or host.endswith("." + d) for d in DOMAINS)
 
@@ -227,6 +241,29 @@ def domain_ok(url) -> bool:
 def licence_usable(lic) -> bool:
     lic = lic if isinstance(lic, str) else ""
     return bool(LICENSE_OK.search(lic)) and not LICENSE_CLOSED.search(lic)
+
+
+_SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+_UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+def _short_text(v, limit: int, where: str, problems: list, required: bool = False):
+    """A short string from the payload bound for a public bundle: it must BE a
+    string (a dict or list is a smuggling vehicle, not text) and is cleaned and
+    capped. Returns the cleaned value or None; appends to `problems`."""
+    if v is None or v == "":
+        if required:
+            problems.append(f"{where}: missing")
+        return None
+    if not isinstance(v, str):
+        problems.append(f"{where}: must be a string")
+        return None
+    if len(v) > limit:
+        problems.append(f"{where}: over {limit} chars")
+    out = clean_text(v, limit)
+    if required and out is None:
+        problems.append(f"{where}: missing")
+    return out
 
 
 def _filled(v) -> bool:
@@ -360,6 +397,18 @@ def plate_problems(plate, where: str) -> list:
     if not isinstance(plate, dict):
         return [f"{where}: plate is not an object"]
     out = []
+    for f in PLATE_REQUIRED + PLATE_OPTIONAL:
+        if plate.get(f) is not None and not isinstance(plate.get(f), str):
+            out.append(f"{where}: field '{f}' must be a string")
+    if out:
+        return out
+    for f, lim in (("caption", 1000), ("credit", 300), ("license", 200), ("date", 40),
+                   ("alt_text", 1000), ("rights_note", 500), ("depiction", 60)):
+        if isinstance(plate.get(f), str) and len(plate[f]) > lim:
+            out.append(f"{where}: field '{f}' over {lim} chars")
+    for f, rx in (("receipt_sha256", _SHA_RE), ("receipt_id", _UUID_RE)):
+        if _filled(plate.get(f)) and not rx.match(plate[f]):
+            out.append(f"{where}: field '{f}' is not {'a sha256 hex digest' if f == 'receipt_sha256' else 'uuid-shaped'}")
     for f in PLATE_REQUIRED:
         if not _filled(plate.get(f)):
             out.append(f"{where}: field '{f}' missing — a plate carries its provenance or it does not enter (Carta 3.1)"
@@ -376,15 +425,16 @@ def plate_problems(plate, where: str) -> list:
 def media_item(plate: dict) -> dict:
     """The stored shape: the six required fields, then whichever optional
     ones the plate carries (never a key with no value)."""
-    item = {f: plate.get(f) for f in PLATE_REQUIRED}
+    item = {f: (plate.get(f) if f in ("url", "source_url") else clean_text(plate.get(f), 1000))
+            for f in PLATE_REQUIRED}
     for f in PLATE_OPTIONAL:
         if _filled(plate.get(f)):
-            item[f] = plate[f]
+            item[f] = plate[f] if f in ("receipt_id", "receipt_sha256") else clean_text(plate[f], 1000)
     return item
 
 
 def _plates_to_media(plates) -> list:
-    return [media_item(p) for p in (plates or []) if isinstance(p, dict) and p.get("url")]
+    return [media_item(p) for p in (plates or []) if isinstance(p, dict) and isinstance(p.get("url"), str) and p.get("url")]
 
 
 # --- waypoint matching (verbatim port; see the script for the #97 story) -----
@@ -495,7 +545,7 @@ def merge_enrichment_waypoint(existing: dict, sub_wp: dict, spans: dict, notes: 
         out["diary_excerpt_raw"] = span.get("raw_span")
         out["diary_excerpt_transformations"] = span.get("transformations")
         out["diary_source_citation"] = citation_of(ev, span)
-        out["diary_source_url"] = ev.get("source_url")
+        out["diary_source_url"] = span.get("source_url") or ev.get("source_url")
         if rights_of(span):
             out["diary_source_rights"] = rights_of(span)
         notes.append(f"  waypoint {out['seq']} ({place}): added a verified excerpt")
@@ -511,7 +561,8 @@ def merge_enrichment_waypoint(existing: dict, sub_wp: dict, spans: dict, notes: 
     have = {m.get("url") for m in media}
     added_media = 0
     for plate in sub_wp.get("plates") or []:
-        if not plate.get("url") or plate["url"] in have:
+        if not isinstance(plate, dict) or not isinstance(plate.get("url"), str) or not plate["url"] \
+                or plate["url"] in have:
             continue
         media.append(media_item(plate))
         have.add(plate["url"])
@@ -546,7 +597,7 @@ def new_enrichment_waypoint(sub_wp: dict, spans: dict, seq: int, wp_id: int) -> 
         "diary_excerpt_raw": span.get("raw_span"),
         "diary_excerpt_transformations": span.get("transformations"),
         "diary_source_citation": citation_of(ev, span),
-        "diary_source_url": ev.get("source_url"),
+        "diary_source_url": span.get("source_url") or ev.get("source_url"),
         "diary_source_rights": rights_of(span),
         "confidence": sub_wp.get("confidence") or "certain",
         "media_url": None,
@@ -634,7 +685,7 @@ def to_bundle(payload: dict, spans: dict, provenance: dict) -> dict:
             "diary_excerpt_raw": span.get("raw_span"),
             "diary_excerpt_transformations": span.get("transformations"),
             "diary_source_citation": citation_of(ev, span),
-            "diary_source_url": ev.get("source_url"),
+            "diary_source_url": span.get("source_url") or ev.get("source_url"),
             "diary_source_rights": rights_of(span),
             "confidence": w.get("confidence") or "certain",
             "media_url": None,
@@ -749,22 +800,33 @@ def _validate_references(refs, where="references") -> tuple:
         if "text" in r:
             problems.append(f"{tag}: carries source 'text' — copyrighted text is linked, never ingested; "
                             f"a reference is a governed snapshot receipt plus a link")
-        for f in ("id", "title", "url"):
-            if not _filled(r.get(f)):
-                problems.append(f"{tag}: field '{f}' missing")
-        if _filled(r.get("id")):
-            if r["id"] in seen:
-                problems.append(f"{tag}: duplicate reference id {r['id']!r}")
-            seen.add(r["id"])
-        if _filled(r.get("url")) and not domain_ok(r["url"]):
+        rid = _short_text(r.get("id"), 80, f"{tag}.id", problems, required=True)
+        if rid is not None and not re.match(r"^[A-Za-z0-9_.:-]+$", rid):
+            problems.append(f"{tag}.id: only letters, digits and _.:- allowed")
+        title = _short_text(r.get("title"), 300, f"{tag}.title", problems, required=True)
+        rights = _short_text(r.get("rights"), 200, f"{tag}.rights", problems)
+        if not _filled(r.get("url")) or not isinstance(r.get("url"), str):
+            problems.append(f"{tag}: field 'url' missing")
+        elif not domain_ok(r["url"]):
             problems.append(f"{tag}: url not on the whitelist")
+        if rid is not None:
+            if rid in seen:
+                problems.append(f"{tag}: duplicate reference id {rid!r}")
+            seen.add(rid)
         rc = r.get("receipt")
+        receipt = None
         if not isinstance(rc, dict) or not all(_filled(rc.get(f)) for f in RECEIPT_FIELDS):
             problems.append(f"{tag}: receipt must carry {', '.join(RECEIPT_FIELDS)} — "
                             f"a reference with no governed snapshot is a bare link")
-        out.append({"id": r.get("id"), "title": r.get("title"), "url": r.get("url"),
-                    "rights": r.get("rights"),
-                    "receipt": {f: (rc or {}).get(f) for f in RECEIPT_FIELDS} if isinstance(rc, dict) else None})
+        else:
+            receipt = {f: rc.get(f) for f in RECEIPT_FIELDS}
+            if not (isinstance(receipt["source_receipt_id"], str) and _UUID_RE.match(receipt["source_receipt_id"])):
+                problems.append(f"{tag}.receipt.source_receipt_id: not uuid-shaped")
+            for f in ("mcp_snapshot_sha256", "source_response_sha256"):
+                if not (isinstance(receipt[f], str) and _SHA_RE.match(receipt[f])):
+                    problems.append(f"{tag}.receipt.{f}: not a sha256 hex digest")
+        out.append({"id": rid, "title": title, "url": r.get("url") if isinstance(r.get("url"), str) else None,
+                    "rights": rights, "receipt": receipt})
     return out, problems
 
 
@@ -806,7 +868,7 @@ def _validate_paragraphs(paras, ref_ids: set, where: str) -> tuple:
 
 
 def assemble_sections(payload: dict, seq_map: dict, existing_bundle: dict | None,
-                      submission_id: int, valid_seqs: set) -> tuple:
+                      submission_id: int) -> tuple:
     """Build the voyage-level sections the payload carries.
     Returns (sections: dict[str, Any], problems: list[str], refusals: list[Refusal]).
     `sections` holds only keys the payload supplied (plus merged plates); the
@@ -817,13 +879,32 @@ def assemble_sections(payload: dict, seq_map: dict, existing_bundle: dict | None
 
     refs, p = _validate_references(payload.get("references"))
     problems += p
-    ref_ids = {r["id"] for r in refs if r.get("id")}
-    if payload.get("references") is not None:
-        sections["references"] = refs
-
     existing_bundle = existing_bundle or {}
+    # References MERGE by id: replacing the list would orphan every citation an
+    # earlier diary/editorial already makes. An id that is already present may
+    # be re-declared only identically (same url, same receipt); anything else
+    # would silently re-point existing citations at a different source.
+    merged_refs = [dict(r) for r in (existing_bundle.get("references") or []) if isinstance(r, dict)]
+    by_id = {r.get("id"): r for r in merged_refs}
+    for r in refs:
+        cur = by_id.get(r.get("id"))
+        if cur is None:
+            merged_refs.append(r)
+            by_id[r["id"]] = r
+        elif cur.get("url") != r.get("url") or cur.get("receipt") != r.get("receipt"):
+            refusals.append(Refusal(
+                "reference_conflict",
+                f"reference {r.get('id')!r} already exists with a different url or receipt; "
+                f"re-pointing it would change what earlier citations cite",
+                {"id": r.get("id")}))
+    ref_ids = {r.get("id") for r in merged_refs}
+    if payload.get("references") is not None:
+        sections["references"] = merged_refs
 
     def supersedes_ok(kind: str, declared) -> bool:
+        if declared is not None and (not isinstance(declared, int) or isinstance(declared, bool)):
+            problems.append(f"{kind}.supersedes: must be an integer submission id")
+            return False
         cur = existing_bundle.get(kind)
         if not cur:
             return True
@@ -847,10 +928,9 @@ def assemble_sections(payload: dict, seq_map: dict, existing_bundle: dict | None
         else:
             paras, pp = _validate_paragraphs(ed.get("paragraphs"), ref_ids, "editorial")
             problems += pp
-            if not _filled(ed.get("title")):
-                problems.append("editorial: title missing")
+            ed_title = _short_text(ed.get("title"), 300, "editorial.title", problems, required=True)
             if supersedes_ok("editorial", ed.get("supersedes")):
-                sec = {"title": ed.get("title"), "paragraphs": paras, "submission_id": submission_id}
+                sec = {"title": ed_title, "paragraphs": paras, "submission_id": submission_id}
                 if ed.get("supersedes") is not None:
                     sec["supersedes"] = ed["supersedes"]
                 sections["editorial"] = sec
@@ -869,15 +949,15 @@ def assemble_sections(payload: dict, seq_map: dict, existing_bundle: dict | None
                 if not isinstance(e, dict):
                     problems.append(f"{tag}: not an object")
                     continue
-                if not _filled(e.get("date")):
-                    problems.append(f"{tag}: date missing")
+                e_date = _short_text(e.get("date"), 40, f"{tag}.date", problems, required=True)
                 paras, pp = _validate_paragraphs(e.get("paragraphs"), ref_ids, tag)
                 problems += pp
-                entry = {"date": e.get("date"), "paragraphs": paras}
-                if _filled(e.get("place")):
-                    entry["place"] = e["place"]
+                entry = {"date": e_date, "paragraphs": paras}
+                e_place = _short_text(e.get("place"), 200, f"{tag}.place", problems)
+                if e_place:
+                    entry["place"] = e_place
                 if e.get("seq") is not None:
-                    if e["seq"] not in seq_map:
+                    if not isinstance(e["seq"], int) or e["seq"] not in seq_map:
                         problems.append(f"{tag}: seq {e['seq']!r} is not a waypoint of this submission "
                                         f"— a diary entry anchors to one of the submission's own stages")
                     else:
@@ -900,7 +980,7 @@ def assemble_sections(payload: dict, seq_map: dict, existing_bundle: dict | None
             have = {m.get("url") for m in merged}
             for i, pl in enumerate(plates[:MAX_PLATES], 1):
                 problems += plate_problems(pl, f"plates[{i}]")
-                if isinstance(pl, dict) and pl.get("url") and pl["url"] not in have:
+                if isinstance(pl, dict) and isinstance(pl.get("url"), str) and pl["url"] and pl["url"] not in have:
                     merged.append(media_item(pl))
                     have.add(pl["url"])
             sections["plates"] = merged
@@ -908,6 +988,26 @@ def assemble_sections(payload: dict, seq_map: dict, existing_bundle: dict | None
 
 
 # --- shared gates ------------------------------------------------------------
+
+def _shape_refusal(payload, provenance, submission_id) -> Refusal | None:
+    """Things that would otherwise crash an assembly instead of refusing it."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("meta"), dict):
+        return Refusal("payload_shape", "payload is not an object with a meta block")
+    wps = payload.get("waypoints")
+    if wps is not None and (not isinstance(wps, list) or not all(isinstance(w, dict) for w in wps)):
+        return Refusal("payload_shape", "payload.waypoints must be a list of objects")
+    for w in wps or []:
+        if not isinstance(w.get("claims") or [], list) or not all(isinstance(c, dict) and (
+                c.get("evidence") is None or isinstance(c.get("evidence"), dict)) for c in (w.get("claims") or [])):
+            return Refusal("payload_shape", f"waypoint seq {w.get('seq')}: claims must be objects with object evidence")
+        if not isinstance(w.get("plates") or [], list):
+            return Refusal("payload_shape", f"waypoint seq {w.get('seq')}: plates must be a list")
+    if not isinstance(provenance, dict) or provenance.get("submission_id") != submission_id:
+        return Refusal("provenance_mismatch",
+                       f"provenance names submission {provenance.get('submission_id') if isinstance(provenance, dict) else None!r}, "
+                       f"not {submission_id!r}")
+    return None
+
 
 def _quoted_claims(waypoints) -> int:
     return sum(1 for w in (waypoints or []) for c in (w.get("claims") or [])
@@ -962,7 +1062,7 @@ def assemble_create(payload: dict, spans: dict, provenance: dict, *, submission_
     """A new-voyage submission -> a bundle plus its ATLAS entry. Pure.
     `provenance` is the dict `build_provenance` returned."""
     spans = spans or {}
-    r = _type_refusal(payload, "new-voyage", submission_id)
+    r = _shape_refusal(payload, provenance, submission_id) or _type_refusal(payload, "new-voyage", submission_id)
     if r:
         return _refuse(r)
     voyage_in = payload.get("voyage")
@@ -999,7 +1099,7 @@ def assemble_create(payload: dict, spans: dict, provenance: dict, *, submission_
     # to_bundle renumbers waypoints 1..n; a submission seq maps to its position.
     seq_map = {src.get("seq"): i for i, src in enumerate(payload.get("waypoints") or [], 1)}
     sections, problems, refusals = assemble_sections(
-        payload, seq_map, None, submission_id, set(seq_map.values()))
+        payload, seq_map, None, submission_id)
     problems = plate_issues + problems
     if problems:
         refusals.insert(0, Refusal("invalid_content", "; ".join(problems[:12])
@@ -1025,7 +1125,7 @@ def assemble_enrich(existing_bundle: dict, payload: dict, spans: dict, provenanc
     caller; this function never reads a file). Pure: the input bundle is not
     mutated."""
     spans = spans or {}
-    r = _type_refusal(payload, "waypoint-enrichment", submission_id)
+    r = _shape_refusal(payload, provenance, submission_id) or _type_refusal(payload, "waypoint-enrichment", submission_id)
     if r:
         return _refuse(r)
     if not isinstance(existing_bundle, dict) or not isinstance(existing_bundle.get("waypoints"), list):
@@ -1036,6 +1136,8 @@ def assemble_enrich(existing_bundle: dict, payload: dict, spans: dict, provenanc
     if gate:
         return _refuse(gate)
     plate_issues = _waypoint_plate_problems(payload.get("waypoints"))
+    if plate_issues:       # before merging: a bad plate must never reach the merge code
+        return _refuse(Refusal("invalid_content", "; ".join(plate_issues[:12]), {"problems": plate_issues}))
 
     decisions: list = []
     new_bundle, notes, matches = apply_waypoint_enrichment(existing_bundle, payload, spans, decisions)
@@ -1050,7 +1152,7 @@ def assemble_enrich(existing_bundle: dict, payload: dict, spans: dict, provenanc
 
     seq_map = {sub_wp.get("seq"): out_wp["seq"] for sub_wp, out_wp, _ in matches}
     sections, problems, refusals = assemble_sections(
-        payload, seq_map, existing_bundle, submission_id, set(seq_map.values()))
+        payload, seq_map, existing_bundle, submission_id)
     problems = plate_issues + problems
     if problems:
         refusals.insert(0, Refusal("invalid_content", "; ".join(problems[:12])
@@ -1069,10 +1171,17 @@ def assemble_enrich(existing_bundle: dict, payload: dict, spans: dict, provenanc
 
 # --- validate ----------------------------------------------------------------
 
-def validate_bundle(bundle: dict, *, mode: str, atlas_entry: dict | None = None) -> list:
+def validate_bundle(bundle: dict, *, mode: str, atlas_entry: dict | None = None,
+                    touched_seqs: list | None = None) -> list:
     """Structural invariants of an assembled bundle. Returns Refusals (empty =
     ok). Pure, takes only the bundle. This is the registry/structure half of
-    the design's `validate`; the JSON Schema file is PR 4."""
+    the design's `validate`; the JSON Schema file is PR 4.
+
+    `create` checks every waypoint. `enrich` checks only the waypoints this run
+    touched (`touched_seqs`): an existing bundle's untouched waypoints are
+    legacy data this publication did not write (lib/types.ts allows null
+    place/date there), and refusing a publication for them would block every
+    enrichment of an older voyage."""
     out: list = []
 
     def bad(code, msg, **detail):
@@ -1098,12 +1207,18 @@ def validate_bundle(bundle: dict, *, mode: str, atlas_entry: dict | None = None)
         bad("seq_not_unique", "waypoint seq values must be unique integers")
     if len(set(ids)) != len(ids):
         bad("id_not_unique", "waypoint ids must be unique")
-    for w in wps:
-        for f in ("place_historical", "latitude", "longitude", "arrival_date"):
-            if not _filled(w.get(f)) and w.get(f) != 0:
-                bad("waypoint_field", f"waypoint seq {w.get('seq')}: '{f}' missing")
+    checked = wps if mode == "create" else [w for w in wps if w.get("seq") in set(touched_seqs or [])]
+    for w in checked:
+        if mode == "create":
+            for f in ("place_historical", "latitude", "longitude", "arrival_date"):
+                if not _filled(w.get(f)) and w.get(f) != 0:
+                    bad("waypoint_field", f"waypoint seq {w.get('seq')}: '{f}' missing")
+        else:
+            if w.get("latitude") is None or w.get("longitude") is None or not (
+                    _filled(w.get("place_historical")) or _filled(w.get("place_modern"))):
+                bad("waypoint_field", f"waypoint seq {w.get('seq')}: needs coordinates and a place name")
         for m in w.get("media") or []:
-            if not _filled(m.get("url")):
+            if not isinstance(m, dict) or not _filled(m.get("url")):
                 bad("media_shape", f"waypoint seq {w.get('seq')}: a media item has no url")
     prov = bundle.get("provenance")
     if not isinstance(prov, list) or not prov or not all(isinstance(p, dict) for p in prov):
