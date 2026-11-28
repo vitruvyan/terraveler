@@ -31,6 +31,7 @@ import re
 import time
 import urllib.request
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
 from psycopg2.extras import execute_values
@@ -46,6 +47,7 @@ import curate
 import whitelist as W
 import staging
 import codex as CX
+import archive_item_verification as V
 from sources import VOYAGE_SOURCES, IMAGES_PER_QUERY
 
 BATCH = 32
@@ -460,6 +462,36 @@ def _codex_nodes(cfg: IngestConfig, run_id: str) -> dict[str, Any]:
 
 # --------------------------------------------------------------- ingestion
 
+def _item_admission(cfg: IngestConfig, identifier: str):
+    """The research read's admission record for one archive.org item (SELECT)."""
+    conn = staging.connect(cfg)
+    try:
+        with conn.cursor() as cur:
+            return V.recorded_admission(cur, identifier)
+    finally:
+        conn.close()
+
+
+def _eu_clearance(cfg: IngestConfig, s: dict, today) -> tuple[bool, str, Any]:
+    """For a voyage that sets `eu_clearance` in sources.py: EU life+70 on the
+    declared contributors of every curated text, and for an archive.org item
+    the recorded verification together with today's verdict. Returns
+    (ok, reason, archive metadata payload or None)."""
+    ok, why = V.eu_contributors_clear(s.get("contributors"), today.year)
+    if not ok:
+        return False, f"EU life+70: {why}", None
+    if s["kind"] != "archive":
+        return True, why, None
+    ident = W.archive_identifier(s["url"])
+    try:
+        payload = V.fetch_metadata(ident)
+    except Exception as exc:
+        return False, f"item verification: metadata unavailable ({str(exc)[:80]})", None
+    live = V.evaluate(ident, payload, today=today)["verdict"]
+    ok, why = V.admits(live, _item_admission(cfg, ident))
+    return ok, f"item verification {ident}: {why}", payload
+
+
 def make_ingestion_nodes(cfg: IngestConfig, run_id: str) -> dict[str, Any]:
 
     def load_sources(state: State, ctx) -> State:
@@ -468,14 +500,32 @@ def make_ingestion_nodes(cfg: IngestConfig, run_id: str) -> dict[str, Any]:
             raise ValueError(f"unknown voyage: {cfg.voyage}")
         now = ctx.now()
         raw, images, n_txt = [], [], 0
+        eu = bool(conf.get("eu_clearance"))
+        today = datetime.now(timezone.utc).date()
 
         for s in conf["texts"]:
+            payload = None
+            if eu and s["kind"] in ("gutenberg", "archive", "wikisource"):
+                # An opted-in voyage ingests only what the editorial research
+                # read will admit: EU life+70 for every text, and for an
+                # archive.org item an admitting record that still agrees with
+                # today's verdict. Held, unrecorded or stale items stop here,
+                # whoever invoked the run.
+                ok, why, payload = _eu_clearance(cfg, s, today)
+                if not ok:
+                    state = state.with_rejection(Rejection(
+                        s.get("title") or s.get("label") or "?", why, now))
+                    continue
+                state = state.with_decision(Decision(
+                    "eu_clearance", "cleared", now,
+                    reason=f"{(s.get('title') or s.get('label') or '?')[:60]} — {why}"))
             if s["kind"] in ("gutenberg", "archive"):
                 # The licence gate applied to curated sources, not only to
                 # discovered ones: every in-copyright edition proposed so far
                 # was a famous book someone had good reason to trust. Trust is
                 # not a licence.
-                ok, lic = W.verify_source(s["url"])
+                ok, lic = W.verify_source(
+                    s["url"], fetch_json=(lambda _u, p=payload: p) if payload is not None else None)
                 if not ok:
                     state = state.with_rejection(Rejection(
                         s.get("title", s["url"]), f"licence gate: {lic}", now))
@@ -505,6 +555,34 @@ def make_ingestion_nodes(cfg: IngestConfig, run_id: str) -> dict[str, Any]:
                             "body": body, "license": label,
                             "work_id": s.get("work")})
                 n_txt += 1
+            elif s["kind"] == "wikisource":
+                # A curated Wikisource text — chiefly an original-language
+                # transcription (the Dutch of a VOC journal). Until this branch
+                # existed a wikisource entry in sources.py fell through every
+                # elif and vanished: no fetch, no rejection, no trace.
+                url = (f"https://{s['lang']}.wikisource.org/wiki/"
+                       + s["title"].replace(" ", "_"))
+                ok, lic = W.verify_source(url)
+                if not ok:
+                    state = state.with_rejection(Rejection(
+                        s.get("label", url), f"licence gate: {lic}", now))
+                    continue
+                try:
+                    body = F.fetch_wikisource(s["lang"], s["title"])
+                except Exception as exc:
+                    state = state.with_rejection(Rejection(
+                        s.get("label", url),
+                        f"FETCH FAILED: {type(exc).__name__}: {str(exc)[:160]}", now))
+                    continue
+                # The gate's licence, never the one sources.py declares.
+                label = W.canonical_license(lic)
+                state = state.with_decision(Decision(
+                    "licence_gate", label, now,
+                    reason=f"{s.get('label', url)[:60]} — {lic} → '{label}'"))
+                raw.append({"title": s.get("label", s["title"]), "url": url,
+                            "body": body, "license": label,
+                            "work_id": s.get("work")})
+                n_txt += 1
             elif s["kind"] == "wikipedia":
                 for t in s["titles"]:
                     body = F.fetch_wikipedia(s["lang"], t)
@@ -514,6 +592,12 @@ def make_ingestion_nodes(cfg: IngestConfig, run_id: str) -> dict[str, Any]:
                                 "body": body, "license": s["license"],
                                 "work_id": None})
                     n_txt += 1
+            else:
+                # Never skip silently: an entry nobody can load is a gap in
+                # the corpus the trace must show.
+                state = state.with_rejection(Rejection(
+                    s.get("title") or s.get("label") or "?",
+                    f"no curated loader for kind={s.get('kind')!r}", now))
 
         n_img = 0
         for q in conf.get("image_queries", []):

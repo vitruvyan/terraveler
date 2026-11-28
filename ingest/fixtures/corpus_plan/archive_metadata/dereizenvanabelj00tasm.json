@@ -1,0 +1,49 @@
+{
+ "_fixture": "archive.org/metadata/dereizenvanabelj00tasm observed 2026-11-28, files trimmed to text derivatives, metadata to the fields the verifier reads",
+ "files": [
+  {
+   "name": "dereizenvanabelj00tasm.epub",
+   "format": "EPUB"
+  },
+  {
+   "name": "dereizenvanabelj00tasm.pdf",
+   "format": "Text PDF"
+  },
+  {
+   "name": "dereizenvanabelj00tasm_chocr.html.gz",
+   "format": "chOCR"
+  },
+  {
+   "name": "dereizenvanabelj00tasm_djvu.txt",
+   "format": "DjVuTXT"
+  },
+  {
+   "name": "dereizenvanabelj00tasm_djvu.xml",
+   "format": "Djvu XML"
+  },
+  {
+   "name": "dereizenvanabelj00tasm_hocr.html",
+   "format": "hOCR"
+  }
+ ],
+ "metadata": {
+  "title": "De reizen van Abel Janszoon Tasman en Franchoys Jacobszoon Visscher ter nadere ontdekking van het Zuidland in 1642/3 en 1644, uitg. door R. Posthumus Meyjes",
+  "creator": [
+   "Tasman, Abel Janszoon, 1603?-1659",
+   "Meyjes, R. Posthumus"
+  ],
+  "description": "52",
+  "publisher": "'S-Gravenhage M. Nijhoff",
+  "date": "1919",
+  "language": "dut",
+  "contributor": "Robarts - University of Toronto",
+  "mediatype": "texts",
+  "collection": [
+   "robarts",
+   "toronto",
+   "university_of_toronto"
+  ],
+  "identifier": "dereizenvanabelj00tasm",
+  "associated-names": "Meyjes, R. Posthumus"
+ }
+}

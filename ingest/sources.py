@@ -500,6 +500,113 @@ VOYAGE_SOURCES = {
         "image_queries": ['John Cabot portrait', 'Matthew ship Bristol', 'Newfoundland coast historic'],
     },
 
+    # Tasman — CURATED source pack for the end-to-end editorial dossier. No
+    # atlas voyage yet: the slug scopes rag_docs for an approved submission
+    # whose target_voyage is "tasman-1642". Ordered by the editor's rule —
+    # the traveller's language and his sponsor's (VOC) records first, then
+    # translations and English accounts, then sources for the people met.
+    # `tier`, `lang` and `contributors` are read by corpus_plan.py only.
+    #
+    # archive.org items are ALSO verified per item for EU life+70
+    # (archive_item_verification.py); a hold must be cleared by a human, and
+    # corpus_plan.py --write refuses until every item here is admitted.
+    # Heeres' 1898 edition (facsimile + transcription + translation) is not
+    # on archive.org and its translators' death years are unknown; the copy on
+    # gutenberg.net.au is not a whitelisted host. Not ingested.
+    "tasman-1642": {
+        # Opt-in: load_sources applies EU life+70 to every curated text's
+        # declared contributors and, for archive.org, requires an admitting
+        # item verification that agrees with today's verdict.
+        "eu_clearance": True,
+        "texts": [
+            # ── original: Dutch ───────────────────────────────────────────
+            {"kind": "archive", "tier": "original", "lang": "nl",
+             "title": "De reizen van Abel Janszoon Tasman en Franchoys Jacobszoon Visscher ter nadere ontdekking van het Zuidland in 1642/3 en 1644 (ed. R. Posthumus Meyjes, Linschoten-Vereeniging XVII, 1919)",
+             "url": "https://archive.org/download/dereizenvanabelj00tasm/dereizenvanabelj00tasm_djvu.txt",
+             "source_url": "https://archive.org/details/dereizenvanabelj00tasm",
+             "license": "Public domain", "work": "tasman-journal-1642",
+             # HOLD: Meyjes' death year (1939) comes from one DBNL page only.
+             "contributors": [["Abel Janszoon Tasman", 1659], ["Reinier Posthumus Meyjes", 1939]]},
+            {"kind": "archive", "tier": "original", "lang": "nl",
+             "title": "P. A. Leupe, 'Abel Jansz. Tasman en Franchoys Jacobsz. Visscher, 1642-1644', Bijdragen tot de Taal-, Land- en Volkenkunde 4 (1855)",
+             "url": "https://archive.org/download/jstor-25733727/25733727_djvu.txt",
+             "source_url": "https://archive.org/details/jstor-25733727",
+             "license": "Public domain",
+             "contributors": [["Pieter Arend Leupe", 1888]]},
+            # ── translation / English accounts ────────────────────────────
+            # NOT INGESTED: Heeres, The Part Borne by the Dutch in the
+            # Discovery of Australia (1899; Heeres 1858-1932, Biografisch
+            # Portaal). Gutenberg #17450 appends a modern note by Peter
+            # Reynders that would ride into the corpus under Heeres' name, and
+            # the only archive.org scan (india.history.resource.94392) has
+            # 3.8 KB of OCR. Re-add from a clean scan when one is found.
+            {"kind": "archive", "tier": "translation", "lang": "en",
+             "title": "J. B. Walker — Abel Janszoon Tasman: His Life and Voyages (1896)",
+             "url": "https://archive.org/download/abeljanszoontas00tasmgoog/abeljanszoontas00tasmgoog_djvu.txt",
+             "source_url": "https://archive.org/details/abeljanszoontas00tasmgoog",
+             "license": "Public domain",
+             "contributors": [["James Backhouse Walker", 1899]]},
+            {"kind": "archive", "tier": "translation", "lang": "en",
+             "title": "A. Dalrymple — An Historical Collection of the Several Voyages and Discoveries in the South Pacific Ocean, Vol. II: Dutch Voyages (1771)",
+             "url": "https://archive.org/download/cihm_35631/cihm_35631_djvu.txt",
+             "source_url": "https://archive.org/details/cihm_35631",
+             "license": "Public domain",
+             "contributors": [["Alexander Dalrymple", 1808]]},
+            {"kind": "archive", "tier": "translation", "lang": "en",
+             "title": "J. Burney — A Chronological History of the Discoveries in the South Sea or Pacific Ocean, Vol. III (1803)",
+             "url": "https://archive.org/download/chronologicalhis03burn/chronologicalhis03burn_djvu.txt",
+             "source_url": "https://archive.org/details/chronologicalhis03burn",
+             "license": "Public domain",
+             "contributors": [["James Burney", 1821]]},
+            {"kind": "gutenberg", "tier": "translation", "lang": "en",
+             "title": "Early Australian Voyages: Pelsart, Tasman, Dampier (ed. J. Pinkerton)",
+             "url": "https://www.gutenberg.org/cache/epub/2660/pg2660.txt",
+             "source_url": "https://www.gutenberg.org/ebooks/2660",
+             "license": "Public domain",
+             # Header of the ebook: "by John Pinkerton, et al, Edited by Henry
+             # Morley", transcribed from the 1886 Cassell edition. Pinkerton
+             # 1758-1826 and Morley 1822-1894: Oxford DNB entries of both.
+             "contributors": [["John Pinkerton", 1826], ["Henry Morley", 1894]]},
+            {"kind": "archive", "tier": "translation", "lang": "en",
+             "title": "R. McNab — From Tasman to Marsden: A History of Northern New Zealand from 1642 to 1818 (1914)",
+             "url": "https://archive.org/download/fromtasmantomars00mcna/fromtasmantomars00mcna_djvu.txt",
+             "source_url": "https://archive.org/details/fromtasmantomars00mcna",
+             "license": "Public domain",
+             "contributors": [["Robert McNab", 1917]]},
+            # ── encountered: Ngāti Tūmatakōkiri / Te Tai-tapu ─────────────
+            # Published Māori testimony of 1642 is almost nonexistent (the
+            # iwi was conquered in the early 19th century); every item here
+            # is a Pākehā collector's record and must be read as such.
+            {"kind": "archive", "tier": "encountered", "lang": "en",
+             "title": "S. Percy Smith, 'Traditions of Tasman's Visit', Journal of the Polynesian Society 10 (1901)",
+             "url": "https://archive.org/download/journal-of-the-polynesian-society_1901_10/journal-of-the-polynesian-society_1901_10_djvu.txt",
+             "source_url": "https://archive.org/details/journal-of-the-polynesian-society_1901_10",
+             "license": "Public domain",
+             # HOLD: a whole journal volume — every article author of 1901
+             # must be dead before 1956, not only Smith.
+             "contributors": [["S. Percy Smith", 1922], ["James Mackay (informant's recorder)", 1912]]},
+            {"kind": "archive", "tier": "encountered", "lang": "en",
+             "title": "S. Percy Smith — History and Traditions of the Maoris of the West Coast, North Island of New Zealand (1910)",
+             "url": "https://archive.org/download/historytradition00smit/historytradition00smit_djvu.txt",
+             "source_url": "https://archive.org/details/historytradition00smit",
+             "license": "Public domain",
+             "contributors": [["S. Percy Smith", 1922]]},
+            {"kind": "archive", "tier": "encountered", "lang": "en",
+             "title": "John White — The Ancient History of the Maori, Vol. III (catalogue date 1887)",
+             "url": "https://archive.org/download/ancienthistoryof03whit/ancienthistoryof03whit_djvu.txt",
+             "source_url": "https://archive.org/details/ancienthistoryof03whit",
+             "license": "Public domain",
+             "contributors": [["John White", 1891]]},
+            {"kind": "wikipedia", "lang": "en", "license": "CC BY-SA 4.0",
+             "titles": ["Abel Tasman", "Ngāti Tūmatakōkiri", "Golden Bay / Mohua"]},
+        ],
+        "image_queries": [
+            "Abel Tasman portrait",
+            "Tasman Murderers Bay 1642 drawing",
+            "Heemskerck Zeehaen Tasman",
+            "Tasman map 1644 Bonaparte",
+        ],
+    },
 }
 
 IMAGES_PER_QUERY = 2
