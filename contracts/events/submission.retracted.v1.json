@@ -1,0 +1,37 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "terraveler:contracts:events:submission.retracted:v1",
+  "title": "submission.retracted v1",
+  "stream": "editorial",
+  "owner": "audit_log trigger on action retracted, actor publisher",
+  "type": "object",
+  "invariants": "Presupposes a retract row on the same submission and a revert already pushed. Archivist de-indexes.",
+  "required": [
+    "submission_id"
+  ],
+  "properties": {
+    "submission_id": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "action": {
+      "type": "string"
+    },
+    "verdict": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "findings": {
+      "type": [
+        "array",
+        "object",
+        "null"
+      ]
+    }
+  },
+  "description": ""
+}
