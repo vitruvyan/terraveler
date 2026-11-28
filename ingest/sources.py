@@ -514,6 +514,10 @@ VOYAGE_SOURCES = {
     # on archive.org and its translators' death years are unknown; the copy on
     # gutenberg.net.au is not a whitelisted host. Not ingested.
     "tasman-1642": {
+        # Opt-in: load_sources applies EU life+70 to every curated text's
+        # declared contributors and, for archive.org, requires an admitting
+        # item verification that agrees with today's verdict.
+        "eu_clearance": True,
         "texts": [
             # ── original: Dutch ───────────────────────────────────────────
             {"kind": "archive", "tier": "original", "lang": "nl",
@@ -530,12 +534,12 @@ VOYAGE_SOURCES = {
              "license": "Public domain",
              "contributors": [["Pieter Arend Leupe", 1888]]},
             # ── translation / English accounts ────────────────────────────
-            {"kind": "gutenberg", "tier": "translation", "lang": "en",
-             "title": "J. E. Heeres — The Part Borne by the Dutch in the Discovery of Australia 1606-1765 (1899)",
-             "url": "https://www.gutenberg.org/cache/epub/17450/pg17450.txt",
-             "source_url": "https://www.gutenberg.org/ebooks/17450",
-             "license": "Public domain",
-             "contributors": [["Jan Ernst Heeres", 1932]]},
+            # NOT INGESTED: Heeres, The Part Borne by the Dutch in the
+            # Discovery of Australia (1899; Heeres 1858-1932, Biografisch
+            # Portaal). Gutenberg #17450 appends a modern note by Peter
+            # Reynders that would ride into the corpus under Heeres' name, and
+            # the only archive.org scan (india.history.resource.94392) has
+            # 3.8 KB of OCR. Re-add from a clean scan when one is found.
             {"kind": "archive", "tier": "translation", "lang": "en",
              "title": "J. B. Walker — Abel Janszoon Tasman: His Life and Voyages (1896)",
              "url": "https://archive.org/download/abeljanszoontas00tasmgoog/abeljanszoontas00tasmgoog_djvu.txt",
@@ -559,7 +563,10 @@ VOYAGE_SOURCES = {
              "url": "https://www.gutenberg.org/cache/epub/2660/pg2660.txt",
              "source_url": "https://www.gutenberg.org/ebooks/2660",
              "license": "Public domain",
-             "contributors": [["John Pinkerton", 1826]]},
+             # Header of the ebook: "by John Pinkerton, et al, Edited by Henry
+             # Morley", transcribed from the 1886 Cassell edition. Pinkerton
+             # 1758-1826 and Morley 1822-1894: Oxford DNB entries of both.
+             "contributors": [["John Pinkerton", 1826], ["Henry Morley", 1894]]},
             {"kind": "archive", "tier": "translation", "lang": "en",
              "title": "R. McNab — From Tasman to Marsden: A History of Northern New Zealand from 1642 to 1818 (1914)",
              "url": "https://archive.org/download/fromtasmantomars00mcna/fromtasmantomars00mcna_djvu.txt",

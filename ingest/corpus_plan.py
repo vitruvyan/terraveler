@@ -16,11 +16,16 @@ applies later: an archive.org item reaches research only if
 archive_item_verification.evaluate() accepts it under EU life+70 (or a human
 clears its hold). Ingesting a text research can never read is wasted work and
 a standing temptation, so --write refuses while any archive.org item of the
-voyage is rejected, or held without a human clearance on record.
+voyage is rejected, unrecorded, held without a human clearance, or recorded as
+a machine acceptance that today's verdict no longer agrees with. A voyage that
+sets `eu_clearance` in sources.py also gets this check inside load_sources, so
+`run.py --voyage X` cannot ingest such an item either, and EU life+70 on the
+declared contributors of every Gutenberg and Wikisource text.
 
 --write performs no write of its own: it re-checks those gates and then hands
-over to run.py's Motus graph (curated sources, policy strict, never --wipe),
-whose trace is the audit. Recording the archive.org verdicts stays a separate,
+over to run.py's Motus graph (curated sources, policy strict), whose trace is
+the audit. It refuses when the slug already has rag_docs rows unless the human
+passes --wipe on purpose; it never wipes by default. Recording the archive.org verdicts stays a separate,
 explicit act (archive_item_verification.py ID ... --write), as does the
 attachment of an editorial dossier — this script prints both, it does neither.
 
@@ -62,9 +67,10 @@ def plan_items(voyage: str) -> list[dict]:
     if not conf:
         raise SystemExit(f"unknown voyage: {voyage} (add it to sources.py first)")
     items = []
+    eu = bool(conf.get("eu_clearance"))
     for s in conf["texts"]:
         kind = s["kind"]
-        base = {"kind": kind, "tier": s.get("tier"), "lang": s.get("lang"),
+        base = {"kind": kind, "tier": s.get("tier"), "lang": s.get("lang"), "eu": eu,
                 "declared_license": s.get("license"), "work": s.get("work"),
                 "contributors": s.get("contributors", [])}
         if kind in ("gutenberg", "archive"):
@@ -149,6 +155,12 @@ def assess(item: dict, src, today: dt.date) -> dict:
     if src is None:
         return {**r, "status": "declared", "why": "offline: pass --network or --fixtures to check"}
 
+    if item.get("eu") and item["kind"] in ("gutenberg", "archive", "wikisource"):
+        # Same rule load_sources applies to an opted-in voyage.
+        ok, why = V.eu_contributors_clear(item.get("contributors"), today.year)
+        if not ok:
+            return {**r, "status": "refused", "why": f"EU life+70: {why}"}
+
     meta_cache = {}
     if item["kind"] == "archive":
         ident = W.archive_identifier(item["fetch_url"])
@@ -174,8 +186,7 @@ def assess(item: dict, src, today: dt.date) -> dict:
         ok, lic = W.verify_source(item["fetch_url"], fetch_json=recorded_json)
         if not ok:
             return {**r, "status": "refused", "why": f"licence gate: {lic}"}
-        label = W.canonical_license(item["declared_license"] if item["kind"] == "wikisource"
-                                    and item["declared_license"] else lic)
+        label = W.canonical_license(lic)     # the gate's licence, never the declared one
     else:
         label = item["declared_license"] or "CC BY-SA 4.0"
     r["license"] = label
@@ -232,14 +243,17 @@ def human_steps(voyage: str, rows: list[dict]) -> list[str]:
 
 
 def admitted_in_db(idents: list[str]) -> dict:
-    """Latest admitting verification per item, as the research read sees it."""
-    out = {}
+    """The admitting verification per item, as the research read sees it (SELECT)."""
     with V._connect() as conn, conn.cursor() as cur:
-        for i in idents:
-            cur.execute("select (public.source_item_verification_for(%s,%s)).*", (V.STRATEGY, i))
-            row = cur.fetchone()
-            out[i] = row["verdict"] if row and row.get("id") else None
-    return out
+        return {i: V.recorded_admission(cur, i) for i in idents}
+
+
+def existing_rows(voyage: str) -> int:
+    """rag_docs rows already filed under this slug (SELECT)."""
+    with V._connect() as conn, conn.cursor() as cur:
+        cur.execute("select count(*) as n from public.rag_docs where voyage_slug=%s", (voyage,))
+        row = cur.fetchone()
+        return int(row["n"] if isinstance(row, dict) else row[0])
 
 
 def main(argv=None) -> int:
@@ -252,9 +266,13 @@ def main(argv=None) -> int:
     ap.add_argument("--today", help="evaluate life+70 as of YYYY-MM-DD (default: today, UTC)")
     ap.add_argument("--write", action="store_true",
                     help="HUMAN ONLY: after the gates pass, run the Motus ingestion graph (needs --network)")
+    ap.add_argument("--wipe", action="store_true",
+                    help="with --write: replace the voyage's existing rag_docs rows (run.py --wipe)")
     a = ap.parse_args(argv)
     if a.write and not a.network:
         ap.error("--write needs --network: the gates are re-checked live, never from fixtures")
+    if a.wipe and not a.write:
+        ap.error("--wipe only means something with --write")
     today = dt.date.fromisoformat(a.today) if a.today else dt.datetime.now(dt.timezone.utc).date()
     src = Network() if a.network else Recorded(a.fixtures) if a.fixtures else None
 
@@ -296,13 +314,21 @@ def main(argv=None) -> int:
     if any(x["item"]["verdict"] == "rejected" for x in rows if x.get("item")):
         raise SystemExit("refusing --write: an archive.org item is rejected under EU life+70; remove it")
     if idents:
-        admitted = admitted_in_db(idents)
-        missing = [i for i, v in admitted.items() if v not in ("public_domain", "creative_commons")]
-        if missing:
-            raise SystemExit("refusing --write: no admitting verification on record for "
-                             + ", ".join(missing) + " — record (and, for a hold, clear) them first")
+        recorded = admitted_in_db(idents)
+        live = {x["item"]["identifier"]: x["item"]["verdict"] for x in rows if x.get("item")}
+        blocked = []
+        for i in idents:
+            ok, why = V.admits(live[i], recorded.get(i))
+            if not ok:
+                blocked.append(f"{i}: {why}")
+        if blocked:
+            raise SystemExit("refusing --write:\n  " + "\n  ".join(blocked))
+    n = existing_rows(a.voyage)
+    if n and not a.wipe:
+        raise SystemExit(f"refusing --write: rag_docs already holds {n} row(s) for {a.voyage}. "
+                         f"A second run would duplicate them; pass --wipe to replace them, deliberately.")
     import run    # the Motus graph; imported only here (psycopg2, /app/traces)
-    sys.argv = ["run.py", "--voyage", a.voyage, "--policy", "strict"]
+    sys.argv = ["run.py", "--voyage", a.voyage, "--policy", "strict"] + (["--wipe"] if a.wipe else [])
     run.main()
     return 0
 

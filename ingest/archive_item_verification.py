@@ -459,6 +459,53 @@ def revocation(identifier: str, reason: str, actor: str, today: dt.date) -> dict
             "title": "", "date": None, "evidence": evidence}
 
 
+ADMISSION_SQL = """select v.id, v.verdict, v.reason_code
+ from public.source_item_verification_for(%s,%s) v"""
+
+
+def recorded_admission(cur, identifier: str):
+    """What the research read would admit this item on today, or None."""
+    cur.execute(ADMISSION_SQL, (STRATEGY, identifier))
+    row = cur.fetchone()
+    if row is None:
+        return None
+    if not isinstance(row, dict):
+        row = dict(zip(("id", "verdict", "reason_code"), row))
+    return row if row.get("id") is not None else None
+
+
+def admits(live_verdict, recorded) -> tuple[bool, str]:
+    """May a curated run ingest this item? Both the record and today's reading
+    must agree. A machine acceptance recorded earlier does not survive a
+    verdict that is now a hold: only a human clearance admits a hold."""
+    if not recorded or recorded.get("verdict") not in ("public_domain", "creative_commons"):
+        return False, "no admitting verification on record"
+    if live_verdict in ("public_domain", "creative_commons"):
+        return True, f"admitted by verification #{recorded['id']}"
+    if live_verdict == "needs_human_review":
+        if recorded.get("reason_code") == "human_cleared":
+            return True, f"hold cleared by a human (#{recorded['id']})"
+        return False, (f"stale: today's verdict is a hold, and #{recorded['id']} is a machine "
+                       f"acceptance — record today's verdict and have a human clear it")
+    return False, f"today's verdict is {live_verdict!r}"
+
+
+def eu_contributors_clear(contributors, year: int) -> tuple[bool, str]:
+    """EU life+70 for a curated entry whose host proves only US public domain
+    (Gutenberg) or nothing per item (Wikisource): every contributor sources.py
+    names must be dated and dead more than LIFE_PLUS full years. An empty or
+    undated list is a refusal, never a pass."""
+    if not contributors:
+        return False, "no dated contributors declared — EU life+70 cannot be established"
+    for entry in contributors:
+        name, died = (list(entry) + [None, None])[:2]
+        if not isinstance(died, int):
+            return False, f"{name!r} has no death year"
+        if died + LIFE_PLUS >= year:
+            return False, f"{name} died {died}; life+{LIFE_PLUS} has not run"
+    return True, "every declared contributor died more than 70 years ago"
+
+
 LATEST_SYSTEM_SQL = """select id,verdict from public.source_item_verifications
  where verification_strategy=%s and item_identifier=%s and decided_by_actor_type='system'
  order by id desc limit 1"""
