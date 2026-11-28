@@ -505,6 +505,33 @@ def make_ingestion_nodes(cfg: IngestConfig, run_id: str) -> dict[str, Any]:
                             "body": body, "license": label,
                             "work_id": s.get("work")})
                 n_txt += 1
+            elif s["kind"] == "wikisource":
+                # A curated Wikisource text — chiefly an original-language
+                # transcription (the Dutch of a VOC journal). Until this branch
+                # existed a wikisource entry in sources.py fell through every
+                # elif and vanished: no fetch, no rejection, no trace.
+                url = (f"https://{s['lang']}.wikisource.org/wiki/"
+                       + s["title"].replace(" ", "_"))
+                ok, lic = W.verify_source(url)
+                if not ok:
+                    state = state.with_rejection(Rejection(
+                        s.get("label", url), f"licence gate: {lic}", now))
+                    continue
+                try:
+                    body = F.fetch_wikisource(s["lang"], s["title"])
+                except Exception as exc:
+                    state = state.with_rejection(Rejection(
+                        s.get("label", url),
+                        f"FETCH FAILED: {type(exc).__name__}: {str(exc)[:160]}", now))
+                    continue
+                label = W.canonical_license(s.get("license") or lic)
+                state = state.with_decision(Decision(
+                    "licence_gate", label, now,
+                    reason=f"{s.get('label', url)[:60]} — {lic} → '{label}'"))
+                raw.append({"title": s.get("label", s["title"]), "url": url,
+                            "body": body, "license": label,
+                            "work_id": s.get("work")})
+                n_txt += 1
             elif s["kind"] == "wikipedia":
                 for t in s["titles"]:
                     body = F.fetch_wikipedia(s["lang"], t)
@@ -514,6 +541,12 @@ def make_ingestion_nodes(cfg: IngestConfig, run_id: str) -> dict[str, Any]:
                                 "body": body, "license": s["license"],
                                 "work_id": None})
                     n_txt += 1
+            else:
+                # Never skip silently: an entry nobody can load is a gap in
+                # the corpus the trace must show.
+                state = state.with_rejection(Rejection(
+                    s.get("title") or s.get("label") or "?",
+                    f"no curated loader for kind={s.get('kind')!r}", now))
 
         n_img = 0
         for q in conf.get("image_queries", []):

@@ -1,0 +1,33 @@
+{
+ "_fixture": "archive.org/metadata/jstor-25733727 observed 2026-11-28, files trimmed to text derivatives, metadata to the fields the verifier reads",
+ "files": [
+  {
+   "name": "25733727.pdf",
+   "format": "Text PDF"
+  },
+  {
+   "name": "25733727_djvu.txt",
+   "format": "DjVuTXT"
+  },
+  {
+   "name": "25733727_djvu.xml",
+   "format": "Djvu XML"
+  }
+ ],
+ "metadata": {
+  "identifier": "jstor-25733727",
+  "contributor": "JSTOR",
+  "creator": "Leupe, P. A.",
+  "date": "1855-01-01",
+  "description": "<p>\"ABEL JANSZ. TASMAN EN FRANCHOYS JACOBSZ. VISSCHER. 1642–1644\" is an article from <a href=\"/search.php?query=collection%3Ajstor_bijdtaallandvol2%20AND%20volume%3A4\" rel=\"ugc nofollow\">Bijdragen tot de Taal-, Land- en Volkenkunde van Nederlandsch-Indië, Volume 4</a>.</p> <p>View more articles from <a href=\"/search.php?query=collection%3Ajstor_bijdtaallandvol2\" rel=\"ugc nofollow\">Bijdragen tot de Taal-, Land- en Volkenkunde van Nederlandsch-Indië</a>.<br />View <a href=\"http://www.jstor.org/stable/10.2307/25733727\" rel=\"ugc nofollow\">this article on JSTOR</a>.<br />View <a href=\"/download/jstor-25733727/10.2307_25733727.xml\" rel=\"ugc nofollow\">this article's JSTOR metadata</a>.<br /></p><p>You may also retrieve all of this items metadata in JSON at the following URL: <a href=\"https://archive.org/metadata/jstor-25733727\" rel=\"ugc nofollow\">https://archive.org/metadata/jstor-25733727</a></p>",
+  "language": "dut",
+  "mediatype": "texts",
+  "publisher": "Bijdragen tot de Taal-, Land- en Volkenkunde van Nederlandsch-Indië",
+  "title": "ABEL JANSZ. TASMAN EN FRANCHOYS JACOBSZ. VISSCHER. 1642–1644",
+  "collection": [
+   "jstor_bijdtaallandvol2",
+   "jstor_ejc",
+   "journals"
+  ]
+ }
+}
