@@ -363,3 +363,21 @@ class LoadSourcesEU(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GraphDeclarationTest(unittest.TestCase):
+    """Every Fact/Decision key load_sources writes must be declared on the node:
+    the Motus runtime aborts the node on an undeclared write, which mocked
+    load_sources tests cannot see (the first real tasman-1642 run failed so)."""
+
+    def test_load_sources_writes_are_declared(self):
+        import inspect
+        import re
+        import pipeline_native as P
+        node = [n for n in P.INGESTION_SPEC.nodes if n.name == "load_sources"][0]
+        source = inspect.getsource(P)
+        body = source[source.index("def load_sources"):]
+        body = body[:body.index("\n    def ", 1)] if "\n    def " in body[1:] else body
+        keys = set(re.findall(r'(?:Decision|Fact)\(\s*"([a-z_]+)"', body))
+        self.assertTrue(keys, "expected at least one written key")
+        self.assertFalse(keys - set(node.writes_declared), f"undeclared: {keys - set(node.writes_declared)}")
