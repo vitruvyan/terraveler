@@ -1,0 +1,54 @@
+{
+ "1.1": {
+  "length": 106,
+  "raw_span": "we  departed,  sailing  westward  by  an  east-south-east  wind \nblowing  with  sweet  and  gentle  lenity",
+  "source_url": "https://archive.org/download/verrazanosvoyage00verr/verrazanosvoyage00verr_djvu.txt",
+  "verified_at": "2026-09-25T20:42:45+00:00",
+  "reading_span": "we  departed,  sailing  westward  by  an  east-south-east  wind blowing  with  sweet  and  gentle  lenity",
+  "start_offset": 10606,
+  "carta_version": "0.7",
+  "source_sha256": "fddf69cb81eeee3a605a80a601e85531904bc88867beadefde426bf709b74a3f",
+  "transformations": [
+   "line-wrap-to-space"
+  ]
+ },
+ "2.1": {
+  "length": 158,
+  "raw_span": "In  XXV  more  days  we  sailed  more  than  400  leagues  where  there \nappeared  to  us  a  new  land  never  before  seen  by  anyone,  ancient \nor  modern",
+  "source_url": "https://archive.org/download/verrazanosvoyage00verr/verrazanosvoyage00verr_djvu.txt",
+  "verified_at": "2026-09-25T20:42:45+00:00",
+  "reading_span": "In  XXV  more  days  we  sailed  more  than  400  leagues  where  there appeared  to  us  a  new  land  never  before  seen  by  anyone,  ancient or  modern",
+  "start_offset": 11193,
+  "carta_version": "0.7",
+  "source_sha256": "fddf69cb81eeee3a605a80a601e85531904bc88867beadefde426bf709b74a3f",
+  "transformations": [
+   "line-wrap-to-space"
+  ]
+ },
+ "3.1": {
+  "length": 160,
+  "raw_span": "we  found  a  very  agreeable \nsituation  located  within  two  small  prominent  hills,  in  the  midst  of \nwhich  flowed  to  the  sea  a  very  great  river",
+  "source_url": "https://archive.org/download/verrazanosvoyage00verr/verrazanosvoyage00verr_djvu.txt",
+  "verified_at": "2026-09-25T20:42:45+00:00",
+  "reading_span": "we  found  a  very  agreeable situation  located  within  two  small  prominent  hills,  in  the  midst  of which  flowed  to  the  sea  a  very  great  river",
+  "start_offset": 20139,
+  "carta_version": "0.7",
+  "source_sha256": "fddf69cb81eeee3a605a80a601e85531904bc88867beadefde426bf709b74a3f",
+  "transformations": [
+   "line-wrap-to-space"
+  ]
+ },
+ "4.1": {
+  "length": 112,
+  "raw_span": "we  found  a  very  beautiful  port,  and  before  we  entered  it, \nwe  saw  about  XX  barges  of  the  people",
+  "source_url": "https://archive.org/download/verrazanosvoyage00verr/verrazanosvoyage00verr_djvu.txt",
+  "verified_at": "2026-09-25T20:42:45+00:00",
+  "reading_span": "we  found  a  very  beautiful  port,  and  before  we  entered  it, we  saw  about  XX  barges  of  the  people",
+  "start_offset": 24017,
+  "carta_version": "0.7",
+  "source_sha256": "fddf69cb81eeee3a605a80a601e85531904bc88867beadefde426bf709b74a3f",
+  "transformations": [
+   "line-wrap-to-space"
+  ]
+ }
+}

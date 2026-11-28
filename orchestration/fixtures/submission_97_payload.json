@@ -1,0 +1,325 @@
+{
+ "meta": {
+  "type": "waypoint-enrichment",
+  "ideator": "vitruvyan",
+  "scribe_model": "openrouter/deepseek/deepseek-v4.1-flash",
+  "carta_version": "0.7",
+  "target_voyage": "boudeuse-1766"
+ },
+ "waypoints": [
+  {
+   "seq": 1,
+   "claims": [
+    {
+     "text": "The chief Ereti presented Aotourou to Bougainville at Tahiti and asked that he be allowed to sail with the French.",
+     "evidence": {
+      "quote": "Ereti took him by the hand, and, presenting him to me, gave me to understand, that this man, whose name was Aotourou, desired to go with us, and begged that I would consent to it.",
+      "excerpt": "Ereti took him by the hand, and, presenting him to me, gave me to understand, that this man, whose name was Aotourou, desired to go with us, and begged that I would consent to it.",
+      "license": "Public domain",
+      "source_url": "https://www.gutenberg.org/cache/epub/73429/pg73429.txt",
+      "source_title": "Bougainville, A Voyage Round the World, trans. J. R. Forster (1772)"
+     },
+     "confidence": "certain"
+    },
+    {
+     "text": "Aotourou was the son of a chief of Tahiti and of a captive woman from the neighbouring island of Oopoa.",
+     "evidence": {
+      "quote": "Aotourou himself is the son of a chief of Taiti, and of a captive woman from the isle of Oopoa, which is near Taiti, and often at war with its inhabitants.",
+      "excerpt": "Aotourou himself is the son of a chief of Taiti, and of a captive woman from the isle of Oopoa, which is near Taiti, and often at war with its inhabitants.",
+      "license": "Public domain",
+      "source_url": "https://www.gutenberg.org/cache/epub/73429/pg73429.txt",
+      "source_title": "Bougainville, A Voyage Round the World, trans. J. R. Forster (1772)"
+     },
+     "confidence": "certain"
+    },
+    {
+     "text": "Aotourou had himself dressed in French fashion by Commerson's valet - in fact Jeanne Baret in disguise - and was the first to recognise that the valet was a woman, revealing it to the crew.",
+     "evidence": {
+      "quote": "Ahutoru had himself dressed in the French fashion by Commerson's valet, who was Jeanne Baret in disguise. Ahutoru quickly recognised her as a woman and revealed her as such to the other members of the crew.",
+      "excerpt": "Ahutoru had himself dressed in the French fashion by Commerson's valet, who was Jeanne Baret in disguise. Ahutoru quickly recognised her as a woman and revealed her as such to the other members of the crew.",
+      "license": "CC BY-SA 4.0",
+      "source_url": "https://en.wikipedia.org/wiki/Ahutoru",
+      "source_title": "Wikipedia, 'Ahutoru' (CC BY-SA)"
+     },
+     "confidence": "certain"
+    }
+   ],
+   "plates": [
+    {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c8/Vu%C3%AB_de_la_Nouvelle_Cyth%C3%A8re_d%C3%A9couverte_par_Mr_de_Bougainville_commandant_la_fr%C3%A9gate_du_roy_la_Boudeuse_et_la_Fl%C3%BBte_l%27Etoille_1768_-_btv1b550047786.jpg/1280px-Vu%C3%AB_de_la_Nouvelle_Cyth%C3%A8re_d%C3%A9couverte_par_Mr_de_Bougainville_commandant_la_fr%C3%A9gate_du_roy_la_Boudeuse_et_la_Fl%C3%BBte_l%27Etoille_1768_-_btv1b550047786.jpg",
+     "date": "1768",
+     "credit": "Bibliotheque nationale de France (BnF)",
+     "caption": "Vue de la Nouvelle Cythere (Tahiti) as published in 1768, the year Bougainville's frigates anchored off Hitia'a; the shore from which Ahutoru watched the French arrive.",
+     "license": "Public domain",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Vu%C3%AB_de_la_Nouvelle_Cyth%C3%A8re_d%C3%A9couverte_par_Mr_de_Bougainville_commandant_la_fr%C3%A9gate_du_roy_la_Boudeuse_et_la_Fl%C3%BBte_l%27Etoille_1768_-_btv1b550047786.jpg"
+    }
+   ],
+   "latitude": -17.5833,
+   "date_note": "Bougainville anchored off Hitia'a on 6 April 1768; the ships finally sailed on 15-16 April, when Ereti brought Aotourou aboard to ask that he be taken. The atlas dates the departure to 16 April 1768.",
+   "longitude": -149.3667,
+   "confidence": "certain",
+   "arrival_date": "1768-04-15",
+   "place_modern": "Hitia'a, Tahiti, French Polynesia",
+   "place_historical": "Taiti (Hitia'a)"
+  },
+  {
+   "seq": 2,
+   "claims": [
+    {
+     "text": "At the Samoan islands Aotourou's knowledge of navigation did not reach so far; he first took the land for the French coast.",
+     "evidence": {
+      "quote": "The nautical knowledge of Aotourou did not extend to these places, for his first idea when he saw this land, was, that it was our country.",
+      "excerpt": "The nautical knowledge of Aotourou did not extend to these places, for his first idea when he saw this land, was, that it was our country.",
+      "license": "Public domain",
+      "source_url": "https://www.gutenberg.org/cache/epub/73429/pg73429.txt",
+      "source_title": "Bougainville, A Voyage Round the World, trans. J. R. Forster (1772)"
+     },
+     "confidence": "certain"
+    }
+   ],
+   "latitude": -13.8333,
+   "date_note": "The ships sighted the eastern Samoan islands on 3-11 May 1768. Position is a general landfall in the group; the exact island is not stated in the source.",
+   "longitude": -171.75,
+   "confidence": "approximate",
+   "arrival_date": "1768-05-03",
+   "place_modern": "Samoan Islands",
+   "place_historical": "Archipel des Navigateurs"
+  },
+  {
+   "seq": 3,
+   "claims": [
+    {
+     "text": "At the European settlement the French visited, Aotourou was struck by the sight of men dressed as the French, houses, gardens and animals, and told the Dutch that he was a chief who had come for his own pleasure.",
+     "evidence": {
+      "quote": "He began with giving them to understand, that in his country he was a chief, and that he had undertaken this voyage with his friends for his own pleasure.",
+      "excerpt": "He began with giving them to understand, that in his country he was a chief, and that he had undertaken this voyage with his friends for his own pleasure.",
+      "license": "Public domain",
+      "source_url": "https://www.gutenberg.org/cache/epub/73429/pg73429.txt",
+      "source_title": "Bougainville, A Voyage Round the World, trans. J. R. Forster (1772)"
+     },
+     "confidence": "certain"
+    }
+   ],
+   "latitude": -6.2,
+   "date_note": "Bougainville touched at Boero (Buru) in early September 1768 and anchored in the road of Batavia on 28 September. Aotourou fell ill with dysentery during this part of the voyage.",
+   "longitude": 106.8167,
+   "confidence": "certain",
+   "arrival_date": "1768-09-28",
+   "place_modern": "Jakarta, Indonesia",
+   "place_historical": "Batavia (via Boero, in the Moluccas)"
+  },
+  {
+   "seq": 4,
+   "claims": [
+    {
+     "text": "Aotourou finally arrived at Saint-Malo aboard the Boudeuse on 16 March 1769.",
+     "evidence": {
+      "quote": "He finally arrived at Saint-Malo on Boudeuse on 16 March 1769.",
+      "excerpt": "He finally arrived at Saint-Malo on Boudeuse on 16 March 1769.",
+      "license": "CC BY-SA 4.0",
+      "source_url": "https://en.wikipedia.org/wiki/Ahutoru",
+      "source_title": "Wikipedia, 'Ahutoru' (CC BY-SA)"
+     },
+     "confidence": "certain"
+    }
+   ],
+   "plates": [
+    {
+     "url": "https://upload.wikimedia.org/wikipedia/commons/8/80/Louis-Antoine_de_Bougainville.jpg",
+     "date": "1839-1842",
+     "credit": "Jean-Pierre Franque; Chateau de Versailles",
+     "caption": "Louis-Antoine de Bougainville, who took Ahutoru to France and spent a third of his fortune trying to send him home. A later portrait, painted decades after the voyage (c. 1839-1842).",
+     "license": "Public domain",
+     "source_url": "https://commons.wikimedia.org/wiki/File:Louis-Antoine_de_Bougainville.jpg"
+    }
+   ],
+   "latitude": 48.65,
+   "date_note": "Aotourou reached France with the expedition, which entered Saint-Malo on 16 March 1769 after two years and four months.",
+   "longitude": -2.0167,
+   "confidence": "certain",
+   "arrival_date": "1769-03-16",
+   "place_modern": "Saint-Malo, France",
+   "place_historical": "St. Maloes"
+  },
+  {
+   "seq": 5,
+   "claims": [
+    {
+     "text": "Bougainville spared neither money nor trouble to make Aotourou's stay in Paris agreeable, and Aotourou remained there eleven months without showing any sign of being tired of it.",
+     "evidence": {
+      "quote": "I have spared neither money nor trouble to make his stay at Paris agreeable and useful to him. He has been there eleven months, during which he has not given any mark at all of being tired of his stay.",
+      "excerpt": "I have spared neither money nor trouble to make his stay at Paris agreeable and useful to him. He has been there eleven months, during which he has not given any mark at all of being tired of his stay.",
+      "license": "Public domain",
+      "source_url": "https://www.gutenberg.org/cache/epub/73429/pg73429.txt",
+      "source_title": "Bougainville, A Voyage Round the World, trans. J. R. Forster (1772)"
+     },
+     "confidence": "certain"
+    },
+    {
+     "text": "Though Aotourou could barely speak a few words of French, he went out alone every day and never lost his way in Paris; he paid fair prices, and the only spectacle that pleased him was the opera, where he bought his own ticket and sat behind the boxes.",
+     "evidence": {
+      "quote": "However, though Aotourou could hardly blabber out some words of our language, yet he went out by himself every day, and passed through the whole town without once missing or losing his way. He often made some purchases, and hardly ever paid for things beyond their real value. The only shew which pleased him, was the opera, for he was excessively fond of dancing. He knew perfectly well upon what days this kind of entertainment was played; he went thither by himself, paid at the door the same as every body else, and his favourite place was in the galleries behind the boxes",
+      "excerpt": "However, though Aotourou could hardly blabber out some words of our language, yet he went out by himself every day, and passed through the whole town without once missing or losing his way. He often made some purchases, and hardly ever paid for things beyond their real value. The only shew which pleased him, was the opera, for he was excessively fond of dancing. He knew perfectly well upon what days this kind of entertainment was played; he went thither by himself, paid at the door the same as every body else, and his favourite place was in the galleries behind the boxes",
+      "license": "Public domain",
+      "source_url": "https://www.gutenberg.org/cache/epub/73429/pg73429.txt",
+      "source_title": "Bougainville, A Voyage Round the World, trans. J. R. Forster (1772)"
+     },
+     "confidence": "certain"
+    },
+    {
+     "text": "Aotourou was particularly attached to the duchess of Choiseul, who loaded him with favours, and he valued her concern and friendship more than presents.",
+     "evidence": {
+      "quote": "He was particularly attached to the duchess of Choiseul, who has loaded him with favours, and especially shewed marks of concern and friendship for him, to which he was infinitely more sensible than to presents.",
+      "excerpt": "He was particularly attached to the duchess of Choiseul, who has loaded him with favours, and especially shewed marks of concern and friendship for him, to which he was infinitely more sensible than to presents.",
+      "license": "Public domain",
+      "source_url": "https://www.gutenberg.org/cache/epub/73429/pg73429.txt",
+      "source_title": "Bougainville, A Voyage Round the World, trans. J. R. Forster (1772)"
+     },
+     "confidence": "certain"
+    },
+    {
+     "text": "Aotourou was accused of having been taken from his homeland against his will, and Bougainville defended himself, insisting that Aotourou had volunteered and had not expected so long a voyage.",
+     "evidence": {
+      "quote": "I shall conclude this chapter in exculpating myself, for people oblige me to use this word, for having profited of the good will of Aotourou, and taken him on a voyage, which he certainly did not expect to be of such a length",
+      "excerpt": "I shall conclude this chapter in exculpating myself, for people oblige me to use this word, for having profited of the good will of Aotourou, and taken him on a voyage, which he certainly did not expect to be of such a length",
+      "license": "Public domain",
+      "source_url": "https://www.gutenberg.org/cache/epub/73429/pg73429.txt",
+      "source_title": "Bougainville, A Voyage Round the World, trans. J. R. Forster (1772)"
+     },
+     "confidence": "certain"
+    },
+    {
+     "text": "During the summer of 1769 Aotourou was introduced into Parisian high society, meeting Louis XV and Denis Diderot.",
+     "evidence": {
+      "quote": "During the summer of 1769, Ahutoru was introduced in the high society, notably meeting Louis XV and Denis Diderot.",
+      "excerpt": "During the summer of 1769, Ahutoru was introduced in the high society, notably meeting Louis XV and Denis Diderot.",
+      "license": "CC BY-SA 4.0",
+      "source_url": "https://en.wikipedia.org/wiki/Ahutoru",
+      "source_title": "Wikipedia, 'Ahutoru' (CC BY-SA)"
+     },
+     "confidence": "certain"
+    },
+    {
+     "text": "Denis Diderot, who had met Aotourou, later wrote the Supplement au voyage de Bougainville (1772; published 1796), which dramatised the encounter by giving a Tahitian elder a speech in which he warns that the French have brought the title of future slavery to the island; the words are Diderot's invention, not a Tahitian's record.",
+     "evidence": {
+      "quote": "Nous sommes libres ; et voilà que tu as enfoui dans notre terre le titre de notre futur esclavage.",
+      "excerpt": "Nous sommes libres ; et voilà que tu as enfoui dans notre terre le titre de notre futur esclavage.",
+      "license": "Public domain",
+      "source_url": "https://fr.wikisource.org/wiki/Suppl%C3%A9ment_au_voyage_de_Bougainville",
+      "source_title": "Diderot, Supplement au voyage de Bougainville, Oeuvres completes, ed. Assezat, II (1875)"
+     },
+     "confidence": "certain"
+    }
+   ],
+   "latitude": 48.8566,
+   "date_note": "Bougainville and Aotourou went straight from Saint-Malo to Versailles. Aotourou remained in and around Paris for about eleven months, leaving in March 1770.",
+   "longitude": 2.3522,
+   "confidence": "certain",
+   "arrival_date": "1769-03",
+   "place_modern": "Paris, France",
+   "place_historical": "Paris"
+  },
+  {
+   "seq": 6,
+   "claims": [
+    {
+     "text": "Aotourou left Paris in March 1770 and embarked at La Rochelle on the Brisson, bound for the Isle de France.",
+     "evidence": {
+      "quote": "He left Paris in March, 1770, and embarked at Rochelle, on board the Brisson, which was to carry him to the Isle de France.",
+      "excerpt": "He left Paris in March, 1770, and embarked at Rochelle, on board the Brisson, which was to carry him to the Isle de France.",
+      "license": "Public domain",
+      "source_url": "https://www.gutenberg.org/cache/epub/73429/pg73429.txt",
+      "source_title": "Bougainville, A Voyage Round the World, trans. J. R. Forster (1772)"
+     },
+     "confidence": "certain"
+    },
+    {
+     "text": "Bougainville contributed thirty-six thousand francs, a third of his whole fortune, toward the ship meant to carry Aotourou home; the duchess of Choiseul gave money to bring tools, seeds and cattle to Tahiti.",
+     "evidence": {
+      "quote": "I have given a very minute account of the course that must be taken in order to go thither, and thirty-six thousand francs, (about fifteen hundred pounds sterling) which is the third part of my whole fortune, towards the equipment of the ship intended for this navigation. The duchess of Choiseul has been so humane as to consecrate a sum of money for bringing to Taiti a great number of the most necessary tools, a quantity of seeds, and a number of cattle",
+      "excerpt": "I have given a very minute account of the course that must be taken in order to go thither, and thirty-six thousand francs, (about fifteen hundred pounds sterling) which is the third part of my whole fortune, towards the equipment of the ship intended for this navigation. The duchess of Choiseul has been so humane as to consecrate a sum of money for bringing to Taiti a great number of the most necessary tools, a quantity of seeds, and a number of cattle",
+      "license": "Public domain",
+      "source_url": "https://www.gutenberg.org/cache/epub/73429/pg73429.txt",
+      "source_title": "Bougainville, A Voyage Round the World, trans. J. R. Forster (1772)"
+     },
+     "confidence": "certain"
+    },
+    {
+     "text": "Bougainville feared the return voyage might prove fatal to Aotourou.",
+     "evidence": {
+      "quote": "Would to God that the necessity and the zeal which inspired us, may not prove fatal to the bold Aotourou!",
+      "excerpt": "Would to God that the necessity and the zeal which inspired us, may not prove fatal to the bold Aotourou!",
+      "license": "Public domain",
+      "source_url": "https://www.gutenberg.org/cache/epub/73429/pg73429.txt",
+      "source_title": "Bougainville, A Voyage Round the World, trans. J. R. Forster (1772)"
+     },
+     "confidence": "certain"
+    }
+   ],
+   "latitude": 46.16,
+   "date_note": "Aotourou left Paris in late February 1770 and embarked at La Rochelle (the port served by Rochefort) on the Brisson in the spring of that year.",
+   "longitude": -1.15,
+   "confidence": "certain",
+   "arrival_date": "1770-03",
+   "place_modern": "La Rochelle, France",
+   "place_historical": "Rochelle"
+  },
+  {
+   "seq": 7,
+   "claims": [
+    {
+     "text": "Aotourou arrived at Port-Louis on 23 October 1770, was hosted there by the intendant Pierre Poivre, and met Bernardin de Saint-Pierre.",
+     "evidence": {
+      "quote": "Brisson arrived there on 23 October. At Isle de France, Ahutoru was hosted by Poivre, and met Bernardin de Saint-Pierre",
+      "excerpt": "Brisson arrived there on 23 October. At Isle de France, Ahutoru was hosted by Poivre, and met Bernardin de Saint-Pierre",
+      "license": "CC BY-SA 4.0",
+      "source_url": "https://en.wikipedia.org/wiki/Ahutoru",
+      "source_title": "Wikipedia, 'Ahutoru' (CC BY-SA)"
+     },
+     "confidence": "certain"
+    }
+   ],
+   "latitude": -20.1609,
+   "date_note": "The Brisson arrived at Port-Louis on 23 October 1770. Aotourou stayed on the Isle de France for about a year before being sent onward.",
+   "longitude": 57.5012,
+   "confidence": "certain",
+   "arrival_date": "1770-10-23",
+   "place_modern": "Port-Louis, Mauritius",
+   "place_historical": "Isle de France"
+  },
+  {
+   "seq": 8,
+   "claims": [
+    {
+     "text": "Aotourou died of smallpox at Fort Dauphin in Madagascar on the evening of 6 November 1771, while being carried toward Tahiti.",
+     "evidence": {
+      "quote": "Marion continued on to Madagascar, but Ahutoru died at Fort Dauphin in Madagascar (now Tôlanaro) in the evening of 6 November 1771.",
+      "excerpt": "Marion continued on to Madagascar, but Ahutoru died at Fort Dauphin in Madagascar (now Tôlanaro) in the evening of 6 November 1771.",
+      "license": "CC BY-SA 4.0",
+      "source_url": "https://en.wikipedia.org/wiki/Ahutoru",
+      "source_title": "Wikipedia, 'Ahutoru' (CC BY-SA)"
+     },
+     "confidence": "certain"
+    },
+    {
+     "text": "Aotourou was buried at sea with his clothes and personal effects and given a Christian ceremony.",
+     "evidence": {
+      "quote": "Ahutoru was buried at sea with his clothes and personal effects, and given a Christian ceremony.",
+      "excerpt": "Ahutoru was buried at sea with his clothes and personal effects, and given a Christian ceremony.",
+      "license": "CC BY-SA 4.0",
+      "source_url": "https://en.wikipedia.org/wiki/Ahutoru",
+      "source_title": "Wikipedia, 'Ahutoru' (CC BY-SA)"
+     },
+     "confidence": "certain"
+    }
+   ],
+   "latitude": -25.0325,
+   "date_note": "Aotourou sailed from the Isle de France on 18 October 1771 aboard the Mascarin under Marion Dufresne. He fell ill with smallpox at Saint-Denis on the Ile de Bourbon and died at Fort Dauphin, Madagascar, on the evening of 6 November 1771.",
+   "longitude": 46.9982,
+   "confidence": "certain",
+   "arrival_date": "1771-11-06",
+   "place_modern": "Tolanaro (Fort Dauphin), Madagascar",
+   "place_historical": "Fort Dauphin"
+  }
+ ]
+}
