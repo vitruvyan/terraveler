@@ -1,0 +1,92 @@
+{
+ "_fixture": "archive.org/metadata response fetched 2026-11-28; files trimmed to text derivatives",
+ "files": [
+  {
+   "format": "EPUB",
+   "name": "lettersofcorts02cortuoft.epub"
+  },
+  {
+   "format": "Text PDF",
+   "name": "lettersofcorts02cortuoft.pdf"
+  },
+  {
+   "format": "chOCR",
+   "name": "lettersofcorts02cortuoft_chocr.html.gz"
+  },
+  {
+   "format": "DjVuTXT",
+   "name": "lettersofcorts02cortuoft_djvu.txt"
+  },
+  {
+   "format": "Djvu XML",
+   "name": "lettersofcorts02cortuoft_djvu.xml"
+  },
+  {
+   "format": "hOCR",
+   "name": "lettersofcorts02cortuoft_hocr.html"
+  }
+ ],
+ "metadata": {
+  "addeddate": "2008-01-10 01:06:58",
+  "associated-names": "MacNutt, Francis Augustus, 1863-1927",
+  "backup_location": "ia903601_18",
+  "bookplateleaf": "0005",
+  "call_number": "AEN-0068",
+  "camera": "1Ds",
+  "collection": [
+   "robarts",
+   "toronto",
+   "university_of_toronto"
+  ],
+  "contributor": "Robarts - University of Toronto",
+  "copyright-evidence": "Evidence reported by AlexAitken for item lettersofcorts02cortuoft on January 10, 2008: visible notice of copyright; stated date is 1908.",
+  "copyright-evidence-date": "20080110010649",
+  "copyright-evidence-operator": "AlexAitken",
+  "copyright-region": "US",
+  "creator": [
+   "Cortés, Hernán, 1485-1547",
+   "MacNutt, Francis Augustus, 1863-1927"
+  ],
+  "curation": "[curator]marcus@archive.org[/curator][date]20080214033750[/date][state]approved[/state]",
+  "date": "1908",
+  "description": "26",
+  "external-identifier": "urn:oclc:record:848252219",
+  "filesxml": [
+   "Sun Mar 7 2:20:59 UTC 2010",
+   "Fri Dec 25 1:50:55 UTC 2020"
+  ],
+  "foldoutcount": "0",
+  "identifier": "lettersofcorts02cortuoft",
+  "identifier-access": "http://www.archive.org/details/lettersofcorts02cortuoft",
+  "identifier-ark": "ark:/13960/t3416xf7v",
+  "imagecount": "406",
+  "language": "eng",
+  "lcamid": "330835",
+  "mediatype": "texts",
+  "ocr_converted": "abbyy-to-hocr 1.1.37",
+  "ocr_module_version": "0.0.21",
+  "openlibrary_edition": "OL7041660M",
+  "openlibrary_work": "OL3069682W",
+  "operator": "scanner-august-bourre@archive.org",
+  "page_number_confidence": "99",
+  "page_number_module_version": "1.0.3",
+  "pdf_module_version": "0.0.23",
+  "possible-copyright-status": "NOT_IN_COPYRIGHT",
+  "ppi": "500",
+  "publicdate": "2008-01-10 01:09:24",
+  "publisher": "New York : Putnam",
+  "rcamid": "319804",
+  "repub_state": "4",
+  "scandate": "20080110030714",
+  "scanner": "ias6",
+  "scanningcenter": "uoft",
+  "sponsor": "MSN",
+  "sponsordate": "20080131",
+  "subject": "Mexico -- History",
+  "title": "Letters of Cortés : five letters of relation to the Emperor Charles V",
+  "updatedate": "2008-01-10 01:06:56",
+  "updater": "AlexAitken",
+  "uploader": "alexaitken@archive.org",
+  "volume": "2"
+ }
+}

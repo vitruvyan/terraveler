@@ -1,0 +1,42 @@
+{
+ "_fixture": "archive.org/metadata response fetched 2026-11-28; files trimmed to text derivatives",
+ "files": [
+  {
+   "format": "Text PDF",
+   "name": "pli.kerala.rare.27987.pdf"
+  },
+  {
+   "format": "DjVuTXT",
+   "name": "pli.kerala.rare.27987_djvu.txt"
+  },
+  {
+   "format": "Djvu XML",
+   "name": "pli.kerala.rare.27987_djvu.xml"
+  }
+ ],
+ "metadata": {
+  "addeddate": "2018-09-04 18:41:14",
+  "backup_location": "ia906801_21",
+  "collection": [
+   "digitallibraryindia",
+   "JaiGyan"
+  ],
+  "contributor": "Kerala State Library",
+  "creator": "Ibn Battuta",
+  "date": "1929",
+  "description": "<p>Pages: 421</p><p> Denison Ross (Ed.) ; Eileen Power (Tr.) Gibb, H R A (Com.)</p>",
+  "identifier": "pli.kerala.rare.27987",
+  "identifier-access": "http://archive.org/details/pli.kerala.rare.27987",
+  "identifier-ark": "ark:/13960/t8vb5b72b",
+  "imagecount": "422",
+  "language": "eng",
+  "mediatype": "texts",
+  "ocr": "ABBYY FineReader 11.0 (Extended OCR)",
+  "publicdate": "2018-09-04 18:41:14",
+  "publisher": "George Routledge & Sons Ltd, London",
+  "scanner": "Internet Archive Python library 1.8.1",
+  "subject": "Kerala State Library",
+  "title": " Travels in Asia and Africa-1325-1354",
+  "uploader": "carl@media.org"
+ }
+}

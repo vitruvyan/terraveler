@@ -1,0 +1,111 @@
+{
+ "_fixture": "archive.org/metadata response fetched 2026-11-28; files trimmed to text derivatives",
+ "files": [
+  {
+   "format": "EPUB",
+   "name": "travelsininter00park.epub"
+  },
+  {
+   "format": "Text PDF",
+   "name": "travelsininter00park.pdf"
+  },
+  {
+   "format": "Grayscale PDF",
+   "name": "travelsininter00park_bw.pdf"
+  },
+  {
+   "format": "chOCR",
+   "name": "travelsininter00park_chocr.html.gz"
+  },
+  {
+   "format": "DjVuTXT",
+   "name": "travelsininter00park_djvu.txt"
+  },
+  {
+   "format": "Djvu XML",
+   "name": "travelsininter00park_djvu.xml"
+  },
+  {
+   "format": "hOCR",
+   "name": "travelsininter00park_hocr.html"
+  }
+ ],
+ "metadata": {
+  "addeddate": "2015-04-06 15:07:29.903256",
+  "associated-names": "Rennell, James, 1742-1830; Association for Promoting the Discovery of the Interior Parts of Africa; Russell E. Train Africana Collection (Smithsonian Institution. Libraries)",
+  "backup_location": "ia905303_27",
+  "call_number": "39088012038204",
+  "camera": "Canon EOS 5D Mark II",
+  "collection": "biodiversity",
+  "contributor": "Smithsonian Libraries",
+  "creator": [
+   "Park, Mungo, 1771-1806",
+   "Rennell, James, 1742-1830",
+   "Association for Promoting the Discovery of the Interior Parts of Africa",
+   "Russell E. Train Africana Collection (Smithsonian Institution. Libraries) DSI"
+  ],
+  "date": "1799",
+  "description": [
+   "\"Subscribers' names\"--P. [xxi]-xxviii in 1st pagination sequence",
+   "\"A Vocabulary of the Mandingo language\"--P. [365]-371",
+   "\"A Negro song, from Mr. Park's travels\" (with music)\"--[6] p. of 3rd pagination sequence",
+   "\"Geographical illustrations of Mr. Park's journey\"--P. [i]-xcii in last pagination sequence",
+   "Some of the maps are hand-colored",
+   "Signatures: [A]p2 sa-cp4 sB-2Zp4 s3Ap2 s3Bp4 schip4s(-chi4), p2sa-lp4 smp2s",
+   "Includes bibliographical references",
+   "extracted picklist",
+   "SCNHRB copy 39088012038204 has bookplate: Smithsonian Institution Libraries. The Russell E. Train Africana Collection",
+   "SCNHRB copy bound in tree calf with gilt roll at edges; gilt decorated spine, red leather spine label with gilt lettering; marbled endpapers"
+  ],
+  "external-identifier": "urn:oclc:record:1126077971",
+  "filesxml": "Sat Dec 26 13:45:55 UTC 2020",
+  "foldout-operator": "associate-daniel-euphrat@archive.org",
+  "foldout_seconds": "1279524",
+  "foldoutcount": "1",
+  "identifier": "travelsininter00park",
+  "identifier-access": "http://archive.org/details/travelsininter00park",
+  "identifier-ark": "ark:/13960/t06x2rn29",
+  "identifier-bib": "39088012038204",
+  "imagecount": "540",
+  "invoice": "29",
+  "language": "eng",
+  "mediatype": "texts",
+  "notes": "No copyright page found. Some plate text cropped at gutter.",
+  "oclc-id": "6083726",
+  "ocr": "tesseract 5.3.0-6-g76ae",
+  "ocr_detected_lang": "en",
+  "ocr_detected_lang_conf": "1.0000",
+  "ocr_detected_script": "Latin",
+  "ocr_detected_script_conf": "0.9520",
+  "ocr_module_version": "0.0.21",
+  "ocr_parameters": "-l eng",
+  "operator": "associate-daniel-euphrat@archive.org",
+  "page-progression": "lr",
+  "page_number_confidence": "63",
+  "page_number_module_version": "1.0.3",
+  "pdf_module_version": "0.0.23",
+  "possible-copyright-status": "Not in copyright. The BHL knows of no copyright restrictions on this item.",
+  "ppi": "350",
+  "publicdate": "2015-04-06 15:07:32",
+  "publisher": "London : Printed by W. Bulmer and Co. ... for the Author; and sold by G. and W. Nicol ...",
+  "repub_state": "4",
+  "republisher": "associate-daniel-euphrat@archive.org",
+  "republisher_date": "20150421131906",
+  "republisher_operator": "associate-daniel-euphrat@archive.org",
+  "scandate": "20150406152358",
+  "scanfee": "100",
+  "scanner": "scribe1.washingtondc.archive.org",
+  "scanningcenter": "washingtondc",
+  "sponsor": "Biodiversity Heritage Library",
+  "sponsordate": "20150430",
+  "subject": [
+   "Park, Mungo, 1771-1806",
+   "Mandingo language"
+  ],
+  "title": "Travels in the interior districts of Africa : performed under the direction and patronage of the African Association, in the years 1795, 1796, and 1797",
+  "title_id": "784089",
+  "updatedate": "2015-04-06 15:07:27",
+  "updater": "associate-daniel-euphrat",
+  "uploader": "associate-daniel-euphrat@archive.org"
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "_fixture": "archive.org/metadata response fetched 2026-11-28; files trimmed to text derivatives",
+ "files": [
+  {
+   "format": "Text PDF",
+   "name": "reportsondiscove00markrich.pdf"
+  },
+  {
+   "format": "Grayscale PDF",
+   "name": "reportsondiscove00markrich_bw.pdf"
+  },
+  {
+   "format": "chOCR",
+   "name": "reportsondiscove00markrich_chocr.html.gz"
+  },
+  {
+   "format": "DjVuTXT",
+   "name": "reportsondiscove00markrich_djvu.txt"
+  },
+  {
+   "format": "Djvu XML",
+   "name": "reportsondiscove00markrich_djvu.xml"
+  },
+  {
+   "format": "hOCR",
+   "name": "reportsondiscove00markrich_hocr.html"
+  }
+ ],
+ "metadata": {
+  "addeddate": "2008-06-11 20:03:51",
+  "associated-names": "Markham, Clements R. (Clements Robert), Sir, 1830-1916; Xerez, Francisco de, b. 1500; Estete, Miguel de; Pizarro, Hernando, d. 1578; Sancho, Pedro",
+  "backup_location": "ia903602_2",
+  "call_number": "nrlf_ucb:GLAD-151175971",
+  "camera": "Canon 5D",
+  "collection": [
+   "cdl",
+   "americana"
+  ],
+  "collection-library": "nrlf_ucb",
+  "contributor": "University of California Libraries",
+  "copyright-evidence": "Evidence reported by MarkGraves for item reportsondiscove00markrich on June 11, 2008: no visible notice of copyright; exact publication date unknown.",
+  "copyright-evidence-date": "20080611200346",
+  "copyright-evidence-operator": "MarkGraves",
+  "copyright-region": "US",
+  "creator": [
+   "Markham, Clements R. (Clements Robert), Sir, 1830-1916",
+   "Xerez, Francisco de, b. 1500",
+   "Estete, Miguel de",
+   "Pizarro, Hernando, d. 1578",
+   "Sancho, Pedro"
+  ],
+  "curatestate": "approved",
+  "curation": "[curator]julie@archive.org[/curator][date]20080721224048[/date][state]approved[/state]",
+  "date": "1872",
+  "description": "I. Report of Francisco de Xeres, secretary to Francisco Pizarro -- II. Report of Miguel de Astete on the expedition to Pachacamac -- III. Letter of Hernando Pizarro to the royal Audience of Santo Domingo -- IV. Report of Pedro Sancho on the partition of the ransom of Atahuallpa",
+  "external-identifier": "urn:oclc:record:1052524024",
+  "filesxml": [
+   "Sat Dec 26 0:38:07 UTC 2020",
+   "Fri Jan 1 1:59:10 UTC 2021"
+  ],
+  "foldoutcount": "0",
+  "identifier": "reportsondiscove00markrich",
+  "identifier-access": "http://www.archive.org/details/reportsondiscove00markrich",
+  "identifier-ark": "ark:/13960/t9g45b495",
+  "identifier-bib": "GLAD-151175971",
+  "imagecount": "180",
+  "language": "eng",
+  "lccn": "05040439",
+  "mediatype": "texts",
+  "oclc-id": "5302736",
+  "ocr_converted": "abbyy-to-hocr 1.1.37",
+  "ocr_module_version": "0.0.21",
+  "openlibrary_edition": "OL13500379M",
+  "openlibrary_work": "OL16778633W",
+  "operator": "scanner-james-norton@archive.org",
+  "page_number_confidence": "99",
+  "page_number_module_version": "1.0.3",
+  "possible-copyright-status": "NOT_IN_COPYRIGHT",
+  "ppi": "400",
+  "publicdate": "2008-06-11 20:03:58",
+  "publisher": "London : Printed for the Hakluyt Society",
+  "repub_state": "4",
+  "scandate": "20080612211809",
+  "scanfactors": "0",
+  "scanner": "scribe7.rich.archive.org",
+  "scanningcenter": "rich",
+  "sponsor": "MSN",
+  "sponsordate": "20080630",
+  "subject": "Peru -- History Conquest, 1522-1548",
+  "title": "Reports on the discovery of Peru",
+  "updatedate": "2008-06-11 20:03:49",
+  "updater": "MarkGraves",
+  "uploader": "markg@archive.org"
+ }
+}

@@ -1,0 +1,92 @@
+{
+ "_fixture": "archive.org/metadata response fetched 2026-11-28; files trimmed to text derivatives",
+ "files": [
+  {
+   "format": "EPUB",
+   "name": "travelsofmarcopo92polo.epub"
+  },
+  {
+   "format": "Text PDF",
+   "name": "travelsofmarcopo92polo.pdf"
+  },
+  {
+   "format": "chOCR",
+   "name": "travelsofmarcopo92polo_chocr.html.gz"
+  },
+  {
+   "format": "DjVuTXT",
+   "name": "travelsofmarcopo92polo_djvu.txt"
+  },
+  {
+   "format": "Djvu XML",
+   "name": "travelsofmarcopo92polo_djvu.xml"
+  },
+  {
+   "format": "hOCR",
+   "name": "travelsofmarcopo92polo_hocr.html"
+  }
+ ],
+ "metadata": {
+  "addeddate": "2009-01-09 18:57:33",
+  "associated-names": "Wright, Thomas, 1810-1877; Marsden, William, 1754-1836",
+  "backup_location": "ia903602_23",
+  "call_number": "01934184",
+  "camera": "Canon 5D",
+  "collection": [
+   "uconn_libraries",
+   "blc",
+   "americana"
+  ],
+  "contributor": "University of Connecticut Libraries",
+  "creator": [
+   "Polo, Marco, 1254-1323?",
+   "Wright, Thomas, 1810-1877",
+   "Marsden, William, 1754-1836"
+  ],
+  "curation": "[curator]julie@archive.org[/curator][date]20090220210806[/date][state]approved[/state]",
+  "date": "1892",
+  "description": "xviii, 508 p. ; 19 cm",
+  "external-identifier": "urn:oclc:record:1157938389",
+  "filesxml": [
+   "Sat Dec 26 13:47:11 UTC 2020",
+   "Fri Jan 1 2:55:08 UTC 2021"
+  ],
+  "foldoutcount": "0",
+  "identifier": "travelsofmarcopo92polo",
+  "identifier-access": "http://www.archive.org/details/travelsofmarcopo92polo",
+  "identifier-ark": "ark:/13960/t3708bz7w",
+  "imagecount": "562",
+  "language": "eng",
+  "mediatype": "texts",
+  "oclc-id": "1934184",
+  "ocr": "ABBYY FineReader 8.0",
+  "ocr_converted": "abbyy-to-hocr 1.1.11",
+  "ocr_module_version": "0.0.14",
+  "openlibrary_edition": "OL23349714M",
+  "openlibrary_work": "OL15584860W",
+  "operator": "scanner-laura-bradford@archive.org",
+  "page_number_confidence": "99",
+  "page_number_module_version": "1.0.5",
+  "pdf_degraded": "invalid-jp2-headers",
+  "pdf_module_version": "0.0.25",
+  "possible-copyright-status": "NOT_IN_COPYRIGHT",
+  "ppi": "500",
+  "publicdate": "2009-01-09 18:58:07",
+  "publisher": "London : G. Bell & Sons",
+  "repub_state": "4",
+  "scandate": "20090115152040",
+  "scanfactors": "2",
+  "scanner": "scribe6.boston.archive.org",
+  "scanningcenter": "boston",
+  "sponsor": "University of Connecticut Libraries",
+  "sponsordate": "20090131",
+  "subject": [
+   "Voyages and travels",
+   "Mongols"
+  ],
+  "title": "The travels of Marco Polo, the Venetian : the translation of Marsden revised, with a selection of his notes",
+  "updatedate": "2009-01-09 18:57:31",
+  "updater": "tricia-gray@archive.org",
+  "uploader": "tricia-gray@archive.org"
+ }
+}

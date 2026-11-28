@@ -1,0 +1,101 @@
+{
+ "_fixture": "archive.org/metadata response fetched 2026-11-28; files trimmed to text derivatives",
+ "files": [
+  {
+   "format": "EPUB",
+   "name": "worldencompassed16drak.epub"
+  },
+  {
+   "format": "Text PDF",
+   "name": "worldencompassed16drak.pdf"
+  },
+  {
+   "format": "Grayscale PDF",
+   "name": "worldencompassed16drak_bw.pdf"
+  },
+  {
+   "format": "chOCR",
+   "name": "worldencompassed16drak_chocr.html.gz"
+  },
+  {
+   "format": "DjVuTXT",
+   "name": "worldencompassed16drak_djvu.txt"
+  },
+  {
+   "format": "Djvu XML",
+   "name": "worldencompassed16drak_djvu.xml"
+  },
+  {
+   "format": "hOCR",
+   "name": "worldencompassed16drak_hocr.html"
+  }
+ ],
+ "metadata": {
+  "addeddate": "2009-04-10 13:04:24",
+  "associated-names": "Fletcher, Francis, 16th cent; Vaux, W. S. W. (Williams Sandys Wright), 1818-1885; Cooke, John; Pretty, Francis; Silva, Nuno da; Cliffe, Edward; Vaz, Lopo",
+  "backup_location": "ia903602_35",
+  "call_number": "31735059609432",
+  "camera": "Canon 5D",
+  "collection": [
+   "university_pittsburgh",
+   "americana"
+  ],
+  "contributor": "University of Pittsburgh Library System",
+  "creator": [
+   "Drake, Francis, Sir, d. 1637",
+   "Fletcher, Francis, 16th cent",
+   "Vaux, W. S. W. (Williams Sandys Wright), 1818-1885",
+   "Cooke, John",
+   "Pretty, Francis",
+   "Silva, Nuno da",
+   "Cliffe, Edward",
+   "Vaz, Lopo"
+  ],
+  "curation": "[curator]callie@archive.org[/curator][date]20090415135819[/date][state]approved[/state]",
+  "date": "1854",
+  "description": [
+   "Compiled by Francis Drake, nephew of the admiral",
+   "Includes index",
+   "Reprint of the original edition, London, 1628"
+  ],
+  "external-identifier": "urn:oclc:record:1158494782",
+  "filesxml": "Sat Dec 26 19:45:37 UTC 2020",
+  "foldoutcount": "1",
+  "identifier": "worldencompassed16drak",
+  "identifier-access": "http://www.archive.org/details/worldencompassed16drak",
+  "identifier-ark": "ark:/13960/t3jw8r36x",
+  "imagecount": "366",
+  "language": "eng",
+  "lccn": "05040269",
+  "mediatype": "texts",
+  "oclc-id": "1549965",
+  "ocr_converted": "abbyy-to-hocr 1.1.37",
+  "ocr_module_version": "0.0.21",
+  "openlibrary_edition": "OL23362244M",
+  "openlibrary_work": "OL6425699W",
+  "operator": "scanner-al-hadley@archive.org",
+  "page-progression": "lr",
+  "page_number_confidence": "100",
+  "page_number_module_version": "1.0.3",
+  "possible-copyright-status": "NOT_IN_COPYRIGHT",
+  "ppi": "500",
+  "publicdate": "2009-04-10 13:04:29",
+  "publisher": "London : Printed for the Hakluyt Society",
+  "repub_state": "4",
+  "scandate": "20090413150600",
+  "scanfactors": "7",
+  "scanner": "scribe4.indiana.archive.org",
+  "scanningcenter": "indiana",
+  "sponsor": "Lyrasis Members and Sloan Foundation",
+  "sponsordate": "20090430",
+  "subject": [
+   "Drake, Francis, Sir 1540?-1596",
+   "Voyages around the world"
+  ],
+  "title": "The world encompassed by Sir Francis Drake : being his next voyage to that to Nombre de Dios ; collated with an unpublished manuscript of Francis Fletcher, chaplain to the expedition ; with appendices illustrative of the same voyage, and introduction",
+  "updatedate": "2009-04-10 13:04:21",
+  "updater": "CallieLamkin",
+  "uploader": "callie@archive.org",
+  "volume": "no.16"
+ }
+}
