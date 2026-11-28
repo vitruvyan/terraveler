@@ -558,15 +558,13 @@ VOYAGE_SOURCES = {
              "source_url": "https://archive.org/details/chronologicalhis03burn",
              "license": "Public domain",
              "contributors": [["James Burney", 1821]]},
-            {"kind": "gutenberg", "tier": "translation", "lang": "en",
-             "title": "Early Australian Voyages: Pelsart, Tasman, Dampier (ed. J. Pinkerton)",
-             "url": "https://www.gutenberg.org/cache/epub/2660/pg2660.txt",
-             "source_url": "https://www.gutenberg.org/ebooks/2660",
-             "license": "Public domain",
-             # Header of the ebook: "by John Pinkerton, et al, Edited by Henry
-             # Morley", transcribed from the 1886 Cassell edition. Pinkerton
-             # 1758-1826 and Morley 1822-1894: Oxford DNB entries of both.
-             "contributors": [["John Pinkerton", 1826], ["Henry Morley", 1894]]},
+            # Deferred (editor, 2026-11-28): Pinkerton/Morley, Early Australian
+            # Voyages, Gutenberg #2660 (Pinkerton 1758-1826, Morley 1822-1894,
+            # Oxford DNB; EU-clear). gutenberg.org was down for the whole day
+            # (503, then 404 on /), and corpus_plan --write refuses a pack with
+            # a refused row. Four other English translations cover the voyage.
+            # Re-add this entry once Gutenberg serves again; the voyage then
+            # needs a re-ingest with --wipe.
             {"kind": "archive", "tier": "translation", "lang": "en",
              "title": "R. McNab — From Tasman to Marsden: A History of Northern New Zealand from 1642 to 1818 (1914)",
              "url": "https://archive.org/download/fromtasmantomars00mcna/fromtasmantomars00mcna_djvu.txt",
