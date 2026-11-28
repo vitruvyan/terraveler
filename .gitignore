@@ -8,6 +8,7 @@
 .env*.local
 *.swp
 *.gpg
+.outreach/
 .vercel
 *.tsbuildinfo
 next-env.d.ts

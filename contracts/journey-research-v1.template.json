@@ -1,0 +1,60 @@
+{
+  "id": "journey-research-v1",
+  "version": 1,
+  "language": "en",
+  "purpose": "A fixed journey dossier and bounded work queue; progress is derived, never self-declared.",
+  "sections": [
+    {
+      "id": "scope",
+      "title": "Scope and editorial questions",
+      "requirement": "Define period, actors, main route and branches before combining itineraries."
+    },
+    {
+      "id": "itinerary",
+      "title": "Places, route and branches",
+      "requirement": "Separate source place-names, later identifications and modern reference coordinates."
+    },
+    {
+      "id": "chronology",
+      "title": "Chronology",
+      "requirement": "Distinguish arrivals, departures, durations, document dates and uncertainty."
+    },
+    {
+      "id": "sources",
+      "title": "Sources and testimony",
+      "requirement": "Pin edition, voice, consulted locator, source role, rights and actual access."
+    },
+    {
+      "id": "populations",
+      "title": "Populations and cultural context",
+      "requirement": "Keep encountered people, later regional studies and modern identities distinct."
+    },
+    {
+      "id": "images",
+      "title": "Images and rights",
+      "requirement": "Check one asset, location relevance, date, credit, license and actual retrieval separately."
+    },
+    {
+      "id": "narrative",
+      "title": "Editorial composition",
+      "requirement": "Select independently reviewed fact IDs; preserve pinned gaps and attribution."
+    },
+    {
+      "id": "review",
+      "title": "Review and unresolved questions",
+      "requirement": "Bind conclusions to their evidence and scope. Human publication is a separate gate."
+    }
+  ],
+  "waypoint_contract": "docs/WAYPOINT_RESEARCH_CONTRACT.md",
+  "allowed_actions": [
+    "read_pinned_material",
+    "search_governed_sources",
+    "read_returned_source",
+    "propose_atomic_result",
+    "report_blocker"
+  ],
+  "source_policy": "Reuse the existing source registry and waypoint rights rules. This template adds no hosts, ingestion rights or live adapters. Copyrighted scholarship remains link-only.",
+  "result_policy": "A task delivers one bounded proposal or a documented gap. Independent review is bound to the exact task, input and result digests. A reviewer-approved task is not historical certification of a section.",
+  "publication_policy": "This planning layer cannot publish, authorize publication, mutate the atlas, or purchase research. Use the existing Motus waypoint runner only with separately authorized work and budget.",
+  "state_policy": "Legacy data, collected materials, producer results, independent review and human publication are distinct. No percentage of historical completeness is computed."
+}

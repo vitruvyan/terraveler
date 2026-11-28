@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Icon from "@/components/Icon";
 
 const SEEN_KEY = "tv-welcome-seen";
 const ALWAYS_KEY = "tv-welcome-always";
@@ -53,7 +54,9 @@ export default function WelcomeCartouche() {
 
   return (
     <aside className="welcome-cart" role="dialog" aria-modal="false" aria-label="Welcome to Terraveler">
-      <button className="welcome-x" aria-label="Close invitation" onClick={dismiss}>×</button>
+      <button className="welcome-x" type="button" aria-label="Close invitation" onClick={dismiss}>
+        <Icon name="close" size="var(--step-2)" />
+      </button>
 
       <div className="welcome-copy">
         <div className="welcome-kicker">Welcome to Terraveler</div>

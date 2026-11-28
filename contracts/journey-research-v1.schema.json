@@ -1,0 +1,709 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://www.terraveler.com/contracts/journey-research-v1.schema.json",
+  "title": "Journey research board v1 — private planning, not historical certification",
+  "type": "object",
+  "properties": {
+    "protocol": {
+      "const": "journey-research-board-v1"
+    },
+    "template_id": {
+      "const": "journey-research-v1"
+    },
+    "template_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "schema_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "journey_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,79}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "as_of": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "execution": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "const": "plan-only"
+        },
+        "paid_calls_authorized": {
+          "const": false
+        },
+        "canonical_writes_authorized": {
+          "const": false
+        },
+        "publication_authorized": {
+          "const": false
+        }
+      },
+      "required": [
+        "mode",
+        "paid_calls_authorized",
+        "canonical_writes_authorized",
+        "publication_authorized"
+      ],
+      "additionalProperties": false
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/artifact"
+      },
+      "minItems": 1,
+      "maxItems": 100
+    },
+    "units": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/unit"
+      },
+      "minItems": 1,
+      "maxItems": 200
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/task"
+      },
+      "minItems": 1,
+      "maxItems": 300
+    },
+    "limits": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      },
+      "minItems": 1,
+      "maxItems": 30
+    }
+  },
+  "required": [
+    "protocol",
+    "template_id",
+    "template_sha256",
+    "schema_sha256",
+    "journey_id",
+    "title",
+    "as_of",
+    "execution",
+    "artifacts",
+    "units",
+    "tasks",
+    "limits"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "gap": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,79}$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "cell": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "material_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,79}$"
+          },
+          "minItems": 0,
+          "maxItems": 30,
+          "uniqueItems": true
+        },
+        "gaps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/gap"
+          },
+          "minItems": 0,
+          "maxItems": 16
+        }
+      },
+      "required": [
+        "summary",
+        "material_refs",
+        "gaps"
+      ],
+      "additionalProperties": false
+    },
+    "unit": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,79}$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "journey",
+            "waypoint"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "legacy_id": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sections": {
+          "type": "object",
+          "properties": {
+            "scope": {
+              "$ref": "#/$defs/cell"
+            },
+            "itinerary": {
+              "$ref": "#/$defs/cell"
+            },
+            "chronology": {
+              "$ref": "#/$defs/cell"
+            },
+            "sources": {
+              "$ref": "#/$defs/cell"
+            },
+            "populations": {
+              "$ref": "#/$defs/cell"
+            },
+            "images": {
+              "$ref": "#/$defs/cell"
+            },
+            "narrative": {
+              "$ref": "#/$defs/cell"
+            },
+            "review": {
+              "$ref": "#/$defs/cell"
+            }
+          },
+          "required": [
+            "scope",
+            "itinerary",
+            "chronology",
+            "sources",
+            "populations",
+            "images",
+            "narrative",
+            "review"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "label",
+        "legacy_id",
+        "sections"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "journey"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "legacy_id": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "legacy_id": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "artifact": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,79}$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "legacy-atlas",
+            "private-audit",
+            "operator-source-packet",
+            "reviewed-waypoint-proposal",
+            "task-result",
+            "task-review"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "scope_note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "path",
+        "sha256",
+        "scope_note"
+      ],
+      "additionalProperties": false
+    },
+    "claim": {
+      "type": "object",
+      "properties": {
+        "agent_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,79}$"
+        },
+        "claimed_at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "expires_at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "agent_id",
+        "claimed_at",
+        "expires_at"
+      ],
+      "additionalProperties": false
+    },
+    "task": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,79}$"
+        },
+        "unit_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,79}$"
+        },
+        "section": {
+          "type": "string",
+          "enum": [
+            "scope",
+            "itinerary",
+            "chronology",
+            "sources",
+            "populations",
+            "images",
+            "narrative",
+            "review"
+          ]
+        },
+        "worker_role": {
+          "type": "string",
+          "enum": [
+            "researcher",
+            "human-editor"
+          ]
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "objective": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "input_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,79}$"
+          },
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true
+        },
+        "depends_on": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,79}$"
+          },
+          "minItems": 0,
+          "maxItems": 6,
+          "uniqueItems": true
+        },
+        "allowed_actions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "read_pinned_material",
+              "search_governed_sources",
+              "read_returned_source",
+              "propose_atomic_result",
+              "report_blocker"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 5,
+          "uniqueItems": true
+        },
+        "output_fields": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 8,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z_]{0,49}$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "text",
+              "text-list",
+              "boolean"
+            ]
+          }
+        },
+        "acceptance": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "minItems": 1,
+          "maxItems": 6
+        },
+        "stop_conditions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "minItems": 1,
+          "maxItems": 6
+        },
+        "max_source_reads": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "max_new_facts": {
+          "const": 1
+        },
+        "claim": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/claim"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result_ref": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,79}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "review_ref": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,79}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "unit_id",
+        "section",
+        "worker_role",
+        "priority",
+        "objective",
+        "input_refs",
+        "depends_on",
+        "allowed_actions",
+        "output_fields",
+        "acceptance",
+        "stop_conditions",
+        "max_source_reads",
+        "max_new_facts",
+        "claim",
+        "result_ref",
+        "review_ref"
+      ],
+      "additionalProperties": false
+    },
+    "result": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "journey-task-result-v1"
+        },
+        "journey_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,79}$"
+        },
+        "template_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "schema_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "task_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,79}$"
+        },
+        "task_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "unit_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "dependency_sha256": {
+          "type": "object",
+          "maxProperties": 6,
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "input_sha256": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 3,
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "producer_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,79}$"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "proposal",
+            "documented_gap",
+            "blocked"
+          ]
+        },
+        "output": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 8
+        },
+        "preserved_gap_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,79}$"
+          },
+          "minItems": 0,
+          "maxItems": 30,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "protocol",
+        "journey_id",
+        "template_sha256",
+        "schema_sha256",
+        "task_id",
+        "task_sha256",
+        "unit_sha256",
+        "dependency_sha256",
+        "input_sha256",
+        "producer_id",
+        "outcome",
+        "output",
+        "preserved_gap_ids"
+      ],
+      "additionalProperties": false
+    },
+    "review": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "const": "journey-task-review-v1"
+        },
+        "journey_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,79}$"
+        },
+        "template_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "schema_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "task_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,79}$"
+        },
+        "task_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "unit_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "dependency_sha256": {
+          "type": "object",
+          "maxProperties": 6,
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "input_sha256": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 3,
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "result_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "reviewer_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,79}$"
+        },
+        "reviewer_kind": {
+          "const": "independent-reviewer"
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "approved",
+            "documented_gap",
+            "revise"
+          ]
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000
+        },
+        "preserved_gap_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,79}$"
+          },
+          "minItems": 0,
+          "maxItems": 30,
+          "uniqueItems": true
+        },
+        "human_publication_authorized": {
+          "const": false
+        }
+      },
+      "required": [
+        "protocol",
+        "journey_id",
+        "template_sha256",
+        "schema_sha256",
+        "task_id",
+        "task_sha256",
+        "unit_sha256",
+        "dependency_sha256",
+        "input_sha256",
+        "result_sha256",
+        "reviewer_id",
+        "reviewer_kind",
+        "verdict",
+        "rationale",
+        "preserved_gap_ids",
+        "human_publication_authorized"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

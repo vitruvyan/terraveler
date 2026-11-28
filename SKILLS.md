@@ -16,6 +16,19 @@ Each skill names the subagent tier that should carry it (see SUBAGENTS.md).
 4. **Verify** *(scout)*: `/chat` with a subject question; check the Motus trace in `ingestion_runs`.
 5. **Publish** via the **Desk** — the human authorizes (option-1: corpus auto-publishes with async retract).
 
+## plan-journey-research — expose gaps and assign bounded work
+Follow `docs/JOURNEY_RESEARCH_CONTRACT.md` and its versioned template/schema.
+1. *(scout)* inspect the journey dossier and project its board with
+   `scripts/journey_research.py`; retain legacy identities and explicit gaps.
+2. *(architect)* define one reviewable task with pinned inputs, exact output,
+   acceptance rules, stop conditions and source-read limits. Keep human editorial
+   decisions separate from researcher work.
+3. *(implementer/reviewer)* execute research through the existing waypoint
+   procedure below, then register matching result and independent-review receipts.
+   The board itself only projects state; it grants no source access or spending.
+4. *(reviewer)* check derived progress and unresolved gaps. A closed task does not
+   certify a complete section or authorize publication.
+
 ## research-waypoint — prepare a sourced editorial card
 Follow `docs/WAYPOINT_RESEARCH_CONTRACT.md` and its versioned JSON Schema.
 1. *(scout)* inspect the existing route/source audit, rights, editions, candidate

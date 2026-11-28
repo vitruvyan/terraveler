@@ -1,0 +1,1752 @@
+{
+  "protocol": "journey-research-board-v1",
+  "template_id": "journey-research-v1",
+  "template_sha256": "999f3d38499baaa56ea6e890bf889772c17eb73e1d3541707f728d7182dfa11e",
+  "schema_sha256": "eaf269ff1d74abdf8edf3803558120600d641b0401f186a3a43072f806f3d8a8",
+  "journey_id": "pizarro-1532",
+  "title": "Pizarro — fixed research sections and bounded tasks",
+  "as_of": "2026-10-22",
+  "execution": {
+    "mode": "plan-only",
+    "paid_calls_authorized": false,
+    "canonical_writes_authorized": false,
+    "publication_authorized": false
+  },
+  "artifacts": [
+    {
+      "id": "atlas",
+      "kind": "legacy-atlas",
+      "path": "data/pizarro-1532.json",
+      "sha256": "05121145f2ff647eca1e046d5d2cd5e2693a0d3c2e2753a65ce1177432b47edf",
+      "scope_note": "Existing 17-row atlas; no retrospective research-contract certification."
+    },
+    {
+      "id": "route-audit",
+      "kind": "private-audit",
+      "path": "out/content-swarm/pizarro-route-audit.json",
+      "sha256": "c4d29666a222bc1ce46db6783356deea64b8d2432568b2f936725062617bfc70",
+      "scope_note": "Audit of all legacy rows; recommendations, not an approved replacement route."
+    },
+    {
+      "id": "route-proposal",
+      "kind": "private-audit",
+      "path": "out/content-swarm/pizarro-route-replacement.json",
+      "sha256": "b197e32b507414ebbf860989b16e1e09addfb618d4fbd05f9f8d376d016a3f73",
+      "scope_note": "Private proposed main route; uncertain historical and modern location bindings remain."
+    },
+    {
+      "id": "supplementary",
+      "kind": "private-audit",
+      "path": "out/content-swarm/pizarro-missing-stages-evidence.json",
+      "sha256": "04307c46722633d5920b0b387d220e0c38b278f36f25d8270a1474d6a800f6ad",
+      "scope_note": "Indexed supplementary places and branches; not verified coordinates or a complete itinerary."
+    },
+    {
+      "id": "media-study-audit",
+      "kind": "private-audit",
+      "path": "out/content-swarm/pizarro-media-ethnography-audit.json",
+      "sha256": "1e54198c3c2bdeb9ce12f5e9c409f90aa066f2a98e2fd0676a6c283a470004bc",
+      "scope_note": "Private media/study inventory with per-item rights, access and scope limits."
+    },
+    {
+      "id": "private-final-review",
+      "kind": "private-audit",
+      "path": "out/content-swarm/pizarro-final-review.json",
+      "sha256": "37b983ed5b5fe49cc007b21321114195efabdde50b2e281141d5cf46df93a5d9",
+      "scope_note": "Pass applies to the private audit/proposal scope only; not historical completeness or human approval."
+    },
+    {
+      "id": "motux-packet",
+      "kind": "operator-source-packet",
+      "path": "scripts/fixtures/waypoint-motux-v1.json",
+      "sha256": "03c27928761aa35b6ff02eb2c9c2e85ee91ac55ad86f300c05915245c899f853",
+      "scope_note": "Supplied source snapshots; the controlled pilot did not demonstrate fresh autonomous discovery."
+    },
+    {
+      "id": "motux-card",
+      "kind": "reviewed-waypoint-proposal",
+      "path": "out/content-swarm/waypoint-pattern-v1/motux/dossier.json",
+      "sha256": "537be3bd0bf414adbc3582984c9fa21146e7c73d3738ba473fad0e78c63e9ad5",
+      "scope_note": "Seven specifically reviewed fact atoms, with six preserved gaps; awaiting human review, not whole-waypoint certification."
+    },
+    {
+      "id": "motux-review",
+      "kind": "private-audit",
+      "path": "out/content-swarm/waypoint-pattern-v1/motux/independent-review.json",
+      "sha256": "de01cdc53f8f599e77a826683423ff2803b16edffab3775ffe4487125f3f931b",
+      "scope_note": "Existing scoped independent waypoint review; not a review receipt for any newly planned journey task."
+    },
+    {
+      "id": "motux-final-review",
+      "kind": "private-audit",
+      "path": "out/content-swarm/waypoint-pattern-v1/motux/final-card-review.json",
+      "sha256": "5bd2d589033390b9772d9fef51dbb3a95e7beb0a85270b74757d31a401da59d4",
+      "scope_note": "Private card fidelity review; photo bytes, exact dates/camp and population identity remain unresolved."
+    }
+  ],
+  "units": [
+    {
+      "id": "journey",
+      "kind": "journey",
+      "label": "Pizarro 1532–1533: scope and branches awaiting editorial decision",
+      "legacy_id": null,
+      "sections": {
+        "scope": {
+          "summary": "No section-wide approval or completeness determination.",
+          "material_refs": [
+            "route-audit",
+            "route-proposal"
+          ],
+          "gaps": []
+        },
+        "itinerary": {
+          "summary": "No section-wide approval or completeness determination.",
+          "material_refs": [
+            "route-audit",
+            "route-proposal"
+          ],
+          "gaps": [
+            {
+              "id": "route-branches",
+              "text": "The legacy route mixes main travel, side expeditions, repeated places and city events. A human scope decision and reviewed mapping are still required."
+            }
+          ]
+        },
+        "chronology": {
+          "summary": "No section-wide approval or completeness determination.",
+          "material_refs": [
+            "route-audit",
+            "route-proposal"
+          ],
+          "gaps": []
+        },
+        "sources": {
+          "summary": "No section-wide approval or completeness determination.",
+          "material_refs": [
+            "route-audit",
+            "route-proposal"
+          ],
+          "gaps": []
+        },
+        "populations": {
+          "summary": "No section-wide approval or completeness determination.",
+          "material_refs": [
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "images": {
+          "summary": "No section-wide approval or completeness determination.",
+          "material_refs": [
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "narrative": {
+          "summary": "No section-wide approval or completeness determination.",
+          "material_refs": [],
+          "gaps": []
+        },
+        "review": {
+          "summary": "No section-wide approval or completeness determination.",
+          "material_refs": [
+            "private-final-review"
+          ],
+          "gaps": []
+        }
+      }
+    },
+    {
+      "id": "wp-01",
+      "kind": "waypoint",
+      "label": "San Miguel (legacy row 1)",
+      "legacy_id": 1,
+      "sections": {
+        "scope": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "itinerary": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "chronology": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "sources": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "populations": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "images": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "narrative": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "review": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        }
+      }
+    },
+    {
+      "id": "wp-02",
+      "kind": "waypoint",
+      "label": "Tumbez (legacy row 2)",
+      "legacy_id": 2,
+      "sections": {
+        "scope": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "itinerary": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "chronology": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "sources": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "populations": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "images": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "narrative": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "review": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        }
+      }
+    },
+    {
+      "id": "wp-03",
+      "kind": "waypoint",
+      "label": "the Piura valley (legacy row 3)",
+      "legacy_id": 3,
+      "sections": {
+        "scope": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "itinerary": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "chronology": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "sources": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "populations": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "images": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "narrative": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "review": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        }
+      }
+    },
+    {
+      "id": "wp-04",
+      "kind": "waypoint",
+      "label": "Motux (legacy row 4)",
+      "legacy_id": 4,
+      "sections": {
+        "scope": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "itinerary": {
+          "summary": "Existing reviewed Motux material is available; review applies to selected atoms and retained limits only. New tasks still need their own result/review receipts.",
+          "material_refs": [
+            "atlas",
+            "route-audit",
+            "motux-card"
+          ],
+          "gaps": [
+            {
+              "id": "motux-camp-location",
+              "text": "Markham identifies Motux with Motupe, but the supplied sources do not establish exact historic camp coordinates. The modern Motupe point is a reference marker only."
+            }
+          ]
+        },
+        "chronology": {
+          "summary": "Existing reviewed Motux material is available; review applies to selected atoms and retained limits only. New tasks still need their own result/review receipts.",
+          "material_refs": [
+            "atlas",
+            "route-audit",
+            "motux-card"
+          ],
+          "gaps": [
+            {
+              "id": "motux-arrival-date",
+              "text": "The selected Xerez passage gives a four-day rest but no exact Motux arrival or departure date. Its narrative position falls after San Miguel departure24September1532 and before Caxamalca arrival15November1532."
+            }
+          ]
+        },
+        "sources": {
+          "summary": "Existing reviewed Motux material is available; review applies to selected atoms and retained limits only. New tasks still need their own result/review receipts.",
+          "material_refs": [
+            "atlas",
+            "route-audit",
+            "motux-card"
+          ],
+          "gaps": [
+            {
+              "id": "motux-edition-limit",
+              "text": "The evidence is an1872 English translation preserved in a1970 reprint scan and pdftotext extraction with OCR artifacts. It is neither an autograph nor the original Spanish manuscript; Markham editorial notes remain separate from Xerez narrative."
+            }
+          ]
+        },
+        "populations": {
+          "summary": "Existing reviewed Motux material is available; review applies to selected atoms and retained limits only. New tasks still need their own result/review receipts.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit",
+            "motux-card"
+          ],
+          "gaps": [
+            {
+              "id": "motux-people-identity",
+              "text": "The supplied sources do not establish an ethnic or linguistic identity for the people encountered at Motux. General coastal-road descriptions and a later Mórrope study cannot provide that assignment."
+            }
+          ]
+        },
+        "images": {
+          "summary": "Existing reviewed Motux material is available; review applies to selected atoms and retained limits only. New tasks still need their own result/review receipts.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit",
+            "motux-card"
+          ],
+          "gaps": [
+            {
+              "id": "motux-modern-image-check",
+              "text": "The Commons image item is accessible and declares CC BY-SA4.0; original asset returnedHTTP429 and alternate thumbnailHTTP403. New image bytes, visual contents, capture date,camera GPS and independent municipality permission have not been verified."
+            }
+          ]
+        },
+        "narrative": {
+          "summary": "Existing reviewed Motux material is available; review applies to selected atoms and retained limits only. New tasks still need their own result/review receipts.",
+          "material_refs": [
+            "atlas",
+            "motux-card"
+          ],
+          "gaps": []
+        },
+        "review": {
+          "summary": "Existing reviewed Motux material is available; review applies to selected atoms and retained limits only. New tasks still need their own result/review receipts.",
+          "material_refs": [
+            "atlas",
+            "motux-card"
+          ],
+          "gaps": [
+            {
+              "id": "motux-study-scope",
+              "text": "The linked study was consulted at official bibliographic-record and abstract level. Its regional,later scope is relevant background only; it cannot be treated as direct testimony about Motux1532."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wp-05",
+      "kind": "waypoint",
+      "label": "Motux (legacy row 5)",
+      "legacy_id": 5,
+      "sections": {
+        "scope": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "itinerary": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "chronology": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "sources": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "populations": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "images": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "narrative": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "review": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        }
+      }
+    },
+    {
+      "id": "wp-06",
+      "kind": "waypoint",
+      "label": "Guamamayo (legacy row 6)",
+      "legacy_id": 6,
+      "sections": {
+        "scope": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "itinerary": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "chronology": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "sources": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "populations": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "images": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "narrative": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "review": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        }
+      }
+    },
+    {
+      "id": "wp-07",
+      "kind": "waypoint",
+      "label": "La Ramada (legacy row 7)",
+      "legacy_id": 7,
+      "sections": {
+        "scope": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "itinerary": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "chronology": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "sources": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "populations": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "images": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "narrative": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "review": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        }
+      }
+    },
+    {
+      "id": "wp-08",
+      "kind": "waypoint",
+      "label": "Caxas (legacy row 8)",
+      "legacy_id": 8,
+      "sections": {
+        "scope": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "itinerary": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "chronology": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "sources": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "populations": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "images": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "narrative": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "review": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        }
+      }
+    },
+    {
+      "id": "wp-09",
+      "kind": "waypoint",
+      "label": "Huanca-pampa (legacy row 9)",
+      "legacy_id": 9,
+      "sections": {
+        "scope": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "itinerary": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "chronology": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "sources": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "populations": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "images": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "narrative": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "review": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        }
+      }
+    },
+    {
+      "id": "wp-10",
+      "kind": "waypoint",
+      "label": "Caxamalca (legacy row 10)",
+      "legacy_id": 10,
+      "sections": {
+        "scope": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "itinerary": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "chronology": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "sources": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "populations": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "images": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "narrative": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "review": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        }
+      }
+    },
+    {
+      "id": "wp-11",
+      "kind": "waypoint",
+      "label": "Caxamalca (legacy row 11)",
+      "legacy_id": 11,
+      "sections": {
+        "scope": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "itinerary": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "chronology": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "sources": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "populations": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "images": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "narrative": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "review": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        }
+      }
+    },
+    {
+      "id": "wp-12",
+      "kind": "waypoint",
+      "label": "Pachacama (legacy row 12)",
+      "legacy_id": 12,
+      "sections": {
+        "scope": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "itinerary": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "chronology": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "sources": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "populations": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "images": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "narrative": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "review": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        }
+      }
+    },
+    {
+      "id": "wp-13",
+      "kind": "waypoint",
+      "label": "Xauxa (legacy row 13)",
+      "legacy_id": 13,
+      "sections": {
+        "scope": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "itinerary": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "chronology": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "sources": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "populations": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "images": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "narrative": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "review": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        }
+      }
+    },
+    {
+      "id": "wp-14",
+      "kind": "waypoint",
+      "label": "Huanca-pampa (legacy row 14)",
+      "legacy_id": 14,
+      "sections": {
+        "scope": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "itinerary": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "chronology": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "sources": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "populations": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "images": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "narrative": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "review": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        }
+      }
+    },
+    {
+      "id": "wp-15",
+      "kind": "waypoint",
+      "label": "Vilcas (legacy row 15)",
+      "legacy_id": 15,
+      "sections": {
+        "scope": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "itinerary": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "chronology": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "sources": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "populations": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "images": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "narrative": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "review": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        }
+      }
+    },
+    {
+      "id": "wp-16",
+      "kind": "waypoint",
+      "label": "Cuzco (legacy row 16)",
+      "legacy_id": 16,
+      "sections": {
+        "scope": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "itinerary": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "chronology": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "sources": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "populations": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "images": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "narrative": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "review": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        }
+      }
+    },
+    {
+      "id": "wp-17",
+      "kind": "waypoint",
+      "label": "San Miguel (legacy row 17)",
+      "legacy_id": 17,
+      "sections": {
+        "scope": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "itinerary": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "chronology": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "sources": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "route-audit"
+          ],
+          "gaps": []
+        },
+        "populations": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "images": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas",
+            "media-study-audit"
+          ],
+          "gaps": []
+        },
+        "narrative": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        },
+        "review": {
+          "summary": "Legacy atlas content requires scoped research and review.",
+          "material_refs": [
+            "atlas"
+          ],
+          "gaps": []
+        }
+      }
+    }
+  ],
+  "tasks": [
+    {
+      "id": "decide-route-scope",
+      "unit_id": "journey",
+      "section": "scope",
+      "worker_role": "human-editor",
+      "priority": 0,
+      "objective": "Record one editorial decision defining the main journey and treatment of side expeditions.",
+      "input_refs": [
+        "atlas",
+        "route-audit"
+      ],
+      "depends_on": [],
+      "allowed_actions": [
+        "read_pinned_material",
+        "propose_atomic_result",
+        "report_blocker"
+      ],
+      "output_fields": {
+        "decision": "text",
+        "included_scope": "text",
+        "branch_policy": "text",
+        "rationale": "text"
+      },
+      "acceptance": [
+        "Distinguish main travel, branches and city events; do not apply the proposed replacement to the atlas.",
+        "Independent review is required; a mechanical pass does not establish historical truth."
+      ],
+      "stop_conditions": [
+        "Stop if the pinned source is missing, contradictory, or insufficient; preserve gaps and report the exact limitation.",
+        "Do not change another section, approved fact, canonical waypoint or publication state."
+      ],
+      "max_source_reads": 0,
+      "max_new_facts": 1,
+      "claim": null,
+      "result_ref": null,
+      "review_ref": null
+    },
+    {
+      "id": "map-duplicate-motux",
+      "unit_id": "wp-04",
+      "section": "itinerary",
+      "worker_role": "researcher",
+      "priority": 0,
+      "objective": "Propose one mapping decision for legacy Motux rows 4 and 5; preserve both original identities.",
+      "input_refs": [
+        "atlas",
+        "route-audit"
+      ],
+      "depends_on": [],
+      "allowed_actions": [
+        "read_pinned_material",
+        "propose_atomic_result",
+        "report_blocker"
+      ],
+      "output_fields": {
+        "retained_row": "text",
+        "duplicate_row": "text",
+        "mapping_rationale": "text",
+        "audit_locator": "text"
+      },
+      "acceptance": [
+        "Identify only this pair; propose the mapping without deletion or new geography.",
+        "Independent review is required; a mechanical pass does not establish historical truth."
+      ],
+      "stop_conditions": [
+        "Stop if the pinned source is missing, contradictory, or insufficient; preserve gaps and report the exact limitation.",
+        "Do not change another section, approved fact, canonical waypoint or publication state."
+      ],
+      "max_source_reads": 2,
+      "max_new_facts": 1,
+      "claim": null,
+      "result_ref": null,
+      "review_ref": null
+    },
+    {
+      "id": "check-motux-arrival",
+      "unit_id": "wp-04",
+      "section": "chronology",
+      "worker_role": "researcher",
+      "priority": 0,
+      "objective": "Determine whether one supplied Motux passage establishes an exact arrival date or only a duration.",
+      "input_refs": [
+        "motux-packet"
+      ],
+      "depends_on": [],
+      "allowed_actions": [
+        "read_pinned_material",
+        "propose_atomic_result",
+        "report_blocker"
+      ],
+      "output_fields": {
+        "source_id": "text",
+        "locator": "text",
+        "verbatim_passage": "text",
+        "date_assessment": "text"
+      },
+      "acceptance": [
+        "Keep narrative date, relative duration and edition date separate; an unknown exact arrival is acceptable.",
+        "Independent review is required; a mechanical pass does not establish historical truth."
+      ],
+      "stop_conditions": [
+        "Stop if the pinned source is missing, contradictory, or insufficient; preserve gaps and report the exact limitation.",
+        "Do not change another section, approved fact, canonical waypoint or publication state."
+      ],
+      "max_source_reads": 1,
+      "max_new_facts": 1,
+      "claim": null,
+      "result_ref": null,
+      "review_ref": null
+    },
+    {
+      "id": "check-one-motupe-photo",
+      "unit_id": "wp-04",
+      "section": "images",
+      "worker_role": "researcher",
+      "priority": 0,
+      "objective": "Assess the existing single Motupe photograph candidate and record what its available metadata actually establishes.",
+      "input_refs": [
+        "media-study-audit",
+        "motux-final-review"
+      ],
+      "depends_on": [],
+      "allowed_actions": [
+        "read_pinned_material",
+        "propose_atomic_result",
+        "report_blocker"
+      ],
+      "output_fields": {
+        "asset_id": "text",
+        "credit_and_license": "text",
+        "access_and_visual_status": "text",
+        "relevance_and_limits": "text"
+      },
+      "acceptance": [
+        "Do not claim successful image retrieval from metadata alone; modern context is not evidence of a historic camp.",
+        "Independent review is required; a mechanical pass does not establish historical truth."
+      ],
+      "stop_conditions": [
+        "Stop if the pinned source is missing, contradictory, or insufficient; preserve gaps and report the exact limitation.",
+        "Do not change another section, approved fact, canonical waypoint or publication state."
+      ],
+      "max_source_reads": 1,
+      "max_new_facts": 1,
+      "claim": null,
+      "result_ref": null,
+      "review_ref": null
+    },
+    {
+      "id": "check-cajamarca-arrival",
+      "unit_id": "wp-10",
+      "section": "chronology",
+      "worker_role": "researcher",
+      "priority": 1,
+      "objective": "Prepare one attributed date proposal from the arrival passage already identified by the route audit.",
+      "input_refs": [
+        "route-audit"
+      ],
+      "depends_on": [],
+      "allowed_actions": [
+        "read_pinned_material",
+        "propose_atomic_result",
+        "report_blocker"
+      ],
+      "output_fields": {
+        "source_role": "text",
+        "locator": "text",
+        "verbatim_passage": "text",
+        "arrival_date_assessment": "text"
+      },
+      "acceptance": [
+        "Distinguish arrival from capture, ransom certification and later events; preserve precision supported by this passage.",
+        "Independent review is required; a mechanical pass does not establish historical truth."
+      ],
+      "stop_conditions": [
+        "Stop if the pinned source is missing, contradictory, or insufficient; preserve gaps and report the exact limitation.",
+        "Do not change another section, approved fact, canonical waypoint or publication state."
+      ],
+      "max_source_reads": 1,
+      "max_new_facts": 1,
+      "claim": null,
+      "result_ref": null,
+      "review_ref": null
+    },
+    {
+      "id": "check-tangarara-reference",
+      "unit_id": "wp-01",
+      "section": "itinerary",
+      "worker_role": "researcher",
+      "priority": 1,
+      "objective": "Assess one proposed modern Tangarara reference point and its distinction from the historical settlement site.",
+      "input_refs": [
+        "route-audit",
+        "media-study-audit"
+      ],
+      "depends_on": [],
+      "allowed_actions": [
+        "read_pinned_material",
+        "propose_atomic_result",
+        "report_blocker"
+      ],
+      "output_fields": {
+        "reference_locator": "text",
+        "modern_reference": "text",
+        "historical_site_limit": "text",
+        "assessment": "text"
+      },
+      "acceptance": [
+        "A modern village coordinate cannot certify the position of the original buildings.",
+        "Independent review is required; a mechanical pass does not establish historical truth."
+      ],
+      "stop_conditions": [
+        "Stop if the pinned source is missing, contradictory, or insufficient; preserve gaps and report the exact limitation.",
+        "Do not change another section, approved fact, canonical waypoint or publication state."
+      ],
+      "max_source_reads": 2,
+      "max_new_facts": 1,
+      "claim": null,
+      "result_ref": null,
+      "review_ref": null
+    },
+    {
+      "id": "check-la-ramada-reference",
+      "unit_id": "wp-07",
+      "section": "itinerary",
+      "worker_role": "researcher",
+      "priority": 1,
+      "objective": "Assess one La Ramada location proposal, leaving a historical point unassigned when unsupported.",
+      "input_refs": [
+        "route-audit",
+        "route-proposal"
+      ],
+      "depends_on": [
+        "decide-route-scope"
+      ],
+      "allowed_actions": [
+        "read_pinned_material",
+        "propose_atomic_result",
+        "report_blocker"
+      ],
+      "output_fields": {
+        "source_role": "text",
+        "location_evidence": "text",
+        "precision": "text",
+        "unresolved_limit": "text"
+      },
+      "acceptance": [
+        "No coordinates may be promoted from an unverified regional approximation.",
+        "Independent review is required; a mechanical pass does not establish historical truth."
+      ],
+      "stop_conditions": [
+        "Stop if the pinned source is missing, contradictory, or insufficient; preserve gaps and report the exact limitation.",
+        "Do not change another section, approved fact, canonical waypoint or publication state."
+      ],
+      "max_source_reads": 2,
+      "max_new_facts": 1,
+      "claim": null,
+      "result_ref": null,
+      "review_ref": null
+    },
+    {
+      "id": "check-vilcas-attribution",
+      "unit_id": "wp-15",
+      "section": "sources",
+      "worker_role": "researcher",
+      "priority": 1,
+      "objective": "Identify the narrator/editorial voice behind one Bilcas–Vilcas identification in the supplied audit.",
+      "input_refs": [
+        "route-audit"
+      ],
+      "depends_on": [],
+      "allowed_actions": [
+        "read_pinned_material",
+        "propose_atomic_result",
+        "report_blocker"
+      ],
+      "output_fields": {
+        "edition_locator": "text",
+        "speaker_or_editor": "text",
+        "identification_statement": "text",
+        "scope_limit": "text"
+      },
+      "acceptance": [
+        "Keep a translator identification distinct from participant testimony and modern exact coordinates.",
+        "Independent review is required; a mechanical pass does not establish historical truth."
+      ],
+      "stop_conditions": [
+        "Stop if the pinned source is missing, contradictory, or insufficient; preserve gaps and report the exact limitation.",
+        "Do not change another section, approved fact, canonical waypoint or publication state."
+      ],
+      "max_source_reads": 1,
+      "max_new_facts": 1,
+      "claim": null,
+      "result_ref": null,
+      "review_ref": null
+    },
+    {
+      "id": "check-morrope-study-scope",
+      "unit_id": "wp-04",
+      "section": "populations",
+      "worker_role": "researcher",
+      "priority": 1,
+      "objective": "Assess one Mórrope bibliography record for its actual consultation level and relevance to Motux.",
+      "input_refs": [
+        "media-study-audit",
+        "motux-final-review"
+      ],
+      "depends_on": [],
+      "allowed_actions": [
+        "read_pinned_material",
+        "propose_atomic_result",
+        "report_blocker"
+      ],
+      "output_fields": {
+        "study_id": "text",
+        "consulted_material": "text",
+        "supported_scope": "text",
+        "unsupported_encounter_inference": "text"
+      },
+      "acceptance": [
+        "A record/abstract cannot support unread full-text findings or identification of people encountered at Motux.",
+        "Independent review is required; a mechanical pass does not establish historical truth."
+      ],
+      "stop_conditions": [
+        "Stop if the pinned source is missing, contradictory, or insufficient; preserve gaps and report the exact limitation.",
+        "Do not change another section, approved fact, canonical waypoint or publication state."
+      ],
+      "max_source_reads": 1,
+      "max_new_facts": 1,
+      "claim": null,
+      "result_ref": null,
+      "review_ref": null
+    },
+    {
+      "id": "classify-caxas-branch",
+      "unit_id": "wp-08",
+      "section": "itinerary",
+      "worker_role": "researcher",
+      "priority": 2,
+      "objective": "Prepare one route-actor attribution for the Caxas record as a proposed branch.",
+      "input_refs": [
+        "route-audit",
+        "supplementary"
+      ],
+      "depends_on": [
+        "decide-route-scope"
+      ],
+      "allowed_actions": [
+        "read_pinned_material",
+        "propose_atomic_result",
+        "report_blocker"
+      ],
+      "output_fields": {
+        "source_locator": "text",
+        "travelling_actor": "text",
+        "branch_relationship": "text",
+        "limits": "text"
+      },
+      "acceptance": [
+        "Do not add the branch to the main traveller line without the scope decision.",
+        "Independent review is required; a mechanical pass does not establish historical truth."
+      ],
+      "stop_conditions": [
+        "Stop if the pinned source is missing, contradictory, or insufficient; preserve gaps and report the exact limitation.",
+        "Do not change another section, approved fact, canonical waypoint or publication state."
+      ],
+      "max_source_reads": 2,
+      "max_new_facts": 1,
+      "claim": null,
+      "result_ref": null,
+      "review_ref": null
+    }
+  ],
+  "limits": [
+    "This is a dated planning baseline, not a synchronized database or live atlas status. Changes to a pinned input block dependent work until explicitly reviewed and repinned.",
+    "All 17 legacy rows are retained. The private proposal of ten core events and supplementary records is not adopted as an approved route.",
+    "Motux has seven specifically reviewed atoms and six mandatory gaps, not historical certification of the waypoint or journey. Model source reads were supplied-material reads, not demonstrated autonomous discovery.",
+    "A task result or reviewed documented gap closes only its bounded question. No section is declared complete merely because its currently enumerated tasks are closed.",
+    "Private artifacts may be absent on another checkout. The board remains readable; affected tasks are blocked, never silently marked ready.",
+    "Research execution must reuse the existing waypoint contract and native Motus runner, governed source adapters and the existing authorized lifetime budget; this board authorizes zero new paid calls.",
+    "No new task is executed, claimed, reviewed or published by this planner. Independent reviewer identities in local receipts are procedural declarations, not cryptographic proof of distinct principals."
+  ]
+}

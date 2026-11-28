@@ -40,9 +40,11 @@
   position: relative;
   z-index: 1;
   height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: safe center;
   align-items: center;
   padding: 6.5% 12% 5.5%;
 }
@@ -52,15 +54,28 @@
   top: 5.8%;
   right: 5.7%;
   z-index: 6;
-  width: 32px;
-  height: 32px;
-  border: 0;
-  background: rgba(248,240,222,.62);
-  color: var(--ink-faint);
-  font: 400 1.4rem/1 var(--font-display);
+  width: var(--tap-min);
+  height: var(--tap-min);
+  display: grid;
+  place-items: center;
+  padding: var(--space-2);
+  border: 1px solid var(--accent-deep);
+  border-radius: var(--radius-1);
+  background: var(--accent-deep);
+  color: var(--parchment-raised);
   cursor: pointer;
 }
-.welcome-x:hover { color: var(--ink); background: rgba(248,240,222,.86); }
+@media (hover: hover) {
+  .welcome-x:hover {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--parchment-raised);
+  }
+}
+.welcome-x:focus-visible {
+  outline: var(--space-1) double var(--accent);
+  outline-offset: var(--space-1);
+}
 
 .welcome-kicker {
   font-family: var(--font-ui);
@@ -202,39 +217,48 @@
 
 .welcome-foot {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-top: 13px;
+  gap: var(--space-1);
+  width: 100%;
+  margin-top: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  /* Keep the fine print off the engraved waves on an opaque paper ground. */
+  background: var(--parchment-raised);
+  border-block: 1px solid var(--rule-mid);
 }
 .welcome-return {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
+  min-height: var(--tap-min);
   font-family: var(--font-ui);
-  font-size: var(--step--1);
-  color: var(--ink-soft);
+  font-size: var(--step-0);
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ink);
   cursor: pointer;
   user-select: none;
-  text-shadow: 0 1px 0 rgba(248,240,222,.98);
 }
 .welcome-return input {
-  width: 14px;
-  height: 14px;
+  flex-shrink: 0;
+  width: var(--space-4);
+  height: var(--space-4);
+  margin: 0;
   accent-color: var(--accent);
 }
 .welcome-note {
   margin: 0;
   font-family: var(--font-ui);
-  font-size: var(--step--2);
+  font-size: var(--step--1);
+  font-weight: 500;
   line-height: 1.35;
-  color: var(--ink-soft);
-  text-shadow: 0 1px 0 rgba(248,240,222,.98);
+  color: var(--ink);
 }
 
-/* Phone keeps the same engraved artwork but lets the card grow vertically so
-   the invitation remains readable without an inner scrollbar. */
+/* Phone keeps the same engraved artwork. The copy can scroll when a small
+   viewport cannot hold the invitation; the close button remains outside it. */
 [data-layout="phone"] .welcome-cart {
   width: calc(100vw - 18px);
   aspect-ratio: auto;
@@ -243,7 +267,7 @@
   background-size: cover;
   background-position: center;
 }
-[data-layout="phone"] .welcome-copy { padding: 42px 26px 28px; justify-content: center; }
+[data-layout="phone"] .welcome-copy { padding: 42px 26px 28px; }
 [data-layout="phone"] .welcome-x { top: 18px; right: 18px; }
 [data-layout="phone"] .welcome-kicker { font-size: .58rem; }
 [data-layout="phone"] .welcome-title { max-width: 94%; font-size: clamp(2.1rem, 9.6vw, 3rem); }
@@ -252,7 +276,8 @@
 [data-layout="phone"] .welcome-body { font-size: .91rem; line-height: 1.3; }
 [data-layout="phone"] .welcome-actions { grid-template-columns: 1fr; gap: 8px; margin-top: 13px; }
 [data-layout="phone"] .welcome-choice { min-height: 60px; }
-[data-layout="phone"] .welcome-foot { margin-top: 10px; gap: 5px; }
+[data-layout="phone"] .welcome-foot { margin-top: var(--space-2); }
+[data-layout="phone"] .welcome-return { font-size: var(--step--1); }
 [data-layout="phone"] .welcome-note { display: none; }
 
 @media (prefers-reduced-motion: reduce) {

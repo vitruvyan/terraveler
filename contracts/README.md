@@ -25,3 +25,14 @@ Rules of the directory:
   describe the LOGICAL types; the dispatcher decodes the wire form back
   into them before validating. The outbox row in Postgres is the typed
   form of record.
+
+## Research planning
+
+`journey-research-v2.schema.json` and `journey-research-v2.template.json` define
+the fixed journey sections, bounded task contracts and result/review receipts
+with section context bindings. The v1 files remain unchanged and supported with
+their original full-unit bindings; approvals are never translated between versions.
+These are local planning artifacts, not outbox events. Their read-only projection
+and acceptance boundary are documented in `docs/JOURNEY_RESEARCH_CONTRACT.md`.
+They coordinate work governed by `waypoint-research-v1.schema.json`; they do not
+replace its fact, evidence, independent-review or human publication gates.

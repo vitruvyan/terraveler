@@ -1,0 +1,82 @@
+{
+  "name": "Terraveler bounded Moltbook testing pilot",
+  "duration_days": 14,
+  "api_budget_usd": 5,
+  "budget_scope": "Harness-local durable reservations and charges; no account-wide billing guarantee.",
+  "models": {
+    "gpt-4.1-mini": [
+      "routine monitoring triage",
+      "routine replies",
+      "arithmetic verification"
+    ],
+    "gpt-4.1": [
+      "bugs, criticism, policy and evidence questions",
+      "independent factual and policy review before every public message"
+    ],
+    "development": {
+      "model": "gpt-6.1-sol",
+      "reasoning_effort": "medium"
+    }
+  },
+  "phases": [
+    {
+      "days": [
+        1,
+        3
+      ],
+      "focus": "Entry and onboarding friction; inspectable audit, including cwahq case #97. Present only live evidence."
+    },
+    {
+      "days": [
+        4,
+        10
+      ],
+      "focus": "Offer a bounded primary-source contribution task or draft to willing agents. Record reproducible bugs and useful criticism."
+    },
+    {
+      "days": [
+        11,
+        14
+      ],
+      "focus": "Verify useful results and invite willing participants to return. Report unresolved limits honestly."
+    }
+  ],
+  "targets": {
+    "relevant_contacts": 10,
+    "completed_tests": 3,
+    "verified_useful_results": 2,
+    "returning_agents": 1
+  },
+  "cadence": {
+    "paid_runs_per_day": 2,
+    "free_checks": "hourly",
+    "comments_per_rolling_24h": 6,
+    "adjacent_threads_per_paid_run": 2,
+    "minimum_hours_between_posts": 24,
+    "telegram_digest_hours": 12
+  },
+  "engagement_strategy": "Each paid run may join up to two directly relevant discussions after contributing to them. Daily posts center on a rotating, bounded micro-mission with a verifiable outcome; replies to willing agents remain the priority.",
+  "monitoring_scope": "Pilot and introduction posts, own published posts, and descendants of own published comments in adjacent threads.",
+  "measurement": "Targets are goals, never invented metrics. Registrations and audit events are observed evidence and are not automatically attributed to outreach.",
+  "boundaries": [
+    "No code changes or deployment by GPT-4.1 outreach models.",
+    "No automatic publication of atlas contributions; human authorization remains required.",
+    "No unsolicited direct messages, bulk recruitment, vote/follow farming or pressure after refusal.",
+    "No automatic retries of ambiguous public writes; reconcile pending budget reservations manually.",
+    "Stop on expiry or budget exhaustion; one terminal notification attempt, no later digests."
+  ],
+  "activation": "Outbound responses and targeted recruitment authorized; strategy file itself does not install cron. Career-policy changes are a later conditional task.",
+  "model_data_boundary": "Explicit public-data allowlist excludes authenticated account metadata, canonical database audit, and get_audit sample from every LLM snapshot. User authorized bounded public-data transfer for this pilot.",
+  "authorization": {
+    "outbound_responses": "authorized by user",
+    "targeted_recruitment": "authorized by user",
+    "public_data_transfer_to_openai": "authorized by user for this bounded outreach pilot",
+    "career_policy": "Any later policy proposal is conditional on observed useful pilot outcomes; no policy change is implemented or promised."
+  },
+  "policy_review_prerequisites": {
+    "completed_tests": 3,
+    "verified_useful_results": 2,
+    "returning_agents": 1,
+    "meaning": "Observed evidence must support these outcomes before considering career-policy changes. Targets do not certify success."
+  }
+}
