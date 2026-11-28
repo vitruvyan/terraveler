@@ -577,14 +577,11 @@ VOYAGE_SOURCES = {
             # Published Māori testimony of 1642 is almost nonexistent (the
             # iwi was conquered in the early 19th century); every item here
             # is a Pākehā collector's record and must be read as such.
-            {"kind": "archive", "tier": "encountered", "lang": "en",
-             "title": "S. Percy Smith, 'Traditions of Tasman's Visit', Journal of the Polynesian Society 10 (1901)",
-             "url": "https://archive.org/download/journal-of-the-polynesian-society_1901_10/journal-of-the-polynesian-society_1901_10_djvu.txt",
-             "source_url": "https://archive.org/details/journal-of-the-polynesian-society_1901_10",
-             "license": "Public domain",
-             # HOLD: a whole journal volume — every article author of 1901
-             # must be dead before 1956, not only Smith.
-             "contributors": [["S. Percy Smith", 1922], ["James Mackay (informant's recorder)", 1912]]},
+            # Dropped (editor, 2026-11-28): S. Percy Smith, 'Traditions of
+            # Tasman's Visit', JPS 10 (1901). archive.org only has the whole
+            # journal volume, and clearing it under EU life+70 would mean
+            # dating every 1901 article author, not only Smith. The same
+            # tradition is covered by Smith's 1910 History and Traditions.
             {"kind": "archive", "tier": "encountered", "lang": "en",
              "title": "S. Percy Smith — History and Traditions of the Maoris of the West Coast, North Island of New Zealand (1910)",
              "url": "https://archive.org/download/historytradition00smit/historytradition00smit_djvu.txt",
