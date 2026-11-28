@@ -1,0 +1,91 @@
+{
+ "_fixture": "archive.org/metadata response fetched 2026-11-28; files trimmed to text derivatives",
+ "files": [
+  {
+   "format": "EPUB",
+   "name": "verrazanosvoyage00verr.epub"
+  },
+  {
+   "format": "Text PDF",
+   "name": "verrazanosvoyage00verr.pdf"
+  },
+  {
+   "format": "Grayscale PDF",
+   "name": "verrazanosvoyage00verr_bw.pdf"
+  },
+  {
+   "format": "chOCR",
+   "name": "verrazanosvoyage00verr_chocr.html.gz"
+  },
+  {
+   "format": "DjVuTXT",
+   "name": "verrazanosvoyage00verr_djvu.txt"
+  },
+  {
+   "format": "Djvu XML",
+   "name": "verrazanosvoyage00verr_djvu.xml"
+  },
+  {
+   "format": "hOCR",
+   "name": "verrazanosvoyage00verr_hocr.html"
+  }
+ ],
+ "metadata": {
+  "addeddate": "2009-03-23 14:15:30",
+  "associated-names": "New York (State). State Historian",
+  "backup_location": "ia903602_33",
+  "call_number": "6372817",
+  "camera": "Canon 5D",
+  "collection": [
+   "library_of_congress",
+   "americana"
+  ],
+  "contributor": "The Library of Congress",
+  "creator": [
+   "Verrazzano, Giovanni da, 1485-1527",
+   "New York (State). State Historian"
+  ],
+  "curation": "[curator]stacey@archive.org[/curator][date]20100310221003[/date][state]approved[/state]",
+  "date": "1916",
+  "description": [
+   "Selections from \"Giovanni da Verrazzano and his discoveries in North America, 1524...English version, with introduction by Edward Hagaman Hall..1910,\" published in the Fifteenth annual report of the American Scenic and Historic Preservation Society",
+   "An extract from the letter of João da Silveira and the letter of Bernardo Carli, taken from translations of the text published by H.C. Murphy in his \"Voyage of Verrazzano\" are included"
+  ],
+  "external-identifier": "urn:oclc:record:1158188796",
+  "filesxml": "Sat Dec 26 16:11:37 UTC 2020",
+  "foldoutcount": "0",
+  "identifier": "verrazanosvoyage00verr",
+  "identifier-access": "http://www.archive.org/details/verrazanosvoyage00verr",
+  "identifier-ark": "ark:/13960/t85h7wf3d",
+  "identifier-bib": "00105456098",
+  "imagecount": "38",
+  "language": "eng",
+  "lccn": "17027055",
+  "mediatype": "texts",
+  "oclc-id": "3632736",
+  "ocr_converted": "abbyy-to-hocr 1.1.37",
+  "ocr_module_version": "0.0.21",
+  "openlibrary_edition": "OL6602545M",
+  "openlibrary_work": "OL7715442W",
+  "operator": "scanner-kirtina-Latimer@archive.org",
+  "page-progression": "lr",
+  "page_number_confidence": "0",
+  "page_number_module_version": "1.0.3",
+  "possible-copyright-status": "NOT_IN_COPYRIGHT",
+  "ppi": "400",
+  "publicdate": "2009-03-23 14:15:34",
+  "publisher": "Albany, the University of the State of New York",
+  "repub_state": "4",
+  "scandate": "20090406182616",
+  "scanfactors": "0",
+  "scanner": "scribe4.capitolhill.archive.org",
+  "scanningcenter": "capitolhill",
+  "sponsor": "Sloan Foundation",
+  "sponsordate": "20090430",
+  "subject": "America -- Discovery and exploration -- French -- Early works to 1800",
+  "title": "Verrazano's voyage along the Atlantic coast of North America, 1524",
+  "updatedate": "2009-03-23 14:15:28",
+  "updater": "bunna@archive.org",
+  "uploader": "bunna@archive.org"
+ }
+}

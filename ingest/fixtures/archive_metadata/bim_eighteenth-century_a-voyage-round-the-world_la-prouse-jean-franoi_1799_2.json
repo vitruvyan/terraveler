@@ -1,0 +1,92 @@
+{
+ "_fixture": "archive.org/metadata response fetched 2026-11-28; files trimmed to text derivatives",
+ "files": [
+  {
+   "format": "Text PDF",
+   "name": "bim_eighteenth-century_a-voyage-round-the-world_la-prouse-jean-franoi_1799_2.pdf"
+  },
+  {
+   "format": "chOCR",
+   "name": "bim_eighteenth-century_a-voyage-round-the-world_la-prouse-jean-franoi_1799_2_chocr.html.gz"
+  },
+  {
+   "format": "DjVuTXT",
+   "name": "bim_eighteenth-century_a-voyage-round-the-world_la-prouse-jean-franoi_1799_2_djvu.txt"
+  },
+  {
+   "format": "Djvu XML",
+   "name": "bim_eighteenth-century_a-voyage-round-the-world_la-prouse-jean-franoi_1799_2_djvu.xml"
+  },
+  {
+   "format": "hOCR",
+   "name": "bim_eighteenth-century_a-voyage-round-the-world_la-prouse-jean-franoi_1799_2_hocr.html"
+  }
+ ],
+ "metadata": {
+  "adaptive_ocr": "true",
+  "addeddate": "2023-09-30 13:08:45",
+  "auditor": "associate-russelpamela-maglasang@archive.org",
+  "betterpdf": "true",
+  "boxid": "IA40313310",
+  "canister": "IA40313310-53",
+  "collection": [
+   "pub_eighteenth-century",
+   "bim_microfilm",
+   "microfilm"
+  ],
+  "collection-catalog-number": "t113095",
+  "contrast_max": "141",
+  "contrast_min": "1",
+  "contributor": "Internet Archive",
+  "copies": "2",
+  "creator": "La Pérouse, Jean-François de Galaup, comte de",
+  "date": "1799",
+  "derive_version": "0.0.22",
+  "description": "A voyage round the world, in the years 1785, 1786, 1787, and 1788, by J. F. G. de la Pérouse: ... edited by M. L. A. Milet-Mureau, ... In three volumes. Translated from the French. ... 1799: <a href=\"https://archive.org/search.php?query=sim_pubid%3A24073%20AND%20volume%3A2\" rel=\"ugc nofollow\">Volume 2</a>.<br />Digitized from <a href=\"https://archive.org/details/sim_raw_scan_IA40313310-53/page/n328\" rel=\"ugc nofollow\">IA40313310-53</a>.<br />Previous issue: <a href=\"https://archive.org/details/bim_eighteenth-century_a-voyage-round-the-world_la-prouse-jean-franoi_1799\" rel=\"ugc nofollow\">bim_eighteenth-century_a-voyage-round-the-world_la-prouse-jean-franoi_1799</a>.",
+  "identifier": "bim_eighteenth-century_a-voyage-round-the-world_la-prouse-jean-franoi_1799_2",
+  "identifier-access": "http://archive.org/details/bim_eighteenth-century_a-voyage-round-the-world_la-prouse-jean-franoi_1799_2",
+  "identifier-ark": "ark:/13960/s2j6jvxnh0k",
+  "imagecount": "586",
+  "language": "English",
+  "mediatype": "texts",
+  "metadata_operator": "associate-jannine-ompad@archive.org",
+  "ocr": "tesseract 5.3.0-3-g9920",
+  "ocr_detected_lang": "en",
+  "ocr_detected_lang_conf": "1.0000",
+  "ocr_detected_script": "Latin",
+  "ocr_detected_script_conf": "0.9685",
+  "ocr_module_version": "0.0.21",
+  "ocr_parameters": "-l enm+Fraktur",
+  "page_number_confidence": "53",
+  "page_number_module_version": "1.0.3",
+  "pdf_module_version": "0.0.23",
+  "ppi": "800",
+  "previous_item": "bim_eighteenth-century_a-voyage-round-the-world_la-prouse-jean-franoi_1799",
+  "pub_type": "Books",
+  "publicdate": "2023-09-30 13:08:45",
+  "scanner": "microfilm04.cebu.archive.org",
+  "scanningcenter": "cebu",
+  "sim_pubid": "24073",
+  "software_version": "nextStar 4.5.0.20626",
+  "source": [
+   "IA40313310-53",
+   "microfilm"
+  ],
+  "subject": [
+   "Language & Literature",
+   "Literary And Political Reviews",
+   "General Interest Periodicals--United Kingdom",
+   "Law",
+   "Philosophy & Religion",
+   "Fine & Performing Arts",
+   "Social Sciences",
+   "History",
+   "History--History of North And South America",
+   "Books",
+   "microfilm"
+  ],
+  "title": "A voyage round the world, in the years 1785, 1786, 1787, and 1788, by J. F. G. de la Pérouse: ... edited by M. L. A. Milet-Mureau, ... In three volumes. Translated from the French. ...  1799: Vol 2",
+  "uploader": "merlijn+microfilmderiver@archive.org",
+  "volume": "2"
+ }
+}

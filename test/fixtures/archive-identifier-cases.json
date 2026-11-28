@@ -1,0 +1,19 @@
+{
+  "_doc": "URL -> archive.org item identifier, pinned for both twins: public.source_item_identifier (SQL) and ingest/archive_item_verification.py::identifier_of. null = names no item.",
+  "cases": [
+    ["https://archive.org/details/reportsondiscove00markrich", "reportsondiscove00markrich"],
+    ["https://www.archive.org/details/reportsondiscove00markrich", "reportsondiscove00markrich"],
+    ["http://archive.org/details/in.ernet.dli.2015.49333", "in.ernet.dli.2015.49333"],
+    ["https://archive.org/download/pli.kerala.rare.27987/pli.kerala.rare.27987_djvu.txt", "pli.kerala.rare.27987"],
+    ["https://archive.org/stream/worldencompassed16drak/worldencompassed16drak_djvu.txt", "worldencompassed16drak"],
+    ["https://archive.org/details/bim_eighteenth-century_a-voyage-round-the-world_la-prouse-jean-franoi_1799_3", "bim_eighteenth-century_a-voyage-round-the-world_la-prouse-jean-franoi_1799_3"],
+    ["https://archive.org/details/voyagesofjacques0000cart_f4g3/page/n5", "voyagesofjacques0000cart_f4g3"],
+    ["https://archive.org/search?query=cartier", null],
+    ["https://archive.org/details/", null],
+    ["https://archive.org/details/-leadingdash", null],
+    ["https://archive.org/details/bad%20id", null],
+    ["https://evil.example/details/reportsondiscove00markrich", null],
+    ["https://archive.org.evil.example/details/reportsondiscove00markrich", null],
+    ["https://ia800808.us.archive.org/details/reportsondiscove00markrich", null]
+  ]
+}

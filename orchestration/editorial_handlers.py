@@ -58,6 +58,18 @@ def _text(value, limit=50000):
     return value
 
 
+_ITEM_IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$")
+
+
+def _item_admitted(policy):
+    # An item_verified host proves nothing on its own: the reference must name
+    # the item and the verification that admitted it
+    # (supabase/editorial_research_item_verified.sql). The database re-checks
+    # it at every downstream use; this only refuses a malformed shape.
+    return (isinstance(policy.get("item_identifier"), str) and bool(_ITEM_IDENTIFIER.match(policy["item_identifier"]))
+            and type(policy.get("item_verification_id")) is int and policy["item_verification_id"] >= 1)
+
+
 def _sources(values):
     # A writer's research joins every item's cited references
     # (editorial_writer_context_bounds.sql allows 160).
@@ -75,7 +87,8 @@ def _sources(values):
                     or type(policy.get("endpoint_id")) is not int or policy["endpoint_id"] < 1
                     or type(policy.get("policy_decision_id")) is not int or policy["policy_decision_id"] < 1
                     or policy.get("rights_class") not in ("public_domain", "creative_commons")
-                    or policy.get("trust_mode") != "domain_trusted"):
+                    or policy.get("trust_mode") not in ("domain_trusted", "item_verified")
+                    or (policy["trust_mode"] == "item_verified" and not _item_admitted(policy))):
                 raise EvidenceError("editorial-invalid-source-policy")
             source["governance"] = copy.deepcopy(policy)
         result.append(source)

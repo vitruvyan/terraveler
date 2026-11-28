@@ -1,0 +1,58 @@
+{
+ "_fixture": "archive.org/metadata response fetched 2026-11-28; files trimmed to text derivatives",
+ "files": [
+  {
+   "format": "EPUB",
+   "name": "historyanddescr02porygoog.epub"
+  },
+  {
+   "format": "Image Container PDF",
+   "name": "historyanddescr02porygoog.pdf"
+  },
+  {
+   "format": "DjVuTXT",
+   "name": "historyanddescr02porygoog_djvu.txt"
+  },
+  {
+   "format": "Djvu XML",
+   "name": "historyanddescr02porygoog_djvu.xml"
+  }
+ ],
+ "metadata": {
+  "addeddate": "2009-07-26 13:08:52",
+  "backup_location": "ia903603_19",
+  "collection": "americana",
+  "contributor": "Harvard University",
+  "copyright-region": "US",
+  "creator": [
+   "Leo, Africanus, ca. 1492-ca. 1550",
+   "Pory, John, [from old catalog] tr",
+   "Brown, Robert, 1842-1895, ed"
+  ],
+  "date": "1896",
+  "description": "Book digitized by Google from the library of Harvard University and uploaded to the Internet Archive by user tpb.",
+  "identifier": "historyanddescr02porygoog",
+  "identifier-access": "http://www.archive.org/details/historyanddescr02porygoog",
+  "identifier-ark": "ark:/13960/t2794ng5p",
+  "imagecount": "441",
+  "language": "eng",
+  "lccn": "05008301",
+  "mediatype": "texts",
+  "oclc-id": "02649691",
+  "ocr": "ABBYY FineReader 8.0",
+  "possible-copyright-status": "NOT_IN_COPYRIGHT",
+  "ppi": "600",
+  "publicdate": "2009-07-26 13:08:52",
+  "publisher": "London, Printed for the Hakluyt society",
+  "repub_state": "4",
+  "scandate": "20071203",
+  "scanner": "google",
+  "source": "http://books.google.com/books?id=izQSAAAAYAAJ&oe=UTF-8",
+  "sponsor": "Google",
+  "title": "The history and description of Africa",
+  "translator": "John Pory",
+  "uploader": "tpb",
+  "volume": "3",
+  "year": "1896"
+ }
+}

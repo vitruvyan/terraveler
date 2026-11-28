@@ -1,0 +1,99 @@
+{
+ "_fixture": "archive.org/metadata response fetched 2026-11-28; files trimmed to text derivatives",
+ "files": [
+  {
+   "format": "EPUB",
+   "name": "voyagesofjacques0000cart_f4g3.epub"
+  },
+  {
+   "format": "Text PDF",
+   "name": "voyagesofjacques0000cart_f4g3.pdf"
+  },
+  {
+   "format": "chOCR",
+   "name": "voyagesofjacques0000cart_f4g3_chocr.html.gz"
+  },
+  {
+   "format": "DjVuTXT",
+   "name": "voyagesofjacques0000cart_f4g3_djvu.txt"
+  },
+  {
+   "format": "Djvu XML",
+   "name": "voyagesofjacques0000cart_f4g3_djvu.xml"
+  },
+  {
+   "format": "ACS Encrypted PDF",
+   "name": "voyagesofjacques0000cart_f4g3_encrypted.pdf"
+  },
+  {
+   "format": "hOCR",
+   "name": "voyagesofjacques0000cart_f4g3_hocr.html"
+  }
+ ],
+ "metadata": {
+  "addeddate": "2020-08-11 02:34:24",
+  "boxid": "IA1900109",
+  "camera": "Sony Alpha-A6300 (Control)",
+  "collection": "internetarchivebooks",
+  "collection_set": "printdisabled",
+  "contributor": "Internet Archive",
+  "creator": "Cartier, Jacques, 1491-1557",
+  "date": "1924",
+  "description": [
+   "xiv, 330 p. : 26 cm",
+   "\"[Vocabularies] ... the language of the countries ... of Hochelaga and Canada\": p. 241-246",
+   "Text in French and English",
+   "Includes bibliographical references and index"
+  ],
+  "external-identifier": [
+   "urn:acs6:voyagesofjacques0000cart_f4g3:epub:8296d2e5-98d1-4c8f-86c2-05d0cbe05fee",
+   "urn:acs6:voyagesofjacques0000cart_f4g3:pdf:8237262a-257f-4f06-b600-c7606e0678a2",
+   "urn:oclc:record:1195484694"
+  ],
+  "foldoutcount": "0",
+  "identifier": "voyagesofjacques0000cart_f4g3",
+  "identifier-access": "http://archive.org/details/voyagesofjacques0000cart_f4g3",
+  "identifier-ark": "ark:/13960/t16n29099",
+  "imagecount": "382",
+  "invoice": "1652",
+  "language": "eng",
+  "mediatype": "texts",
+  "ocr": "tesseract 4.1.1",
+  "ocr_detected_lang": "en",
+  "ocr_detected_lang_conf": "1.0000",
+  "ocr_detected_script": "Latin",
+  "ocr_detected_script_conf": "0.9551",
+  "ocr_module_version": "0.0.10",
+  "ocr_parameters": "-l eng",
+  "old_pallet": "IA13519",
+  "openlibrary_edition": "OL28684206M",
+  "openlibrary_work": "OL18000463W",
+  "operator": "associate-geiselle-sesaldo@archive.org",
+  "page_number_confidence": "90.32",
+  "pdf_module_version": "0.0.6",
+  "ppi": "300",
+  "publicdate": "2020-07-28 14:47:23",
+  "publisher": "Ottawa : F.A. Acland, Printer to the King",
+  "rcs_key": "24143",
+  "repub_state": "19",
+  "republisher_date": "20200809084446",
+  "republisher_operator": "associate-melanie-zapata@archive.org",
+  "republisher_time": "544",
+  "scandate": "20200728160222",
+  "scanfee": "0;1.00;200",
+  "scanner": "station27.cebu.archive.org",
+  "scanningcenter": "cebu",
+  "scribe3_search_catalog": "trent",
+  "scribe3_search_id": "0116301944553",
+  "sponsordate": "20200831",
+  "subject": [
+   "Indians of North America -- Languages",
+   "Indians of North America -- Canada",
+   "America -- Discovery and exploration -- French",
+   "New France -- Discovery and exploration"
+  ],
+  "title": "The voyages of Jacques Cartier : published from the originals with translations, notes and appendices",
+  "tts_version": "4.0-initial-155-gbba175a5",
+  "uploader": "station27.cebu@archive.org"
+ }
+}

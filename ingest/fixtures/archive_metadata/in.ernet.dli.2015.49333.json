@@ -1,0 +1,62 @@
+{
+ "_fixture": "archive.org/metadata response fetched 2026-11-28; files trimmed to text derivatives",
+ "files": [
+  {
+   "format": "EPUB",
+   "name": "2015.49333.Buddhist-Records-Of-The-Western-World--Vol-1-2.epub"
+  },
+  {
+   "format": "Image Container PDF",
+   "name": "2015.49333.Buddhist-Records-Of-The-Western-World--Vol-1-2.pdf"
+  },
+  {
+   "format": "chOCR",
+   "name": "2015.49333.Buddhist-Records-Of-The-Western-World--Vol-1-2_chocr.html.gz"
+  },
+  {
+   "format": "DjVuTXT",
+   "name": "2015.49333.Buddhist-Records-Of-The-Western-World--Vol-1-2_djvu.txt"
+  },
+  {
+   "format": "Djvu XML",
+   "name": "2015.49333.Buddhist-Records-Of-The-Western-World--Vol-1-2_djvu.xml"
+  },
+  {
+   "format": "hOCR",
+   "name": "2015.49333.Buddhist-Records-Of-The-Western-World--Vol-1-2_hocr.html"
+  },
+  {
+   "format": "Additional Text PDF",
+   "name": "2015.49333.Buddhist-Records-Of-The-Western-World--Vol-1-2_text.pdf"
+  }
+ ],
+ "metadata": {
+  "addeddate": "2017-01-19 02:39:53",
+  "backup_location": "ia906305_3",
+  "collection": [
+   "digitallibraryindia",
+   "JaiGyan"
+  ],
+  "creator": "Beal, Samuel",
+  "date": "1884",
+  "description": "<p><b>Book Source:</b> <a href=\"http://www.new.dli.ernet.in/handle/2015/49333\" rel=\"ugc nofollow\">Digital Library of India Item 2015.49333</a></p><p>dc.contributor.author: Beal, Samuel<br />dc.date.accessioned: 2015-06-26T13:47:53Z<br />dc.date.available: 2015-06-26T13:47:53Z<br />dc.date.digitalpublicationdate: 2006-09-08<br />dc.date.citation: 1884<br />dc.identifier.barcode: 4990010210711<br />dc.identifier.origpath: /data3/upload/0064/863<br />dc.identifier.copyno: 1<br />dc.identifier.uri: http://www.new.dli.ernet.in/handle/2015/49333<br />dc.description.scanningcentre: C-DAK, Kolkata<br />dc.description.main: 1<br />dc.description.tagged: 0<br />dc.description.totalpages: 734<br />dc.format.mimetype: application/pdf<br />dc.language.iso: English<br />dc.publisher.digitalrepublisher: Digital Library Of India<br />dc.publisher: Trubner And Co, London<br />dc.rights: In Public Domain<br />dc.source.library: The Asiatic Society, Kolkata<br />dc.subject.classification: Geography. Biography. History<br />dc.subject.classification: General History<br />dc.subject.classification: Historical Records<br />dc.subject.keywords: Si-yu-ki<br />dc.subject.keywords: Fa-hian - Travel And Description<br />dc.subject.keywords: China - Buddhist Literature<br />dc.title: Buddhist Records Of The Western World  Vol. 1-2<br /></p>",
+  "identifier": "in.ernet.dli.2015.49333",
+  "identifier-access": "http://archive.org/details/in.ernet.dli.2015.49333",
+  "identifier-ark": "ark:/13960/t2v460z47",
+  "language": "eng",
+  "mediatype": "texts",
+  "ocr_converted": "abbyy-to-hocr 1.1.37",
+  "ocr_module_version": "0.0.21",
+  "page_number_confidence": "99",
+  "page_number_module_version": "1.0.5",
+  "pdf_degraded": "invalid-jp2-headers",
+  "pdf_module_version": "0.0.25",
+  "ppi": "600",
+  "publicdate": "2017-01-19 02:39:53",
+  "repub_state": "4",
+  "scanner": "Internet Archive Python library 1.2.0.dev4",
+  "subject": "C-DAK",
+  "title": "Buddhist Records Of The Western World  Vol. 1-2",
+  "uploader": "carl@media.org"
+ }
+}

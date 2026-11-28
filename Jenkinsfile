@@ -68,6 +68,8 @@ pipeline {
                                 'editorial-plan-dispatch': 'node --test --test-concurrency=1 test/editorial-plan-dispatch-sql.test.mjs',
                                 'editorial-project-bridge': 'node --test --test-concurrency=1 test/editorial-project-bridge-sql.test.mjs',
                                 'editorial-dossier-sources': 'node --test --test-concurrency=1 test/editorial-dossier-sources-sql.test.mjs',
+                                'editorial-item-verified': 'node --test --test-concurrency=1 test/editorial-research-item-verified-sql.test.mjs',
+                                'archive-item-verification': 'python3 -m unittest discover -s ingest -p test_archive_item_verification.py',
                                 'editorial-live-metadata': 'python3 -m unittest discover -s scripts -p test_editorial_live_diagnostics.py',
                                 'editorial-model-benchmark': 'python3 -m unittest discover -s scripts -p test_editorial_model_benchmark.py',
                                 'editorial-worker-budgets': 'python3 -m unittest orchestration.test_editorial_gateway orchestration.test_editorial_handlers',
