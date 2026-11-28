@@ -47,12 +47,13 @@ class TheCorpusItems(unittest.TestCase):
     """What the verifier decides for the archive.org items already ingested."""
     EXPECTED = {
         "reportsondiscove00markrich": ("needs_human_review", 1872, "unverified"),  # Pizarro (Estete, Sancho undated)
-        "voyagesofjacques0000cart_f4g3": ("public_domain", 1924, "listed_cleared"),  # Cartier (Biggar unlisted)
+        # Cartier: only Cartier (d. 1557) is dated; Biggar, the 1924 editor, is named nowhere.
+        "voyagesofjacques0000cart_f4g3": ("needs_human_review", 1924, "unverified"),
         "worldencompassed16drak": ("public_domain", 1854, "cleared_by_age"),     # Drake
         "in.ernet.dli.2015.49333": ("needs_human_review", 1884, "unverified"),     # Xuanzang (Beal undated)
         "bim_eighteenth-century_a-voyage-round-the-world_la-prouse-jean-franoi_1799": ("public_domain", 1799, "cleared_by_age"),
-        "lettersofcorts01cortuoft": ("public_domain", 1908, "listed_cleared"),
-        "travelsofmarcopo92polo": ("public_domain", 1892, "listed_cleared"),
+        "lettersofcorts01cortuoft": ("public_domain", 1908, "edition_cleared"),     # MacNutt 1863-1927
+        "travelsofmarcopo92polo": ("public_domain", 1892, "edition_cleared"),       # Wright 1810-1877
         "historyanddescr02porygoog": ("needs_human_review", 1896, "unverified"),
         "verrazanosvoyage00verr": ("needs_human_review", 1916, "unverified"),
     }
@@ -207,12 +208,32 @@ class Acceptances(unittest.TestCase):
         r = judge(altered(date="1987", licenseurl="https://creativecommons.org/publicdomain/mark/1.0/"))
         self.assertEqual((r["verdict"], r["rights_basis"]), ("public_domain", "explicit_licence"))
 
-    def test_listed_cleared_never_claims_more_than_it_read(self):
-        r = judge(altered(date="1924", creator="Cartier, Jacques, 1491-1557", **{"associated-names": None}))
-        self.assertEqual(r["evidence"]["life_plus_70"]["status"], "listed_cleared")
-        r = judge(altered(date="1924", creator=["Cartier, Jacques, 1491-1557", "Biggar, H. P."], **{"associated-names": None}))
-        self.assertEqual(r["evidence"]["life_plus_70"]["status"], "unverified")
-        self.assertIn("Biggar, H. P.", r["evidence"]["life_plus_70"]["undated"])
+    def test_the_original_authors_dates_never_clear_a_modern_edition(self):
+        # The reviewer's probe: Gibb's 1929 translation with the author dated.
+        r = judge(altered("pli.kerala.rare.27987", creator="Ibn Battuta, 1304-1377"))
+        self.assertEqual(r["verdict"], "needs_human_review", r["reason"])
+        self.assertFalse(r["evidence"]["life_plus_70"]["edition_contributor_dated"])
+        # Even with the free text gone, 1377 is not a contributor of a 1929 book.
+        r = judge(altered("pli.kerala.rare.27987", creator="Ibn Battuta, 1304-1377", description=None))
+        self.assertEqual(r["verdict"], "needs_human_review", r["reason"])
+        self.assertIn("1929 edition", r["reason"])
+
+    def test_every_contributor_must_be_dated_including_free_text_ones(self):
+        base = dict(date="1924", creator=["Cartier, Jacques, 1491-1557", "Biggar, H. P. (Henry Percival), 1872-1938"],
+                    **{"associated-names": None})
+        self.assertEqual(judge(altered(description="xiv, 330 p.", **base))["verdict"], "public_domain")
+        r = judge(altered(description="Translated by Someone Else", **base))
+        self.assertEqual(r["verdict"], "needs_human_review")
+        self.assertIn("Someone Else translated by [free text]", r["evidence"]["life_plus_70"]["unchecked"])
+        self.assertEqual(judge(altered(description="Translated by Someone Else (1850-1920)", **base))["verdict"],
+                         "public_domain")
+
+    def test_gibb_hold_names_every_contributor_to_check(self):
+        r = V.evaluate("pli.kerala.rare.27987", fixture("pli.kerala.rare.27987"), today=TODAY)
+        unchecked = r["evidence"]["life_plus_70"]["unchecked"]
+        for who in ("Gibb, H R A (Com.)", "Denison Ross (Ed.)", "Eileen Power (Tr.)", "Ibn Battuta"):
+            self.assertTrue(any(who in u for u in unchecked), (who, unchecked))
+            self.assertIn(who, r["reason"])
 
 
 class Identifiers(unittest.TestCase):
@@ -252,6 +273,11 @@ class Cli(unittest.TestCase):
     def test_missing_fixture_is_a_refusal_not_a_skip(self):
         code, out, _ = self.run_cli("--fixtures", str(FIXTURES), "--json", "no-such-item-anywhere")
         self.assertEqual(json.loads(out)["verdict"], "rejected")
+
+    def test_clearance_is_one_item_at_a_time(self):
+        for args in (("a1", "a2"), ("--from-db",), ("--from-db", "a1"), ()):
+            with self.assertRaises(SystemExit):
+                self.run_cli("--clear", "--write", "--reason", "r", "--actor", "editor", *args)
 
     def test_revocation_and_clearance_need_write_reason_and_actor(self):
         for flag in ("--revoke", "--clear"):

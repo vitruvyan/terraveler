@@ -47,13 +47,23 @@ Then accepted on one of two bases:
      is between 1450 and PD_PUBLICATION_CUTOFF (1929) — public domain in the
      US, where the term runs 95 years from publication — AND life+70 is
      established: either "cleared_by_age" (printed by 1860 in 2026, so no one
-     who worked on it can have died within 70 years) or "listed_cleared"
-     (every listed contributor is dated and dead more than 70 years).
+     who worked on it can have died within 70 years) or "edition_cleared":
+       (a) every contributor found ANYWHERE — the creator, associated-names,
+           translator and editor fields, and names the free text (description,
+           notes, title) marks with a role: "(Tr.)", "(Ed.)", "(Com.)",
+           "(Comp.)", "translated / edited / compiled / introduction / notes
+           by …" — is dated and dead more than 70 years; AND
+       (b) at least one dated contributor plausibly belongs to THIS edition:
+           died no earlier than EDITION_WINDOW (40) years before it was printed.
+     (b) is what stops the original author's dates from clearing a modern
+     edition: Ibn Battuta's 1377 says nothing about a 1929 translation.
 
-A volume that passes the US rule but whose life+70 is "unverified" (some
-listed name undated) is HELD: verdict needs_human_review, the undated names in
-the evidence. It is not admitted until a human clears that exact verification
-(--clear). Refused if no basis applies (no date, a date before printing — the
+A volume that passes the US rule but whose life+70 is "unverified" is HELD:
+verdict needs_human_review, and the evidence and reason list every name a
+human must check — undated catalogue names, role-marked free-text names with
+their role, and "no dated contributor of this edition" when (b) fails. It is
+not admitted until a human clears that exact verification (--clear, one item
+at a time). Refused if no basis applies (no date, a date before printing — the
 date of the work, not the volume — or a date after the cutoff).
 
 WHAT THE METADATA CAN AND CANNOT PROVE
@@ -65,9 +75,11 @@ catalogue chose to list with dates.
 It cannot prove: that the catalogue date is the printing date of the scanned
 volume rather than of the work; that every translator, editor and annotator is
 listed (Gibb's 1929 Ibn Battuta names Gibb only in the free-text description);
-or the death year of any undated name. "listed_cleared" is exactly what it
-says: Biggar, editor of the 1924 Cartier, is not listed, and it says nothing
-about him. The description scan can only condemn, never clear. A human who
+or the death year of any undated name. Biggar, editor of the 1924 Cartier, is
+not named anywhere in the metadata, so only Cartier (d. 1557) is dated and rule
+(b) holds the item. Free-text names are found by role markers, deterministically;
+a contributor the cataloguer mentions without one is still missed, which is why
+(b) exists. A human who
 knows better revokes the item (--revoke): revocation is permanent and outranks
 any later machine acceptance or human clearance.
 
@@ -192,19 +204,57 @@ def description_deaths(meta: dict) -> list[dict]:
     return out
 
 
-def life_plus_70(meta: dict, year: int, published=None) -> dict:
-    """What the catalogue says about life+70, and how much that is worth:
+# Role-marked names in free text. A name is a run of capitalised tokens
+# ("M. L. A. Milet-Mureau", "Gibb, H R A", "Edward Hagaman Hall"), optionally
+# followed by life dates.
+_TOKEN = r"[A-Z][A-Za-z\u00C0-\u024F'\u2019-]*(?:\.(?:[A-Z]\.)*)?,?"
+_NAME = rf"({_TOKEN}(?:\s+{_TOKEN}){{0,5}})"
+_DATES = r"(?:\s*,?\s*\(?\s*(?:ca\.\s*)?(\d{4})\??\s*[-\u2013]\s*(?:ca\.\s*)?(\d{4})\??\s*\)?)?"
+_ROLE_AFTER = re.compile(_NAME + _DATES + r"\s*\((Tr|Trans|Ed|Eds|Edd|Com|Comp|Intro|Introd|Ann|Annot)\.?\)")
+_ROLE_BEFORE = re.compile(r"(?i:\b(translated|translation|edited|compiled|annotated|introduction|introd\.|notes|"
+                          r"commentary|preface)(?:\s+(?:and|with)\s+[a-z]+)*\s+by)\s+" + _NAME + _DATES)
+FREE_TEXT_FIELDS = ("description", "notes", "title")
+# A contributor whose death is this close to (or after) the printing year is
+# plausibly one of the edition's own makers, not only the work's author.
+EDITION_WINDOW = 40
 
-      cleared_by_age  the volume is old enough that every contributor, listed
-                      or not, died more than 70 years ago;
-      listed_cleared  every LISTED contributor is dated and expired — an
-                      unlisted translator or editor is not covered;
-      unverified      some listed name is undated (or recently born);
-      violated        a legible death year within the last 70 years, in a
-                      contributor field or the description."""
+
+def free_text_contributors(meta: dict) -> list[dict]:
+    """Names the free text attributes a role to, with dates when given."""
+    # Fields and list entries are joined with "; " so a name never runs on
+    # into the next field; tags become "; " for the same reason.
+    parts = [v for f in FREE_TEXT_FIELDS for v in _as_list(meta.get(f))]
+    text = re.sub(r"<[^>]*>", " ; ", " ; ".join(parts))[:40000]
+    out, seen = [], set()
+    for m in _ROLE_AFTER.finditer(text):
+        name, born, died, role = m.group(1).strip(" ,."), m.group(2), m.group(3), f"({m.group(4)}.)"
+        out.append((name, role, born, died))
+    for m in _ROLE_BEFORE.finditer(text):
+        role, name, born, died = f"{m.group(1).lower()} by", m.group(2).strip(" ,."), m.group(3), m.group(4)
+        out.append((name, role, born, died))
+    result = []
+    for name, role, born, died in out:
+        if name in seen:
+            continue
+        seen.add(name)
+        result.append({"name": name, "role": role, "label": f"{name} {role} [free text]",
+                       "death": int(died) if died and born and 15 <= int(died) - int(born) <= MAX_LIFESPAN else None})
+    return result
+
+
+def life_plus_70(meta: dict, year: int, published=None) -> dict:
+    """What the metadata says about life+70, and how much that is worth:
+
+      cleared_by_age   the volume is old enough that every contributor, named
+                       or not, died more than 70 years ago;
+      edition_cleared  every contributor named anywhere is dated and expired,
+                       AND one of them died within EDITION_WINDOW years of the
+                       printing (so the edition's own makers are among them);
+      unverified       otherwise — `unchecked` lists what a human must check;
+      violated         a legible death year within the last 70 years."""
     limit = year - LIFE_PLUS - 1          # died in or before this year → expired
     age_limit = limit - (MAX_LIFESPAN - MIN_CONTRIBUTOR_AGE)
-    cleared, undated, unexpired, unproven = [], [], [], []
+    cleared, undated, unexpired, unproven, deaths = [], [], [], [], []
     for name in _names(meta):
         bound = _life_bound(name)
         if bound is None:
@@ -215,16 +265,33 @@ def life_plus_70(meta: dict, year: int, published=None) -> dict:
             cleared.append(name)
         else:
             unproven.append(name)         # born recently enough to be alive late
+        if bound and bound[0] == "death":
+            deaths.append(bound[1])
+    free = free_text_contributors(meta)
+    for c in free:
+        if c["death"] is None:
+            undated.append(c["label"])
+        elif c["death"] > limit:
+            unexpired.append({"name": c["label"], "death": c["death"]})
+        else:
+            cleared.append(c["label"])
+            deaths.append(c["death"])
     for found in description_deaths(meta):
         if found["death"] > limit:
             unexpired.append({"name": f"description: {found['text']}", "death": found["death"]})
+    edition = published is not None and any(d >= published - EDITION_WINDOW for d in deaths)
+    unchecked = undated + unproven
+    if published is not None and not edition:
+        unchecked = unchecked + [f"a translator/editor of this {published} edition — no contributor named in the "
+                                 f"metadata died after {published - EDITION_WINDOW - 1}"]
     status = ("violated" if unexpired else
               "cleared_by_age" if published is not None and published <= age_limit else
-              "listed_cleared" if cleared and not undated and not unproven else
+              "edition_cleared" if not undated and not unproven and edition else
               "unverified")
     return {"status": status, "expired_if_died_by": limit, "cleared_by_age_if_published_by": age_limit,
-            "cleared": cleared,
-            "undated": undated, "unproven": unproven, "unexpired": unexpired}
+            "edition_window": EDITION_WINDOW, "edition_contributor_dated": edition,
+            "cleared": cleared, "undated": undated, "unproven": unproven, "unexpired": unexpired,
+            "free_text_contributors": free, "unchecked": unchecked}
 
 
 def publication_year(meta: dict):
@@ -271,6 +338,7 @@ def evaluate(identifier: str, payload, *, today: dt.date, fetched_at: str | None
                  "earliest_plausible_publication": EARLIEST_PLAUSIBLE_PUBLICATION,
                  "life_plus": LIFE_PLUS, "max_lifespan": MAX_LIFESPAN,
                  "min_contributor_age": MIN_CONTRIBUTOR_AGE,
+                 "edition_window": EDITION_WINDOW,
                  "lending_collections": sorted(LENDING_COLLECTIONS),
                  "unvetted_collections": sorted(UNVETTED_COLLECTIONS)},
         "metadata": _snapshot_metadata(meta),
@@ -339,13 +407,12 @@ def evaluate(identifier: str, payload, *, today: dt.date, fetched_at: str | None
         return refuse("date_is_work_not_edition", f"date {year} predates printing — the date of the work, not this volume")
     if year > PD_PUBLICATION_CUTOFF:
         return refuse("published_after_cutoff", f"published {year}, after the {PD_PUBLICATION_CUTOFF} cutoff")
-    if life["status"] in ("cleared_by_age", "listed_cleared"):
+    if life["status"] in ("cleared_by_age", "edition_cleared"):
         return out("public_domain", "accepted_publication_year",
                    f"published {year} (US public domain; life+70 {life['status']})", "us_publication_year")
-    undated = life["undated"] + life["unproven"]
     return out("needs_human_review", "life_plus_70_unverified",
                f"published {year}: public domain in the US, but life+{LIFE_PLUS} cannot be established from the "
-               f"catalogue (undated: {'; '.join(undated)[:300] or 'no contributor listed'}) — held for a human")
+               f"metadata. A human must check: {' | '.join(life['unchecked'])[:1500]}")
 
 
 def _cc_url(value: str) -> bool:
@@ -419,14 +486,18 @@ def main(argv=None) -> int:
     ap.add_argument("--write", action="store_true", help="append the verdicts to source_item_verifications")
     ap.add_argument("--revoke", action="store_true", help="record a permanent HUMAN revocation of the items (needs --write)")
     ap.add_argument("--clear", action="store_true",
-                    help="record a HUMAN clearance of each item's latest machine verification, which must be a "
-                         "needs_human_review hold (needs --write)")
-    ap.add_argument("--reason", help="why (with --revoke or --clear) — for a clearance, the life dates you checked")
+                    help="record a HUMAN clearance of ONE item's latest machine verification, which must be a "
+                         "needs_human_review hold; exactly one identifier, no --from-db (needs --write)")
+    ap.add_argument("--reason", help="why (with --revoke or --clear). For a clearance: the death year and source "
+                                     "you checked for EVERY name the hold lists as unchecked (run a dry run of the "
+                                     "item to see them), including the edition's translator/editor")
     ap.add_argument("--actor", help="who decides (with --revoke or --clear), e.g. a Desk editor's name")
     ap.add_argument("--today", help="evaluate as of this date (YYYY-MM-DD); default: today (UTC)")
     a = ap.parse_args(argv)
     today = dt.date.fromisoformat(a.today) if a.today else dt.datetime.now(dt.timezone.utc).date()
 
+    if a.clear and (a.from_db or len(a.items) != 1):
+        ap.error("--clear takes exactly one item identifier and no --from-db: each clearance is its own decision")
     sources = list(a.items)
     if a.from_db:
         with _connect() as conn, conn.cursor() as cur:
