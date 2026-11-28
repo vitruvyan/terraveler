@@ -6,7 +6,7 @@
 -- Three additions, all under the append-only ledger:
 --
 -- 1. audit_log.subject_sha256 — the pin. A verdict or a publish row records
---    the sha256 of the submission payload AS IT STOOD when the row was
+--    the fingerprint (submission_subject_sha256: payload + verified_spans) AS IT STOOD when the row was
 --    written. The Publisher refuses to publish a payload whose hash differs
 --    from the approving verdict's pin: an approval covers the text that was
 --    approved, not whatever the row holds later. The database computes it in a
@@ -28,23 +28,54 @@
 -- not touched: this file only adds a column and a second BEFORE INSERT
 -- trigger. Existing rows are never updated, so no backfill is attempted.
 
+begin;
+
 alter table audit_log add column if not exists subject_sha256 text;
 
+-- THE fingerprint of what a publication would be built from. The Publisher
+-- builds bundles from submissions.payload AND verified_spans.spans (the only
+-- source of quotations), and both are mutable by the service role, so the pin
+-- covers both. Canonical form, exactly:
+--   sha256( convert_to( jsonb_build_object('payload', <submissions.payload>,
+--                                          'spans',   <verified_spans.spans>)::text,
+--                       'UTF8' ) ), lower-case hex
+-- jsonb text is canonical (keys sorted, normalized spacing), so equal values
+-- hash equally within one PG major version; a submission with no verified_spans
+-- row hashes 'spans' as JSON null. NULL is returned only for a submission with
+-- no row at all or a NULL payload. Callers (trigger, Publisher via RPC) all use
+-- this function: nobody re-implements the hash.
+create or replace function submission_subject_sha256(p_submission_id bigint)
+returns text language sql stable security definer
+set search_path = public, pg_temp as $$
+  select encode(sha256(convert_to(
+           jsonb_build_object('payload', s.payload,
+                              'spans',   (select v.spans from verified_spans v
+                                           where v.submission_id = s.id))::text,
+           'UTF8')), 'hex')
+    from submissions s
+   where s.id = p_submission_id and s.payload is not null;
+$$;
+revoke all on function submission_subject_sha256(bigint) from public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'terraveler_service') then
+    grant execute on function submission_subject_sha256(bigint) to terraveler_service;
+  end if;
+end $$;
+
 create or replace function audit_log_pin_subject()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql security definer
+set search_path = public, pg_temp as $$
 begin
   if new.action in ('verdict', 'publish') then
     -- Always overwritten: a pin the caller supplied would be a pin the caller
-    -- chose. A missing submission (or a NULL payload) yields NULL, never an
-    -- error: the ledger must accept the row. jsonb::text is stable for equal
-    -- values within one PG major version; recompute pins after a major upgrade.
+    -- chose. The ledger must accept the row, so a failure yields NULL (which
+    -- the Publisher treats as "no pin") with a warning, never an error. The
+    -- warning carries the error text only, no row data.
     begin
-      new.subject_sha256 := null;
-      select encode(sha256(convert_to(s.payload::text, 'UTF8')), 'hex')
-        into new.subject_sha256
-        from submissions s where s.id = new.submission_id;
+      new.subject_sha256 := submission_subject_sha256(new.submission_id);
     exception when others then
       new.subject_sha256 := null;
+      raise warning 'audit_log_pin_subject: pin not computed (%): %', sqlstate, sqlerrm;
     end;
   end if;
   return new;
@@ -143,7 +174,7 @@ create table if not exists voyage_sections (
   kind          text   not null
                 check (kind in ('diary','editorial','plates','references','provenance')),
   doc           jsonb  not null,
-  submission_id bigint,
+  submission_id bigint references submissions(id) on delete restrict,
   commit_sha    text,
   updated_at    timestamptz not null default now(),
   primary key (voyage_id, kind)
@@ -162,3 +193,7 @@ do $$ begin
     grant select, insert, update, delete on voyage_sections to terraveler_service;
   end if;
 end $$;
+
+commit;
+
+notify pgrst, 'reload schema';

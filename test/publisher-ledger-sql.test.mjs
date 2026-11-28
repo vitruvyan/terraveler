@@ -16,20 +16,27 @@ async function scalar(db, q, a = []) { return Object.values((await db.query(q, a
 async function setup({migrate = true} = {}) {
   const db = new PGlite();
   await db.exec(`
-    create role terraveler_service; create role terraveler_anon;
+    create role terraveler_service bypassrls; create role terraveler_anon;
     create table submissions(id bigint primary key, status text, payload jsonb);
+    create table verified_spans(submission_id bigint primary key references submissions(id), spans jsonb not null, carta_version text not null default 'v0.7');
+    alter table submissions enable row level security; alter table verified_spans enable row level security;
+    grant select, insert, update, delete on submissions, verified_spans to terraveler_service;
     create table voyages(id bigint primary key);
     create table audit_log(
       id bigint generated always as identity primary key,
-      submission_id bigint, actor text not null, action text not null,
+      submission_id bigint references submissions(id), actor text not null, action text not null,
       verdict text, findings jsonb, carta_version text,
       created_at timestamptz default now());
-    insert into submissions values (1,'approved','{"title":"Cabeza","claims":["a","b"]}');`);
+    grant insert, select on audit_log to terraveler_service;
+    insert into submissions values (1,'approved','{"title":"Cabeza","claims":["a","b"]}');
+    insert into verified_spans values (1,'[{"q":"quote one"}]','v0.7');`);
   for (const f of preLedger) await db.exec(f);
   if (migrate) await db.exec(ledger);
   return db;
 }
 const sha = v => createHash('sha256').update(v, 'utf8').digest('hex');
+// documented canonical form: jsonb_build_object('payload',..,'spans',..)::text
+const fp = async (db, id = 1) => sha(await scalar(db, `select jsonb_build_object('payload',s.payload,'spans',(select spans from verified_spans where submission_id=s.id))::text from submissions s where id=$1`, [id]));
 const ins = (db, actor, action, verdict = null, sid = 1) => db.query(
   `insert into audit_log(submission_id,actor,action,verdict,carta_version) values ($1,$2,$3,$4,'v0.7') returning id, subject_sha256`,
   [sid, actor, action, verdict]);
@@ -37,12 +44,12 @@ const ins = (db, actor, action, verdict = null, sid = 1) => db.query(
 test('verdict row is pinned to the sha256 of the payload at verdict time; later edits no longer match', async () => {
   const db = await setup();
   try {
-    const payloadText = await scalar(db, 'select payload::text from submissions where id=1');
+    const expected0 = await fp(db);
     const {rows: [v]} = await ins(db, 'editor-in-chief', 'verdict', 'approve');
-    assert.equal(v.subject_sha256, sha(payloadText));
+    assert.equal(v.subject_sha256, expected0);
     assert.match(v.subject_sha256, /^[0-9a-f]{64}$/);
     await db.exec(`update submissions set payload = payload || '{"claims":["a","b","tampered"]}'`);
-    const current = await scalar(db, `select encode(sha256(convert_to(payload::text,'UTF8')),'hex') from submissions where id=1`);
+    const current = await scalar(db, 'select submission_subject_sha256(1)');
     assert.notEqual(current, v.subject_sha256);
     // a later verdict pins the new text; the old pin is immutable
     const {rows: [v2]} = await ins(db, 'editor-in-chief', 'verdict', 'approve');
@@ -54,7 +61,7 @@ test('verdict row is pinned to the sha256 of the payload at verdict time; later 
 test('publish rows are pinned; other actions and a caller-supplied pin are not trusted', async () => {
   const db = await setup();
   try {
-    const expected = sha(await scalar(db, 'select payload::text from submissions where id=1'));
+    const expected = await fp(db);
     assert.equal((await ins(db, 'publisher', 'publish')).rows[0].subject_sha256, expected);
     assert.equal((await ins(db, 'editor-in-chief', 'review')).rows[0].subject_sha256, null);
     const {rows: [forged]} = await db.query(
@@ -63,13 +70,40 @@ test('publish rows are pinned; other actions and a caller-supplied pin are not t
   } finally { await db.close(); }
 });
 
-test('the pin never fails an insert: missing submission and null payload give a NULL pin', async () => {
+test('editing verified_spans after approval breaks the match', async () => {
   const db = await setup();
   try {
-    assert.equal((await ins(db, 'editor-in-chief', 'verdict', 'approve', 999)).rows[0].subject_sha256, null);
-    assert.equal((await ins(db, 'editor-in-chief', 'verdict', 'approve', null)).rows[0].subject_sha256, null);
+    const {rows: [v]} = await ins(db, 'editor-in-chief', 'verdict', 'approve');
+    await db.exec(`update verified_spans set spans='[{"q":"swapped quote"}]' where submission_id=1`);
+    assert.notEqual(await scalar(db, 'select submission_subject_sha256(1)'), v.subject_sha256);
+    await db.exec(`delete from verified_spans where submission_id=1`);
+    assert.notEqual(await scalar(db, 'select submission_subject_sha256(1)'), v.subject_sha256);
+    assert.equal(await scalar(db, 'select submission_subject_sha256(1)'), await fp(db));
+  } finally { await db.close(); }
+});
+
+test('pin works as terraveler_service under RLS; the hash RPC is service-only; a NULL payload gives a NULL pin', async () => {
+  const db = await setup();
+  try {
     await db.exec(`insert into submissions values (2,'approved',null)`);
-    assert.equal((await ins(db, 'editor-in-chief', 'verdict', 'approve', 2)).rows[0].subject_sha256, null);
+    await db.exec('set role terraveler_service');
+    const expected = await fp(db);
+    const {rows: [v]} = await db.query(`insert into audit_log(submission_id,actor,action,verdict,carta_version) values (1,'editor-in-chief','verdict','approve','v0.7') returning subject_sha256`);
+    assert.equal(v.subject_sha256, expected);
+    assert.equal(await scalar(db, 'select submission_subject_sha256(1)'), expected);
+    const {rows: [n]} = await db.query(`insert into audit_log(submission_id,actor,action,verdict,carta_version) values (2,'editor-in-chief','verdict','approve','v0.7') returning subject_sha256`);
+    assert.equal(n.subject_sha256, null);
+    await db.exec('reset role; set role terraveler_anon');
+    await assert.rejects(db.exec('select submission_subject_sha256(1)'), /permission denied/);
+  } finally { await db.close(); }
+});
+
+test('a failing pin warns and still records the row', async () => {
+  const db = await setup();
+  try {
+    await db.exec(`create or replace function submission_subject_sha256(p_submission_id bigint) returns text language plpgsql as $$ begin raise exception 'boom'; end $$`);
+    const {rows: [r]} = await ins(db, 'editor-in-chief', 'verdict', 'approve');
+    assert.equal(r.subject_sha256, null);
   } finally { await db.close(); }
 });
 
@@ -148,6 +182,7 @@ test('voyage_sections: kinds constrained, cascades with the voyage, anon read-on
   const db = await setup();
   try {
     await db.exec(`insert into voyages values (1)`);
+    await assert.rejects(db.exec(`insert into voyage_sections(voyage_id,kind,doc,submission_id) values (1,'diary','{}',777)`), /foreign key|violates/);
     await db.exec(`insert into voyage_sections(voyage_id,kind,doc) values (1,'diary','{}')`);
     await assert.rejects(db.exec(`insert into voyage_sections(voyage_id,kind,doc) values (1,'bogus','{}')`), /check/);
     await db.exec(`set role terraveler_anon`);
