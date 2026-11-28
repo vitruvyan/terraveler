@@ -1,0 +1,37 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "terraveler:contracts:events:retraction.requested:v1",
+  "title": "retraction.requested v1",
+  "stream": "editorial",
+  "owner": "audit_log trigger on action retract, actor editor-in-chief",
+  "type": "object",
+  "invariants": "Only the editor-in-chief requests a retraction; the Publisher acts on it by revert, never by rewriting history. The same action from any other actor is recorded and not announced.",
+  "required": [
+    "submission_id"
+  ],
+  "properties": {
+    "submission_id": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "action": {
+      "type": "string"
+    },
+    "verdict": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "findings": {
+      "type": [
+        "array",
+        "object",
+        "null"
+      ]
+    }
+  },
+  "description": ""
+}
