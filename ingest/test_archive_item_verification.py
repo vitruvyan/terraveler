@@ -46,14 +46,15 @@ def altered(ident="reportsondiscove00markrich", files=None, **meta):
 class TheCorpusItems(unittest.TestCase):
     """What the verifier decides for the archive.org items already ingested."""
     EXPECTED = {
-        "reportsondiscove00markrich": ("public_domain", 1872, "unverified"),      # Pizarro
+        "reportsondiscove00markrich": ("needs_human_review", 1872, "unverified"),  # Pizarro (Estete, Sancho undated)
         "voyagesofjacques0000cart_f4g3": ("public_domain", 1924, "listed_cleared"),  # Cartier (Biggar unlisted)
         "worldencompassed16drak": ("public_domain", 1854, "cleared_by_age"),     # Drake
-        "in.ernet.dli.2015.49333": ("public_domain", 1884, "unverified"),         # Xuanzang (Beal undated)
+        "in.ernet.dli.2015.49333": ("needs_human_review", 1884, "unverified"),     # Xuanzang (Beal undated)
         "bim_eighteenth-century_a-voyage-round-the-world_la-prouse-jean-franoi_1799": ("public_domain", 1799, "cleared_by_age"),
         "lettersofcorts01cortuoft": ("public_domain", 1908, "listed_cleared"),
         "travelsofmarcopo92polo": ("public_domain", 1892, "listed_cleared"),
-        "pli.kerala.rare.27987": ("public_domain", 1929, "unverified"),           # Gibb: see open questions
+        "historyanddescr02porygoog": ("needs_human_review", 1896, "unverified"),
+        "verrazanosvoyage00verr": ("needs_human_review", 1916, "unverified"),
     }
 
     def test_each_recorded_item(self):
@@ -61,7 +62,7 @@ class TheCorpusItems(unittest.TestCase):
             with self.subTest(ident):
                 r = V.evaluate(ident, fixture(ident), today=TODAY)
                 self.assertEqual(r["verdict"], verdict, r["reason"])
-                self.assertEqual(r["rights_basis"], "us_publication_year")
+                self.assertEqual(r["rights_basis"], "us_publication_year" if verdict == "public_domain" else None)
                 self.assertEqual(r["evidence"]["publication_year"], year)
                 self.assertEqual(r["evidence"]["life_plus_70"]["status"], life)
 
@@ -70,7 +71,7 @@ class TheCorpusItems(unittest.TestCase):
             ident = path.stem
             r = V.evaluate(ident, fixture(ident), today=TODAY)
             e = r["evidence"]
-            self.assertIn(r["verdict"], ("public_domain", "creative_commons", "rejected"))
+            self.assertIn(r["verdict"], ("public_domain", "creative_commons", "needs_human_review", "rejected"))
             self.assertEqual(e["verifier_version"], V.VERIFIER_VERSION)
             self.assertEqual(e["metadata_url"], f"https://archive.org/metadata/{ident}")
             for field in ("date", "collection", "mediatype"):
@@ -78,6 +79,20 @@ class TheCorpusItems(unittest.TestCase):
             self.assertRegex(e["raw_sha256"], r"^[0-9a-f]{64}$")
             self.assertTrue(e["text_files"], ident)
             self.assertTrue(e["cannot_prove"])
+
+    def test_gibb_1929_is_never_public_domain(self):
+        # Gibb (1895-1971) appears only, undated, in the description: EU
+        # life+70 runs to the end of 2041. Held for a human, not admitted.
+        r = V.evaluate("pli.kerala.rare.27987", fixture("pli.kerala.rare.27987"), today=TODAY)
+        self.assertIn(r["verdict"], ("needs_human_review", "rejected"))
+        self.assertIsNone(r["rights_basis"])
+        self.assertIn("Ibn Battuta", r["evidence"]["life_plus_70"]["undated"])
+
+    def test_a_held_item_lists_the_names_a_human_must_check(self):
+        r = V.evaluate("in.ernet.dli.2015.49333", fixture("in.ernet.dli.2015.49333"), today=TODAY)
+        self.assertEqual(r["reason_code"], "life_plus_70_unverified")
+        self.assertIn("Beal, Samuel", r["reason"])
+        self.assertEqual(r["evidence"]["life_plus_70"]["undated"], ["Beal, Samuel"])
 
     def test_deterministic(self):
         a = V.evaluate("worldencompassed16drak", fixture("worldencompassed16drak"), today=TODAY)
@@ -140,8 +155,22 @@ class Refusals(unittest.TestCase):
         self.assertEqual(r["evidence"]["life_plus_70"]["unexpired"][0]["death"], 1971)
 
     def test_death_in_1955_has_run_in_2026_but_1956_has_not(self):
-        self.assertEqual(judge(altered(creator="Someone, 1880-1955"))["verdict"], "public_domain")
+        self.assertEqual(judge(altered(creator="Someone, 1880-1955", **{"associated-names": None}))["verdict"], "public_domain")
         self.assertEqual(judge(altered(creator="Someone, 1880-1956"))["reason_code"], "life_plus_70_unexpired")
+
+    def test_a_death_in_the_description_condemns(self):
+        p = altered("pli.kerala.rare.27987", description="<p>Pages: 421</p><p>Gibb, H. A. R. (1895-1971) (Tr.)</p>")
+        r = judge(p)
+        self.assertEqual(r["reason_code"], "life_plus_70_unexpired", r["reason"])
+        self.assertEqual(r["evidence"]["life_plus_70"]["unexpired"][0]["death"], 1971)
+        self.assertEqual(judge(altered("pli.kerala.rare.27987", description="translated by Gibb, died 1971"))["reason_code"],
+                         "life_plus_70_unexpired")
+
+    def test_the_description_never_clears_and_voyage_years_are_not_lives(self):
+        # "1785-1788" is a voyage, not a life; an old range in the description
+        # cannot clear an undated catalogue name.
+        r = judge(altered("in.ernet.dli.2015.49333", description="Voyages of 1785-1788; Beal (1825-1889)"))
+        self.assertEqual(r["verdict"], "needs_human_review")
 
     def test_no_date(self):
         self.assertRefused(altered(date=None, year=None), "no_publication_date")
@@ -166,7 +195,17 @@ class Acceptances(unittest.TestCase):
         self.assertEqual((r["verdict"], r["rights_basis"]), ("public_domain", "explicit_licence"))
 
     def test_cutoff_year_itself(self):
-        self.assertEqual(judge(altered(date="1929"))["verdict"], "public_domain")
+        self.assertEqual(judge(altered(date="1929", creator="Someone, 1800-1900", **{"associated-names": None}))["verdict"],
+                         "public_domain")
+
+    def test_basis_a_needs_a_creativecommons_url_not_open_sounding_text(self):
+        r = judge(altered(date="1987", licenseurl="Public Domain"))
+        self.assertNotEqual(r["rights_basis"], "explicit_licence")
+        self.assertNotIn(r["verdict"], ("public_domain", "creative_commons"))
+        r = judge(altered(date="1987", licenseurl="https://example.org/licenses/by/4.0/"))
+        self.assertEqual(r["verdict"], "rejected")
+        r = judge(altered(date="1987", licenseurl="https://creativecommons.org/publicdomain/mark/1.0/"))
+        self.assertEqual((r["verdict"], r["rights_basis"]), ("public_domain", "explicit_licence"))
 
     def test_listed_cleared_never_claims_more_than_it_read(self):
         r = judge(altered(date="1924", creator="Cartier, Jacques, 1491-1557", **{"associated-names": None}))
@@ -214,18 +253,26 @@ class Cli(unittest.TestCase):
         code, out, _ = self.run_cli("--fixtures", str(FIXTURES), "--json", "no-such-item-anywhere")
         self.assertEqual(json.loads(out)["verdict"], "rejected")
 
-    def test_revocation_needs_write_reason_and_actor(self):
-        with self.assertRaises(SystemExit):
-            self.run_cli("--revoke", "pli.kerala.rare.27987")
+    def test_revocation_and_clearance_need_write_reason_and_actor(self):
+        for flag in ("--revoke", "--clear"):
+            with self.assertRaises(SystemExit):
+                self.run_cli(flag, "pli.kerala.rare.27987")
+            with self.assertRaises(SystemExit):
+                self.run_cli(flag, "--write", "--actor", "editor", "pli.kerala.rare.27987")
 
     def test_write_records_through_one_connection(self):
         executed = []
+        latest = {"reportsondiscove00markrich": {"id": 41, "verdict": "needs_human_review"},
+                  "worldencompassed16drak": {"id": 42, "verdict": "public_domain"}}
 
         class Cur:
             def __enter__(s): return s
             def __exit__(s, *a): return False
             def execute(s, sql, params=None): executed.append((sql, params))
-            def fetchone(s): return {"id": len(executed), "evidence_sha256": "0" * 64}
+            def fetchone(s):
+                if executed[-1][0].lstrip().startswith("select"):
+                    return latest.get(executed[-1][1][1])
+                return {"id": len(executed), "evidence_sha256": "0" * 64}
 
         class Conn:
             def __enter__(s): return s
@@ -246,6 +293,16 @@ class Cli(unittest.TestCase):
                          "pli.kerala.rare.27987")
             _, params = executed[0]
             self.assertEqual((params[2], params[3], params[7], params[8]), ("rejected", "human_revoked", "human", "editor"))
+            executed.clear()
+            self.run_cli("--clear", "--write", "--reason", "Estete and Sancho wrote in the 1530s", "--actor", "editor",
+                         "reportsondiscove00markrich")
+            _, params = executed[1]
+            self.assertEqual((params[2], params[3], params[5], params[7]), ("public_domain", "human_cleared", "human_clearance", "human"))
+            self.assertEqual(json.loads(params[10])["clears_verification_id"], 41)
+            executed.clear()
+            with self.assertRaises(SystemExit):   # only a hold can be cleared
+                self.run_cli("--clear", "--write", "--reason", "r", "--actor", "editor", "worldencompassed16drak")
+            self.assertEqual(len(executed), 1, "nothing inserted")
         finally:
             V._connect = saved
 

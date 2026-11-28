@@ -25,6 +25,9 @@ async function setup({policyRights='mixed',strategies=['archive_org_metadata']}=
  create or replace function source_governance_is_append_only() returns trigger language plpgsql as $f$
  begin raise exception 'source governance audit/policy table is append-only: % refused.', tg_op; end $f$;
  alter default privileges in schema public grant all on tables to anon,authenticated,terraveler_editorial_worker;
+ -- As on the live database: the data service gets arwd on new tables, rU on new sequences.
+ alter default privileges in schema public grant select,insert,update,delete on tables to terraveler_service;
+ alter default privileges in schema public grant select,usage on sequences to terraveler_service;
  alter default privileges in schema public grant execute on functions to anon,authenticated,terraveler_editorial_worker;
  insert into submissions values(79,'approved','{}','magellan-1519');
  insert into source_endpoints values(1,'www.gutenberg.org','exact','active','domain_trusted'),(2,'.wikipedia.org','suffix','active','domain_trusted'),(3,'archive.org','exact','active','item_verified');
@@ -44,11 +47,17 @@ async function setup({policyRights='mixed',strategies=['archive_org_metadata']}=
  }
  return db;
 }
-const verify=(db,ident,verdict,{actor='system',code}={})=>db.query(`insert into source_item_verifications
+const defaultCode=(verdict,actor)=>verdict==='rejected'?(actor==='human'?'human_revoked':'published_after_cutoff'):
+ verdict==='needs_human_review'?'life_plus_70_unverified':actor==='human'?'human_cleared':'accepted_publication_year';
+const verify=(db,ident,verdict,{actor='system',code,basis,evidence}={})=>db.query(`insert into source_item_verifications
  (verification_strategy,item_identifier,verdict,reason_code,reason,rights_basis,verifier_version,decided_by_actor_type,decided_by,metadata_url,evidence_snapshot)
  values('archive_org_metadata',$1,$2,$3,'fixture',$4,'archive-item-verify/1',$5,$6,'https://archive.org/metadata/'||$1,$7)`,
- [ident,verdict,code??(verdict==='rejected'?(actor==='human'?'human_revoked':'published_after_cutoff'):'accepted_publication_year'),
-  verdict==='rejected'?null:'us_publication_year',actor,actor==='human'?'editor':'cli',{metadata:{date:'1872'}}]);
+ [ident,verdict,code??defaultCode(verdict,actor),
+  basis!==undefined?basis:['public_domain','creative_commons'].includes(verdict)?(actor==='human'?'human_clearance':'us_publication_year'):null,
+  actor,actor==='human'?'editor':'cli',evidence??{metadata:{date:'1872'}}]);
+const lastId=db=>scalar(db,'select max(id)::int from source_item_verifications');
+const clear=(db,ident,heldId)=>verify(db,ident,'public_domain',{actor:'human',evidence:{clears_verification_id:heldId}});
+const admitted=db=>scalar(db,"select (source_item_verification_for('archive_org_metadata','reportsondiscove00markrich')).id");
 
 async function claimResearch(db){
  const wiki='https://en.wikipedia.org/wiki/Magellan';
@@ -99,6 +108,34 @@ test('a later machine refusal withdraws; a human revocation is permanent',async(
  assert.equal(archiveRefs(await read(db,task)).length,0);
  }finally{await db.close();}});
 
+test('a hold is not admitted until a human clears that exact hold',async()=>{const db=await setup();try{
+ await verify(db,'reportsondiscove00markrich','needs_human_review');
+ const held=await lastId(db);
+ assert.equal(await admitted(db),null,'a hold admits nothing');
+ await assert.rejects(clear(db,'someotheritem',held),/held machine verification of the same item/);
+ await verify(db,'someotheritem','public_domain');
+ await assert.rejects(clear(db,'someotheritem',await lastId(db)),/held machine verification/,'only a hold can be cleared');
+ await clear(db,'reportsondiscove00markrich',held);
+ const clearance=await lastId(db);
+ assert.equal(await admitted(db),clearance,'the clearance admits');
+ let task=await claimResearch(db);
+ const refs=archiveRefs(await read(db,task)).filter(s=>s.url===ARCHIVE);
+ assert.ok(refs.length>=1);
+ assert.equal(refs[0].governance.item_verification_id,clearance);
+ assert.equal(refs[0].governance.rights_class,'public_domain');
+ await db.exec('reset role');
+ await verify(db,'reportsondiscove00markrich','needs_human_review');
+ assert.equal(await admitted(db),null,'a new hold needs a new clearance');
+ await clear(db,'reportsondiscove00markrich',await lastId(db));
+ assert.notEqual(await admitted(db),null);
+ await verify(db,'reportsondiscove00markrich','rejected',{actor:'human'});
+ assert.equal(await admitted(db),null,'a revocation outranks a clearance');
+ // A human cannot accept outright: a public_domain human row must be a clearance.
+ await assert.rejects(verify(db,'x3','public_domain',{actor:'human',evidence:{}}),/check constraint|held machine verification/);
+ await assert.rejects(verify(db,'x3','public_domain',{actor:'human',code:'accepted_publication_year',basis:'us_publication_year'}),/check constraint/);
+ await assert.rejects(verify(db,'x3','public_domain',{actor:'system',code:'human_cleared',basis:'human_clearance',evidence:{clears_verification_id:1,metadata:{}}}),/check constraint|held machine verification/);
+ }finally{await db.close();}});
+
 test('governance around the item still binds: policy, strategy ambiguity, licence label',async()=>{
  for(const [opts,mutate,why] of [
   [{},db=>db.exec("insert into source_policy_decisions values(4,3,'reject',null,'unknown',now()+interval '1 second')"),'endpoint policy revoked'],
@@ -125,7 +162,7 @@ test('the verification record is append-only, hashed by the database, and closed
  await assert.rejects(db.query('delete from source_item_verifications'),/append-only/);
  await assert.rejects(db.query('truncate source_item_verifications'),/append-only/);
  // No one accepts by hand; an acceptance carries metadata; the URL is the item's own.
- await assert.rejects(verify(db,'x1','public_domain',{actor:'human'}),/check constraint/);
+ await assert.rejects(verify(db,'x1','public_domain',{actor:'human'}),/check constraint|held machine verification/);
  await assert.rejects(db.query(`insert into source_item_verifications(verification_strategy,item_identifier,verdict,reason_code,reason,rights_basis,verifier_version,decided_by_actor_type,decided_by,metadata_url,evidence_snapshot)
   values('archive_org_metadata','x1','public_domain','accepted_publication_year','r','us_publication_year','v','system','cli','https://archive.org/metadata/x1','{}')`),/check constraint/);
  await assert.rejects(db.query(`insert into source_item_verifications(verification_strategy,item_identifier,verdict,reason_code,reason,rights_basis,verifier_version,decided_by_actor_type,decided_by,metadata_url,evidence_snapshot)
@@ -137,7 +174,10 @@ test('the verification record is append-only, hashed by the database, and closed
   await db.exec('reset role');
  }
  await db.exec('set role terraveler_service');
- await assert.rejects(verify(db,'x2','rejected'),/permission denied/,'the data service reads, it does not append');
+ assert.equal(await scalar(db,'select count(*)::int from source_item_verifications'),1,'the data service reads');
+ await assert.rejects(verify(db,'x2','rejected'),/permission denied/,'despite default privileges, it does not append');
+ await assert.rejects(db.query("update source_item_verifications set reason='x'"),/permission denied/);
+ await assert.rejects(db.query("select nextval('source_item_verifications_id_seq')"),/permission denied/);
  await db.exec('reset role');
  }finally{await db.close();}});
 

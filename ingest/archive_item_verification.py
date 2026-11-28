@@ -15,7 +15,8 @@ This module is the missing record. It is deterministic (no LLM): one
 archive.org metadata document in, one verdict out, and the verdict is appended
 to `source_item_verifications` together with the evidence it was read from.
 The corpus read admits an archive.org chunk only when its item's latest
-machine verdict is an acceptance and no human has revoked the item.
+machine verdict is an acceptance (or a hold a human has cleared) and no human
+has revoked the item.
 
 THE RULE (verifier_version below; every constant is recorded in the evidence)
 -----------------------------------------------------------------------------
@@ -32,20 +33,28 @@ Refused, in this order, on the first that applies:
   6. a `licenseurl` or `rights` statement that is present but not a plain open
      licence (NC/ND, reserved rights, prose) — classified by ingest/licence.py,
      the same reader the Curator's quotation check uses;
-  7. a contributor whose death year is legible in the catalogue fields and
-     falls within the last 70 years (life+70 not yet run, as in the EU and UK).
+  7. a death year within the last 70 years (life+70 not yet run — Terraveler
+     is an EU company, and the EU and UK count from the death of the author,
+     translator or editor), legible either in a dated contributor field or as
+     a life-date range / "d. YYYY" in the free-text description.
 
 Then accepted on one of two bases:
 
-  A. explicit_licence — a `licenseurl` on creativecommons.org that is CC0, the
-     Public Domain Mark, CC BY or CC BY-SA;
+  A. explicit_licence — `licenseurl` is a URL on creativecommons.org naming
+     CC0, the Public Domain Mark, CC BY or CC BY-SA. A licenseurl that is text
+     ("Public Domain") is not basis A, whatever it says;
   B. us_publication_year — the latest four-digit year in `date` (else `year`)
-     is between 1450 and PD_PUBLICATION_CUTOFF (1929). US copyright on a
-     published work runs 95 years, so in 2026 everything through 1930 is
-     public domain in the US; the one-year margin is deliberate.
+     is between 1450 and PD_PUBLICATION_CUTOFF (1929) — public domain in the
+     US, where the term runs 95 years from publication — AND life+70 is
+     established: either "cleared_by_age" (printed by 1860 in 2026, so no one
+     who worked on it can have died within 70 years) or "listed_cleared"
+     (every listed contributor is dated and dead more than 70 years).
 
-and refused if neither applies (no date, a date before printing — the date of
-the work, not the volume — or a date after the cutoff).
+A volume that passes the US rule but whose life+70 is "unverified" (some
+listed name undated) is HELD: verdict needs_human_review, the undated names in
+the evidence. It is not admitted until a human clears that exact verification
+(--clear). Refused if no basis applies (no date, a date before printing — the
+date of the work, not the volume — or a date after the cutoff).
 
 WHAT THE METADATA CAN AND CANNOT PROVE
 --------------------------------------
@@ -56,15 +65,11 @@ catalogue chose to list with dates.
 It cannot prove: that the catalogue date is the printing date of the scanned
 volume rather than of the work; that every translator, editor and annotator is
 listed (Gibb's 1929 Ibn Battuta names Gibb only in the free-text description);
-or the death year of any undated name. So basis B is a US rule. The evidence
-records life_plus_70 as "cleared_by_age" only for a volume printed early enough
-(1860 in 2026) that no one who worked on it can have died within 70 years;
-"listed_cleared" when every LISTED contributor is dated and expired (Biggar,
-editor of the 1924 Cartier, is not listed — this says nothing about him);
-"unverified" when a listed name is undated; it never says "cleared" for what
-it could not read. A human who
+or the death year of any undated name. "listed_cleared" is exactly what it
+says: Biggar, editor of the 1924 Cartier, is not listed, and it says nothing
+about him. The description scan can only condemn, never clear. A human who
 knows better revokes the item (--revoke): revocation is permanent and outranks
-any later machine acceptance.
+any later machine acceptance or human clearance.
 
 Nothing here publishes anything. The corpus read hands admitted text to the
 research agents; publication still passes the Desk.
@@ -81,6 +86,7 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import whitelist  # noqa: E402
@@ -106,22 +112,23 @@ MIN_CONTRIBUTOR_AGE = 15
 CONTRIBUTOR_FIELDS = ("creator", "associated-names", "translator", "editor")
 TEXT_DERIVATIVE = re.compile(r"(?:_djvu\.txt|\.pdf|\.epub|_djvu\.xml|_hocr\.html|_chocr\.html\.gz)$", re.I)
 NOT_IN_COPYRIGHT = re.compile(r"^\s*(?:NOT_IN_COPYRIGHT|not in copyright\b.*|no known copyright\b.*)$", re.I | re.S)
-# The SQL twin is public.source_item_identifier(); test fixtures pin them together.
-IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$")
+# The SQL twin is public.source_item_identifier(); test fixtures pin them
+# together. Deliberately the SAME pattern, not urlparse: no case folding, no
+# default-port stripping, no ;params — a URL either has the one canonical shape
+# both sides accept or neither admits it.
+IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,199}\Z")
+ITEM_URL = re.compile(r"^https?://(?:www\.)?archive\.org/(?:details|download|stream|metadata|compress)/"
+                      r"([A-Za-z0-9][A-Za-z0-9._-]{0,199})(?:[/?#]|\Z)")
 ACCEPTED = ("public_domain", "creative_commons")
 
 
 def identifier_of(value: str) -> str | None:
     """An item identifier from an archive.org item URL, or a bare identifier."""
-    value = (value or "").strip()
-    if re.match(r"^https?://", value, re.I):
-        host = whitelist.normalize_host(value)
-        if host not in whitelist.VERIFIED_DOMAINS:
-            return None
-        ident = whitelist.archive_identifier(value)
-    else:
-        ident = value
-    return ident if ident and IDENTIFIER.match(ident) else None
+    value = value or ""
+    if "://" in value:
+        m = ITEM_URL.match(value)
+        return m.group(1) if m else None
+    return value if IDENTIFIER.match(value) else None
 
 
 def _as_list(v) -> list[str]:
@@ -168,6 +175,23 @@ def _life_bound(name: str):
     return None
 
 
+# Free text can only CONDEMN. A life-date range is two years 15-110 apart (so a
+# voyage's "1785-1788" is not a life); "d. 1971" / "died 1971" is a death.
+_DESC_RANGE = re.compile(r"(?<!\d)(1[5-9]\d\d|20\d\d)\s*[-\u2013]\s*(1[5-9]\d\d|20\d\d)(?!\d)")
+_DESC_DIED = re.compile(r"\b(?:d\.|died)\s*(1[89]\d\d|20\d\d)(?!\d)", re.I)
+
+
+def description_deaths(meta: dict) -> list[dict]:
+    text = " ".join(_as_list(meta.get("description")))[:20000]
+    out = []
+    for m in _DESC_RANGE.finditer(text):
+        born, died = int(m.group(1)), int(m.group(2))
+        if 15 <= died - born <= MAX_LIFESPAN:
+            out.append({"text": m.group(0), "death": died})
+    out += [{"text": m.group(0), "death": int(m.group(1))} for m in _DESC_DIED.finditer(text)]
+    return out
+
+
 def life_plus_70(meta: dict, year: int, published=None) -> dict:
     """What the catalogue says about life+70, and how much that is worth:
 
@@ -176,7 +200,8 @@ def life_plus_70(meta: dict, year: int, published=None) -> dict:
       listed_cleared  every LISTED contributor is dated and expired — an
                       unlisted translator or editor is not covered;
       unverified      some listed name is undated (or recently born);
-      violated        a legible death year within the last 70 years."""
+      violated        a legible death year within the last 70 years, in a
+                      contributor field or the description."""
     limit = year - LIFE_PLUS - 1          # died in or before this year → expired
     age_limit = limit - (MAX_LIFESPAN - MIN_CONTRIBUTOR_AGE)
     cleared, undated, unexpired, unproven = [], [], [], []
@@ -190,6 +215,9 @@ def life_plus_70(meta: dict, year: int, published=None) -> dict:
             cleared.append(name)
         else:
             unproven.append(name)         # born recently enough to be alive late
+    for found in description_deaths(meta):
+        if found["death"] > limit:
+            unexpired.append({"name": f"description: {found['text']}", "death": found["death"]})
     status = ("violated" if unexpired else
               "cleared_by_age" if published is not None and published <= age_limit else
               "listed_cleared" if cleared and not undated and not unproven else
@@ -295,7 +323,7 @@ def evaluate(identifier: str, payload, *, today: dt.date, fetched_at: str | None
             kind, key, label = classify_statement(value.strip())
             if kind == "veto":
                 return refuse("rights_statement_restrictive", f"{field}: {label} ({value.strip()[:120]!r})")
-            if kind == "open" and field == "licenseurl":
+            if kind == "open" and field == "licenseurl" and _cc_url(value.strip()):
                 explicit = (key, value.strip())
     if life["status"] == "violated":
         who = life["unexpired"][0]
@@ -311,8 +339,21 @@ def evaluate(identifier: str, payload, *, today: dt.date, fetched_at: str | None
         return refuse("date_is_work_not_edition", f"date {year} predates printing — the date of the work, not this volume")
     if year > PD_PUBLICATION_CUTOFF:
         return refuse("published_after_cutoff", f"published {year}, after the {PD_PUBLICATION_CUTOFF} cutoff")
-    return out("public_domain", "accepted_publication_year",
-               f"published {year} (US public domain; life+70 {life['status']})", "us_publication_year")
+    if life["status"] in ("cleared_by_age", "listed_cleared"):
+        return out("public_domain", "accepted_publication_year",
+                   f"published {year} (US public domain; life+70 {life['status']})", "us_publication_year")
+    undated = life["undated"] + life["unproven"]
+    return out("needs_human_review", "life_plus_70_unverified",
+               f"published {year}: public domain in the US, but life+{LIFE_PLUS} cannot be established from the "
+               f"catalogue (undated: {'; '.join(undated)[:300] or 'no contributor listed'}) — held for a human")
+
+
+def _cc_url(value: str) -> bool:
+    try:
+        u = urlsplit(value)
+    except ValueError:
+        return False
+    return u.scheme in ("http", "https") and (u.hostname or "").lower() in ("creativecommons.org", "www.creativecommons.org")
 
 
 def fetch_metadata(identifier: str, timeout: int = 40):
@@ -351,6 +392,22 @@ def revocation(identifier: str, reason: str, actor: str, today: dt.date) -> dict
             "title": "", "date": None, "evidence": evidence}
 
 
+LATEST_SYSTEM_SQL = """select id,verdict from public.source_item_verifications
+ where verification_strategy=%s and item_identifier=%s and decided_by_actor_type='system'
+ order by id desc limit 1"""
+
+
+def clearance(identifier: str, held_id: int, reason: str, actor: str, today: dt.date) -> dict:
+    """A human's clearance of one HELD machine verification (that row id, not
+    the item in general: a re-verification needs a fresh clearance)."""
+    evidence = {"verifier_version": VERIFIER_VERSION, "strategy": STRATEGY, "identifier": identifier,
+                "metadata_url": METADATA_URL.format(identifier), "evaluated_on": today.isoformat(),
+                "clears_verification_id": held_id, "cleared_by": actor, "clearance_reason": reason}
+    return {"identifier": identifier, "verdict": "public_domain", "reason_code": "human_cleared",
+            "reason": reason, "rights_basis": "human_clearance", "verifier_version": VERIFIER_VERSION,
+            "title": "", "date": None, "evidence": evidence}
+
+
 # ----------------------------------------------------------------------- CLI
 
 def main(argv=None) -> int:
@@ -361,8 +418,11 @@ def main(argv=None) -> int:
     ap.add_argument("--json", action="store_true", help="print one JSON object per item")
     ap.add_argument("--write", action="store_true", help="append the verdicts to source_item_verifications")
     ap.add_argument("--revoke", action="store_true", help="record a permanent HUMAN revocation of the items (needs --write)")
-    ap.add_argument("--reason", help="why the items are revoked (with --revoke)")
-    ap.add_argument("--actor", help="who is revoking (with --revoke), e.g. a Desk editor's name")
+    ap.add_argument("--clear", action="store_true",
+                    help="record a HUMAN clearance of each item's latest machine verification, which must be a "
+                         "needs_human_review hold (needs --write)")
+    ap.add_argument("--reason", help="why (with --revoke or --clear) — for a clearance, the life dates you checked")
+    ap.add_argument("--actor", help="who decides (with --revoke or --clear), e.g. a Desk editor's name")
     ap.add_argument("--today", help="evaluate as of this date (YYYY-MM-DD); default: today (UTC)")
     a = ap.parse_args(argv)
     today = dt.date.fromisoformat(a.today) if a.today else dt.datetime.now(dt.timezone.utc).date()
@@ -382,6 +442,23 @@ def main(argv=None) -> int:
     if not idents:
         ap.error("no archive.org items given")
 
+    if a.revoke and a.clear:
+        ap.error("--revoke and --clear are exclusive")
+    if a.clear:
+        if not (a.write and a.reason and a.actor):
+            ap.error("--clear needs --write, --reason and --actor")
+        with _connect() as conn, conn.cursor() as cur:
+            for ident in idents:
+                cur.execute(LATEST_SYSTEM_SQL, (STRATEGY, ident))
+                held = cur.fetchone()
+                if not held or held["verdict"] != "needs_human_review":
+                    raise SystemExit(f"{ident}: latest machine verdict is "
+                                     f"{held['verdict'] if held else 'missing'}, not a hold — nothing to clear")
+                r = clearance(ident, held["id"], a.reason, a.actor, today)
+                cur.execute(INSERT_SQL, _row(r, "human", a.actor))
+                row = cur.fetchone()
+                print(f"recorded #{row['id']} {ident} cleared hold #{held['id']} sha256={row['evidence_sha256'][:12]}")
+        return 0
     if a.revoke:
         if not (a.write and a.reason and a.actor):
             ap.error("--revoke needs --write, --reason and --actor")
@@ -408,7 +485,7 @@ def main(argv=None) -> int:
                              {"life_plus_70": r["evidence"].get("life_plus_70", {}).get("status")}, ensure_ascii=False))
         else:
             life = r["evidence"].get("life_plus_70", {}).get("status", "-")
-            print(f"{r['verdict']:<16} {r['identifier']:<70} {str(r['date'] or '-'):<6} "
+            print(f"{r['verdict']:<18} {r['identifier']:<70} {str(r['date'] or '-'):<6} "
                   f"life70={life:<10} {r['reason_code']}: {r['reason']}")
 
     if not a.write:

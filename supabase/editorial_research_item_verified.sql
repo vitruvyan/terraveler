@@ -13,8 +13,9 @@
 --     strategy whose allowed hosts include this host;
 --   - the chunk's URL names an item under that strategy;
 --   - public.source_item_verification_for() returns an admitting verification
---     (latest machine verdict accepted, never revoked by a human), whose
---     verdict agrees with the licence label the chunk carries.
+--     (latest machine verdict accepted, or a held verdict a human cleared;
+--     never revoked by a human), whose verdict agrees with the licence label
+--     the chunk carries. A needs_human_review hold admits nothing.
 -- The receipt records which verification admitted it, and
 -- editorial_graph_check_reference re-checks the item at every downstream use.
 -- domain_trusted hosts, ranking, caps, budget and receipts are unchanged.
