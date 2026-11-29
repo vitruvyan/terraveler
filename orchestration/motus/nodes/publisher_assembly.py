@@ -85,6 +85,7 @@ from __future__ import annotations
 
 import calendar
 import copy
+import math
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -482,25 +483,51 @@ def _historical_tokens(text) -> set:
     return _normalize_place_tokens(text, strip_trailing_region=False)
 
 
+_CIRCA = re.compile(r"^(?:c\.|ca\.|circa)\s*(\d{1,4})$", re.I)
+_YEAR_RANGE = re.compile(r"^(\d{1,4})\s*[-–]\s*(\d{1,4})$")
+_YMD = re.compile(r"^(\d{1,4})(?:-(\d{2}))?(?:-(\d{2}))?$")
+# "c. 1512" is read as 1511-1513: the year the source gives, give or take one.
+# Wide enough to say "not this exact year", narrow enough to still order stops
+# a few years apart; anything it overlaps is reported order_uncertain.
+CIRCA_YEARS = 1
+
+
 def _date_bounds(value):
+    """(first day, last day) of what a date string asserts, or None.
+
+    Accepted: YYYY-MM-DD, YYYY-MM, YYYY with a 1-4 digit year (Faxian's 399,
+    Xuanzang's 629); a year range "1345-1346" / "399-400"; "c. YYYY" /
+    "c.YYYY" / "ca. YYYY" / "circa YYYY" as YYYY±CIRCA_YEARS. "400-12" is a
+    month (December 400), not a range: a second part of two digits that is a
+    valid month is a month."""
     if not value:
         return None
-    m = re.match(r"^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$", str(value).strip())
-    if not m:
-        return None
-    year = int(m.group(1))
+    text = str(value).strip()
     try:
-        if m.group(2):
-            month = int(m.group(2))
-            if m.group(3):
-                day = int(m.group(3))
-                d = date(year, month, day)
-                return (d, d)
-            last = calendar.monthrange(year, month)[1]
-            return (date(year, month, 1), date(year, month, last))
-        return (date(year, 1, 1), date(year, 12, 31))
+        m = _CIRCA.match(text)
+        if m:
+            y = int(m.group(1))
+            lo_y, hi_y = max(1, y - CIRCA_YEARS), min(9999, y + CIRCA_YEARS)
+            return (date(lo_y, 1, 1), date(hi_y, 12, 31)) if y >= 1 else None
+        m = _YMD.match(text)
+        if m:
+            year = int(m.group(1))
+            if m.group(2):
+                month = int(m.group(2))
+                if m.group(3):
+                    d = date(year, month, int(m.group(3)))
+                    return (d, d)
+                last = calendar.monthrange(year, month)[1]
+                return (date(year, month, 1), date(year, month, last))
+            return (date(year, 1, 1), date(year, 12, 31))
     except ValueError:
-        return None
+        pass
+    m = _YEAR_RANGE.match(text)
+    if m:
+        a, b = int(m.group(1)), int(m.group(2))
+        if 1 <= a < b:
+            return (date(a, 1, 1), date(b, 12, 31))
+    return None
 
 
 def _dates_close(sub_date, existing_arrival, existing_departure) -> bool:
@@ -514,16 +541,55 @@ def _dates_close(sub_date, existing_arrival, existing_departure) -> bool:
     return sub[0] <= hi and sub[1] >= lo
 
 
+NEAR_KM = 25.0
+
+
+def _full_names(w: dict) -> set:
+    """Whole normalized names, stopwords kept: "Bay of Islands" -> "bayofislands"."""
+    out = set()
+    for f in ("place_historical", "place_modern"):
+        v = w.get(f)
+        if v:
+            s_ = unicodedata.normalize("NFKD", str(v)).encode("ascii", "ignore").decode().lower()
+            s_ = re.sub(r"[^a-z0-9]", "", s_)
+            if s_:
+                out.add(s_)
+    return out
+
+
+def _km_apart(a: dict, b: dict):
+    try:
+        la1, lo1, la2, lo2 = (float(a["latitude"]), float(a["longitude"]),
+                              float(b["latitude"]), float(b["longitude"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+    p1, p2 = math.radians(la1), math.radians(la2)
+    h = (math.sin((p2 - p1) / 2) ** 2
+         + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lo2 - lo1) / 2) ** 2)
+    return 2 * 6371.0 * math.asin(min(1.0, math.sqrt(h)))
+
+
+def _places_match(sub_wp: dict, ex: dict) -> bool:
+    sub_modern, sub_hist = _modern_tokens(sub_wp.get("place_modern")), _historical_tokens(sub_wp.get("place_historical"))
+    ex_modern, ex_hist = _modern_tokens(ex.get("place_modern")), _historical_tokens(ex.get("place_historical"))
+    if (sub_modern & ex_modern) or (sub_hist & ex_hist) or (sub_modern & ex_hist) or (sub_hist & ex_modern):
+        return True
+    # A name made only of feature words ("Bay of Islands", "Cape May") has no
+    # distinctive token at all, so token overlap can never match it — not even
+    # against itself, which would insert a duplicate beside its twin. For
+    # those names only: the whole name, or the position (within NEAR_KM).
+    if not (sub_modern | sub_hist) or not (ex_modern | ex_hist):
+        if _full_names(sub_wp) & _full_names(ex):
+            return True
+        km = _km_apart(sub_wp, ex)
+        return km is not None and km <= NEAR_KM
+    return False
+
+
 def find_existing_match_index(sub_wp: dict, existing_waypoints: list) -> "int | None":
     for i, ex in enumerate(existing_waypoints):
-        sub_modern, sub_hist = _modern_tokens(sub_wp.get("place_modern")), _historical_tokens(sub_wp.get("place_historical"))
-        ex_modern, ex_hist = _modern_tokens(ex.get("place_modern")), _historical_tokens(ex.get("place_historical"))
-        places_match = bool(
-            (sub_modern & ex_modern) or (sub_hist & ex_hist)
-            or (sub_modern & ex_hist) or (sub_hist & ex_modern)
-        )
-        if places_match and _dates_close(sub_wp.get("arrival_date"),
-                                          ex.get("arrival_date"), ex.get("departure_date")):
+        if _places_match(sub_wp, ex) and _dates_close(sub_wp.get("arrival_date"),
+                                                      ex.get("arrival_date"), ex.get("departure_date")):
             return i
     return None
 
@@ -636,8 +702,11 @@ def new_enrichment_waypoint(sub_wp: dict, spans: dict, seq: int, wp_id: int) -> 
 #   2. A submission waypoint that matches a published one (place + date,
 #      `find_existing_match_index`) enriches it. No new row.
 #   3. Every other submission waypoint is NEW and goes into the slot that
-#      contradicts the fewest published dates; among equally good slots, the
-#      earliest — i.e. directly after the last published stop it follows.
+#      contradicts the fewest published dates. Equally good slots differ only
+#      by undated published stops; among them it goes directly after the last
+#      DATED stop it follows, or — if it follows none — directly before the
+#      first dated stop it precedes. A voyage with no dated stop at all gives
+#      nothing to place by: refused (`unplaceable_waypoint`).
 #      "Follows" compares arrival-date INTERVALS (`_date_bounds`: a day, a
 #      month, a year): entirely later, or the same day, follows (ties go after
 #      the published stop); entirely earlier precedes; overlapping intervals
@@ -664,7 +733,11 @@ def new_enrichment_waypoint(sub_wp: dict, spans: dict, seq: int, wp_id: int) -> 
 #      structure the bundle carries (provenance `waypoints` lists, diary
 #      entries) is remapped in the same publication (`remap_bundle_seqs`).
 #      Structures outside the bundle take the same map: `remap_gazetteer`
-#      (data/gazetteer.json) and `seq_pointer_updates` (the DB pointers).
+#      (data/gazetteer.json, written with the bundle) and `seq_pointer_updates`
+#      (the DB pointers) — the latter NOT at publish time but when the
+#      voyage's rows are rewritten (waypoint_store.py), the moment the site's
+#      numbering actually changes; `pending_renumbering` decides from the DB's
+#      own rows which renumberings it has not taken yet.
 #      Nothing inserted -> nothing renumbered, so a pure enrichment leaves
 #      every public #stage-N anchor where it was.
 
@@ -730,7 +803,16 @@ def _best_slot(new_iv, existing_ivs: list) -> tuple:
         costs.append((hard, soft))
     best = min(costs)
     tied = [k for k, c in enumerate(costs) if c == best]
-    return tied[0], best, tied
+    # Among equally good slots (they differ only by undated published stops,
+    # which no date can be compared with): directly after the last DATED stop
+    # it follows. If it follows no dated stop, directly before the first dated
+    # stop it precedes — never pushed to the very start (or end) of a voyage by
+    # undated stops alone, which is where `tied[0]` used to send it.
+    k = tied[0]
+    if not any(existing_ivs[i] is not None for i in range(k)):
+        while k + 1 in tied:
+            k += 1
+    return k, best, tied
 
 
 def _place_name(w: dict) -> str:
@@ -745,6 +827,19 @@ def merge_waypoints(bundle: dict, payload: dict, spans: dict) -> WaypointMerge:
     provenance entry and assembles sections."""
     spans = spans or {}
     out = WaypointMerge()
+    voyage = bundle.get("voyage") or {}
+    if (payload.get("waypoints") or []) and (
+            voyage.get("kind") in ("space", "surface") or voyage.get("body") not in (None, "earth")):
+        # Space and off-Earth voyages place stops by r_au/theta or by lunar
+        # coordinates, not latitude/longitude on Earth, and carry their own
+        # stop shapes; this merge (and its place/position matching) is for
+        # terrestrial voyages. Same test as visual_profile.
+        out.refusals.append(Refusal(
+            "non_earth_voyage",
+            f"{voyage.get('slug')!r} is a {voyage.get('kind') or voyage.get('body')} voyage; a "
+            f"waypoint-enrichment merges terrestrial stops only. Its stops are edited by hand",
+            {"kind": voyage.get("kind"), "body": voyage.get("body")}))
+        return out
     existing = [dict(w) for w in bundle.get("waypoints") or []]
     if all(isinstance(w.get("seq"), int) for w in existing):
         existing.sort(key=lambda w: w["seq"])      # stable; seq IS the published order
@@ -780,6 +875,23 @@ def merge_waypoints(bundle: dict, payload: dict, spans: dict) -> WaypointMerge:
 
     # 3. A slot for each new waypoint, against the published ones.
     ex_ivs = [_date_bounds(w.get("arrival_date")) for w in existing]
+    if new_items and existing and all(iv is None for iv in ex_ivs):
+        out.refusals.append(Refusal(
+            "unplaceable_waypoint",
+            "no published stop of this voyage carries a parseable arrival date, so there is no "
+            "chronology to place a new stop in; date the published stops first",
+            {"submission_seqs": [w.get("seq") for _, w in new_items]}))
+        return out
+    missing_pos = [w.get("seq") for _, w in new_items
+                   if not isinstance(w.get("latitude"), (int, float)) or isinstance(w.get("latitude"), bool)
+                   or not isinstance(w.get("longitude"), (int, float)) or isinstance(w.get("longitude"), bool)]
+    if missing_pos:
+        out.refusals.append(Refusal(
+            "waypoint_without_position",
+            f"new stop(s) {missing_pos} carry no latitude/longitude; the database refuses a "
+            f"waypoint without a position (waypoints_has_a_position)",
+            {"submission_seqs": missing_pos}))
+        return out
     slots: dict = {}                                 # slot -> [(sort key, j, sub_wp)]
     pending_notes = []                               # resolved to resulting seqs after numbering
     for j, sub_wp in new_items:
@@ -938,6 +1050,13 @@ def remap_bundle_seqs(bundle: dict, old_to_new: dict) -> tuple:
             e = dict(e) if isinstance(e, dict) else e
             if isinstance(e, dict) and isinstance(e.get("waypoints"), list):
                 e["waypoints"] = sorted(m(s) for s in e["waypoints"])
+            # An earlier entry's order_uncertain names stops too. (Its
+            # `renumbered` is a map between two past numberings and is history:
+            # never rewritten.)
+            if isinstance(e, dict) and isinstance(e.get("order_uncertain"), list):
+                e["order_uncertain"] = [
+                    {**u, "seq": m(u.get("seq")), "with": sorted(m(x) for x in (u.get("with") or []))}
+                    if isinstance(u, dict) else u for u in e["order_uncertain"]]
             new_entries.append(e)
         b["provenance"] = new_entries if isinstance(prov, list) else new_entries[0]
     diary = bundle.get("diary")
@@ -974,9 +1093,9 @@ def remap_gazetteer(gazetteer: dict, voyage_slug: str, old_to_new: dict) -> tupl
 
 # Database columns that point at a stop by (voyage slug, seq). Each is a live
 # pointer a renumbering must follow; submissions.payload is deliberately NOT
-# here — a submission is an immutable record (its sha256 is in provenance), and
-# a pointer inside one is resolved through the `renumbered` map the provenance
-# entry records.
+# here — a submission's payload is pinned by its approving verdict
+# (audit_log.subject_sha256), so a pointer inside one is translated through the
+# waypoint_renumberings ledger instead (lib/waypointRenumbering.ts).
 SEQ_POINTER_COLUMNS = (
     ("editorial_gaps", "context_voyage", "context_waypoint_seq"),
     ("source_proposal_intents", "voyage", "waypoint"),
@@ -1000,6 +1119,82 @@ def seq_pointer_updates(voyage_slug: str, old_to_new: dict) -> list:
             f"where t.{voyage_col} = %s and t.{seq_col} = m.old_seq",
             (olds, news, voyage_slug)))
     return out
+
+
+def renumberings_of(bundle: dict) -> list:
+    """[(submission_id, {old: new})] for every provenance entry that
+    renumbered the voyage, oldest first."""
+    out = []
+    for e in normalize_provenance(bundle.get("provenance")):
+        if isinstance(e, dict) and isinstance(e.get("renumbered"), dict) and e["renumbered"]:
+            out.append((e.get("submission_id"), {int(o): int(n) for o, n in e["renumbered"].items()}))
+    return out
+
+
+def compose_renumberings(maps: list, domain) -> dict:
+    """Seq maps applied in order, composed into one (moved stops only), over
+    `domain` — the seqs of the first numbering (the DB's rows). A seq absent
+    from a map is unmoved by it."""
+    out = {}
+    for s0 in sorted(domain):
+        s_ = s0
+        for m in maps:
+            s_ = m.get(s_, s_)
+        if s_ != s0:
+            out[s0] = s_
+    return out
+
+
+def _same_stop(row: dict, w: dict) -> bool:
+    if row.get("latitude") is not None and row.get("latitude") == w.get("latitude") \
+            and row.get("longitude") == w.get("longitude"):
+        return True
+    for f in ("place_historical", "place_modern"):
+        if row.get(f) and row.get(f) == w.get(f):
+            return True
+    return False
+
+
+def pending_renumbering(db_rows: list, bundle: dict):
+    """Which of the bundle's renumberings the database has NOT yet taken.
+
+    `db_rows` are the voyage's current waypoint rows ({seq, latitude,
+    longitude, place_historical, place_modern}). The DB numbering is whatever
+    the last load wrote, so it is some point in the bundle's renumbering
+    history: the newest numbering (nothing to do), or the numbering before the
+    k-th renumbering (compose k..end). Returns
+      {"old_to_new": {moved db seq: bundle seq}, "submission_ids": [...]}
+    with an empty map when the DB is already in the bundle's numbering (or the
+    bundle never renumbered), or None when no point in that history explains
+    the rows — the DB drifted, and moving pointers would be a guess.
+
+    Identity is "same coordinates or same name" (a coordinate fix applied by
+    hand keeps the name). Decided from state, so it is idempotent: run twice,
+    the second run finds the new numbering and moves nothing."""
+    chain = renumberings_of(bundle)
+    if not chain or not db_rows:
+        return {"old_to_new": {}, "submission_ids": []}
+    by_seq = {w.get("seq"): w for w in bundle.get("waypoints") or []}
+
+    def consistent(m):
+        return all((by_seq.get(m.get(r["seq"], r["seq"])) is not None
+                    and _same_stop(r, by_seq[m.get(r["seq"], r["seq"])])) for r in db_rows)
+
+    if consistent({}):
+        return {"old_to_new": {}, "submission_ids": []}
+    for k in range(len(chain) - 1, -1, -1):
+        m = compose_renumberings([mm for _, mm in chain[k:]], {r["seq"] for r in db_rows})
+        if consistent(m):
+            return {"old_to_new": m, "submission_ids": [sid for sid, _ in chain[k:]]}
+    return None
+
+
+def translate_seq(seq, renumberings: list):
+    """A seq written against an earlier numbering, carried through the
+    renumberings applied since (oldest first)."""
+    for m in renumberings:
+        seq = m.get(seq, seq)
+    return seq
 
 
 def apply_waypoint_enrichment(bundle: dict, payload: dict, spans: dict, decisions: list | None = None):

@@ -232,7 +232,7 @@ def append_provenance(bundle: dict, entry: dict) -> list:
 
 
 def record_publication(submission_id: int, slug: str, carta_version: str,
-                       approved: bool, renumbered: dict | None = None) -> None:
+                       approved: bool) -> None:
     """Carta §3.5: the audit trail is where provenance lives forever, and
     every other step that changes a submission's disposition writes to it —
     desk_review.py's verdicts, the web desk's overrides and appeals.
@@ -254,22 +254,11 @@ def record_publication(submission_id: int, slug: str, carta_version: str,
     sql = (
         "insert into audit_log (submission_id, actor, action, findings, carta_version) "
         f"values ({int(submission_id)}, 'editor-in-chief', '{action}', "
-        f"$json${findings}$json$::jsonb, '{safe_carta}');"
+        f"$json${findings}$json$::jsonb, '{safe_carta}')"
     )
-    # A renumbering moves the DB's live (voyage, seq) pointers in the SAME
-    # transaction as the publication's audit row (psql -1): both or neither.
-    # The statements are publisher_assembly.seq_pointer_updates', rendered
-    # literally because this path talks to psql; every value is an int or a
-    # slug that has to match the slug pattern first.
-    for stmt, (olds, news, voyage) in _A.seq_pointer_updates(slug, renumbered or {}):
-        if not _A.SLUG_RE.match(voyage):
-            sys.exit(f"refusing to render a pointer update for slug {voyage!r}")
-        arr = lambda xs: "array[" + ",".join(str(int(x)) for x in xs) + "]::int[]"   # noqa: E731
-        sql += " " + (stmt.replace("%s::int[]", "{}", 2).replace("%s", "'{}'")
-                      .format(arr(olds), arr(news), voyage)) + ";"
     out = subprocess.run(
         ["docker", "exec", "terraveler_postgres", "psql", "-U", "terraveler",
-         "-d", "terraveler", "-v", "ON_ERROR_STOP=1", "-1", "-c", sql],
+         "-d", "terraveler", "-c", sql],
         capture_output=True, text=True)
     if out.returncode != 0:
         sys.exit(f"bundle written but the audit_log entry failed: {out.stderr.strip()[:300]}")
@@ -830,8 +819,9 @@ def publish_waypoint_enrichment(args, row: dict, meta: dict, spans: dict, proven
         print(note)
     if merge.renumbered:
         print(f"  gazetteer {gazetteer_moved} visit(s) renumbered in data/gazetteer.json")
-        print(f"  pointers  editorial_gaps / source_proposal_intents seq pointers remapped "
-              f"with the audit_log row")
+        print(f"  pointers  NOT moved now: editorial_gaps / source_proposal_intents follow, and the "
+              f"renumbering is ledgered, when load_bundles rewrites the voyage's rows — the moment "
+              f"the site's numbering actually changes")
     print(f"  provenance ideator={provenance['ideator']!r} "
           f"scribe_model={provenance['scribe_model']!r} carta={provenance['carta_version']!r} "
           f"waypoints={touched_seqs} "
@@ -847,13 +837,15 @@ def publish_waypoint_enrichment(args, row: dict, meta: dict, spans: dict, proven
         gazetteer_path.write_text(json.dumps(new_gazetteer, ensure_ascii=False, indent=1) + "\n",
                                   encoding="utf-8")
     record_publication(args.submission_id, target_slug, provenance["carta_version"] or "unknown",
-                       approved=row["status"] == "approved", renumbered=merge.renumbered)
+                       approved=row["status"] == "approved")
 
     print(f"\nwritten. Next, and deliberately not automatic:")
     print(f"  1. npm run build   — proves data/ still parses and the site still builds")
     print(f"  2. review the diff and commit: publication is a reviewable change, not a side effect")
-    print(f"  3. python3 scripts/load_bundles.py --voyage {target_slug}   — put it in Postgres too "
-          f"(it replaces the voyage's waypoints wholesale, so a renumbering lands whole)")
+    print(f"  3. python3 scripts/load_bundles.py --voyage {target_slug}   — put it in Postgres too: "
+          f"rows, (voyage, seq) pointers and the renumbering ledger move in one transaction")
+    print(f"  4. python3 scripts/build_world_events.py --voyage {target_slug}   — its position list "
+          f"gains the new stops")
 
     maybe_embed(args, row, target_slug, new_bundle)
 

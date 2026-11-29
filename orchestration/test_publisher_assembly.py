@@ -25,6 +25,7 @@ import re
 import sys
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -681,7 +682,7 @@ class Purity(unittest.TestCase):
             elif isinstance(n, ast.ImportFrom):
                 mods.add((n.module or "").split(".")[0])
         self.assertLessEqual(mods, {"__future__", "calendar", "copy", "re", "unicodedata", "dataclasses",
-                                    "datetime", "typing", "urllib", "json"})
+                                    "datetime", "typing", "urllib", "json", "math"})
 
     def test_module_does_no_io(self):
         tree = ast.parse((ROOT / "orchestration" / "motus" / "nodes" / "publisher_assembly.py").read_text())
@@ -835,7 +836,7 @@ class ChronologicalMerge(unittest.TestCase):
         self.assertEqual(res.old_to_new[1], 2)
 
     def test_an_undated_new_stop_is_refused_never_appended(self):
-        for bad in (None, "", "spring 1700", "1700-13", "c. 1700"):
+        for bad in (None, "", "spring 1700", "1700-13", "1700-02-30", "about 1700"):
             res = self.run_enrich(ten_stop_bundle(), _enrichment(_sub(1, "Kinsale", "1700-02-20"),
                                                                  _sub(2, "Nowhere", bad)))
             self.assertFalse(res.ok, bad)
@@ -985,6 +986,144 @@ class LaPerouse(unittest.TestCase):
     def test_validates(self):
         self.assertEqual(A.validate_bundle(self.res.bundle, mode="enrich",
                                            touched_seqs=self.res.touched_seqs), [])
+
+
+
+class ReviewRound1(unittest.TestCase):
+    """Findings of the adversarial review of PR #151."""
+
+    def merge(self, bundle, *stops):
+        return A.merge_waypoints(copy.deepcopy(bundle), _enrichment(*stops), {})
+
+    # B2 — undated published neighbours must not send a stop to the start
+    def test_undated_leading_stops_do_not_pull_a_new_stop_to_the_start(self):
+        b = ten_stop_bundle()
+        for i in (0, 1):
+            b["waypoints"][i]["arrival_date"] = None          # Alderney, Bergen: undated
+        m = self.merge(b, _sub(1, "Kinsale", "1700-02-20"))      # before Cadiz (03-10)
+        names = [w["place_historical"] for w in m.bundle["waypoints"]]
+        self.assertEqual(names[:4], ["Alderney", "Bergen", "Kinsale", "Cadiz"])   # not seq 1
+        self.assertEqual(m.order_uncertain, [{"seq": 3, "with": [1, 2]}])
+
+    def test_leo_africanus_real_bundle_new_stop_lands_mid_voyage(self):
+        m = self.merge(json.loads((ROOT / "data" / "leoafricanus-1510.json").read_text(encoding="utf-8")),
+                       _sub(1, "Ouadane", "1513"))
+        self.assertFalse(m.refusals)
+        self.assertEqual(m.inserted, [11])                      # after Tunis c.1513, not seq 1
+        self.assertEqual(m.bundle["waypoints"][9]["place_historical"], "Tunis")
+
+    def test_cortes_undated_stop_in_the_middle(self):
+        m = self.merge(json.loads((ROOT / "data" / "cortes.json").read_text(encoding="utf-8")),
+                       _sub(1, "Chalco", "1520-01"))
+        names = [w["place_historical"] for w in m.bundle["waypoints"]]
+        self.assertEqual(m.inserted, [11])
+        self.assertTrue(names[9].startswith("Iztapalapan"))
+        self.assertEqual(m.bundle["waypoints"][11]["arrival_date"], None)  # the undated Mexico, after it
+        self.assertEqual(m.order_uncertain, [{"seq": 11, "with": [12]}])
+
+    def test_a_voyage_with_no_dated_stop_cannot_be_merged_into(self):
+        b = ten_stop_bundle()
+        for w in b["waypoints"]:
+            w["arrival_date"] = None
+        m = self.merge(b, _sub(1, "Kinsale", "1700-02-20"))
+        self.assertEqual(m.refusals[0].code, "unplaceable_waypoint")
+
+    # M4 — names made only of feature words
+    def test_a_feature_word_only_name_still_matches_itself_and_by_position(self):
+        bay = {"place_historical": "Bay of Islands", "place_modern": None, "latitude": -35.2,
+               "longitude": 174.15, "arrival_date": "1769-11-29", "departure_date": "1769-12-05"}
+        self.assertEqual(A.find_existing_match_index(
+            {"place_historical": "Bay of Islands", "arrival_date": "1769-12-01"}, [bay]), 0)
+        self.assertEqual(A.find_existing_match_index(
+            {"place_historical": "Cape May", "latitude": -35.25, "longitude": 174.2,
+             "arrival_date": "1769-12-01"}, [bay]), 0)                 # ~7 km away
+        self.assertIsNone(A.find_existing_match_index(
+            {"place_historical": "Cape May", "latitude": 38.93, "longitude": -74.9,
+             "arrival_date": "1769-12-01"}, [bay]))
+        self.assertIsNone(A.find_existing_match_index(                # distinct names still distinct
+            {"place_historical": "Friendly Islands", "latitude": -21.1, "longitude": -175.2,
+             "arrival_date": "1769-12-01"}, [bay]))
+
+    # M5 — space and off-Earth voyages
+    def test_space_and_moon_voyages_refuse_new_stops(self):
+        for f in ("voyager2.json", "apollo-11.json"):
+            b = json.loads((ROOT / "data" / f).read_text(encoding="utf-8"))
+            m = self.merge(b, _sub(1, "Somewhere", "1978-06-15"))
+            self.assertEqual(m.refusals[0].code, "non_earth_voyage", f)
+        b = json.loads((ROOT / "data" / "voyager2.json").read_text(encoding="utf-8"))
+        res = A.assemble_enrich(b, {"meta": {"type": "waypoint-enrichment"}, "waypoints": []}, {},
+                                {**PROV, "submission_id": 999}, submission_id=999)
+        self.assertTrue(res.ok)                                    # sections-only stays allowed
+
+    def test_a_new_stop_without_a_position_is_refused(self):
+        m = self.merge(ten_stop_bundle(), _sub(1, "Kinsale", "1700-02-20", latitude=None))
+        self.assertEqual(m.refusals[0].code, "waypoint_without_position")
+
+    # M7 — ancient and approximate dates
+    def test_ancient_ranges_and_circa_dates_parse(self):
+        d = A._date_bounds
+        self.assertEqual(d("399"), (date(399, 1, 1), date(399, 12, 31)))
+        self.assertEqual(d("629-630"), (date(629, 1, 1), date(630, 12, 31)))
+        self.assertEqual(d("400-12"), (date(400, 12, 1), date(400, 12, 31)))     # a month
+        self.assertEqual(d("1345-1346"), (date(1345, 1, 1), date(1346, 12, 31)))
+        self.assertEqual(d("c. 1512"), (date(1511, 1, 1), date(1513, 12, 31)))
+        self.assertEqual(d("c.1512"), d("c. 1512"))
+        for bad in ("1346-1345", "1345-13", "0", "c.", "spring 1700"):
+            self.assertIsNone(d(bad), bad)
+
+    def test_faxian_and_xuanzang_accept_a_new_stop(self):
+        for f, stop in (("faxian-399.json", _sub(1, "Khotan", "401")),
+                        ("xuanzang-629.json", _sub(1, "Kucha", "630"))):
+            m = self.merge(json.loads((ROOT / "data" / f).read_text(encoding="utf-8")), stop)
+            self.assertFalse(m.refusals, f)
+            self.assertEqual(len(m.inserted), 1, f)
+
+    def test_every_published_date_now_parses(self):
+        unparsed = []
+        for f in sorted((ROOT / "data").glob("*.json")):
+            try:
+                b = json.loads(f.read_text(encoding="utf-8"))
+            except ValueError:
+                continue
+            if isinstance(b, dict):
+                unparsed += [(f.name, w.get("arrival_date")) for w in b.get("waypoints") or []
+                             if w.get("arrival_date") and A._date_bounds(w["arrival_date"]) is None]
+        self.assertEqual(unparsed, [])
+
+    # LOW — order_uncertain of an earlier entry follows a later renumbering
+    def test_an_earlier_order_uncertain_is_remapped_by_a_later_renumbering(self):
+        r1 = A.assemble_enrich(ten_stop_bundle(), _enrichment(_sub(1, "Kinsale", "1700-03")), {},
+                               {**PROV, "submission_id": 60}, submission_id=60)
+        first = r1.bundle["provenance"][-1]
+        r2 = A.assemble_enrich(r1.bundle, _enrichment(_sub(1, "Yarmouth", "1699-12-01")), {},
+                               {**PROV, "submission_id": 61}, submission_id=61)
+        again = r2.bundle["provenance"][-2]
+        self.assertEqual(again["renumbered"], first["renumbered"])          # history untouched
+        self.assertEqual(again["waypoints"], [s + 1 for s in first["waypoints"]])
+        self.assertTrue(first["order_uncertain"])
+        self.assertEqual(again["order_uncertain"],
+                         [{"seq": u["seq"] + 1, "with": [x + 1 for x in u["with"]]}
+                          for u in first["order_uncertain"]])
+
+    # B1 support — which renumberings the database has not taken yet
+    def test_pending_renumbering_reads_the_database_state(self):
+        b0 = ten_stop_bundle()
+        b1 = A.assemble_enrich(b0, _enrichment(_sub(1, "Kinsale", "1700-02-20")), {},
+                               {**PROV, "submission_id": 60}, submission_id=60).bundle
+        b2 = A.assemble_enrich(b1, _enrichment(_sub(1, "Azores", "1700-01-20")), {},
+                               {**PROV, "submission_id": 61}, submission_id=61).bundle
+        rows = lambda b: [{k: w.get(k) for k in ("seq", "latitude", "longitude", "place_historical",
+                                                 "place_modern")} for w in b["waypoints"]]
+        self.assertEqual(A.pending_renumbering(rows(b2), b2), {"old_to_new": {}, "submission_ids": []})
+        p1 = A.pending_renumbering(rows(b1), b2)
+        self.assertEqual(p1["submission_ids"], [61])
+        p0 = A.pending_renumbering(rows(b0), b2)
+        self.assertEqual(p0["submission_ids"], [60, 61])
+        self.assertEqual(p0["old_to_new"][3], 5)                              # Cadiz
+        drifted = rows(b0)
+        drifted[2].update(latitude=99.0, place_historical="Elsewhere")
+        self.assertIsNone(A.pending_renumbering(drifted, b2))
+        self.assertEqual(A.translate_seq(3, [{3: 4}, {4: 5}]), 5)
 
 
 if __name__ == "__main__":

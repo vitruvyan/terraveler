@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireEditor, sb } from "@/lib/deskAuth";
 import { PENDING_STATUSES, hasEscalateFinding, isEditorialAnnotation } from "@/lib/deskEscalation";
 import { readDeskRows } from "@/lib/deskQueue";
+import { stageNow, type Renumbering } from "@/lib/waypointRenumbering";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,6 +42,11 @@ export async function GET(req: Request) {
     const reviews = await sb("GET",
       "reviews?order=id.asc&select=submission_id,reviewer_id,verdict,findings,created_at")
       .catch(() => []); // table may predate the peer-review migration
+    // A suggestion names a stop by number; if the voyage was renumbered since,
+    // the ledger carries it to today's number. Absent table = nothing applied.
+    const ledger: Renumbering[] = await sb("GET",
+      "waypoint_renumberings?order=id.asc&select=id,voyage_slug,old_to_new,applied_at")
+      .catch(() => []);
     const byId: Record<number, any> = {};
     for (const c of contributors) byId[c.id] = c;
     const auditBySub: Record<number, any[]> = {};
@@ -66,6 +72,8 @@ export async function GET(req: Request) {
         audit: subAudit,
         reviews: reviewsBySub[s.id] ?? [],
         escalated,
+        stage_now: stageNow(s.payload?.voyage ?? s.target_voyage, s.payload?.waypoint, s.created_at,
+                            Array.isArray(ledger) ? ledger : []),
       };
       grouped[bucket(s.status, escalated)].push(full);
     }

@@ -54,7 +54,8 @@ from vitruvyan_motus import (
 )
 from vitruvyan_motus.effects import EffectClass
 
-from orchestration.motus.nodes import publisher_assembly as A
+from orchestration.motus.nodes import publisher_assembly as A  # noqa: F401 (re-exported for callers)
+from orchestration.motus.nodes import waypoint_store as WS
 
 RECORDED = EffectClass.RECORDED_EFFECT
 
@@ -118,8 +119,8 @@ SPEC = GraphSpec.from_dict({
          "reads_declared": ["target_voyage", "bundle", "atlas_entry"],
          "writes_declared": ["files_written", "write"]},
         {"name": "update_atlas", "effect_class": "recorded_effect",
-         "reads_declared": ["target_voyage", "bundle"],
-         "writes_declared": ["navigator_id", "voyage_id"]},
+         "reads_declared": ["target_voyage", "bundle", "files_written"],
+         "writes_declared": ["navigator_id", "voyage_id", "atlas"]},
         {"name": "commit_push", "effect_class": "recorded_effect",
          "reads_declared": ["target_voyage", "files_written"],
          "writes_declared": ["commit_sha", "pushed"]},
@@ -147,7 +148,9 @@ SPEC = GraphSpec.from_dict({
         "write_bundle": {"kind": "route", "on": "write",
                          "map": {"written": "update_atlas", "refused": "refuse"},
                          "default": "refuse"},
-        "update_atlas": {"kind": "next", "to": "commit_push"},
+        "update_atlas": {"kind": "route", "on": "atlas",
+                         "map": {"updated": "commit_push", "refused": "refuse"},
+                         "default": "refuse"},
         "commit_push": {"kind": "next", "to": "record_published"},
         "record_published": {"kind": "terminal"},
         "refuse": {"kind": "terminal"},
@@ -250,102 +253,35 @@ def _refused(state: State, now, decision: str, what: str, reason: str, evidence:
             .with_decision(Decision(decision, "refused", now, reason=reason)))
 
 
-# Every column scripts/load_bundles.py loads; kept equal to its WAYPOINT_COLUMNS
-# by a test. The upsert this replaces wrote fifteen of them and, on conflict,
-# only `event`.
-WAYPOINT_COLUMNS = (
-    "seq", "place_historical", "place_modern", "latitude", "longitude",
-    "arrival_date", "departure_date", "date_note", "event",
-    "diary_excerpt", "diary_source_citation", "diary_source_url",
-    "confidence", "media_url", "r_au", "theta_deg", "body", "is_flyby", "media",
-)
+def _undo_written(cfg: "PublishConfig", files: list) -> list:
+    """Restore what write_bundle wrote: a new data file is removed, an edited
+    tracked file is checked out again. Never the live checkout (resolve_repo_root
+    and _run_git both refuse it)."""
+    root, _why = resolve_repo_root(cfg)
+    if root is None or not files:
+        return []
+    undone = []
+    for f in files:
+        path = root / f
+        if f.startswith("data/") and path.exists():
+            path.unlink()
+            undone.append(f)
+    tracked = [f for f in files if not f.startswith("data/")]
+    if tracked:
+        _run_git(root, "checkout", "--", *tracked)
+        undone += tracked
+    return undone
 
 
-class WaypointRewriteRefused(RuntimeError):
-    """Raised inside update_atlas's transaction, so nothing it did is kept."""
+# The waypoint-row rewrite is shared with scripts/load_bundles.py: the one
+# place the site's numbering changes, and therefore the one place the DB's
+# (voyage, seq) pointers move (see waypoint_store.py).
+WAYPOINT_COLUMNS = WS.WAYPOINT_COLUMNS
+WaypointRewriteRefused = WS.WaypointRewriteRefused
 
 
 def rewrite_waypoints(cur, voyage_id: int, slug: str, bundle: dict) -> dict:
-    """Replace a voyage's waypoint rows with the bundle's, inside the caller's
-    transaction, and move the DB's (voyage, seq) pointers if the bundle was
-    renumbered.
-
-    Why delete + insert and not update-by-id. The previous code upserted
-    `on conflict (voyage_id, seq) do update set event = excluded.event`: once a
-    merge renumbers a voyage, the row at seq 3 kept its old place and
-    coordinates and took the event of the stop now numbered 3 — a silent
-    corruption. Nothing durable keys on waypoints.id: scripts/load_bundles.py,
-    the canonical loader, already deletes and re-inserts a voyage's rows (new
-    identity values) on every run, and the bundle's own ids are bundle-local.
-    The single FK into waypoints, sources.waypoint_id, cascades on delete, so a
-    voyage whose rows it references is REFUSED here rather than having those
-    sources deleted behind the editor's back.
-
-    Pointers. editorial_gaps.context_waypoint_seq and
-    source_proposal_intents.waypoint name a stop by (voyage slug, seq). The
-    newest provenance entry's `renumbered` says how the numbering moved; it is
-    applied only if the rows being replaced are in the OLD numbering (each
-    moved stop's current row sits at its old seq with the same coordinates). If
-    they already carry the new numbering, the remap was applied before and is
-    skipped (a rerun cannot shift pointers twice); if they are neither — the DB
-    drifted from the bundle — the whole write is refused."""
-    wps = bundle.get("waypoints") or []
-    seqs = [w.get("seq") for w in wps]
-    if any(not isinstance(s_, int) or isinstance(s_, bool) or s_ < 1 for s_ in seqs) \
-            or len(set(seqs)) != len(seqs):
-        raise WaypointRewriteRefused(f"bundle for {slug} has non-unique or non-positive seq values")
-
-    prov = A.normalize_provenance(bundle.get("provenance"))
-    renumbered = {}
-    if prov and isinstance(prov[-1], dict) and isinstance(prov[-1].get("renumbered"), dict):
-        renumbered = {int(o): int(n) for o, n in prov[-1]["renumbered"].items()}
-
-    cur.execute("select seq, latitude, longitude from waypoints where voyage_id = %s", (voyage_id,))
-    current = {r[0]: (r[1], r[2]) for r in (cur.fetchall() or [])}
-    by_seq = {w["seq"]: w for w in wps}
-    pointers = 0
-    if renumbered and current:
-        def at(seq_, w):
-            pos = current.get(seq_)
-            return pos is not None and w is not None and \
-                (pos[0], pos[1]) == (w.get("latitude"), w.get("longitude"))
-        old_numbering = all(at(o, by_seq.get(n)) for o, n in renumbered.items())
-        new_numbering = all(at(n, by_seq.get(n)) for n in renumbered.values())
-        if not old_numbering and not new_numbering:
-            raise WaypointRewriteRefused(
-                f"the database's waypoints for {slug} are in neither the bundle's old nor its new "
-                f"numbering; moving (voyage, seq) pointers would be a guess. Reload the voyage "
-                f"(scripts/load_bundles.py --voyage {slug}) before this publication, by hand")
-        apply_remap = old_numbering and not new_numbering
-    else:
-        apply_remap = bool(renumbered)   # no rows yet: pointers were written against the bundle
-
-    cur.execute("select count(*) from sources s join waypoints w on w.id = s.waypoint_id "
-                "where w.voyage_id = %s", (voyage_id,))
-    row = cur.fetchone()
-    if row and row[0]:
-        raise WaypointRewriteRefused(
-            f"{row[0]} sources row(s) reference {slug}'s waypoints by id and would be deleted by "
-            f"the cascade; re-anchor them first")
-
-    cur.execute("delete from waypoints where voyage_id = %s", (voyage_id,))
-    deleted = cur.rowcount if isinstance(getattr(cur, "rowcount", None), int) else None
-    cols = ", ".join(WAYPOINT_COLUMNS)
-    marks = ", ".join(["%s"] * (len(WAYPOINT_COLUMNS) + 1))
-    for w in sorted(wps, key=lambda w: w["seq"]):
-        vals = [voyage_id]
-        for c in WAYPOINT_COLUMNS:
-            v = w.get(c)
-            if c == "media":
-                v = psycopg2.extras.Json(v) if v else None
-            vals.append(v)
-        cur.execute(f"insert into waypoints (voyage_id, {cols}) values ({marks})", tuple(vals))
-    if apply_remap:
-        for sql, params in A.seq_pointer_updates(slug, renumbered):
-            cur.execute(sql, params)
-            pointers += cur.rowcount if isinstance(getattr(cur, "rowcount", None), int) else 0
-    return {"deleted": deleted, "inserted": len(wps), "pointers": pointers,
-            "remap_applied": apply_remap}
+    return WS.rewrite_voyage_waypoints(cur, voyage_id, slug, bundle, applied_by="publisher")
 
 
 def make_nodes(cfg: PublishConfig) -> dict:
@@ -364,6 +300,13 @@ def make_nodes(cfg: PublishConfig) -> dict:
                     "select type, status, target_voyage, payload from submissions where id = %s",
                     (sid,))
                 row = cur.fetchone()
+                in_db = None
+                if row and row.get("type") == "new-voyage" and isinstance(row.get("target_voyage"), str):
+                    # A new voyage whose slug Postgres already holds is not new:
+                    # update_atlas would replace that voyage's rows. Refused
+                    # here, before any file is written.
+                    cur.execute("select id from voyages where slug = %s", (row["target_voyage"],))
+                    in_db = cur.fetchone()
         finally:
             conn.close()
 
@@ -387,6 +330,13 @@ def make_nodes(cfg: PublishConfig) -> dict:
                 f"{PUBLISHABLE_TYPES} only in this version",
                 {"submission_id": sid, "type": row["type"]})
         target = row["target_voyage"]
+        if in_db:
+            return _refused(
+                state, now, "queue", "publish a new voyage over an existing one",
+                f"submission #{sid} is a new-voyage for {target!r}, but Postgres already holds a "
+                f"voyage with that slug — the Publisher escalates a slug collision (§4.2), it "
+                f"never replaces a published voyage's rows",
+                {"submission_id": sid, "target_voyage": target})
         if not isinstance(target, str) or not SLUG_RE.match(target):
             return _refused(
                 state, now, "queue", "publish without a clean target voyage",
@@ -634,7 +584,8 @@ def make_nodes(cfg: PublishConfig) -> dict:
                 effect_class=RECORDED, description="DRY RUN: would upsert Postgres voyages/navigators and replace the voyage's waypoints"))
             return (state
                     .with_fact(Fact("navigator_id", None, "update_atlas", now))
-                    .with_fact(Fact("voyage_id", None, "update_atlas", now)))
+                    .with_fact(Fact("voyage_id", None, "update_atlas", now))
+                    .with_decision(Decision("atlas", "updated", now, reason="dry run")))
 
         nav = bundle["navigator"]
         voyage = bundle["voyage"]
@@ -663,6 +614,16 @@ def make_nodes(cfg: PublishConfig) -> dict:
                 voyage_id = cur.fetchone()[0]
 
                 rewrite = rewrite_waypoints(cur, voyage_id, voyage["slug"], bundle)
+        except WaypointRewriteRefused as exc:
+            # The transaction rolled back. Undo write_bundle's files too, so a
+            # refused run leaves the publish checkout as it found it and a
+            # rerun is not refused for a file this run left behind.
+            undone = _undo_written(cfg, state.fact("files_written") or [])
+            ctx.record_effect(EffectDescriptor(
+                effect_class=RECORDED,
+                description=f"update_atlas refused for {target_voyage}; rolled back; undid {undone}"))
+            return _refused(state, now, "atlas", "write the voyage's rows to Postgres", str(exc),
+                            {"slug": target_voyage, "undone": undone})
         finally:
             conn.close()
 
@@ -674,7 +635,9 @@ def make_nodes(cfg: PublishConfig) -> dict:
                         f"seq pointers remapped: {rewrite['pointers']}"))
         return (state
                 .with_fact(Fact("navigator_id", navigator_id, "update_atlas", now))
-                .with_fact(Fact("voyage_id", voyage_id, "update_atlas", now)))
+                .with_fact(Fact("voyage_id", voyage_id, "update_atlas", now))
+                .with_decision(Decision("atlas", "updated", now,
+                                        reason=f"{rewrite['inserted']} waypoint row(s)")))
 
     def commit_push(state: State, ctx) -> State:
         target_voyage = state.fact("target_voyage")

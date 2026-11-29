@@ -201,6 +201,8 @@ class _Cur:
             self.row = rows[0][1:] if rows else None
         elif "from verified_spans" in sql:
             self.row = None
+        elif "from voyages where slug" in sql:
+            self.row = (42,) if getattr(self.db, "voyage_exists", False) else None
         elif "returning id" in sql:
             self.row = (1,)
         else:
@@ -474,9 +476,9 @@ from orchestration.motus.nodes import publisher_assembly as A   # noqa: E402
 
 
 class _TableCur:
-    """waypoints / sources / editorial_gaps / source_proposal_intents, in
-    memory. Unknown SQL fails loudly, so a new statement cannot slip through
-    unmodelled."""
+    """waypoints / sources / editorial_gaps / source_proposal_intents /
+    submissions / waypoint_renumberings, in memory. Unknown SQL fails loudly,
+    so a new statement cannot slip through unmodelled."""
 
     def __init__(self, db):
         self.db, self.result, self.rowcount = db, None, 0
@@ -484,24 +486,34 @@ class _TableCur:
     def execute(self, sql, params=()):
         s = " ".join(sql.split())
         self.db["log"].append(s)
-        if s.startswith("select seq, latitude, longitude from waypoints where voyage_id"):
-            self.result = [(r["seq"], r["latitude"], r["longitude"]) for r in self.db["waypoints"]
-                           if r["voyage_id"] == params[0]]
+        db = self.db
+        if s.startswith("select seq, latitude, longitude, place_historical, place_modern from waypoints"):
+            self.result = [(r["seq"], r["latitude"], r["longitude"], r["place_historical"], r["place_modern"])
+                           for r in db["waypoints"] if r["voyage_id"] == params[0]]
         elif s.startswith("select count(*) from sources"):
-            ids = {r["id"] for r in self.db["waypoints"] if r["voyage_id"] == params[0]}
-            self.result = [(sum(1 for x in self.db["sources"] if x in ids),)]
+            ids = {r["id"] for r in db["waypoints"] if r["voyage_id"] == params[0]}
+            self.result = [(sum(1 for x in db["sources"] if x in ids),)]
+        elif s.startswith("select (select count(*) from editorial_gaps"):
+            slug = params[0]
+            n = sum(1 for g in db["editorial_gaps"] if g["context_voyage"] == slug and g["context_waypoint_seq"] is not None)
+            n += sum(1 for i in db["source_proposal_intents"] if i["voyage"] == slug and i["waypoint"] is not None)
+            n += sum(1 for x in db["submissions"] if x["target_voyage"] == slug and "waypoint" in x["payload"]
+                     and x["status"] not in params[3])
+            self.result = [(n,)]
+        elif s.startswith("select to_regclass("):
+            self.result = [("waypoint_renumberings" if db["ledger_exists"] else None,)]
         elif s.startswith("delete from waypoints where voyage_id"):
-            before = len(self.db["waypoints"])
-            self.db["waypoints"] = [r for r in self.db["waypoints"] if r["voyage_id"] != params[0]]
-            self.rowcount = before - len(self.db["waypoints"])
+            before = len(db["waypoints"])
+            db["waypoints"] = [r for r in db["waypoints"] if r["voyage_id"] != params[0]]
+            self.rowcount = before - len(db["waypoints"])
         elif s.startswith("insert into waypoints (voyage_id, "):
             cols = ["voyage_id"] + s.split("(", 1)[1].split(")", 1)[0].split(", ")[1:]
             row = dict(zip(cols, params))
-            if any(r["voyage_id"] == row["voyage_id"] and r["seq"] == row["seq"] for r in self.db["waypoints"]):
+            if any(r["voyage_id"] == row["voyage_id"] and r["seq"] == row["seq"] for r in db["waypoints"]):
                 raise AssertionError(f"unique (voyage_id, seq) violated at seq {row['seq']}")
-            self.db["next_id"] += 1
-            row["id"] = self.db["next_id"]
-            self.db["waypoints"].append(row)
+            db["next_id"] += 1
+            row["id"] = db["next_id"]
+            db["waypoints"].append(row)
         elif s.startswith("update editorial_gaps t set context_waypoint_seq") or \
                 s.startswith("update source_proposal_intents t set waypoint"):
             table = "editorial_gaps" if "editorial_gaps" in s else "source_proposal_intents"
@@ -510,11 +522,15 @@ class _TableCur:
             olds, news, slug = params
             m = dict(zip(olds, news))
             n = 0
-            for r in self.db[table]:               # each row matched once, on its OLD value
+            for r in db[table]:                     # each row matched once, on its OLD value
                 if r[vcol] == slug and r[scol] in m:
                     r[scol] = m[r[scol]]
                     n += 1
             self.rowcount = n
+        elif s.startswith("insert into waypoint_renumberings"):
+            slug, sids, old_to_new, by = params
+            db["ledger"].append({"voyage_slug": slug, "submission_ids": sids,
+                                 "old_to_new": getattr(old_to_new, "adapted", old_to_new), "applied_by": by})
         else:
             raise AssertionError(f"unmodelled SQL: {s[:80]}")
 
@@ -527,7 +543,8 @@ def _db_from_bundle(bundle, voyage_id=7):
     for i, w in enumerate(bundle["waypoints"], 1):
         rows.append({"id": 1000 + i, "voyage_id": voyage_id,
                      **{c: w.get(c) for c in P.WAYPOINT_COLUMNS}})
-    return {"waypoints": rows, "sources": [], "log": [], "next_id": 5000,
+    return {"waypoints": rows, "sources": [], "log": [], "next_id": 5000, "ledger": [],
+            "ledger_exists": True, "submissions": [],
             "editorial_gaps": [{"id": 1, "context_voyage": "testvoy-1700", "context_waypoint_seq": 3},
                                {"id": 2, "context_voyage": "testvoy-1700", "context_waypoint_seq": 1},
                                {"id": 3, "context_voyage": "other-1600", "context_waypoint_seq": 3}],
@@ -535,96 +552,197 @@ def _db_from_bundle(bundle, voyage_id=7):
                                         {"id": 2, "voyage": "testvoy-1700", "waypoint": None}]}
 
 
-def _ten_stop_merge():
-    places = ["Alderney", "Bergen", "Cadiz", "Dakar", "Elmina", "Fernando", "Gorée", "Havana",
-              "Ilheus", "Jamestown"]
-    bundle = {"navigator": {"name": "N"}, "voyage": {"slug": "testvoy-1700"},
-              "provenance": [{"submission_id": 1, "type": "new-voyage", "waypoints": list(range(1, 11))}],
-              "waypoints": [{"id": 100 + i, "voyage_id": 7, "seq": i, "place_historical": p,
-                             "place_modern": None, "latitude": float(i), "longitude": -float(i),
-                             "arrival_date": f"1700-{i:02d}-10", "departure_date": None,
-                             "date_note": None, "event": f"event of {p}", "confidence": "certain",
-                             "media_url": None} for i, p in enumerate(places, 1)]}
-    payload = {"meta": {"type": "waypoint-enrichment"}, "waypoints": [
-        {"seq": 1, "place_historical": "Kinsale", "latitude": 51.7, "longitude": -8.5,
-         "arrival_date": "1700-02-20", "claims": [{"text": "Kinsale.", "evidence": {}}]},
-        {"seq": 2, "place_historical": "Lisbon", "latitude": 38.7, "longitude": -9.1,
-         "arrival_date": "1700-03-01", "claims": [{"text": "Lisbon.", "evidence": {}}]}]}
-    res = A.assemble_enrich(bundle, payload, {}, {"submission_id": 60}, submission_id=60)
+PLACES = ["Alderney", "Bergen", "Cadiz", "Dakar", "Elmina", "Fernando", "Gorée", "Havana",
+          "Ilheus", "Jamestown"]
+
+
+def _ten_stop_bundle():
+    return {"navigator": {"name": "N"}, "voyage": {"slug": "testvoy-1700"},
+            "provenance": [{"submission_id": 1, "type": "new-voyage", "waypoints": list(range(1, 11))}],
+            "waypoints": [{"id": 100 + i, "voyage_id": 7, "seq": i, "place_historical": p,
+                           "place_modern": None, "latitude": float(i), "longitude": -float(i),
+                           "arrival_date": f"1700-{i:02d}-10", "departure_date": None,
+                           "date_note": None, "event": f"event of {p}", "confidence": "certain",
+                           "media_url": None} for i, p in enumerate(PLACES, 1)]}
+
+
+def _stop(seq, place, date_, lat, lon):
+    return {"seq": seq, "place_historical": place, "latitude": lat, "longitude": lon,
+            "arrival_date": date_, "claims": [{"text": f"{place}.", "evidence": {}}]}
+
+
+def _enrich(bundle, sid, *stops):
+    payload = {"meta": {"type": "waypoint-enrichment"}, "waypoints": list(stops)}
+    res = A.assemble_enrich(bundle, payload, {}, {"submission_id": sid}, submission_id=sid)
     assert res.ok, res.refusals
-    return bundle, res.bundle
+    return res.bundle
+
+
+def _ten_stop_merge():
+    before = _ten_stop_bundle()
+    return before, _enrich(before, 60, _stop(1, "Kinsale", "1700-02-20", 51.7, -8.5),
+                           _stop(2, "Lisbon", "1700-03-01", 38.7, -9.1))
+
+
+def _rows(db, voyage_id=7):
+    return sorted((r for r in db["waypoints"] if r["voyage_id"] == voyage_id), key=lambda r: r["seq"])
 
 
 class RewriteWaypoints(unittest.TestCase):
+    """waypoint_store.rewrite_voyage_waypoints — what load_bundles and
+    update_atlas both run. The DB's pointers move HERE, with the rows, never
+    at publish time."""
+
+    def load(self, db, bundle):
+        return P.rewrite_waypoints(_TableCur(db), 7, "testvoy-1700", bundle)
 
     def test_columns_are_load_bundles_columns(self):
         import load_bundles
         self.assertEqual(list(P.WAYPOINT_COLUMNS), list(load_bundles.WAYPOINT_COLUMNS))
+        self.assertIs(load_bundles.WS, P.WS)
 
-    def test_renumbered_voyage_every_row_carries_its_own_stop(self):
+    def test_rows_and_pointers_stay_consistent_through_a_load(self):
         before, after = _ten_stop_merge()
         db = _db_from_bundle(before)
-        out = P.rewrite_waypoints(_TableCur(db), 7, "testvoy-1700", after)
-        rows = sorted((r for r in db["waypoints"] if r["voyage_id"] == 7), key=lambda r: r["seq"])
+        # what each pointer named BEFORE: the stop's place
+        named = {g["id"]: PLACES[g["context_waypoint_seq"] - 1] for g in db["editorial_gaps"]
+                 if g["context_voyage"] == "testvoy-1700"}
+        out = self.load(db, after)
+        rows = _rows(db)
         self.assertEqual([r["seq"] for r in rows], list(range(1, 13)))
         for r, w in zip(rows, after["waypoints"]):
             for c in ("seq", "place_historical", "latitude", "longitude", "arrival_date", "event"):
                 self.assertEqual(r[c], w.get(c), (r["seq"], c))
-        self.assertEqual(rows[4]["place_historical"], "Cadiz")       # old 3 is now 5
-        self.assertEqual(rows[4]["event"], "event of Cadiz")
-        self.assertEqual((out["deleted"], out["inserted"]), (10, 12))
-        # pointers moved once, the other voyage's untouched, null left alone
-        gaps = {g["id"]: g["context_waypoint_seq"] for g in db["editorial_gaps"]}
-        self.assertEqual(gaps, {1: 5, 2: 1, 3: 3})
-        self.assertEqual([i["waypoint"] for i in db["source_proposal_intents"]], [6, None])
-        self.assertTrue(out["remap_applied"])
+        by_seq = {r["seq"]: r["place_historical"] for r in rows}
+        for g in db["editorial_gaps"]:
+            if g["context_voyage"] == "testvoy-1700":
+                self.assertEqual(by_seq[g["context_waypoint_seq"]], named[g["id"]])   # same stop
+        self.assertEqual(db["editorial_gaps"][2]["context_waypoint_seq"], 3)          # other voyage
+        self.assertEqual(by_seq[db["source_proposal_intents"][0]["waypoint"]], "Dakar")
+        self.assertIsNone(db["source_proposal_intents"][1]["waypoint"])
+        self.assertEqual(out["renumbered"], {o: o + 2 for o in range(3, 11)})
+        self.assertEqual(db["ledger"], [{"voyage_slug": "testvoy-1700", "submission_ids": [60],
+                                         "old_to_new": {str(o): o + 2 for o in range(3, 11)},
+                                         "applied_by": "publisher"}])
 
-    def test_a_rerun_does_not_shift_pointers_twice(self):
+    def test_load_bundles_runs_the_same_rewrite(self):
+        import load_bundles
         before, after = _ten_stop_merge()
         db = _db_from_bundle(before)
-        P.rewrite_waypoints(_TableCur(db), 7, "testvoy-1700", after)
-        out = P.rewrite_waypoints(_TableCur(db), 7, "testvoy-1700", after)
-        self.assertFalse(out["remap_applied"])
+        out = load_bundles.replace_waypoints(_TableCur(db), 7, "testvoy-1700", after)
+        self.assertEqual(out["inserted"], 12)
+        self.assertEqual(db["ledger"][0]["applied_by"], "load_bundles")
+        self.assertEqual(db["editorial_gaps"][0]["context_waypoint_seq"], 5)
+
+    def test_a_reload_moves_nothing_twice(self):
+        before, after = _ten_stop_merge()
+        db = _db_from_bundle(before)
+        self.load(db, after)
+        out = self.load(db, after)
+        self.assertEqual(out["renumbered"], {})
         self.assertEqual(db["editorial_gaps"][0]["context_waypoint_seq"], 5)
         self.assertEqual(db["source_proposal_intents"][0]["waypoint"], 6)
+        self.assertEqual(len(db["ledger"]), 1)
 
-    def test_a_database_that_drifted_from_the_bundle_is_refused_before_any_write(self):
+    def test_revert_and_rerun_publish_then_load_applies_once(self):
+        """Publish, the editor discards the diff (git checkout data/), publish
+        again, then load: the pointers move once — publishing moves none."""
+        before = _ten_stop_bundle()
+        db = _db_from_bundle(before)
+        stops = (_stop(1, "Kinsale", "1700-02-20", 51.7, -8.5),)
+        _enrich(before, 60, *stops)                 # first publication, discarded
+        snapshot = copy.deepcopy(db)
+        self.assertEqual(db, snapshot)              # publishing touched no DB pointer
+        again = _enrich(before, 60, *stops)         # rerun from the reverted bundle
+        twice = _enrich(again, 60, *stops)          # and a rerun on the merged bundle
+        self.assertEqual(twice["waypoints"], again["waypoints"])   # idempotent merge
+        self.load(db, twice)
+        self.load(db, twice)
+        self.assertEqual(db["editorial_gaps"][0]["context_waypoint_seq"], 4)   # Cadiz 3 -> 4, once
+
+    def test_two_renumberings_before_one_load_are_composed(self):
+        before = _ten_stop_bundle()
+        db = _db_from_bundle(before)
+        b1 = _enrich(before, 60, _stop(1, "Kinsale", "1700-02-20", 51.7, -8.5))       # Cadiz 3 -> 4
+        b2 = _enrich(b1, 61, _stop(1, "Azores", "1700-01-20", 38.0, -27.0))           # Cadiz 4 -> 5
+        out = self.load(db, b2)
+        self.assertEqual(out["submission_ids"], [60, 61])
+        self.assertEqual(out["renumbered"][3], 5)
+        self.assertEqual(_rows(db)[db["editorial_gaps"][0]["context_waypoint_seq"] - 1]["place_historical"],
+                         "Cadiz")
+
+    def test_a_load_after_the_first_renumbering_only_applies_the_second(self):
+        before = _ten_stop_bundle()
+        db = _db_from_bundle(before)
+        b1 = _enrich(before, 60, _stop(1, "Kinsale", "1700-02-20", 51.7, -8.5))
+        self.load(db, b1)
+        b2 = _enrich(b1, 61, _stop(1, "Azores", "1700-01-20", 38.0, -27.0))
+        out = self.load(db, b2)
+        self.assertEqual(out["submission_ids"], [61])
+        self.assertEqual(db["editorial_gaps"][0]["context_waypoint_seq"], 5)
+
+    def test_a_database_that_drifted_is_refused_before_any_write(self):
         before, after = _ten_stop_merge()
         db = _db_from_bundle(before)
-        db["waypoints"][2]["latitude"] = 99.0              # DB row 3 is not the bundle's old 3
+        db["waypoints"][2].update(latitude=99.0, place_historical="Somewhere else")
         snapshot = copy.deepcopy(db["waypoints"])
         with self.assertRaises(P.WaypointRewriteRefused):
-            P.rewrite_waypoints(_TableCur(db), 7, "testvoy-1700", after)
+            self.load(db, after)
         self.assertEqual(db["waypoints"], snapshot)
         self.assertFalse([q for q in db["log"] if q.startswith(("delete", "insert", "update"))])
+
+    def test_a_coordinate_fix_by_hand_is_not_drift(self):
+        before, after = _ten_stop_merge()
+        db = _db_from_bundle(before)
+        db["waypoints"][2]["latitude"] = 3.5                # Cadiz moved a little, same name
+        self.load(db, after)
+        self.assertEqual(db["editorial_gaps"][0]["context_waypoint_seq"], 5)
+
+    def test_missing_ledger_refuses_a_renumbering_but_not_a_plain_load(self):
+        before, after = _ten_stop_merge()
+        db = _db_from_bundle(before)
+        db["ledger_exists"] = False
+        with self.assertRaises(P.WaypointRewriteRefused):
+            self.load(db, after)
+        self.assertFalse([q for q in db["log"] if q.startswith(("delete", "insert", "update"))])
+        out = self.load(db, before)                          # nothing to renumber: loads
+        self.assertEqual(out["inserted"], 10)
+
+    def test_never_loaded_and_renumbered_with_pointers_is_refused(self):
+        before, after = _ten_stop_merge()
+        db = _db_from_bundle(before)
+        db["waypoints"] = []
+        with self.assertRaises(P.WaypointRewriteRefused):
+            self.load(db, after)
+        db["editorial_gaps"], db["source_proposal_intents"] = [], []
+        db["submissions"] = [{"target_voyage": "testvoy-1700", "payload": {"waypoint": 3},
+                              "status": "rejected"}]
+        self.assertEqual(self.load(db, after)["inserted"], 12)
 
     def test_sources_that_would_be_cascade_deleted_are_refused(self):
         before, after = _ten_stop_merge()
         db = _db_from_bundle(before)
         db["sources"] = [db["waypoints"][0]["id"]]
         with self.assertRaises(P.WaypointRewriteRefused):
-            P.rewrite_waypoints(_TableCur(db), 7, "testvoy-1700", after)
+            self.load(db, after)
         self.assertFalse([q for q in db["log"] if q.startswith(("delete", "insert", "update"))])
 
-    def test_a_fresh_voyage_inserts_and_moves_no_pointer(self):
-        db = {"waypoints": [], "sources": [], "log": [], "next_id": 0,
-              "editorial_gaps": [], "source_proposal_intents": []}
-        bundle = {"waypoints": [{"seq": 1, "place_historical": "A", "latitude": 1.0, "longitude": 2.0}]}
-        out = P.rewrite_waypoints(_TableCur(db), 3, "test-voyage-1500", bundle)
-        self.assertEqual((out["inserted"], out["pointers"]), (1, 0))
-        self.assertEqual(db["waypoints"][0]["place_historical"], "A")
+    def test_media_empty_list_is_written_as_an_empty_list(self):
+        db = _db_from_bundle(_ten_stop_bundle())
+        b = _ten_stop_bundle()
+        b["waypoints"][0]["media"] = []
+        self.load(db, b)
+        self.assertEqual(getattr(_rows(db)[0]["media"], "adapted", None), [])
+        self.assertIsNone(_rows(db)[1]["media"])
 
     def test_duplicate_seqs_are_refused(self):
-        db = {"waypoints": [], "sources": [], "log": [], "next_id": 0,
-              "editorial_gaps": [], "source_proposal_intents": []}
+        db = _db_from_bundle(_ten_stop_bundle())
         bundle = {"waypoints": [{"seq": 1, "latitude": 1.0, "longitude": 2.0},
                                 {"seq": 1, "latitude": 3.0, "longitude": 4.0}]}
         with self.assertRaises(P.WaypointRewriteRefused):
             P.rewrite_waypoints(_TableCur(db), 3, "test-voyage-1500", bundle)
 
     def test_the_old_upsert_would_have_corrupted_this_exact_case(self):
-        """The regression, demonstrated: simulate the removed statement on the
-        same data and show a row with another stop's event."""
         before, after = _ten_stop_merge()
         rows = {w["seq"]: dict(w) for w in before["waypoints"]}
         for w in after["waypoints"]:            # on conflict (voyage_id, seq) do update set event
@@ -635,6 +753,45 @@ class RewriteWaypoints(unittest.TestCase):
         self.assertEqual(rows[3]["place_historical"], "Cadiz")
         self.assertEqual(rows[3]["event"], "Kinsale.")       # Cadiz's row, Kinsale's event
 
+
+class UpdateAtlasRefusalRoutes(unittest.TestCase):
+    """A refused DB rewrite ends the run at `refuse` and undoes write_bundle's
+    files; a new voyage whose slug Postgres already holds is refused before
+    any file is written."""
+
+    def test_rewrite_refusal_routes_to_refuse_and_undoes_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _scratch_repo(Path(tmp))
+            real = P.rewrite_waypoints
+
+            def boom(*a, **kw):
+                raise P.WaypointRewriteRefused("drifted")
+            P.rewrite_waypoints = boom
+            try:
+                with _sandbox(FakeDb(_submission())) as (git_calls, nodes_run):
+                    result = P.run_publish(P.PublishConfig(pg={}, carta="0.7", repo_root=repo), 1,
+                                           run_id="test-atlas-refused")
+            finally:
+                P.rewrite_waypoints = real
+            self.assertEqual(nodes_run[-1], "refuse")
+            self.assertNotIn("commit_push", nodes_run)
+            self.assertFalse((repo / "data" / "test-voyage-1500.json").exists())
+            self.assertIn(("checkout", "--", "lib/data.ts", "lib/voyages.ts"), [c[1] for c in git_calls])
+            self.assertFalse(any(c[1][:1] in (("commit",), ("push",)) for c in git_calls))
+            self.assertIn("drifted", " ".join(r.reason for r in result.state.rejections))
+
+    def test_new_voyage_on_a_slug_already_in_postgres_is_refused_before_writing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _scratch_repo(Path(tmp))
+            before = _tree(repo)
+            db = FakeDb(_submission())
+            db.voyage_exists = True
+            with _sandbox(db) as (git_calls, nodes_run):
+                result = P.run_publish(P.PublishConfig(pg={}, carta="0.7", repo_root=repo), 1,
+                                       run_id="test-slug-in-db")
+            self.assertEqual(nodes_run, ["load_approved", "refuse"])
+            self.assertEqual(_tree(repo), before)
+            self.assertIn("already holds", " ".join(r.reason for r in result.state.rejections))
 
 
 if __name__ == "__main__":

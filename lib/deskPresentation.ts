@@ -7,6 +7,8 @@ export type DeskSubmission = {
   audit: { id?: number; actor: string; action: string; verdict: string | null; findings: any; created_at: string }[];
   reviews: { reviewer: { handle: string; rank: string } | null; verdict: string; findings: any; created_at: string }[];
   escalated: boolean;
+  /** A suggestion's stage in today's numbering (lib/waypointRenumbering.ts). */
+  stage_now?: import("./waypointRenumbering").StageNow | null;
 };
 export const INTENT_TYPES = new Set(['idea', 'content-suggestion', 'feature-suggestion']);
 export function submissionTitle(s: Pick<DeskSubmission, 'id'|'payload'|'target_voyage'|'type'|'editorial_title'>): string {

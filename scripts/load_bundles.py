@@ -42,18 +42,18 @@ import psycopg2
 import psycopg2.extras
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))   # for orchestration.motus.nodes.waypoint_store
 DATA = ROOT / "data"
 ATLAS_TS = ROOT / "lib" / "voyages.ts"
 
 # The bundle filename does not always match the slug (bougainville.json holds
 # boudeuse-1766), so the slug inside each file is authoritative and this map is
 # only used to report which file a problem came from.
-WAYPOINT_COLUMNS = [
-    "seq", "place_historical", "place_modern", "latitude", "longitude",
-    "arrival_date", "departure_date", "date_note", "event",
-    "diary_excerpt", "diary_source_citation", "diary_source_url",
-    "confidence", "media_url", "r_au", "theta_deg", "body", "is_flyby", "media",
-]
+from orchestration.motus.nodes import waypoint_store as WS   # noqa: E402
+
+# One column list, one rewrite, shared with the Publisher (waypoint_store.py).
+WAYPOINT_COLUMNS = list(WS.WAYPOINT_COLUMNS)
 
 
 def atlas_slugs() -> set:
@@ -164,27 +164,18 @@ def upsert_voyage(cur, voyage: dict, navigator_id: int) -> int:
     return cur.fetchone()[0]
 
 
-def replace_waypoints(cur, voyage_id: int, waypoints: list) -> int:
+def replace_waypoints(cur, voyage_id: int, slug: str, bundle: dict) -> dict:
     """Waypoints are wholly derived from the bundle, so they are replaced rather
     than merged — a stage removed from a bundle must disappear from the
     database, and an upsert-by-seq would silently leave it behind. The delete is
-    scoped by voyage_id and touches nothing else."""
-    cur.execute("delete from waypoints where voyage_id = %s", (voyage_id,))
-    rows = []
-    for w in waypoints:
-        row = [voyage_id]
-        for col in WAYPOINT_COLUMNS:
-            v = w.get(col)
-            if col == "media" and v is not None:
-                v = psycopg2.extras.Json(v)
-            row.append(v)
-        rows.append(tuple(row))
-    psycopg2.extras.execute_values(
-        cur,
-        f"insert into waypoints (voyage_id, {', '.join(WAYPOINT_COLUMNS)}) values %s",
-        rows,
-    )
-    return len(rows)
+    scoped by voyage_id and touches nothing else.
+
+    This is also the moment the site's numbering changes, so a bundle that a
+    chronological merge renumbered has its (voyage, seq) pointers moved and the
+    renumbering recorded here, in the same transaction — see
+    orchestration/motus/nodes/waypoint_store.py. A refusal aborts the whole
+    load (all voyages land together or none do)."""
+    return WS.rewrite_voyage_waypoints(cur, voyage_id, slug, bundle, applied_by="load_bundles")
 
 
 def main():
@@ -224,10 +215,16 @@ def main():
             path, doc = found[slug]
             nav_id = upsert_navigator(cur, doc["navigator"])
             v_id = upsert_voyage(cur, doc["voyage"], nav_id)
-            n = replace_waypoints(cur, v_id, doc.get("waypoints", []))
+            try:
+                r = replace_waypoints(cur, v_id, slug, doc)
+            except WS.WaypointRewriteRefused as exc:
+                sys.exit(f"refused, nothing loaded: {slug}: {exc}")
+            n = r["inserted"]
             total += n
+            moved = (f"  renumbered {r['renumbered']} (submission(s) {r['submission_ids']}), "
+                     f"{r['pointers']} pointer(s) moved" if r["renumbered"] else "")
             print(f"  {slug:15} navigator={nav_id:3} voyage={v_id:3} "
-                  f"waypoints={n:3}  ({path.name})")
+                  f"waypoints={n:3}  ({path.name}){moved}")
         print(f"{len(targets)} voyages, {total} waypoints")
         if args.dry_run:
             conn.rollback()
@@ -235,7 +232,7 @@ def main():
         else:
             conn.commit()
             print("committed")
-    except Exception:
+    except BaseException:          # SystemExit from a refusal too
         conn.rollback()
         raise
     finally:

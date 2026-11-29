@@ -144,12 +144,16 @@ SUBMISSION_97_LIKE = {
                                   "source_url": "https://example/wiki"}}]},
         # Paris: same month-ish as seq15's arrival but a different city —
         # must NOT merge into St. Maloes (the bug PlaceMatching pins).
+        # (Positions added when the merge began refusing a new stop without
+        # one: the database's waypoints_has_a_position would reject it.)
         {"seq": 5, "place_historical": "Paris", "place_modern": "Paris, France",
+         "latitude": 48.8566, "longitude": 2.3522,
          "arrival_date": "1769-03", "confidence": "certain",
          "claims": [{"text": "Bougainville spared no expense for Aotourou's stay in Paris.",
                      "evidence": {}}]},
         # Madagascar: nowhere in the bundle at all — must append as new.
         {"seq": 8, "place_historical": "Fort Dauphin", "place_modern": "Tolanaro (Fort Dauphin), Madagascar",
+         "latitude": -25.0319, "longitude": 46.9833,
          "arrival_date": "1771-11-06", "confidence": "certain",
          "claims": [{"text": "Aotourou died of smallpox at Fort Dauphin.", "evidence": {}}]},
     ]
@@ -417,8 +421,10 @@ class PublishWaypointEnrichmentLaPerouse(unittest.TestCase):
         for seq, called in visits.items():
             self.assertEqual(by_seq[seq], called, seq)          # every place still joins its own stop
         self.assertEqual(visits[14], "Botany Bay")
-        self.assertEqual(calls[0][1]["renumbered"], {8: 10, 9: 11, 10: 14, 11: 15})
+        self.assertEqual(len(calls), 1)                      # the audit row, nothing else
+        self.assertNotIn("renumbered", calls[0][1])
         self.assertIn("order uncertain", printed)
+        self.assertIn("NOT moved now", printed)
         self.assertEqual(bundle["provenance"][-1]["renumbered"], {"8": 10, "9": 11, "10": 14, "11": 15})
 
     def test_a_dry_run_writes_nothing(self):
@@ -428,23 +434,20 @@ class PublishWaypointEnrichmentLaPerouse(unittest.TestCase):
         self.assertEqual(calls, [])
         self.assertIn("4 inserted -> 15 total", printed)
 
-    def test_the_pointer_sql_rendered_for_psql_is_the_assembly_statement_with_literals(self):
+    def test_publishing_moves_no_database_pointer(self):
+        """Pointers move only with the rows (load_bundles / waypoint_store):
+        a discarded diff or a rerun publish must leave them where they are."""
         sent = []
         real = P.subprocess.run
         P.subprocess.run = lambda cmd, **kw: sent.append(cmd) or types.SimpleNamespace(returncode=0, stderr="")
         try:
-            P.record_publication(140, "boussole-1785", "0.7", approved=True, renumbered={8: 10, 9: 11})
+            P.record_publication(140, "boussole-1785", "0.7", approved=True)
         finally:
             P.subprocess.run = real
-        cmd = sent[0]
-        self.assertIn("-1", cmd)
-        sql = cmd[-1]
+        sql = sent[0][-1].lower()
         self.assertIn("insert into audit_log", sql)
-        self.assertIn("update editorial_gaps t set context_waypoint_seq = m.new_seq from "
-                      "unnest(array[8,9]::int[], array[10,11]::int[])", sql)
-        self.assertIn("t.context_voyage = 'boussole-1785'", sql)
-        self.assertIn("update source_proposal_intents", sql)
-        self.assertNotIn("%s", sql)
+        self.assertNotIn("update", sql)
+        self.assertNotIn("editorial_gaps", sql)
 
 
 class ResolveDataFile(unittest.TestCase):
