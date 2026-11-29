@@ -5,7 +5,8 @@ import { CARTA_VERSION } from "@/lib/carta";
 import { type Bearer, type Scope, insufficientScope, unauthorized, verifyBearer } from "@/lib/oauth";
 import { createAgentAccount, ensureAgentForConnection } from "@/lib/agentIdentity";
 import { getVoyageBundle, knownVoyages, pickRandomVoyageSlug } from "@/lib/data";
-import { allPlaces } from "@/lib/gazetteer";
+import { allPlaces, stopForVisit } from "@/lib/gazetteer";
+import { stageNow } from "@/lib/waypointRenumbering";
 import { searchIndex, rank, normalize as norm } from "@/lib/search-index";
 import { evidenceBasisOf, evidenceCopy } from "@/lib/evidence";
 import { adaptEditorialGap, pickRecommendedWaypointId } from "@/lib/chartroom";
@@ -1667,17 +1668,20 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       const visited = await Promise.all(hit.visits.map(async (v) => {
         const entry = ATLAS.find((a) => a.slug === v.voyage);
         let excerpt: string | null = null, citation: string | null = null;
+        let stage = v.seq;
         try {
           const b = await getVoyageBundle(v.voyage);
-          const w = (b.waypoints as any[]).find((x) => x.seq === v.seq);
+          // checked by name: the visit's seq can be one renumbering ahead of the rows
+          const w = stopForVisit(b.waypoints as any[], v);
           excerpt = w?.diary_excerpt ?? null;
           citation = w?.diary_source_citation ?? null;
+          if (w) stage = w.seq;
         } catch { /* a gazetteer entry can outlive a bundle; the visit still stands */ }
         return {
           voyage: v.voyage, navigator: entry?.navigator ?? v.voyage, years: entry?.years,
-          called_it: v.called_it ?? undefined, stage: v.seq, confidence: v.confidence,
+          called_it: v.called_it ?? undefined, stage, confidence: v.confidence,
           excerpt, citation,
-          url: `https://www.terraveler.com${voyageLogPath(v.voyage)}#stage-${v.seq}`,
+          url: `https://www.terraveler.com${voyageLogPath(v.voyage)}#stage-${stage}`,
         };
       }));
 
@@ -2743,6 +2747,14 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       const trail = await sb("GET",
         `audit_log?submission_id=eq.${id}&order=id.asc&select=actor,action,verdict,findings,carta_version,created_at`);
       const wps = Array.isArray(s.payload?.waypoints) ? s.payload.waypoints : [];
+      // A suggestion's stage number, carried to today's numbering if the voyage
+      // was renumbered since it was written (lib/waypointRenumbering.ts).
+      const ledger = s.payload?.waypoint != null
+        ? await sb("GET", `waypoint_renumberings?order=id.asc&select=id,voyage_slug,old_to_new,applied_at`)
+            .catch(() => [])
+        : [];
+      const stage = stageNow(s.payload?.voyage ?? s.target_voyage, s.payload?.waypoint, s.created_at,
+                             Array.isArray(ledger) ? ledger : []);
       // Presence is a shape count, not proof that a quotation matches its
       // source or survived review. Verification findings belong to the trail.
       const quoted = wps.filter((w: any) =>
@@ -2760,7 +2772,10 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
             ...(plates ? { plates } : {}) }
         : { kind: s.type,
             about: s.payload?.voyage
-              ? `${s.payload.voyage}${s.payload.waypoint != null ? ` waypoint ${s.payload.waypoint}` : ""}`
+              ? `${s.payload.voyage}${s.payload.waypoint != null
+                  ? ` waypoint ${stage?.now ?? s.payload.waypoint}${stage && stage.now !== stage.was
+                      ? ` (suggested as waypoint ${stage.was}; the voyage was renumbered since)` : ""}`
+                  : ""}`
               : (s.payload?.area ?? undefined),
             title: s.payload?.title ?? undefined,
             summary: String(s.payload?.idea ?? s.payload?.description ?? "").slice(0, 400) || undefined };

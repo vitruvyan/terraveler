@@ -24,7 +24,13 @@ What is ported verbatim
 `append_provenance`, `atlas_entry` and the lib/data.ts registration. The matching
 rule is unchanged on purpose: a waypoint-enrichment numbers its own waypoints
 from 1, so equal `seq` proves nothing and identity is decided by place plus date
-(submission #97's Tahiti must not overwrite the bundle's Brest).
+(submission #97's Tahiti must not overwrite the bundle's Brest). Two later
+changes, both owner-decided (2026-11-29): generic feature words ("islands",
+"bay", ...) no longer count as a shared place name, and a new stop is no longer
+appended at the end but inserted in chronological place, with the voyage
+renumbered (`merge_waypoints`). The script now delegates its merge here rather
+than keeping a copy, so #97's append-era output is pinned by a golden fixture
+(`fixtures/submission_97_append_golden.json`), not by re-running the script.
 
 What deliberately differs from the script
 -----------------------------------------
@@ -79,6 +85,7 @@ from __future__ import annotations
 
 import calendar
 import copy
+import math
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -161,6 +168,8 @@ class AssemblyResult:
     touched_seqs: list = field(default_factory=list)
     seq_map: dict = field(default_factory=dict)   # submission seq -> bundle seq
     matches: list = field(default_factory=list)   # enrich: [(sub_wp, bundle_wp, is_new)]
+    old_to_new: dict = field(default_factory=dict)  # enrich: published seq -> resulting seq
+    inserted: list = field(default_factory=list)    # enrich: resulting seqs of new stops
     notes: list = field(default_factory=list)     # printable lines, as the script printed
     decisions: list = field(default_factory=list)  # [Note]
     refusals: list = field(default_factory=list)   # [Refusal]
@@ -440,7 +449,18 @@ def _plates_to_media(plates) -> list:
 # --- waypoint matching (verbatim port; see the script for the #97 story) -----
 
 _PLACE_STOPWORDS = {"isle", "isles", "new", "the", "of", "and", "via", "des",
-                    "de", "la", "du", "le", "les", "port"}
+                    "de", "la", "du", "le", "les", "port",
+                    # Generic feature words. Sharing one proves no identity:
+                    # "Friendly Islands" (Tonga) and "Navigator Islands"
+                    # (Samoa) share only "islands", sit a fortnight apart, and
+                    # matched — the La Pérouse dossier's Tonga stop silently
+                    # enriched Maouna instead of being added. A real match
+                    # always shares a proper name as well.
+                    "island", "islands", "isla", "islas", "iles", "ilha", "ilhas",
+                    "archipel", "archipelago", "baie", "bahia", "cape", "cabo",
+                    "point", "pointe", "harbour", "harbor", "river", "strait",
+                    "straits", "gulf", "golfe", "sound", "coast", "bight", "lake",
+                    "mount", "saint", "sainte", "santa", "santo", "near"}
 _DATE_BUFFER = timedelta(days=5)
 
 
@@ -463,25 +483,51 @@ def _historical_tokens(text) -> set:
     return _normalize_place_tokens(text, strip_trailing_region=False)
 
 
+_CIRCA = re.compile(r"^(?:c\.|ca\.|circa)\s*(\d{1,4})$", re.I)
+_YEAR_RANGE = re.compile(r"^(\d{1,4})\s*[-–]\s*(\d{1,4})$")
+_YMD = re.compile(r"^(\d{1,4})(?:-(\d{2}))?(?:-(\d{2}))?$")
+# "c. 1512" is read as 1511-1513: the year the source gives, give or take one.
+# Wide enough to say "not this exact year", narrow enough to still order stops
+# a few years apart; anything it overlaps is reported order_uncertain.
+CIRCA_YEARS = 1
+
+
 def _date_bounds(value):
+    """(first day, last day) of what a date string asserts, or None.
+
+    Accepted: YYYY-MM-DD, YYYY-MM, YYYY with a 1-4 digit year (Faxian's 399,
+    Xuanzang's 629); a year range "1345-1346" / "399-400"; "c. YYYY" /
+    "c.YYYY" / "ca. YYYY" / "circa YYYY" as YYYY±CIRCA_YEARS. "400-12" is a
+    month (December 400), not a range: a second part of two digits that is a
+    valid month is a month."""
     if not value:
         return None
-    m = re.match(r"^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$", str(value).strip())
-    if not m:
-        return None
-    year = int(m.group(1))
+    text = str(value).strip()
     try:
-        if m.group(2):
-            month = int(m.group(2))
-            if m.group(3):
-                day = int(m.group(3))
-                d = date(year, month, day)
-                return (d, d)
-            last = calendar.monthrange(year, month)[1]
-            return (date(year, month, 1), date(year, month, last))
-        return (date(year, 1, 1), date(year, 12, 31))
+        m = _CIRCA.match(text)
+        if m:
+            y = int(m.group(1))
+            lo_y, hi_y = max(1, y - CIRCA_YEARS), min(9999, y + CIRCA_YEARS)
+            return (date(lo_y, 1, 1), date(hi_y, 12, 31)) if y >= 1 else None
+        m = _YMD.match(text)
+        if m:
+            year = int(m.group(1))
+            if m.group(2):
+                month = int(m.group(2))
+                if m.group(3):
+                    d = date(year, month, int(m.group(3)))
+                    return (d, d)
+                last = calendar.monthrange(year, month)[1]
+                return (date(year, month, 1), date(year, month, last))
+            return (date(year, 1, 1), date(year, 12, 31))
     except ValueError:
-        return None
+        pass
+    m = _YEAR_RANGE.match(text)
+    if m:
+        a, b = int(m.group(1)), int(m.group(2))
+        if 1 <= a < b:
+            return (date(a, 1, 1), date(b, 12, 31))
+    return None
 
 
 def _dates_close(sub_date, existing_arrival, existing_departure) -> bool:
@@ -495,16 +541,55 @@ def _dates_close(sub_date, existing_arrival, existing_departure) -> bool:
     return sub[0] <= hi and sub[1] >= lo
 
 
+NEAR_KM = 25.0
+
+
+def _full_names(w: dict) -> set:
+    """Whole normalized names, stopwords kept: "Bay of Islands" -> "bayofislands"."""
+    out = set()
+    for f in ("place_historical", "place_modern"):
+        v = w.get(f)
+        if v:
+            s_ = unicodedata.normalize("NFKD", str(v)).encode("ascii", "ignore").decode().lower()
+            s_ = re.sub(r"[^a-z0-9]", "", s_)
+            if s_:
+                out.add(s_)
+    return out
+
+
+def _km_apart(a: dict, b: dict):
+    try:
+        la1, lo1, la2, lo2 = (float(a["latitude"]), float(a["longitude"]),
+                              float(b["latitude"]), float(b["longitude"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+    p1, p2 = math.radians(la1), math.radians(la2)
+    h = (math.sin((p2 - p1) / 2) ** 2
+         + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lo2 - lo1) / 2) ** 2)
+    return 2 * 6371.0 * math.asin(min(1.0, math.sqrt(h)))
+
+
+def _places_match(sub_wp: dict, ex: dict) -> bool:
+    sub_modern, sub_hist = _modern_tokens(sub_wp.get("place_modern")), _historical_tokens(sub_wp.get("place_historical"))
+    ex_modern, ex_hist = _modern_tokens(ex.get("place_modern")), _historical_tokens(ex.get("place_historical"))
+    if (sub_modern & ex_modern) or (sub_hist & ex_hist) or (sub_modern & ex_hist) or (sub_hist & ex_modern):
+        return True
+    # A name made only of feature words ("Bay of Islands", "Cape May") has no
+    # distinctive token at all, so token overlap can never match it — not even
+    # against itself, which would insert a duplicate beside its twin. For
+    # those names only: the whole name, or the position (within NEAR_KM).
+    if not (sub_modern | sub_hist) or not (ex_modern | ex_hist):
+        if _full_names(sub_wp) & _full_names(ex):
+            return True
+        km = _km_apart(sub_wp, ex)
+        return km is not None and km <= NEAR_KM
+    return False
+
+
 def find_existing_match_index(sub_wp: dict, existing_waypoints: list) -> "int | None":
     for i, ex in enumerate(existing_waypoints):
-        sub_modern, sub_hist = _modern_tokens(sub_wp.get("place_modern")), _historical_tokens(sub_wp.get("place_historical"))
-        ex_modern, ex_hist = _modern_tokens(ex.get("place_modern")), _historical_tokens(ex.get("place_historical"))
-        places_match = bool(
-            (sub_modern & ex_modern) or (sub_hist & ex_hist)
-            or (sub_modern & ex_hist) or (sub_hist & ex_modern)
-        )
-        if places_match and _dates_close(sub_wp.get("arrival_date"),
-                                          ex.get("arrival_date"), ex.get("departure_date")):
+        if _places_match(sub_wp, ex) and _dates_close(sub_wp.get("arrival_date"),
+                                                      ex.get("arrival_date"), ex.get("departure_date")):
             return i
     return None
 
@@ -605,38 +690,563 @@ def new_enrichment_waypoint(sub_wp: dict, spans: dict, seq: int, wp_id: int) -> 
     }
 
 
-def apply_waypoint_enrichment(bundle: dict, payload: dict, spans: dict, decisions: list | None = None):
-    """Merge a waypoint-enrichment payload's waypoints into an existing bundle.
-    Returns (new_bundle, notes, matches); `matches` is
-    [(submission_waypoint, resulting_waypoint, is_new), ...] in submission order.
-    New waypoints are appended after the existing ones, never inserted mid-sequence
-    (an editorial call for a human, not an inference made silently)."""
+# --- chronological merge -----------------------------------------------------
+#
+# The owner's rule (2026-11-29): a contribution that adds stops to a published
+# voyage is merged INTO it, in chronological place. Ten stops plus two new ones
+# that fall between stops 2 and 3 become a voyage of twelve, the old 3 and 4
+# now being 5 and 6. Formally:
+#
+#   1. Published waypoints keep their relative order; they are never reordered
+#      among themselves, whatever the submission says about their dates.
+#   2. A submission waypoint that matches a published one (place + date,
+#      `find_existing_match_index`) enriches it. No new row.
+#   3. Every other submission waypoint is NEW and goes into the slot that
+#      contradicts the fewest published dates. Equally good slots differ only
+#      by undated published stops; among them it goes directly after the last
+#      DATED stop it follows, or — if it follows none — directly before the
+#      first dated stop it precedes. A voyage with no dated stop at all gives
+#      nothing to place by: refused (`unplaceable_waypoint`).
+#      "Follows" compares arrival-date INTERVALS (`_date_bounds`: a day, a
+#      month, a year): entirely later, or the same day, follows (ties go after
+#      the published stop); entirely earlier precedes; overlapping intervals
+#      are ordered by their midpoints — the best estimate partial dates allow —
+#      and that ordering is recorded as uncertain.
+#   4. A new waypoint without a parseable arrival date cannot be placed and the
+#      publication is REFUSED (`undated_waypoint`). Never appended silently.
+#   5. New waypoints sharing a slot are ordered by midpoint, then start, then
+#      end, then submission order. Any pair whose dates cannot decide their
+#      order — new against published, or new against new — is an
+#      `order_uncertain` Note, also written into the provenance entry, so the
+#      editor sees it in the dry run and in the commit's diff. It does not
+#      block: in Phase 1 a human approves every publication, partial dates are
+#      the norm in this corpus (blocking would refuse most contributions), the
+#      rule that decided is deterministic and stated, and a commit reverts.
+#   6. If a new waypoint contradicts a published date wherever it goes (the
+#      published voyage is itself out of order), it takes the least-bad slot
+#      and the contradiction is a `chronology_conflict` Note; a voyage already
+#      out of order before this publication gets `existing_out_of_order`.
+#      Published order is never "repaired" — rule 1.
+#   7. When anything is inserted, the voyage is renumbered 1..n. `old_to_new`
+#      maps every published seq to its new one, `sub_to_bundle` maps every
+#      submission seq to the resulting bundle seq, and every seq-keyed
+#      structure the bundle carries (provenance `waypoints` lists, diary
+#      entries) is remapped in the same publication (`remap_bundle_seqs`).
+#      Structures outside the bundle take the same map: `remap_gazetteer`
+#      (data/gazetteer.json, written with the bundle) and `seq_pointer_updates`
+#      (the DB pointers) — the latter NOT at publish time but when the
+#      voyage's rows are rewritten (waypoint_store.py), the moment the site's
+#      numbering actually changes; `pending_renumbering` decides from the DB's
+#      own rows which renumberings it has not taken yet.
+#      Nothing inserted -> nothing renumbered, so a pure enrichment leaves
+#      every public #stage-N anchor where it was.
+
+
+@dataclass
+class WaypointMerge:
+    bundle: dict | None = None
+    notes: list = field(default_factory=list)
+    matches: list = field(default_factory=list)      # [(sub_wp, bundle_wp, is_new)], submission order
+    decisions: list = field(default_factory=list)    # [Note]
+    refusals: list = field(default_factory=list)     # [Refusal]
+    old_to_new: dict = field(default_factory=dict)   # published seq -> resulting seq (all of them)
+    sub_to_bundle: dict = field(default_factory=dict)  # submission seq -> resulting seq
+    inserted: list = field(default_factory=list)     # resulting seqs of the new waypoints
+    order_uncertain: list = field(default_factory=list)  # [{"seq": n, "with": [m, ...]}]
+
+    @property
+    def renumbered(self) -> dict:
+        """Only the published seqs that moved, as the provenance entry records them."""
+        return {o: n for o, n in self.old_to_new.items() if o != n}
+
+
+def _ordinal_mid(iv) -> float:
+    return (iv[0].toordinal() + iv[1].toordinal()) / 2
+
+
+def _relation(a, b) -> str:
+    """Interval `a` against interval `b`: 'before', 'after' (which includes the
+    same day — ties go after) or 'overlap' (the dates cannot decide)."""
+    if a[1] < b[0]:
+        return "before"
+    if a[0] >= b[1]:
+        return "after"
+    return "overlap"
+
+
+def _follows(a, b) -> tuple:
+    """(a goes after b, decided by the dates alone)."""
+    r = _relation(a, b)
+    if r != "overlap":
+        return r == "after", True
+    return _ordinal_mid(a) >= _ordinal_mid(b), False
+
+
+def _best_slot(new_iv, existing_ivs: list) -> tuple:
+    """(slot, cost, tied_slots). Slot k = after the first k published waypoints.
+    Cost = (hard, soft): published dates contradicted outright / by midpoint.
+    Undated published waypoints cost nothing either side, which is exactly why
+    a slot next to one is uncertain."""
+    rels = [None if iv is None else _follows(new_iv, iv) for iv in existing_ivs]
+    costs = []
+    for k in range(len(existing_ivs) + 1):
+        hard = soft = 0
+        for i, r in enumerate(rels):
+            if r is None:
+                continue
+            after, decided = r
+            if (not after) if i < k else after:
+                if decided:
+                    hard += 1
+                else:
+                    soft += 1
+        costs.append((hard, soft))
+    best = min(costs)
+    tied = [k for k, c in enumerate(costs) if c == best]
+    # Among equally good slots (they differ only by undated published stops,
+    # which no date can be compared with): directly after the last DATED stop
+    # it follows. If it follows no dated stop, directly before the first dated
+    # stop it precedes — never pushed to the very start (or end) of a voyage by
+    # undated stops alone, which is where `tied[0]` used to send it.
+    k = tied[0]
+    if not any(existing_ivs[i] is not None for i in range(k)):
+        while k + 1 in tied:
+            k += 1
+    return k, best, tied
+
+
+def _place_name(w: dict) -> str:
+    return w.get("place_historical") or w.get("place_modern") or f"seq {w.get('seq')}"
+
+
+def merge_waypoints(bundle: dict, payload: dict, spans: dict) -> WaypointMerge:
+    """Merge a waypoint-enrichment payload's waypoints into `bundle`
+    chronologically (rules above). Pure: `bundle` is not mutated. The returned
+    bundle has its waypoints merged and renumbered and its own seq-keyed
+    structures remapped; the caller still appends this publication's
+    provenance entry and assembles sections."""
+    spans = spans or {}
+    out = WaypointMerge()
+    voyage = bundle.get("voyage") or {}
+    if (payload.get("waypoints") or []) and (
+            voyage.get("kind") in ("space", "surface") or voyage.get("body") not in (None, "earth")):
+        # Space and off-Earth voyages place stops by r_au/theta or by lunar
+        # coordinates, not latitude/longitude on Earth, and carry their own
+        # stop shapes; this merge (and its place/position matching) is for
+        # terrestrial voyages. Same test as visual_profile.
+        out.refusals.append(Refusal(
+            "non_earth_voyage",
+            f"{voyage.get('slug')!r} is a {voyage.get('kind') or voyage.get('body')} voyage; a "
+            f"waypoint-enrichment merges terrestrial stops only. Its stops are edited by hand",
+            {"kind": voyage.get("kind"), "body": voyage.get("body")}))
+        return out
     existing = [dict(w) for w in bundle.get("waypoints") or []]
-    original = list(existing)
-    notes: list = []
-    matches: list = []
+    if all(isinstance(w.get("seq"), int) for w in existing):
+        existing.sort(key=lambda w: w["seq"])      # stable; seq IS the published order
+    original = [dict(w) for w in existing]          # matching sees only what was published
 
-    next_id = (max((w.get("id") or 0) for w in existing) + 1) if existing else 1
-    next_seq = (max((w.get("seq") or 0) for w in existing) + 1) if existing else 1
-
+    # 1-2. Identity first, against the published stops only.
+    plan = []                                       # (sub_wp, published index | None)
     for sub_wp in payload.get("waypoints") or []:
-        idx = find_existing_match_index(sub_wp, original)
-        if idx is not None:
-            merged = merge_enrichment_waypoint(existing[idx], sub_wp, spans, notes, decisions)
-            existing[idx] = merged
-            matches.append((sub_wp, merged, False))
+        plan.append((sub_wp, find_existing_match_index(sub_wp, original)))
+
+    new_items = [(j, sub_wp) for j, (sub_wp, idx) in enumerate(plan) if idx is None]
+    undated = [sub_wp for _, sub_wp in new_items if _date_bounds(sub_wp.get("arrival_date")) is None]
+    if undated:
+        names = ", ".join(f"submission seq {w.get('seq')} ({_place_name(w)}, "
+                          f"arrival_date {w.get('arrival_date')!r})" for w in undated)
+        out.refusals.append(Refusal(
+            "undated_waypoint",
+            f"{len(undated)} new waypoint(s) carry no usable arrival date (YYYY, YYYY-MM or "
+            f"YYYY-MM-DD) and match no published stop: {names}. A new stop is placed in the "
+            f"voyage by its date; without one it cannot be placed, and it is never appended "
+            f"at the end by default. Resubmit with a date (as precise as the source allows).",
+            {"submission_seqs": [w.get("seq") for w in undated]}))
+        return out
+
+    if new_items:
+        seqs = [w.get("seq") for w in existing]
+        if any(not isinstance(s, int) or isinstance(s, bool) for s in seqs) or len(set(seqs)) != len(seqs):
+            out.refusals.append(Refusal(
+                "seq_not_unique",
+                "the published voyage's waypoint seq values are not unique integers, so it "
+                "cannot be renumbered safely; fix the bundle by hand first", {}))
+            return out
+
+    # 3. A slot for each new waypoint, against the published ones.
+    ex_ivs = [_date_bounds(w.get("arrival_date")) for w in existing]
+    if new_items and existing and all(iv is None for iv in ex_ivs):
+        out.refusals.append(Refusal(
+            "unplaceable_waypoint",
+            "no published stop of this voyage carries a parseable arrival date, so there is no "
+            "chronology to place a new stop in; date the published stops first",
+            {"submission_seqs": [w.get("seq") for _, w in new_items]}))
+        return out
+    missing_pos = [w.get("seq") for _, w in new_items
+                   if not isinstance(w.get("latitude"), (int, float)) or isinstance(w.get("latitude"), bool)
+                   or not isinstance(w.get("longitude"), (int, float)) or isinstance(w.get("longitude"), bool)]
+    if missing_pos:
+        out.refusals.append(Refusal(
+            "waypoint_without_position",
+            f"new stop(s) {missing_pos} carry no latitude/longitude; the database refuses a "
+            f"waypoint without a position (waypoints_has_a_position)",
+            {"submission_seqs": missing_pos}))
+        return out
+    slots: dict = {}                                 # slot -> [(sort key, j, sub_wp)]
+    pending_notes = []                               # resolved to resulting seqs after numbering
+    for j, sub_wp in new_items:
+        iv = _date_bounds(sub_wp.get("arrival_date"))
+        k, (hard, _soft), tied = _best_slot(iv, ex_ivs)
+        overlap = [i for i, eiv in enumerate(ex_ivs) if eiv is not None and _relation(iv, eiv) == "overlap"]
+        undated_neighbours = [i for i in range(tied[0], tied[-1]) if ex_ivs[i] is None]
+        slots.setdefault(k, []).append(((_ordinal_mid(iv), iv[0], iv[1], j), j, sub_wp))
+        pending_notes.append((j, sorted(set(overlap) | set(undated_neighbours)), hard))
+
+    # 5. Order inside each slot; the new-vs-new pairs the dates cannot decide.
+    new_new_uncertain: dict = {}
+    for k, items in slots.items():
+        items.sort(key=lambda t: t[0])
+        for a in range(len(items)):
+            for b in range(a + 1, len(items)):
+                ia, ib = items[a][0], items[b][0]
+                if _relation((ia[1], ia[2]), (ib[1], ib[2])) == "overlap" or (ia[1] == ib[1] == ia[2] == ib[2]):
+                    new_new_uncertain.setdefault(items[a][1], set()).add(items[b][1])
+                    new_new_uncertain.setdefault(items[b][1], set()).add(items[a][1])
+
+    # 7. The resulting sequence: published order kept, new ones in their slots.
+    order = []                                       # ("old", index) | ("new", j)
+    for k in range(len(existing) + 1):
+        order += [("new", j) for _, j, _ in slots.get(k, [])]
+        if k < len(existing):
+            order.append(("old", k))
+
+    renumber = bool(new_items)
+    next_id = (max((w.get("id") or 0) for w in existing) + 1) if existing else 1
+    voyage_id = existing[0].get("voyage_id", 1) if existing else 1
+    result: list = []
+    new_seq_of: dict = {}                            # j -> resulting seq
+    old_seq_of: dict = {}                            # published index -> resulting seq
+    pos_of_old: dict = {}                            # published index -> index in `result`
+    for pos, (kind, ref) in enumerate(order):
+        if kind == "old":
+            w = existing[ref]
+            new_seq = pos + 1 if renumber else w.get("seq")
+            out.old_to_new[w.get("seq")] = new_seq
+            old_seq_of[ref] = new_seq
+            pos_of_old[ref] = pos
+            w["seq"] = new_seq
+            result.append(w)
         else:
-            wp = new_enrichment_waypoint(sub_wp, spans, next_seq, next_id)
-            place = wp.get("place_historical") or wp.get("place_modern") or f"seq {next_seq}"
-            notes.append(f"  waypoint {next_seq} ({place}, {wp.get('arrival_date')}): new — appended")
-            existing.append(wp)
-            matches.append((sub_wp, wp, True))
+            new_seq_of[ref] = pos + 1                 # renumber is True whenever there is a new one
+            result.append(None)                       # filled below, once seqs are known
+
+    # 2 (content). Enrich matched stops / build new ones, with final numbers.
+    by_j_new: dict = {}
+    for j, (sub_wp, idx) in enumerate(plan):
+        if idx is not None:
+            pos = pos_of_old[idx]
+            merged = merge_enrichment_waypoint(result[pos], sub_wp, spans, out.notes, out.decisions)
+            result[pos] = merged
+            out.matches.append((sub_wp, merged, False))
+        else:
+            seq = new_seq_of[j]
+            wp = new_enrichment_waypoint(sub_wp, spans, seq, next_id)
+            wp["voyage_id"] = voyage_id
             next_id += 1
-            next_seq += 1
+            result[seq - 1] = wp
+            by_j_new[j] = wp
+            out.matches.append((sub_wp, wp, True))
+    for sub_wp, w, _ in out.matches:
+        out.sub_to_bundle[sub_wp.get("seq")] = w["seq"]
+    out.inserted = sorted(new_seq_of.values())
+
+    # Notes and Decisions, all in resulting numbering.
+    for j, wp in sorted(by_j_new.items(), key=lambda t: t[1]["seq"]):
+        seq = wp["seq"]
+        prev = result[seq - 2] if seq > 1 else None
+        nxt = result[seq] if seq < len(result) else None
+        where = (f"after {prev['seq']} {_place_name(prev)} ({prev.get('arrival_date')})" if prev else "at the start")
+        where += (f", before {nxt['seq']} {_place_name(nxt)} ({nxt.get('arrival_date')})" if nxt else ", at the end")
+        out.notes.append(f"  waypoint {seq} ({_place_name(wp)}, {wp.get('arrival_date')}): new — inserted {where}")
+        out.decisions.append(Note("waypoint_inserted", str(seq),
+                                  f"{_place_name(wp)} ({wp.get('arrival_date')}) inserted {where}"))
+    for j, ex_idx, hard in sorted(pending_notes, key=lambda t: new_seq_of[t[0]]):
+        wp = by_j_new[j]
+        # A new-vs-new pair is reported once, on the later of the two.
+        partners = {new_seq_of[x] for x in new_new_uncertain.get(j, ()) if new_seq_of[x] < wp["seq"]}
+        with_seqs = sorted({old_seq_of[i] for i in ex_idx} | partners)
+        if with_seqs:
+            names = "; ".join(f"{s} {_place_name(result[s - 1])} ({result[s - 1].get('arrival_date')})"
+                              for s in with_seqs)
+            reason = (f"{wp['seq']} {_place_name(wp)} ({wp.get('arrival_date')}) cannot be ordered "
+                      f"against [{names}] from the dates alone: the intervals overlap (or a neighbour "
+                      f"is undated). Placed by interval midpoint, ties after the published stop — "
+                      f"check the order before publishing")
+            out.decisions.append(Note("order_uncertain", str(wp["seq"]), reason))
+            out.notes.append(f"  ⚠ order uncertain: {reason}")
+            out.order_uncertain.append({"seq": wp["seq"], "with": with_seqs})
+        if hard:
+            reason = (f"{wp['seq']} {_place_name(wp)} ({wp.get('arrival_date')}) contradicts {hard} "
+                      f"published date(s) wherever it goes: the published voyage is itself out of "
+                      f"chronological order here. Least-contradicting slot taken; published order "
+                      f"untouched")
+            out.decisions.append(Note("chronology_conflict", str(wp["seq"]), reason))
+            out.notes.append(f"  ⚠ {reason}")
+
+    # 6. Was the published voyage already out of order? (Never repaired here.)
+    if renumber:
+        dated = [(i, iv) for i, iv in enumerate(ex_ivs) if iv is not None]
+        inversions = [(existing[a]["seq"], existing[b]["seq"]) for x, (a, ia) in enumerate(dated)
+                      for (b, ib) in dated[x + 1:] if _relation(ib, ia) == "before"]
+        if inversions:
+            shown = ", ".join(f"{p}>{q}" for p, q in inversions[:8])
+            out.decisions.append(Note(
+                "existing_out_of_order", str(len(inversions)),
+                f"the published voyage already had {len(inversions)} pair(s) of stops out of date "
+                f"order ({shown}{', …' if len(inversions) > 8 else ''}); this publication kept that "
+                f"order (published waypoints are never reordered) and did not add to it"))
+        moved = {o: n for o, n in out.old_to_new.items() if o != n}
+        if moved:
+            out.notes.append("  renumbered: " + ", ".join(f"{o}→{n}" for o, n in sorted(moved.items())))
+            out.decisions.append(Note("seq_renumbered", str(len(moved)),
+                                      ", ".join(f"{o}->{n}" for o, n in sorted(moved.items()))))
 
     new_bundle = dict(bundle)
-    new_bundle["waypoints"] = existing
-    return new_bundle, notes, matches
+    new_bundle["waypoints"] = result
+    remapped, unmapped = remap_bundle_seqs(new_bundle, out.old_to_new)
+    if unmapped:
+        out.refusals.append(Refusal(
+            "unmapped_seq_reference",
+            f"the bundle refers to stage(s) {sorted(unmapped)} that are not waypoints of it; "
+            f"renumbering would leave those references pointing at whichever stop now carries "
+            f"that number. Fix the bundle by hand first",
+            {"seqs": sorted(unmapped)}))
+        return out
+    out.bundle = remapped
+    return out
+
+
+def remap_bundle_seqs(bundle: dict, old_to_new: dict) -> tuple:
+    """Apply a published-seq map to every seq-keyed structure INSIDE a bundle:
+    each provenance entry's `waypoints` list and each diary entry's `seq`.
+    Returns (new bundle, set of referenced seqs the map does not know). An
+    identity map is a no-op (and reports nothing)."""
+    b = dict(bundle)
+    if all(o == n for o, n in old_to_new.items()):
+        return b, set()
+    unmapped: set = set()
+
+    def m(s):
+        if s in old_to_new:
+            return old_to_new[s]
+        unmapped.add(s)
+        return s
+
+    prov = bundle.get("provenance")
+    if prov is not None:
+        entries = normalize_provenance(prov)
+        new_entries = []
+        for e in entries:
+            e = dict(e) if isinstance(e, dict) else e
+            if isinstance(e, dict) and isinstance(e.get("waypoints"), list):
+                e["waypoints"] = sorted(m(s) for s in e["waypoints"])
+            # An earlier entry's order_uncertain names stops too. (Its
+            # `renumbered` is a map between two past numberings and is history:
+            # never rewritten.)
+            if isinstance(e, dict) and isinstance(e.get("order_uncertain"), list):
+                e["order_uncertain"] = [
+                    {**u, "seq": m(u.get("seq")), "with": sorted(m(x) for x in (u.get("with") or []))}
+                    if isinstance(u, dict) else u for u in e["order_uncertain"]]
+            new_entries.append(e)
+        b["provenance"] = new_entries if isinstance(prov, list) else new_entries[0]
+    diary = bundle.get("diary")
+    if isinstance(diary, dict) and isinstance(diary.get("entries"), list):
+        d = dict(diary)
+        d["entries"] = []
+        for e in diary["entries"]:
+            if isinstance(e, dict) and e.get("seq") is not None:
+                e = {**e, "seq": m(e["seq"])}
+            d["entries"].append(e)
+        b["diary"] = d
+    return b, unmapped
+
+
+def remap_gazetteer(gazetteer: dict, voyage_slug: str, old_to_new: dict) -> tuple:
+    """data/gazetteer.json joins places to stops by "<voyage>:<seq>"
+    (lib/gazetteer.ts). Renumbering a voyage without this would attach Wikidata
+    places to the wrong stops — Petropavlovsk's entry naming Castries. Returns
+    (new gazetteer, number of visits moved). A visit whose seq the map does not
+    know is left as is (a stale visit is build_gazetteer.py's to drop); new
+    stops get their places at the next build_gazetteer.py run."""
+    moved = 0
+    out = copy.deepcopy(gazetteer)
+    for place in out.get("places") or []:
+        visits = place.get("visits") or []
+        for v in visits:
+            if v.get("voyage") == voyage_slug and v.get("seq") in old_to_new \
+                    and old_to_new[v["seq"]] != v["seq"]:
+                v["seq"] = old_to_new[v["seq"]]
+                moved += 1
+        visits.sort(key=lambda v: (v.get("voyage") or "", v.get("seq") or 0))
+    return out, moved
+
+
+# Database columns that point at a stop by (voyage slug, seq). Each is a live
+# pointer a renumbering must follow; submissions.payload is deliberately NOT
+# here — a submission's payload is pinned by its approving verdict
+# (audit_log.subject_sha256), so a pointer inside one is translated through the
+# waypoint_renumberings ledger instead (lib/waypointRenumbering.ts).
+SEQ_POINTER_COLUMNS = (
+    ("editorial_gaps", "context_voyage", "context_waypoint_seq"),
+    ("source_proposal_intents", "voyage", "waypoint"),
+)
+
+
+def seq_pointer_updates(voyage_slug: str, old_to_new: dict) -> list:
+    """[(sql, params)] that move every DB pointer at this voyage's renumbered
+    stops, for psycopg2, inside the same transaction as the waypoint rewrite.
+    One UPDATE ... FROM unnest per table: each row is matched on its OLD value
+    exactly once, so a permutation (3->5 while 5->7) cannot chain."""
+    moved = sorted((o, n) for o, n in old_to_new.items() if o != n)
+    if not moved:
+        return []
+    olds, news = [o for o, _ in moved], [n for _, n in moved]
+    out = []
+    for table, voyage_col, seq_col in SEQ_POINTER_COLUMNS:
+        out.append((
+            f"update {table} t set {seq_col} = m.new_seq "
+            f"from unnest(%s::int[], %s::int[]) as m(old_seq, new_seq) "
+            f"where t.{voyage_col} = %s and t.{seq_col} = m.old_seq",
+            (olds, news, voyage_slug)))
+    return out
+
+
+def renumberings_of(bundle: dict) -> list:
+    """[(submission_id, {old: new})] for every provenance entry that
+    renumbered the voyage, oldest first."""
+    out = []
+    for e in normalize_provenance(bundle.get("provenance")):
+        if isinstance(e, dict) and isinstance(e.get("renumbered"), dict) and e["renumbered"]:
+            out.append((e.get("submission_id"), {int(o): int(n) for o, n in e["renumbered"].items()}))
+    return out
+
+
+def compose_renumberings(maps: list, domain) -> dict:
+    """Seq maps applied in order, composed into one (moved stops only), over
+    `domain` — the seqs of the first numbering (the DB's rows). A seq absent
+    from a map is unmoved by it."""
+    out = {}
+    for s0 in sorted(domain):
+        s_ = s0
+        for m in maps:
+            s_ = m.get(s_, s_)
+        if s_ != s0:
+            out[s0] = s_
+    return out
+
+
+def _same_stop(row: dict, w: dict) -> bool:
+    if row.get("latitude") is not None and row.get("latitude") == w.get("latitude") \
+            and row.get("longitude") == w.get("longitude"):
+        return True
+    for f in ("place_historical", "place_modern", "body"):     # body: a space voyage's stops
+        if row.get(f) and row.get(f) == w.get(f):
+            return True
+    return False
+
+
+AMBIGUOUS = "ambiguous"
+
+
+def _numbering_states(bundle: dict) -> list:
+    """Every numbering the voyage has had since it was published, newest
+    first: [(renumberings still to apply [(sid, map)], (count, exact))].
+    The count is the bundle's length minus the stops added by later
+    enrichments (`inserted`). An older entry that predates `inserted` only
+    bounds it: a state before an enrichment never had MORE stops than the
+    state after it (and had fewer if that enrichment renumbered), so from
+    there back `count` is a maximum, not an exact figure."""
+    entries = normalize_provenance(bundle.get("provenance"))
+    n = len(bundle.get("waypoints") or [])
+    states = [([], (n, True))]
+    pending: list = []
+    count, exact = n, True
+    for e in reversed(entries):
+        if not isinstance(e, dict):
+            continue
+        if e.get("type") != "waypoint-enrichment":
+            break                                   # before the voyage existed: no state
+        ren = e.get("renumbered") if isinstance(e.get("renumbered"), dict) else {}
+        ins = e.get("inserted")
+        if isinstance(ins, list):
+            count -= len(ins)
+        else:
+            exact = False
+            count -= 1 if ren else 0
+        if ren:
+            pending = [(e.get("submission_id"), {int(o): int(v) for o, v in ren.items()})] + pending
+        states.append((list(pending), (count, exact)))
+    return states
+
+
+def pending_renumbering(db_rows: list, bundle: dict):
+    """Which of the bundle's renumberings the database has NOT yet taken.
+
+    `db_rows` are the voyage's current waypoint rows ({seq, latitude,
+    longitude, place_historical, place_modern}). The DB numbering is whatever
+    the last load wrote, so it is one of the voyage's past numberings
+    (`_numbering_states`). A state fits when every row lands on the same stop
+    (same coordinates or same name — a coordinate fix by hand keeps the name)
+    AND the row count equals that state's stop count (where known). The count
+    is what tells "the voyage's last stop" from "a new stop of the same name
+    inserted just before it" (a return to the home port).
+
+    Returns {"old_to_new": {moved db seq: bundle seq}, "submission_ids": [...]}
+    — an empty map when the DB is in the current numbering — or None when no
+    state fits (drift), or {"ambiguous": [...]} when more than one distinct
+    renumbering fits. Decided from state, so idempotent."""
+    if not db_rows or not renumberings_of(bundle):
+        return {"old_to_new": {}, "submission_ids": []}
+    by_seq = {w.get("seq"): w for w in bundle.get("waypoints") or []}
+    domain = {r["seq"] for r in db_rows}
+
+    def consistent(m):
+        return all((by_seq.get(m.get(r["seq"], r["seq"])) is not None
+                    and _same_stop(r, by_seq[m.get(r["seq"], r["seq"])])) for r in db_rows)
+
+    fits: dict = {}
+    for chain, (count, exact) in _numbering_states(bundle):
+        if (len(db_rows) != count) if exact else (len(db_rows) > count):
+            continue
+        m = compose_renumberings([mm for _, mm in chain], domain) if chain else {}
+        key = tuple(sorted(m.items()))
+        if key not in fits and consistent(m):
+            fits[key] = {"old_to_new": m, "submission_ids": [sid for sid, _ in chain]}
+    if not fits:
+        return None
+    if len(fits) > 1:
+        return {AMBIGUOUS: list(fits.values())}
+    return next(iter(fits.values()))
+
+
+def translate_seq(seq, renumberings: list):
+    """A seq written against an earlier numbering, carried through the
+    renumberings applied since (oldest first)."""
+    for m in renumberings:
+        seq = m.get(seq, seq)
+    return seq
+
+
+def apply_waypoint_enrichment(bundle: dict, payload: dict, spans: dict, decisions: list | None = None):
+    """Compatibility shape of `merge_waypoints`: (new_bundle, notes, matches).
+    Raises ValueError on a refusal (an undated new stop) — callers that route
+    refusals use `merge_waypoints` directly."""
+    m = merge_waypoints(bundle, payload, spans)
+    if m.refusals:
+        raise ValueError("; ".join(r.reason for r in m.refusals))
+    if decisions is not None:
+        decisions.extend(m.decisions)
+    return m.bundle, m.notes, m.matches
 
 
 # --- create: to_bundle -------------------------------------------------------
@@ -1139,8 +1749,10 @@ def assemble_enrich(existing_bundle: dict, payload: dict, spans: dict, provenanc
     if plate_issues:       # before merging: a bad plate must never reach the merge code
         return _refuse(Refusal("invalid_content", "; ".join(plate_issues[:12]), {"problems": plate_issues}))
 
-    decisions: list = []
-    new_bundle, notes, matches = apply_waypoint_enrichment(existing_bundle, payload, spans, decisions)
+    merge = merge_waypoints(existing_bundle, payload, spans)
+    if merge.refusals:
+        return _refuse(*merge.refusals)
+    new_bundle, notes, matches, decisions = merge.bundle, merge.notes, merge.matches, merge.decisions
 
     if spans:
         dropped = [sub_wp["seq"] for sub_wp, out_wp, _ in matches
@@ -1150,7 +1762,7 @@ def assemble_enrich(existing_bundle: dict, payload: dict, spans: dict, provenanc
         if dropped:
             return _refuse(_dropped_refusal(submission_id, dropped))
 
-    seq_map = {sub_wp.get("seq"): out_wp["seq"] for sub_wp, out_wp, _ in matches}
+    seq_map = dict(merge.sub_to_bundle)
     sections, problems, refusals = assemble_sections(
         payload, seq_map, existing_bundle, submission_id)
     problems = plate_issues + problems
@@ -1163,10 +1775,33 @@ def assemble_enrich(existing_bundle: dict, payload: dict, spans: dict, provenanc
     new_bundle.update(sections)
 
     touched = sorted({out_wp["seq"] for _, out_wp, _ in matches})
+    # Earlier entries' `waypoints` were remapped by merge_waypoints, so every
+    # list in the chain speaks the resulting numbering; this entry records the
+    # map itself, so the numbering any earlier record (a submission payload, a
+    # shared #stage-N link) was written against stays recoverable.
     new_bundle["provenance"] = append_provenance(
-        existing_bundle, provenance_entry(provenance, "waypoint-enrichment", touched))
+        new_bundle, merge_provenance_entry(provenance, touched, merge))
     return AssemblyResult(ok=True, bundle=new_bundle, touched_seqs=touched, seq_map=seq_map,
-                          matches=matches, notes=notes, decisions=decisions)
+                          matches=matches, notes=notes, decisions=decisions,
+                          old_to_new=dict(merge.old_to_new), inserted=list(merge.inserted))
+
+
+def merge_provenance_entry(provenance: dict, touched: list, merge: WaypointMerge) -> dict:
+    """The enrichment's provenance entry. Identical to the pre-merge shape
+    unless the merge renumbered (`renumbered`: {old seq (str): new seq}, only
+    the stops that moved) or could not order something from its dates
+    (`order_uncertain`)."""
+    entry = provenance_entry(provenance, "waypoint-enrichment", touched)
+    if merge.inserted:
+        # the stops this publication added, by resulting seq: how many rows
+        # the voyage had before it, which is how a load tells the numberings
+        # apart (pending_renumbering)
+        entry["inserted"] = list(merge.inserted)
+    if merge.renumbered:
+        entry["renumbered"] = {str(o): n for o, n in sorted(merge.renumbered.items())}
+    if merge.order_uncertain:
+        entry["order_uncertain"] = [dict(u) for u in merge.order_uncertain]
+    return entry
 
 
 # --- validate ----------------------------------------------------------------
@@ -1225,6 +1860,15 @@ def validate_bundle(bundle: dict, *, mode: str, atlas_entry: dict | None = None,
         bad("provenance_shape", "provenance must be a non-empty list of entries")
     elif not isinstance(prov[-1].get("submission_id"), int):
         bad("provenance_shape", "the newest provenance entry names no submission")
+    else:
+        # A renumbering that missed a provenance list would credit a
+        # contributor with the wrong stops on the attribution page.
+        seq_set_ = set(seqs)
+        for p in prov:
+            stray = [s for s in (p.get("waypoints") or []) if s not in seq_set_]
+            if stray:
+                bad("provenance_anchor", f"provenance entry of submission {p.get('submission_id')} "
+                                         f"names stage(s) {stray}, which are not waypoints")
 
     refs = bundle.get("references") or []
     ref_ids = {r.get("id") for r in refs}

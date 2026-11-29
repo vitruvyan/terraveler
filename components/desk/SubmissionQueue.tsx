@@ -152,7 +152,7 @@ export default function SubmissionQueue({
             <p>{appealReason(s)}</p>
           </section>
         )}
-        <SubmissionBrief type={s.type} payload={s.payload} />
+        <SubmissionBrief type={s.type} payload={s.payload} stageNow={s.stage_now} />
         {Array.isArray(s.payload?.waypoints) && (
           <section>
             <h3>Editorial preview</h3>

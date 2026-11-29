@@ -46,7 +46,8 @@ bundle never had (Aotourou's own itinerary continues well past where
 Bougainville's own voyage ends in the bundle). This path patches the existing
 data/<file>.json in place and never touches ATLAS — the voyage already has an
 index entry, and this is not a new one. See apply_waypoint_enrichment() for
-the merge/append decision, which cannot simply trust the submission's own
+the merge (delegated to the Publisher's assembly, which inserts new stops in
+chronological place and renumbers the voyage), which cannot simply trust the submission's own
 `seq` against the bundle's: a waypoint-enrichment submission numbers its own
 waypoints from 1, independent of the target voyage's numbering, so a `seq`
 collision is exactly as likely to mean "unrelated stop that happens to share a
@@ -72,17 +73,17 @@ script honours the same line rather than working around it. --no-embed is the
 escape hatch for a publish that shouldn't also spend an embedding call.
 """
 import argparse
-import calendar
 import json
 import os
 import re
 import subprocess
 import sys
 import unicodedata
-from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))   # for orchestration.motus.nodes.publisher_assembly
 DATA = ROOT / "data"
 ATLAS_TS = ROOT / "lib" / "voyages.ts"
 LIB_DATA_TS = ROOT / "lib" / "data.ts"
@@ -525,239 +526,35 @@ def resolve_data_file(slug: str) -> Path:
 # a submission waypoint that matches nothing already published is treated as
 # new.
 
-_PLACE_STOPWORDS = {"isle", "isles", "new", "the", "of", "and", "via", "des",
-                     "de", "la", "du", "le", "les", "port"}
-_DATE_BUFFER = timedelta(days=5)
+# The merge itself — matching, enrichment, chronological insertion and the
+# renumbering that follows — lives in ONE place, the Publisher's pure assembly
+# (orchestration/motus/nodes/publisher_assembly.py), and this script delegates
+# to it rather than keeping its own copy. It used to keep a verbatim one that
+# only ever appended; two copies of the rule that decides where a stop goes in
+# a published voyage is exactly how the two publish paths would come to number
+# the same voyage differently. See merge_waypoints() there for the rule.
+from orchestration.motus.nodes import publisher_assembly as _A   # noqa: E402
 
-
-def _normalize_place_tokens(text, strip_trailing_region=False) -> set:
-    if not text:
-        return set()
-    text = str(text)
-    if strip_trailing_region and "," in text:
-        # place_modern in this data follows "<city>, <country/region>" — the
-        # trailing segment is usually a country, which is far too weak a
-        # signal on its own (two different French waypoints both mention
-        # "France"). Dropping it before tokenizing is what stops that: seq5
-        # "Paris, France" must not match "Saint-Malo, France" just because
-        # they share a country, and did in an earlier version of this
-        # function until this fix. place_historical has no such convention
-        # (free-form names like "Isle de France") and is left untouched.
-        text = text.rsplit(",", 1)[0]
-    s = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
-    return {t for t in re.findall(r"[a-z0-9]+", s)
-            if len(t) >= 4 and t not in _PLACE_STOPWORDS}
-
-
-def _modern_tokens(text) -> set:
-    return _normalize_place_tokens(text, strip_trailing_region=True)
-
-
-def _historical_tokens(text) -> set:
-    return _normalize_place_tokens(text, strip_trailing_region=False)
-
-
-def _date_bounds(value):
-    """The [earliest, latest] a partial date (YYYY, YYYY-MM or YYYY-MM-DD)
-    could mean, or None if it does not parse. Used only for a coarse
-    closeness check, never written to a bundle — arrival_date itself is
-    passed through verbatim wherever it is stored."""
-    if not value:
-        return None
-    m = re.match(r"^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$", str(value).strip())
-    if not m:
-        return None
-    year = int(m.group(1))
-    try:
-        if m.group(2):
-            month = int(m.group(2))
-            if m.group(3):
-                day = int(m.group(3))
-                d = date(year, month, day)
-                return (d, d)
-            last = calendar.monthrange(year, month)[1]
-            return (date(year, month, 1), date(year, month, last))
-        return (date(year, 1, 1), date(year, 12, 31))
-    except ValueError:
-        return None
-
-
-def _dates_close(sub_date, existing_arrival, existing_departure) -> bool:
-    sub = _date_bounds(sub_date)
-    arrival = _date_bounds(existing_arrival)
-    if sub is None or arrival is None:
-        return False
-    departure = _date_bounds(existing_departure)
-    lo = arrival[0] - _DATE_BUFFER
-    hi = (departure[1] if departure else arrival[1]) + _DATE_BUFFER
-    return sub[0] <= hi and sub[1] >= lo
-
-
-def find_existing_match_index(sub_wp: dict, existing_waypoints: list) -> "int | None":
-    for i, ex in enumerate(existing_waypoints):
-        sub_modern, sub_hist = _modern_tokens(sub_wp.get("place_modern")), _historical_tokens(sub_wp.get("place_historical"))
-        ex_modern, ex_hist = _modern_tokens(ex.get("place_modern")), _historical_tokens(ex.get("place_historical"))
-        places_match = bool(
-            (sub_modern & ex_modern) or (sub_hist & ex_hist)
-            or (sub_modern & ex_hist) or (sub_hist & ex_modern)
-        )
-        if places_match and _dates_close(sub_wp.get("arrival_date"),
-                                          ex.get("arrival_date"), ex.get("departure_date")):
-            return i
-    return None
-
-
-def merge_enrichment_waypoint(existing: dict, sub_wp: dict, spans: dict, notes: list) -> dict:
-    """Enrich an already-published waypoint without deleting anything it
-    already carries.
-
-    The bundle schema gives each waypoint exactly one `event` paragraph and
-    one verified quotation (diary_excerpt + its own citation) — there is no
-    slot for a second, independent narrative thread or a second verified
-    span. So enrichment here means: append the prose the submission adds
-    (never overwrite, never duplicate a sentence already present), fill any
-    field that is currently empty with what the submission supplies, add any
-    new imagery (media is already a list — purely additive, deduped by url),
-    and — because the one diary_excerpt slot is shared with its own
-    citation as a unit — only ever populate it from empty. A verified span
-    for a waypoint that already carries one has nowhere to go without
-    mismatching its existing citation, so it is recorded as a note for an
-    editor to apply by hand rather than silently dropped or silently
-    clobbering the first citation.
-    """
-    out = dict(existing)
-    seq = sub_wp.get("seq")
-    place = out.get("place_historical") or out.get("place_modern") or f"seq {out.get('seq')}"
-
-    for field, value in (
-        ("latitude", sub_wp.get("latitude")), ("longitude", sub_wp.get("longitude")),
-        ("place_historical", sub_wp.get("place_historical")),
-        ("place_modern", sub_wp.get("place_modern")),
-        ("arrival_date", sub_wp.get("arrival_date")),
-        ("date_note", sub_wp.get("date_note")),
-    ):
-        if out.get(field) in (None, "") and value not in (None, ""):
-            out[field] = value
-
-    claim_texts = [c.get("text") for c in (sub_wp.get("claims") or []) if c and c.get("text")]
-    addition = " ".join(t for t in claim_texts if t and t not in (out.get("event") or ""))
-    if addition:
-        out["event"] = f"{out['event']} {addition}".strip() if out.get("event") else addition
-
-    span = spans.get(f"{seq}.1") or {}
-    if span.get("reading_span") and not out.get("diary_excerpt"):
-        claims = sub_wp.get("claims") or []
-        ev = (claims[0].get("evidence") if claims else None) or {}
-        out["diary_excerpt"] = span.get("reading_span")
-        out["diary_excerpt_raw"] = span.get("raw_span")
-        out["diary_excerpt_transformations"] = span.get("transformations")
-        out["diary_source_citation"] = citation_of(ev, span)
-        out["diary_source_url"] = ev.get("source_url")
-        if rights_of(span):
-            out["diary_source_rights"] = rights_of(span)
-        notes.append(f"  waypoint {out['seq']} ({place}): added a verified excerpt")
-    elif span.get("reading_span"):
-        notes.append(f"  waypoint {out['seq']} ({place}): has a newly verified span but already "
-                     f"carries a diary_excerpt — one quotation per waypoint in this schema, so this "
-                     f"one is noted, not applied; an editor can swap it in by hand")
-
-    media = list(out.get("media") or [])
-    have = {m.get("url") for m in media}
-    added_media = 0
-    for plate in sub_wp.get("plates") or []:
-        if not plate.get("url") or plate["url"] in have:
-            continue
-        media.append({"url": plate.get("url"), "caption": plate.get("caption"),
-                      "credit": plate.get("credit"), "source_url": plate.get("source_url"),
-                      "license": plate.get("license")})
-        have.add(plate["url"])
-        added_media += 1
-    if added_media:
-        out["media"] = media
-
-    if addition or added_media:
-        bits = []
-        if addition:
-            bits.append(f"+{len(claim_texts)} claim(s) merged into event")
-        if added_media:
-            bits.append(f"+{added_media} image(s)")
-        notes.append(f"  waypoint {out['seq']} ({place}): enriched, {', '.join(bits)}")
-    return out
-
-
-def new_enrichment_waypoint(sub_wp: dict, spans: dict, seq: int, wp_id: int) -> dict:
-    """A submission waypoint that matches nothing already published — built
-    the same way to_bundle() builds a brand-new waypoint (claims[0] as the
-    event, a verified span as the only source of diary_excerpt, never
-    ev["quote"]), with a fresh seq/id in the bundle's own numbering rather
-    than whatever the submission called it."""
-    claims = sub_wp.get("claims") or []
-    ev = (claims[0].get("evidence") if claims else None) or {}
-    span = spans.get(f"{sub_wp.get('seq')}.1") or {}
-    media = [{"url": p.get("url"), "caption": p.get("caption"), "credit": p.get("credit"),
-             "source_url": p.get("source_url"), "license": p.get("license")}
-             for p in (sub_wp.get("plates") or []) if p.get("url")] or None
-    return {
-        "id": wp_id, "voyage_id": 1, "seq": seq,
-        "place_historical": sub_wp.get("place_historical"),
-        "place_modern": sub_wp.get("place_modern"),
-        "latitude": sub_wp.get("latitude"), "longitude": sub_wp.get("longitude"),
-        "arrival_date": sub_wp.get("arrival_date"), "departure_date": None,
-        "date_note": sub_wp.get("date_note"),
-        "event": (claims[0].get("text") if claims else None) or None,
-        "diary_excerpt": span.get("reading_span"),
-        "diary_excerpt_raw": span.get("raw_span"),
-        "diary_excerpt_transformations": span.get("transformations"),
-        "diary_source_citation": citation_of(ev, span),
-        "diary_source_url": ev.get("source_url"),
-        "diary_source_rights": rights_of(span),
-        "confidence": sub_wp.get("confidence") or "certain",
-        "media_url": None,
-        "media": media,
-    }
+_PLACE_STOPWORDS = _A._PLACE_STOPWORDS
+_DATE_BUFFER = _A._DATE_BUFFER
+_normalize_place_tokens = _A._normalize_place_tokens
+_modern_tokens = _A._modern_tokens
+_historical_tokens = _A._historical_tokens
+_date_bounds = _A._date_bounds
+_dates_close = _A._dates_close
+find_existing_match_index = _A.find_existing_match_index
+merge_enrichment_waypoint = _A.merge_enrichment_waypoint
+new_enrichment_waypoint = _A.new_enrichment_waypoint
 
 
 def apply_waypoint_enrichment(bundle: dict, payload: dict, spans: dict):
-    """Merge a waypoint-enrichment submission's waypoints into an existing
-    bundle. Returns (new_bundle, notes, matches) where matches is
-    [(submission_waypoint, resulting_waypoint, is_new), ...] in submission
-    order, for main()'s missing-verified-span gate to walk.
-
-    New waypoints are always appended after the bundle's existing ones, in
-    the submission's own order, with fresh seq/id continuing from the
-    bundle's current maximum — never inserted into the middle of an
-    already-published, seq-ordered voyage. Reordering existing, possibly
-    externally-referenced seq numbers to slot a new stop chronologically
-    between two old ones is a riskier edit than this script takes on; a
-    voyage whose new content belongs mid-sequence is an editorial call for a
-    human, not an inference this makes silently.
-    """
-    existing = [dict(w) for w in bundle.get("waypoints") or []]
-    original = list(existing)  # matching looks only at what was already published
-    notes: list = []
-    matches: list = []
-
-    next_id = (max((w.get("id") or 0) for w in existing) + 1) if existing else 1
-    next_seq = (max((w.get("seq") or 0) for w in existing) + 1) if existing else 1
-
-    for sub_wp in payload.get("waypoints") or []:
-        idx = find_existing_match_index(sub_wp, original)
-        if idx is not None:
-            merged = merge_enrichment_waypoint(existing[idx], sub_wp, spans, notes)
-            existing[idx] = merged
-            matches.append((sub_wp, merged, False))
-        else:
-            wp = new_enrichment_waypoint(sub_wp, spans, next_seq, next_id)
-            place = wp.get("place_historical") or wp.get("place_modern") or f"seq {next_seq}"
-            notes.append(f"  waypoint {next_seq} ({place}, {wp.get('arrival_date')}): new — appended")
-            existing.append(wp)
-            matches.append((sub_wp, wp, True))
-            next_id += 1
-            next_seq += 1
-
-    new_bundle = dict(bundle)
-    new_bundle["waypoints"] = existing
-    return new_bundle, notes, matches
+    """(new_bundle, notes, matches) — the assembly's chronological merge.
+    A new stop with no usable date cannot be placed: that refusal exits here,
+    never an append at the end."""
+    m = _A.merge_waypoints(bundle, payload, spans)
+    if m.refusals:
+        sys.exit("\n".join(f"refused ({r.code}): {r.reason}" for r in m.refusals))
+    return m.bundle, m.notes, m.matches
 
 
 def run_embed(submission_id: int, slug: str, bundle: dict) -> None:
@@ -966,7 +763,11 @@ def publish_waypoint_enrichment(args, row: dict, meta: dict, spans: dict, proven
     path = resolve_data_file(target_slug)
     bundle = json.loads(path.read_text(encoding="utf-8"))
 
-    new_bundle, notes, matches = apply_waypoint_enrichment(bundle, row["payload"], spans)
+    merge = _A.merge_waypoints(bundle, row["payload"], spans)
+    if merge.refusals:
+        sys.exit("\n".join(f"submission {args.submission_id} refused ({r.code}): {r.reason}"
+                            for r in merge.refusals))
+    new_bundle, notes, matches = merge.bundle, merge.notes, merge.matches
 
     if spans:
         # Mirrors main()'s own "dropped" gate for new-voyage: spans is
@@ -987,25 +788,40 @@ def publish_waypoint_enrichment(args, row: dict, meta: dict, spans: dict, proven
                 f"Run:  python3 scripts/desk_review.py {args.submission_id}")
 
     enriched = sum(1 for _, _, is_new in matches if not is_new)
-    appended = sum(1 for _, _, is_new in matches if is_new)
+    inserted = sum(1 for _, _, is_new in matches if is_new)
 
     # The bug this fix exists for: apply_waypoint_enrichment() only ever
     # touched "waypoints", so this publication's own provenance — the whole
     # reason §3.5 exists — was computed above and then silently never written
     # anywhere but audit_log. Recorded here as one entry alongside whatever
     # the bundle already carried (a list, a lone pre-fix object, or nothing),
-    # never in its place.
+    # never in its place. merge_waypoints() already remapped the earlier
+    # entries' seq lists if it renumbered; this entry records the map.
     touched_seqs = sorted({out_wp["seq"] for _, out_wp, _ in matches})
     new_bundle["provenance"] = append_provenance(
-        bundle, provenance_entry(provenance, "waypoint-enrichment", touched_seqs))
+        new_bundle, _A.merge_provenance_entry(provenance, touched_seqs, merge))
+
+    # data/gazetteer.json joins places to stops by voyage:seq — it moves with
+    # the renumbering, in the same publication, or places attach to the wrong
+    # stops.
+    gazetteer_path = DATA / "gazetteer.json"
+    gazetteer_moved = 0
+    if merge.renumbered and gazetteer_path.exists():
+        new_gazetteer, gazetteer_moved = _A.remap_gazetteer(
+            json.loads(gazetteer_path.read_text(encoding="utf-8")), target_slug, merge.old_to_new)
 
     print(f"submission {args.submission_id}  status={row['status']}  type=waypoint-enrichment")
     print(f"  target    {target_slug}")
     print(f"  bundle    {path.relative_to(ROOT)}")
     print(f"  waypoints {len(bundle.get('waypoints') or [])} existing, "
-          f"{enriched} enriched, {appended} appended -> {len(new_bundle['waypoints'])} total")
+          f"{enriched} enriched, {inserted} inserted -> {len(new_bundle['waypoints'])} total")
     for note in notes:
         print(note)
+    if merge.renumbered:
+        print(f"  gazetteer {gazetteer_moved} visit(s) renumbered in data/gazetteer.json")
+        print(f"  pointers  NOT moved now: editorial_gaps / source_proposal_intents follow, and the "
+              f"renumbering is ledgered, when load_bundles rewrites the voyage's rows — the moment "
+              f"the site's numbering actually changes")
     print(f"  provenance ideator={provenance['ideator']!r} "
           f"scribe_model={provenance['scribe_model']!r} carta={provenance['carta_version']!r} "
           f"waypoints={touched_seqs} "
@@ -1017,13 +833,24 @@ def publish_waypoint_enrichment(args, row: dict, meta: dict, spans: dict, proven
         return
 
     path.write_text(json.dumps(new_bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if gazetteer_moved:
+        gazetteer_path.write_text(json.dumps(new_gazetteer, ensure_ascii=False, indent=1) + "\n",
+                                  encoding="utf-8")
     record_publication(args.submission_id, target_slug, provenance["carta_version"] or "unknown",
                        approved=row["status"] == "approved")
 
     print(f"\nwritten. Next, and deliberately not automatic:")
     print(f"  1. npm run build   — proves data/ still parses and the site still builds")
     print(f"  2. review the diff and commit: publication is a reviewable change, not a side effect")
-    print(f"  3. python3 scripts/load_bundles.py   — put it in Postgres too")
+    print(f"  3. python3 scripts/load_bundles.py --voyage {target_slug}   — put it in Postgres too: "
+          f"rows, (voyage, seq) pointers and the renumbering ledger move in one transaction")
+    if merge.renumbered:
+        print(f"\n  ⚠ THIS VOYAGE WAS RENUMBERED. Run step 3 RIGHT AFTER the commit deploys: until then "
+              f"the site's stops (Postgres) are in the old numbering and the bundle, gazetteer and "
+              f"attribution in the new. Gazetteer joins and attribution check the stop by name, so "
+              f"nothing attaches to the wrong stop meanwhile — places are simply not shown.\n")
+    print(f"  4. python3 scripts/build_world_events.py --voyage {target_slug}   — its position list "
+          f"gains the new stops")
 
     maybe_embed(args, row, target_slug, new_bundle)
 

@@ -54,6 +54,9 @@ from vitruvyan_motus import (
 )
 from vitruvyan_motus.effects import EffectClass
 
+from orchestration.motus.nodes import publisher_assembly as A  # noqa: F401 (re-exported for callers)
+from orchestration.motus.nodes import waypoint_store as WS
+
 RECORDED = EffectClass.RECORDED_EFFECT
 
 # The checkout the code itself sits in. Used ONLY as a read-only fallback for a
@@ -116,8 +119,8 @@ SPEC = GraphSpec.from_dict({
          "reads_declared": ["target_voyage", "bundle", "atlas_entry"],
          "writes_declared": ["files_written", "write"]},
         {"name": "update_atlas", "effect_class": "recorded_effect",
-         "reads_declared": ["target_voyage", "bundle"],
-         "writes_declared": ["navigator_id", "voyage_id"]},
+         "reads_declared": ["target_voyage", "bundle", "files_written", "atlas_entry"],
+         "writes_declared": ["navigator_id", "voyage_id", "atlas"]},
         {"name": "commit_push", "effect_class": "recorded_effect",
          "reads_declared": ["target_voyage", "files_written"],
          "writes_declared": ["commit_sha", "pushed"]},
@@ -145,7 +148,9 @@ SPEC = GraphSpec.from_dict({
         "write_bundle": {"kind": "route", "on": "write",
                          "map": {"written": "update_atlas", "refused": "refuse"},
                          "default": "refuse"},
-        "update_atlas": {"kind": "next", "to": "commit_push"},
+        "update_atlas": {"kind": "route", "on": "atlas",
+                         "map": {"updated": "commit_push", "refused": "refuse"},
+                         "default": "refuse"},
         "commit_push": {"kind": "next", "to": "record_published"},
         "record_published": {"kind": "terminal"},
         "refuse": {"kind": "terminal"},
@@ -248,6 +253,75 @@ def _refused(state: State, now, decision: str, what: str, reason: str, evidence:
             .with_decision(Decision(decision, "refused", now, reason=reason)))
 
 
+def _bundle_text(bundle: dict) -> str:
+    return json.dumps(bundle, indent=2, ensure_ascii=False) + "\n"
+
+
+def _registry_insertions(target_voyage: str, atlas_entry: dict) -> dict:
+    """The exact text write_bundle inserts into each registry file. Kept in
+    one place so a refused run can take out exactly that, and nothing else."""
+    var_name = re.sub(r"[^a-zA-Z0-9]", "_", target_voyage)
+    entry_ts = (
+        "  {\n"
+        f'    slug: "{atlas_entry["slug"]}",\n'
+        f'    visualProfile: "{atlas_entry["visualProfile"]}",\n'
+        f'    href: "{atlas_entry["href"]}",\n'
+        f'    title: {json.dumps(atlas_entry["title"], ensure_ascii=False)},\n'
+        f'    navigator: {json.dumps(atlas_entry["navigator"], ensure_ascii=False)},\n'
+        f'    years: "{atlas_entry["years"]}",\n'
+        f'    blurb:\n      {json.dumps(atlas_entry["blurb"], ensure_ascii=False)},\n'
+        "  },\n"
+    )
+    return {"import_line": f'import {var_name} from "@/data/{target_voyage}.json";\n',
+            "local_entry": f'  "{target_voyage}": {var_name},\n',
+            "entry_ts": entry_ts}
+
+
+def _undo_written(cfg: "PublishConfig", target_voyage: str, bundle, atlas_entry, files: list) -> list:
+    """Take back exactly what write_bundle wrote, and nothing else: the data
+    file only if it still holds the bundle this run wrote, and in each registry
+    file only the lines this run inserted (each removed only where it occurs
+    exactly once). Any other edit in those files survives — a `git checkout`
+    would have discarded it. Never the live checkout (resolve_repo_root
+    refuses it)."""
+    root, _why = resolve_repo_root(cfg)
+    if root is None or not files or not isinstance(atlas_entry, dict):
+        return []
+    undone = []
+    data_rel = f"data/{target_voyage}.json"
+    data_path = root / data_rel
+    if data_rel in files and data_path.exists() and bundle is not None \
+            and data_path.read_text(encoding="utf-8") == _bundle_text(bundle):
+        data_path.unlink()
+        undone.append(data_rel)
+    ins = _registry_insertions(target_voyage, atlas_entry)
+    for rel, pieces in (("lib/data.ts", (ins["import_line"], ins["local_entry"])),
+                        ("lib/voyages.ts", (ins["entry_ts"],))):
+        path = root / rel
+        if rel not in files or not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8")
+        new = text
+        for piece in pieces:
+            if new.count(piece) == 1:
+                new = new.replace(piece, "", 1)
+        if new != text:
+            path.write_text(new, encoding="utf-8")
+            undone.append(rel)
+    return undone
+
+
+# The waypoint-row rewrite is shared with scripts/load_bundles.py: the one
+# place the site's numbering changes, and therefore the one place the DB's
+# (voyage, seq) pointers move (see waypoint_store.py).
+WAYPOINT_COLUMNS = WS.WAYPOINT_COLUMNS
+WaypointRewriteRefused = WS.WaypointRewriteRefused
+
+
+def rewrite_waypoints(cur, voyage_id: int, slug: str, bundle: dict) -> dict:
+    return WS.rewrite_voyage_waypoints(cur, voyage_id, slug, bundle, applied_by="publisher")
+
+
 def make_nodes(cfg: PublishConfig) -> dict:
 
     def load_approved(state: State, ctx) -> State:
@@ -264,6 +338,13 @@ def make_nodes(cfg: PublishConfig) -> dict:
                     "select type, status, target_voyage, payload from submissions where id = %s",
                     (sid,))
                 row = cur.fetchone()
+                in_db = None
+                if row and row.get("type") == "new-voyage" and isinstance(row.get("target_voyage"), str):
+                    # A new voyage whose slug Postgres already holds is not new:
+                    # update_atlas would replace that voyage's rows. Refused
+                    # here, before any file is written.
+                    cur.execute("select id from voyages where slug = %s", (row["target_voyage"],))
+                    in_db = cur.fetchone()
         finally:
             conn.close()
 
@@ -287,6 +368,13 @@ def make_nodes(cfg: PublishConfig) -> dict:
                 f"{PUBLISHABLE_TYPES} only in this version",
                 {"submission_id": sid, "type": row["type"]})
         target = row["target_voyage"]
+        if in_db:
+            return _refused(
+                state, now, "queue", "publish a new voyage over an existing one",
+                f"submission #{sid} is a new-voyage for {target!r}, but Postgres already holds a "
+                f"voyage with that slug — the Publisher escalates a slug collision (§4.2), it "
+                f"never replaces a published voyage's rows",
+                {"submission_id": sid, "target_voyage": target})
         if not isinstance(target, str) or not SLUG_RE.match(target):
             return _refused(
                 state, now, "queue", "publish without a clean target voyage",
@@ -488,32 +576,18 @@ def make_nodes(cfg: PublishConfig) -> dict:
             return (state.with_fact(Fact("files_written", [], "write_bundle", now))
                     .with_decision(Decision("write", "written", now, reason="dry run")))
 
-        data_path.write_text(json.dumps(bundle, indent=2, ensure_ascii=False) + "\n",
-                             encoding="utf-8")
+        data_path.write_text(_bundle_text(bundle), encoding="utf-8")
 
-        var_name = re.sub(r"[^a-zA-Z0-9]", "_", target_voyage)
-        import_line = f'import {var_name} from "@/data/{target_voyage}.json";\n'
+        ins = _registry_insertions(target_voyage, atlas_entry)
         last_import = list(re.finditer(r'^import .+;\n', data_ts, re.MULTILINE))[-1]
-        data_ts = data_ts[:last_import.end()] + import_line + data_ts[last_import.end():]
-        local_entry = f'  "{target_voyage}": {var_name},\n'
+        data_ts = data_ts[:last_import.end()] + ins["import_line"] + data_ts[last_import.end():]
         close_brace = data_ts.index("\n};", data_ts.index("const LOCAL"))
-        data_ts = data_ts[:close_brace + 1] + local_entry + data_ts[close_brace + 1:]
+        data_ts = data_ts[:close_brace + 1] + ins["local_entry"] + data_ts[close_brace + 1:]
         data_ts_path.write_text(data_ts, encoding="utf-8")
 
-        entry_ts = (
-            "  {\n"
-            f'    slug: "{atlas_entry["slug"]}",\n'
-            f'    visualProfile: "{atlas_entry["visualProfile"]}",\n'
-            f'    href: "{atlas_entry["href"]}",\n'
-            f'    title: {json.dumps(atlas_entry["title"], ensure_ascii=False)},\n'
-            f'    navigator: {json.dumps(atlas_entry["navigator"], ensure_ascii=False)},\n'
-            f'    years: "{atlas_entry["years"]}",\n'
-            f'    blurb:\n      {json.dumps(atlas_entry["blurb"], ensure_ascii=False)},\n'
-            "  },\n"
-        )
         marker = "] as const satisfies readonly AtlasEntry[];"
         idx = voyages_ts.index(marker)
-        voyages_ts = voyages_ts[:idx] + entry_ts + voyages_ts[idx:]
+        voyages_ts = voyages_ts[:idx] + ins["entry_ts"] + voyages_ts[idx:]
         voyages_ts_path.write_text(voyages_ts, encoding="utf-8")
 
         files = [str(data_path.relative_to(root)), "lib/data.ts", "lib/voyages.ts"]
@@ -531,15 +605,17 @@ def make_nodes(cfg: PublishConfig) -> dict:
 
         if cfg.dry_run:
             ctx.record_effect(EffectDescriptor(
-                effect_class=RECORDED, description="DRY RUN: would upsert Postgres voyages/navigators/waypoints"))
+                effect_class=RECORDED, description="DRY RUN: would upsert Postgres voyages/navigators and replace the voyage's waypoints"))
             return (state
                     .with_fact(Fact("navigator_id", None, "update_atlas", now))
-                    .with_fact(Fact("voyage_id", None, "update_atlas", now)))
+                    .with_fact(Fact("voyage_id", None, "update_atlas", now))
+                    .with_decision(Decision("atlas", "updated", now, reason="dry run")))
 
         nav = bundle["navigator"]
         voyage = bundle["voyage"]
-        conn = psycopg2.connect(**cfg.pg)
+        conn = None
         try:
+            conn = psycopg2.connect(**cfg.pg)
             with conn, conn.cursor() as cur:
                 cur.execute(
                     "insert into navigators (slug, name, nationality, birth_year, death_year, "
@@ -562,28 +638,34 @@ def make_nodes(cfg: PublishConfig) -> dict:
                      voyage["what_was_lost"]))
                 voyage_id = cur.fetchone()[0]
 
-                for wp in bundle["waypoints"]:
-                    cur.execute(
-                        "insert into waypoints (voyage_id, seq, place_historical, place_modern, "
-                        "latitude, longitude, arrival_date, departure_date, date_note, event, "
-                        "diary_excerpt, diary_source_citation, diary_source_url, confidence, "
-                        "media_url) values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
-                        "on conflict (voyage_id, seq) do update set event = excluded.event",
-                        (voyage_id, wp["seq"], wp["place_historical"], wp["place_modern"],
-                         wp["latitude"], wp["longitude"], wp["arrival_date"],
-                         wp["departure_date"], wp["date_note"], wp["event"],
-                         wp["diary_excerpt"], wp["diary_source_citation"],
-                         wp["diary_source_url"], wp["confidence"], wp["media_url"]))
+                rewrite = rewrite_waypoints(cur, voyage_id, voyage["slug"], bundle)
+        except (WaypointRewriteRefused, psycopg2.Error) as exc:
+            # The transaction rolled back (a refusal, or the database itself
+            # failing). Undo write_bundle's files too, so a refused run leaves
+            # the publish checkout as it found it and a rerun is not refused
+            # for a file this run left behind.
+            undone = _undo_written(cfg, target_voyage, bundle, state.fact("atlas_entry"),
+                                   state.fact("files_written") or [])
+            ctx.record_effect(EffectDescriptor(
+                effect_class=RECORDED,
+                description=f"update_atlas refused for {target_voyage}; rolled back; undid {undone}"))
+            return _refused(state, now, "atlas", "write the voyage's rows to Postgres", str(exc),
+                            {"slug": target_voyage, "undone": undone})
         finally:
-            conn.close()
+            if conn is not None:
+                conn.close()
 
         ctx.record_effect(EffectDescriptor(
             effect_class=RECORDED,
             description=f"upserted voyage {target_voyage} (navigator #{navigator_id}, "
-                        f"voyage #{voyage_id}) into Postgres"))
+                        f"voyage #{voyage_id}) into Postgres; waypoints replaced: "
+                        f"{rewrite['deleted']} -> {rewrite['inserted']}, "
+                        f"seq pointers remapped: {rewrite['pointers']}"))
         return (state
                 .with_fact(Fact("navigator_id", navigator_id, "update_atlas", now))
-                .with_fact(Fact("voyage_id", voyage_id, "update_atlas", now)))
+                .with_fact(Fact("voyage_id", voyage_id, "update_atlas", now))
+                .with_decision(Decision("atlas", "updated", now,
+                                        reason=f"{rewrite['inserted']} waypoint row(s)")))
 
     def commit_push(state: State, ctx) -> State:
         target_voyage = state.fact("target_voyage")

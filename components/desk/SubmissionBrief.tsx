@@ -1,4 +1,5 @@
 import Icon from "@/components/Icon";
+import type { StageNow } from "@/lib/waypointRenumbering";
 
 /* What is actually being proposed.
  *
@@ -52,9 +53,13 @@ function plural(n: number, one: string, many = `${one}s`) {
 export default function SubmissionBrief({
   type,
   payload,
+  stageNow,
 }: {
   type: string;
   payload: any;
+  /** The suggested stop in today's numbering, when the voyage was renumbered
+   *  since (lib/waypointRenumbering.ts). The payload keeps what was written. */
+  stageNow?: StageNow | null;
 }) {
   if (!payload || typeof payload !== "object") return null;
 
@@ -103,7 +108,14 @@ export default function SubmissionBrief({
           {payload.waypoint != null && (
             <>
               {", at stage "}
-              <span className="dk-id">{payload.waypoint}</span>
+              <span className="dk-id">{stageNow?.now ?? payload.waypoint}</span>
+              {stageNow && stageNow.now !== stageNow.was && (
+                <>
+                  {" (suggested as stage "}
+                  <span className="dk-id">{stageNow.was}</span>
+                  {", before the voyage was renumbered)"}
+                </>
+              )}
             </>
           )}
           .

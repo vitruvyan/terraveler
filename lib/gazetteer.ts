@@ -49,14 +49,41 @@ export function allPlaces(): Place[] {
   return PLACES;
 }
 
-export function placeForStop(voyage: string, seq: number): Place | undefined {
-  return BY_STOP.get(`${voyage}:${seq}`);
+/** The names a stop goes by, as build_gazetteer.py records `called_it`. */
+type StopNames = { place_historical?: string | null; place_modern?: string | null };
+
+function visitIsStop(v: Visit, stop: StopNames): boolean {
+  if (!v.called_it) return true;           // nothing to check against: trust the seq
+  return v.called_it === stop.place_historical || v.called_it === stop.place_modern;
+}
+
+/** The gazetteer joins by "<voyage>:<seq>", and seq can move: a chronological
+ *  merge renumbers a voyage, data/gazetteer.json is rewritten with the bundle
+ *  (live at deploy) while the site's waypoints come from Postgres, which takes
+ *  the new numbering only when the voyage is reloaded. Given the stop, the
+ *  join is checked against the name the gazetteer recorded for it, so in that
+ *  window a stop shows no place rather than another stop's place. */
+export function placeForStop(voyage: string, seq: number, stop?: StopNames): Place | undefined {
+  const place = BY_STOP.get(`${voyage}:${seq}`);
+  if (!place || !stop) return place;
+  const v = place.visits.find((x) => x.voyage === voyage && x.seq === seq);
+  return v && visitIsStop(v, stop) ? place : undefined;
+}
+
+/** The stop a gazetteer visit names, in a voyage's CURRENT waypoints: the one
+ *  at its seq if the name agrees, else the one stop that carries its name.
+ *  Undefined rather than a guess when neither holds. */
+export function stopForVisit<W extends StopNames & { seq: number }>(waypoints: W[], v: Visit): W | undefined {
+  const atSeq = waypoints.find((w) => w.seq === v.seq);
+  if (atSeq && visitIsStop(v, atSeq)) return atSeq;
+  const named = waypoints.filter((w) => v.called_it && visitIsStop(v, w));
+  return named.length === 1 ? named[0] : undefined;
 }
 
 /** Every other voyage that called at the same place — the cross-links that
  *  turn a shelf of separate voyages into an atlas. */
-export function alsoVisited(voyage: string, seq: number): { place: Place; visits: Visit[] } | null {
-  const place = placeForStop(voyage, seq);
+export function alsoVisited(voyage: string, seq: number, stop?: StopNames): { place: Place; visits: Visit[] } | null {
+  const place = placeForStop(voyage, seq, stop);
   if (!place) return null;
   const others = place.visits.filter((v) => v.voyage !== voyage);
   return others.length ? { place, visits: others } : null;

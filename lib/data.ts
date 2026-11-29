@@ -112,6 +112,14 @@ export function getVoyageProvenance(slug: string): ProvenanceEntry[] {
   return [provenance as ProvenanceEntry];
 }
 
+/** The checked-in bundle's own waypoints — the numbering its provenance is
+ *  written in (Postgres can lag one renumbering until the voyage is reloaded). */
+export function getVoyageLocalWaypoints(slug: string): unknown[] | null {
+  const bundle = isVoyageSlug(slug) ? LOCAL[slug] : undefined;
+  const wps = (bundle as { waypoints?: unknown } | undefined)?.waypoints;
+  return Array.isArray(wps) ? wps : null;
+}
+
 async function postgrestRows(table: string, params: Record<string, string>): Promise<any[]> {
   const url = new URL(`/rest/v1/${table}`, `${POSTGREST_URL}/`);
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);

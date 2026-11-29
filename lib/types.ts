@@ -75,7 +75,22 @@ export interface ProvenanceEntry {
   scribe_model: string | null;
   carta_version: string | null;
   date: string | null;
+  /** Always in the bundle's CURRENT numbering: a later publication that
+   *  renumbers the voyage remaps every earlier entry's list too. */
   waypoints: number[];
+  /** Set by an enrichment that inserted stops mid-voyage: old seq (as a
+   *  string key) -> new seq, for the stops that moved. History, never
+   *  rewritten. The database takes it when the voyage's rows are next
+   *  rewritten (orchestration/motus/nodes/waypoint_store.py): the (voyage, seq)
+   *  pointers move in that transaction and the application is ledgered in
+   *  waypoint_renumberings, through which records that may not be rewritten
+   *  (a content-suggestion's payload.waypoint) are read in today's numbering
+   *  (lib/waypointRenumbering.ts). A #stage-N link shared outside the site is
+   *  not translated. */
+  renumbered?: Record<string, number>;
+  /** New stops whose order the dates alone could not decide — placed by the
+   *  Publisher's stated rule, named here for the editor to check. */
+  order_uncertain?: { seq: number; with: number[] }[];
 }
 
 export interface MediaItem {

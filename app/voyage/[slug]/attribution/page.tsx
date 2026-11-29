@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
-import { getVoyageBundle, getVoyageProvenance, knownVoyages } from "@/lib/data";
+import { getVoyageBundle, getVoyageLocalWaypoints, getVoyageProvenance, knownVoyages } from "@/lib/data";
 import { voyagePath, voyageLogPath } from "@/lib/voyages";
 import type { SpaceWaypoint, Waypoint } from "@/lib/types";
 
@@ -77,6 +77,10 @@ export default async function VoyageAttribution({
   const { navigator, voyage, waypoints } = await getVoyageBundle(slug);
   const wps = waypoints as (Waypoint | SpaceWaypoint)[];
   const entries = getVoyageProvenance(slug);
+  // The provenance lists and the checked-in bundle are written together, so
+  // they always share a numbering; Postgres takes a renumbering only when the
+  // voyage is reloaded. Name the stages from the bundle, not from the rows.
+  const provenanceWps = (getVoyageLocalWaypoints(slug) ?? wps) as (Waypoint | SpaceWaypoint)[];
 
   return (
     <>
@@ -134,7 +138,7 @@ export default async function VoyageAttribution({
                   </div>
                 </dl>
                 <div className="tv-attribution-waypoints">
-                  {describeWaypoints(entry.waypoints ?? [], wps)}
+                  {describeWaypoints(entry.waypoints ?? [], provenanceWps)}
                 </div>
               </li>
             ))}
