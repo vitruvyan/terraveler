@@ -119,7 +119,7 @@ SPEC = GraphSpec.from_dict({
          "reads_declared": ["target_voyage", "bundle", "atlas_entry"],
          "writes_declared": ["files_written", "write"]},
         {"name": "update_atlas", "effect_class": "recorded_effect",
-         "reads_declared": ["target_voyage", "bundle", "files_written"],
+         "reads_declared": ["target_voyage", "bundle", "files_written", "atlas_entry"],
          "writes_declared": ["navigator_id", "voyage_id", "atlas"]},
         {"name": "commit_push", "effect_class": "recorded_effect",
          "reads_declared": ["target_voyage", "files_written"],
@@ -253,23 +253,61 @@ def _refused(state: State, now, decision: str, what: str, reason: str, evidence:
             .with_decision(Decision(decision, "refused", now, reason=reason)))
 
 
-def _undo_written(cfg: "PublishConfig", files: list) -> list:
-    """Restore what write_bundle wrote: a new data file is removed, an edited
-    tracked file is checked out again. Never the live checkout (resolve_repo_root
-    and _run_git both refuse it)."""
+def _bundle_text(bundle: dict) -> str:
+    return json.dumps(bundle, indent=2, ensure_ascii=False) + "\n"
+
+
+def _registry_insertions(target_voyage: str, atlas_entry: dict) -> dict:
+    """The exact text write_bundle inserts into each registry file. Kept in
+    one place so a refused run can take out exactly that, and nothing else."""
+    var_name = re.sub(r"[^a-zA-Z0-9]", "_", target_voyage)
+    entry_ts = (
+        "  {\n"
+        f'    slug: "{atlas_entry["slug"]}",\n'
+        f'    visualProfile: "{atlas_entry["visualProfile"]}",\n'
+        f'    href: "{atlas_entry["href"]}",\n'
+        f'    title: {json.dumps(atlas_entry["title"], ensure_ascii=False)},\n'
+        f'    navigator: {json.dumps(atlas_entry["navigator"], ensure_ascii=False)},\n'
+        f'    years: "{atlas_entry["years"]}",\n'
+        f'    blurb:\n      {json.dumps(atlas_entry["blurb"], ensure_ascii=False)},\n'
+        "  },\n"
+    )
+    return {"import_line": f'import {var_name} from "@/data/{target_voyage}.json";\n',
+            "local_entry": f'  "{target_voyage}": {var_name},\n',
+            "entry_ts": entry_ts}
+
+
+def _undo_written(cfg: "PublishConfig", target_voyage: str, bundle, atlas_entry, files: list) -> list:
+    """Take back exactly what write_bundle wrote, and nothing else: the data
+    file only if it still holds the bundle this run wrote, and in each registry
+    file only the lines this run inserted (each removed only where it occurs
+    exactly once). Any other edit in those files survives — a `git checkout`
+    would have discarded it. Never the live checkout (resolve_repo_root
+    refuses it)."""
     root, _why = resolve_repo_root(cfg)
-    if root is None or not files:
+    if root is None or not files or not isinstance(atlas_entry, dict):
         return []
     undone = []
-    for f in files:
-        path = root / f
-        if f.startswith("data/") and path.exists():
-            path.unlink()
-            undone.append(f)
-    tracked = [f for f in files if not f.startswith("data/")]
-    if tracked:
-        _run_git(root, "checkout", "--", *tracked)
-        undone += tracked
+    data_rel = f"data/{target_voyage}.json"
+    data_path = root / data_rel
+    if data_rel in files and data_path.exists() and bundle is not None \
+            and data_path.read_text(encoding="utf-8") == _bundle_text(bundle):
+        data_path.unlink()
+        undone.append(data_rel)
+    ins = _registry_insertions(target_voyage, atlas_entry)
+    for rel, pieces in (("lib/data.ts", (ins["import_line"], ins["local_entry"])),
+                        ("lib/voyages.ts", (ins["entry_ts"],))):
+        path = root / rel
+        if rel not in files or not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8")
+        new = text
+        for piece in pieces:
+            if new.count(piece) == 1:
+                new = new.replace(piece, "", 1)
+        if new != text:
+            path.write_text(new, encoding="utf-8")
+            undone.append(rel)
     return undone
 
 
@@ -538,32 +576,18 @@ def make_nodes(cfg: PublishConfig) -> dict:
             return (state.with_fact(Fact("files_written", [], "write_bundle", now))
                     .with_decision(Decision("write", "written", now, reason="dry run")))
 
-        data_path.write_text(json.dumps(bundle, indent=2, ensure_ascii=False) + "\n",
-                             encoding="utf-8")
+        data_path.write_text(_bundle_text(bundle), encoding="utf-8")
 
-        var_name = re.sub(r"[^a-zA-Z0-9]", "_", target_voyage)
-        import_line = f'import {var_name} from "@/data/{target_voyage}.json";\n'
+        ins = _registry_insertions(target_voyage, atlas_entry)
         last_import = list(re.finditer(r'^import .+;\n', data_ts, re.MULTILINE))[-1]
-        data_ts = data_ts[:last_import.end()] + import_line + data_ts[last_import.end():]
-        local_entry = f'  "{target_voyage}": {var_name},\n'
+        data_ts = data_ts[:last_import.end()] + ins["import_line"] + data_ts[last_import.end():]
         close_brace = data_ts.index("\n};", data_ts.index("const LOCAL"))
-        data_ts = data_ts[:close_brace + 1] + local_entry + data_ts[close_brace + 1:]
+        data_ts = data_ts[:close_brace + 1] + ins["local_entry"] + data_ts[close_brace + 1:]
         data_ts_path.write_text(data_ts, encoding="utf-8")
 
-        entry_ts = (
-            "  {\n"
-            f'    slug: "{atlas_entry["slug"]}",\n'
-            f'    visualProfile: "{atlas_entry["visualProfile"]}",\n'
-            f'    href: "{atlas_entry["href"]}",\n'
-            f'    title: {json.dumps(atlas_entry["title"], ensure_ascii=False)},\n'
-            f'    navigator: {json.dumps(atlas_entry["navigator"], ensure_ascii=False)},\n'
-            f'    years: "{atlas_entry["years"]}",\n'
-            f'    blurb:\n      {json.dumps(atlas_entry["blurb"], ensure_ascii=False)},\n'
-            "  },\n"
-        )
         marker = "] as const satisfies readonly AtlasEntry[];"
         idx = voyages_ts.index(marker)
-        voyages_ts = voyages_ts[:idx] + entry_ts + voyages_ts[idx:]
+        voyages_ts = voyages_ts[:idx] + ins["entry_ts"] + voyages_ts[idx:]
         voyages_ts_path.write_text(voyages_ts, encoding="utf-8")
 
         files = [str(data_path.relative_to(root)), "lib/data.ts", "lib/voyages.ts"]
@@ -589,8 +613,9 @@ def make_nodes(cfg: PublishConfig) -> dict:
 
         nav = bundle["navigator"]
         voyage = bundle["voyage"]
-        conn = psycopg2.connect(**cfg.pg)
+        conn = None
         try:
+            conn = psycopg2.connect(**cfg.pg)
             with conn, conn.cursor() as cur:
                 cur.execute(
                     "insert into navigators (slug, name, nationality, birth_year, death_year, "
@@ -614,18 +639,21 @@ def make_nodes(cfg: PublishConfig) -> dict:
                 voyage_id = cur.fetchone()[0]
 
                 rewrite = rewrite_waypoints(cur, voyage_id, voyage["slug"], bundle)
-        except WaypointRewriteRefused as exc:
-            # The transaction rolled back. Undo write_bundle's files too, so a
-            # refused run leaves the publish checkout as it found it and a
-            # rerun is not refused for a file this run left behind.
-            undone = _undo_written(cfg, state.fact("files_written") or [])
+        except (WaypointRewriteRefused, psycopg2.Error) as exc:
+            # The transaction rolled back (a refusal, or the database itself
+            # failing). Undo write_bundle's files too, so a refused run leaves
+            # the publish checkout as it found it and a rerun is not refused
+            # for a file this run left behind.
+            undone = _undo_written(cfg, target_voyage, bundle, state.fact("atlas_entry"),
+                                   state.fact("files_written") or [])
             ctx.record_effect(EffectDescriptor(
                 effect_class=RECORDED,
                 description=f"update_atlas refused for {target_voyage}; rolled back; undid {undone}"))
             return _refused(state, now, "atlas", "write the voyage's rows to Postgres", str(exc),
                             {"slug": target_voyage, "undone": undone})
         finally:
-            conn.close()
+            if conn is not None:
+                conn.close()
 
         ctx.record_effect(EffectDescriptor(
             effect_class=RECORDED,

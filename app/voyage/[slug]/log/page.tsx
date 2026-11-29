@@ -226,7 +226,7 @@ export default async function VoyageLog({
             // stop to a real place, so the voyages that also called there can
             // be named — the link that makes this an atlas and not a shelf of
             // separate voyages.
-            const also = alsoVisited(slug, w.seq);
+            const also = alsoVisited(slug, w.seq, w as any);
             const notes = marginalia.get(w.seq) ?? [];
             const stageLabel = `${w.seq}. ${place(w)}`;
             return (

@@ -487,8 +487,9 @@ class _TableCur:
         s = " ".join(sql.split())
         self.db["log"].append(s)
         db = self.db
-        if s.startswith("select seq, latitude, longitude, place_historical, place_modern from waypoints"):
-            self.result = [(r["seq"], r["latitude"], r["longitude"], r["place_historical"], r["place_modern"])
+        if s.startswith("select seq, latitude, longitude, place_historical, place_modern, body from waypoints"):
+            self.result = [(r["seq"], r["latitude"], r["longitude"], r["place_historical"], r["place_modern"],
+                            r.get("body"))
                            for r in db["waypoints"] if r["voyage_id"] == params[0]]
         elif s.startswith("select count(*) from sources"):
             ids = {r["id"] for r in db["waypoints"] if r["voyage_id"] == params[0]}
@@ -497,9 +498,12 @@ class _TableCur:
             slug = params[0]
             n = sum(1 for g in db["editorial_gaps"] if g["context_voyage"] == slug and g["context_waypoint_seq"] is not None)
             n += sum(1 for i in db["source_proposal_intents"] if i["voyage"] == slug and i["waypoint"] is not None)
-            n += sum(1 for x in db["submissions"] if x["target_voyage"] == slug and "waypoint" in x["payload"]
-                     and x["status"] not in params[3])
+            n += sum(1 for x in db["submissions"] if x["target_voyage"] == slug
+                     and x["payload"].get("waypoint") is not None
+                     and x["status"] not in params[3] and not x.get("published"))
             self.result = [(n,)]
+        elif s.startswith("select submission_ids from waypoint_renumberings"):
+            self.result = [(x["submission_ids"],) for x in db["ledger"] if x["voyage_slug"] == params[0]]
         elif s.startswith("select to_regclass("):
             self.result = [("waypoint_renumberings" if db["ledger_exists"] else None,)]
         elif s.startswith("delete from waypoints where voyage_id"):
@@ -719,6 +723,46 @@ class RewriteWaypoints(unittest.TestCase):
                               "status": "rejected"}]
         self.assertEqual(self.load(db, after)["inserted"], 12)
 
+    def test_never_loaded_ignores_null_and_closed_suggestions(self):
+        before, after = _ten_stop_merge()
+        db = _db_from_bundle(before)
+        db["waypoints"], db["editorial_gaps"], db["source_proposal_intents"] = [], [], []
+        db["submissions"] = [{"target_voyage": "testvoy-1700", "payload": {"waypoint": None}, "status": "approved"},
+                             {"target_voyage": "testvoy-1700", "payload": {"waypoint": 2}, "status": "approved",
+                              "published": True}]
+        self.assertEqual(self.load(db, after)["inserted"], 12)
+        sql = [q for q in db["log"] if q.startswith("select (select count(*)")][0]
+        self.assertIn("payload->>'waypoint' is not null", sql)
+        self.assertIn("audit_log", sql)
+
+    def test_load_then_discard_the_diff_then_reload_is_refused(self):
+        """Re-review N2: the ledger says a renumbering was applied, the bundle
+        (reverted) no longer carries it — a reload would put the rows back and
+        leave every pointer moved."""
+        before, after = _ten_stop_merge()
+        db = _db_from_bundle(before)
+        self.load(db, after)                                   # loaded before the commit
+        snapshot = copy.deepcopy(db)
+        with self.assertRaises(P.WaypointRewriteRefused) as cm:
+            self.load(db, before)                              # git checkout data/, reload
+        self.assertIn("[60]", str(cm.exception))
+        self.assertEqual(db["waypoints"], snapshot["waypoints"])
+        self.assertEqual(db["editorial_gaps"], snapshot["editorial_gaps"])
+
+    def test_a_home_port_twin_is_not_mistaken_for_the_current_numbering(self):
+        """Re-review N1, through the store: a new stop with the last stop's name
+        and position, inserted just before it."""
+        before = _ten_stop_bundle()
+        db = _db_from_bundle(before)
+        last = before["waypoints"][-1]
+        after = _enrich(before, 60, _stop(1, last["place_historical"], "1700-10-01",
+                                          last["latitude"], last["longitude"]))
+        self.assertEqual(after["waypoints"][9]["place_historical"], "Jamestown")
+        db["editorial_gaps"][0]["context_waypoint_seq"] = 10          # the real last stop
+        out = self.load(db, after)
+        self.assertEqual(out["renumbered"], {10: 11})
+        self.assertEqual(db["editorial_gaps"][0]["context_waypoint_seq"], 11)
+
     def test_sources_that_would_be_cascade_deleted_are_refused(self):
         before, after = _ten_stop_merge()
         db = _db_from_bundle(before)
@@ -762,6 +806,7 @@ class UpdateAtlasRefusalRoutes(unittest.TestCase):
     def test_rewrite_refusal_routes_to_refuse_and_undoes_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = _scratch_repo(Path(tmp))
+            before = _tree(repo)
             real = P.rewrite_waypoints
 
             def boom(*a, **kw):
@@ -775,10 +820,33 @@ class UpdateAtlasRefusalRoutes(unittest.TestCase):
                 P.rewrite_waypoints = real
             self.assertEqual(nodes_run[-1], "refuse")
             self.assertNotIn("commit_push", nodes_run)
-            self.assertFalse((repo / "data" / "test-voyage-1500.json").exists())
-            self.assertIn(("checkout", "--", "lib/data.ts", "lib/voyages.ts"), [c[1] for c in git_calls])
-            self.assertFalse(any(c[1][:1] in (("commit",), ("push",)) for c in git_calls))
+            self.assertEqual(_tree(repo), before)          # exactly as found, byte for byte
+            self.assertEqual(git_calls, [])                # no checkout, no commit, no push
             self.assertIn("drifted", " ".join(r.reason for r in result.state.rejections))
+
+    def test_undo_keeps_unrelated_edits_and_covers_database_errors(self):
+        import psycopg2
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _scratch_repo(Path(tmp))
+            # someone's uncommitted edit, elsewhere in a file write_bundle touches
+            data_ts = repo / "lib" / "data.ts"
+            data_ts.write_text(data_ts.read_text(encoding="utf-8") + "// an unrelated edit\n",
+                               encoding="utf-8")
+            before = _tree(repo)
+            real = P.rewrite_waypoints
+
+            def down(*a, **kw):
+                raise psycopg2.OperationalError("server closed the connection")
+            P.rewrite_waypoints = down
+            try:
+                with _sandbox(FakeDb(_submission())) as (git_calls, nodes_run):
+                    P.run_publish(P.PublishConfig(pg={}, carta="0.7", repo_root=repo), 1,
+                                  run_id="test-atlas-db-error")
+            finally:
+                P.rewrite_waypoints = real
+            self.assertEqual(nodes_run[-1], "refuse")
+            self.assertEqual(_tree(repo), before)
+            self.assertIn("an unrelated edit", data_ts.read_text(encoding="utf-8"))
 
     def test_new_voyage_on_a_slug_already_in_postgres_is_refused_before_writing(self):
         with tempfile.TemporaryDirectory() as tmp:

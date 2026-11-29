@@ -40,7 +40,12 @@ WAYPOINT_COLUMNS = (
     "confidence", "media_url", "r_au", "theta_deg", "body", "is_flyby", "media",
 )
 LEDGER = "waypoint_renumberings"
-CLOSED_STATUSES = ("rejected", "curator-rejected")
+# A submission in one of these no longer points anywhere. The live schema has
+# no 'published'/'retracted' status (publication is an audit_log row), so those
+# are also excluded through CLOSED_ACTIONS; the two names are kept here so a
+# later status column cannot silently reopen them.
+CLOSED_STATUSES = ("rejected", "curator-rejected", "published", "retracted")
+CLOSED_ACTIONS = ("publish", "publish-forced", "publish-recorded", "retract", "retracted")
 
 
 class WaypointRewriteRefused(RuntimeError):
@@ -63,11 +68,35 @@ def rewrite_voyage_waypoints(cur, voyage_id: int, slug: str, bundle: dict, *,
             or len(set(seqs)) != len(seqs):
         raise WaypointRewriteRefused(f"bundle for {slug} has non-unique or non-positive seq values")
 
-    cols = ("seq", "latitude", "longitude", "place_historical", "place_modern")
+    cols = ("seq", "latitude", "longitude", "place_historical", "place_modern", "body")
     cur.execute(f"select {', '.join(cols)} from waypoints where voyage_id = %s", (voyage_id,))
     rows = [dict(zip(cols, r)) for r in (cur.fetchall() or [])]
 
+    # The ledger is what was APPLIED. If it names a renumbering the bundle no
+    # longer carries (loaded before the commit, then the diff discarded), the
+    # rows here are in a numbering the bundle cannot explain any more, and a
+    # plain reload would put the rows back while every pointer stays moved.
+    cur.execute("select to_regclass(%s)", (f"public.{LEDGER}",))
+    r = cur.fetchone()
+    ledger_exists = bool(r and r[0] is not None)
+    if ledger_exists:
+        cur.execute(f"select submission_ids from {LEDGER} where voyage_slug = %s order by id", (slug,))
+        applied = {int(x) for (ids,) in (cur.fetchall() or []) for x in (ids or [])}
+        carried = {sid for sid, _ in A.renumberings_of(bundle) if isinstance(sid, int)}
+        lost = sorted(applied - carried)
+        if lost:
+            raise WaypointRewriteRefused(
+                f"{LEDGER} records renumbering(s) by submission(s) {lost} applied to {slug}, but the "
+                f"bundle no longer carries them (a publication loaded, then its diff discarded?). "
+                f"Reloading would revert the rows and leave the moved pointers behind. Restore the "
+                f"publication's bundle, or resolve the pointers by hand")
+
     plan = A.pending_renumbering(rows, bundle)
+    if isinstance(plan, dict) and A.AMBIGUOUS in plan:
+        raise WaypointRewriteRefused(
+            f"the database's waypoints for {slug} fit more than one past numbering "
+            f"({[p['submission_ids'] for p in plan[A.AMBIGUOUS]]}); which pointers to move "
+            f"cannot be told. Resolve by hand")
     if plan is None:
         raise WaypointRewriteRefused(
             f"the database's waypoints for {slug} are in no numbering this bundle's renumbering "
@@ -83,9 +112,11 @@ def rewrite_voyage_waypoints(cur, voyage_id: int, slug: str, bundle: dict, *,
             "select (select count(*) from editorial_gaps where context_voyage = %s "
             "         and context_waypoint_seq is not null)"
             " + (select count(*) from source_proposal_intents where voyage = %s and waypoint is not null)"
-            " + (select count(*) from submissions where target_voyage = %s and payload ? 'waypoint'"
-            "    and status <> all(%s))",
-            (slug, slug, slug, list(CLOSED_STATUSES)))
+            " + (select count(*) from submissions s where s.target_voyage = %s"
+            "    and s.payload->>'waypoint' is not null and s.status <> all(%s)"
+            "    and not exists (select 1 from audit_log a where a.submission_id = s.id"
+            "                    and a.action = any(%s)))",
+            (slug, slug, slug, list(CLOSED_STATUSES), list(CLOSED_ACTIONS)))
         r = cur.fetchone()
         if r and r[0]:
             raise WaypointRewriteRefused(
@@ -102,9 +133,7 @@ def rewrite_voyage_waypoints(cur, voyage_id: int, slug: str, bundle: dict, *,
             f"the cascade; re-anchor them first")
 
     if moved:
-        cur.execute("select to_regclass(%s)", (f"public.{LEDGER}",))
-        r = cur.fetchone()
-        if not r or r[0] is None:
+        if not ledger_exists:
             raise WaypointRewriteRefused(
                 f"{slug} needs renumbering {moved} but the {LEDGER} ledger does not exist; apply "
                 f"supabase/{LEDGER}.sql first (without it, content-suggestions written against the "

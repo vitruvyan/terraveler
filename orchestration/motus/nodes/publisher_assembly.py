@@ -1149,10 +1149,44 @@ def _same_stop(row: dict, w: dict) -> bool:
     if row.get("latitude") is not None and row.get("latitude") == w.get("latitude") \
             and row.get("longitude") == w.get("longitude"):
         return True
-    for f in ("place_historical", "place_modern"):
+    for f in ("place_historical", "place_modern", "body"):     # body: a space voyage's stops
         if row.get(f) and row.get(f) == w.get(f):
             return True
     return False
+
+
+AMBIGUOUS = "ambiguous"
+
+
+def _numbering_states(bundle: dict) -> list:
+    """Every numbering the voyage has had since it was published, newest
+    first: [(renumberings still to apply [(sid, map)], (count, exact))].
+    The count is the bundle's length minus the stops added by later
+    enrichments (`inserted`). An older entry that predates `inserted` only
+    bounds it: a state before an enrichment never had MORE stops than the
+    state after it (and had fewer if that enrichment renumbered), so from
+    there back `count` is a maximum, not an exact figure."""
+    entries = normalize_provenance(bundle.get("provenance"))
+    n = len(bundle.get("waypoints") or [])
+    states = [([], (n, True))]
+    pending: list = []
+    count, exact = n, True
+    for e in reversed(entries):
+        if not isinstance(e, dict):
+            continue
+        if e.get("type") != "waypoint-enrichment":
+            break                                   # before the voyage existed: no state
+        ren = e.get("renumbered") if isinstance(e.get("renumbered"), dict) else {}
+        ins = e.get("inserted")
+        if isinstance(ins, list):
+            count -= len(ins)
+        else:
+            exact = False
+            count -= 1 if ren else 0
+        if ren:
+            pending = [(e.get("submission_id"), {int(o): int(v) for o, v in ren.items()})] + pending
+        states.append((list(pending), (count, exact)))
+    return states
 
 
 def pending_renumbering(db_rows: list, bundle: dict):
@@ -1160,33 +1194,39 @@ def pending_renumbering(db_rows: list, bundle: dict):
 
     `db_rows` are the voyage's current waypoint rows ({seq, latitude,
     longitude, place_historical, place_modern}). The DB numbering is whatever
-    the last load wrote, so it is some point in the bundle's renumbering
-    history: the newest numbering (nothing to do), or the numbering before the
-    k-th renumbering (compose k..end). Returns
-      {"old_to_new": {moved db seq: bundle seq}, "submission_ids": [...]}
-    with an empty map when the DB is already in the bundle's numbering (or the
-    bundle never renumbered), or None when no point in that history explains
-    the rows — the DB drifted, and moving pointers would be a guess.
+    the last load wrote, so it is one of the voyage's past numberings
+    (`_numbering_states`). A state fits when every row lands on the same stop
+    (same coordinates or same name — a coordinate fix by hand keeps the name)
+    AND the row count equals that state's stop count (where known). The count
+    is what tells "the voyage's last stop" from "a new stop of the same name
+    inserted just before it" (a return to the home port).
 
-    Identity is "same coordinates or same name" (a coordinate fix applied by
-    hand keeps the name). Decided from state, so it is idempotent: run twice,
-    the second run finds the new numbering and moves nothing."""
-    chain = renumberings_of(bundle)
-    if not chain or not db_rows:
+    Returns {"old_to_new": {moved db seq: bundle seq}, "submission_ids": [...]}
+    — an empty map when the DB is in the current numbering — or None when no
+    state fits (drift), or {"ambiguous": [...]} when more than one distinct
+    renumbering fits. Decided from state, so idempotent."""
+    if not db_rows or not renumberings_of(bundle):
         return {"old_to_new": {}, "submission_ids": []}
     by_seq = {w.get("seq"): w for w in bundle.get("waypoints") or []}
+    domain = {r["seq"] for r in db_rows}
 
     def consistent(m):
         return all((by_seq.get(m.get(r["seq"], r["seq"])) is not None
                     and _same_stop(r, by_seq[m.get(r["seq"], r["seq"])])) for r in db_rows)
 
-    if consistent({}):
-        return {"old_to_new": {}, "submission_ids": []}
-    for k in range(len(chain) - 1, -1, -1):
-        m = compose_renumberings([mm for _, mm in chain[k:]], {r["seq"] for r in db_rows})
-        if consistent(m):
-            return {"old_to_new": m, "submission_ids": [sid for sid, _ in chain[k:]]}
-    return None
+    fits: dict = {}
+    for chain, (count, exact) in _numbering_states(bundle):
+        if (len(db_rows) != count) if exact else (len(db_rows) > count):
+            continue
+        m = compose_renumberings([mm for _, mm in chain], domain) if chain else {}
+        key = tuple(sorted(m.items()))
+        if key not in fits and consistent(m):
+            fits[key] = {"old_to_new": m, "submission_ids": [sid for sid, _ in chain]}
+    if not fits:
+        return None
+    if len(fits) > 1:
+        return {AMBIGUOUS: list(fits.values())}
+    return next(iter(fits.values()))
 
 
 def translate_seq(seq, renumberings: list):
@@ -1752,6 +1792,11 @@ def merge_provenance_entry(provenance: dict, touched: list, merge: WaypointMerge
     the stops that moved) or could not order something from its dates
     (`order_uncertain`)."""
     entry = provenance_entry(provenance, "waypoint-enrichment", touched)
+    if merge.inserted:
+        # the stops this publication added, by resulting seq: how many rows
+        # the voyage had before it, which is how a load tells the numberings
+        # apart (pending_renumbering)
+        entry["inserted"] = list(merge.inserted)
     if merge.renumbered:
         entry["renumbered"] = {str(o): n for o, n in sorted(merge.renumbered.items())}
     if merge.order_uncertain:

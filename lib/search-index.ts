@@ -98,7 +98,7 @@ export async function searchIndex(): Promise<IndexEntry[]> {
       // A landfall answers to every name its place ever had, not just the one
       // this voyage wrote down: the gazetteer contributes Wikidata's aliases
       // and the names other voyages used, so "Otaheite" finds Tahiti.
-      const place = placeForStop(v.slug, w.seq);
+      const place = placeForStop(v.slug, w.seq, w as any);
       const shared = place && place.voyages.length > 1;
       entries.push({
         type: "place",

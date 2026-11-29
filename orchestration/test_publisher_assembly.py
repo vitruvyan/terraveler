@@ -128,6 +128,9 @@ class Parity(unittest.TestCase):
         # (1769-03-16) cannot be ordered by their dates, and now the
         # provenance entry says so. No `renumbered` key: nothing moved.
         self.assertEqual(got_prov[0].pop("order_uncertain"), [{"seq": 16, "with": [15]}])
+        # And it records which stops it added (how a later load tells the
+        # numberings apart — pending_renumbering).
+        self.assertEqual(got_prov[0].pop("inserted"), [16, 17, 18, 19])
         self.assertEqual(got_prov, want_prov)
 
     def test_the_span_not_applied_path_is_still_exercised_and_plate_dates_kept(self):
@@ -216,6 +219,7 @@ class EnrichAssembly(unittest.TestCase):
         prov = res.bundle["provenance"]
         expected = OLD.provenance_entry(PROV, "waypoint-enrichment", res.touched_seqs)
         expected["order_uncertain"] = [{"seq": 16, "with": [15]}]     # Paris vs St. Maloes
+        expected["inserted"] = [16, 17, 18, 19]
         self.assertEqual(prov, [expected])
         self.assertEqual(res.touched_seqs, sorted({w["seq"] for _, w, _ in res.matches}))
 
@@ -1124,6 +1128,70 @@ class ReviewRound1(unittest.TestCase):
         drifted[2].update(latitude=99.0, place_historical="Elsewhere")
         self.assertIsNone(A.pending_renumbering(drifted, b2))
         self.assertEqual(A.translate_seq(3, [{3: 4}, {4: 5}]), 5)
+
+
+
+class PendingRenumberingExhaustive(unittest.TestCase):
+    """Re-review N1: the empty map won whenever a new stop shared its name or
+    position with the stop it was inserted before (a return to the home port;
+    Magellan's two Rio de Janeiro calls), so a load moved no pointer. Every
+    bundle in data/, every insertion position, the new stop a twin of its
+    next AND of its previous neighbour: the plan must be exactly right."""
+
+    def rows(self, wps):
+        return [{k: w.get(k) for k in ("seq", "latitude", "longitude", "place_historical",
+                                       "place_modern", "body")} for w in wps]
+
+    def test_every_bundle_every_position_every_twin(self):
+        wrong, checked = [], 0
+        for f in sorted((ROOT / "data").glob("*.json")):
+            try:
+                b = json.loads(f.read_text(encoding="utf-8"))
+            except ValueError:
+                continue
+            if not isinstance(b, dict) or not b.get("waypoints"):
+                continue
+            before = [dict(w) for w in b["waypoints"]]
+            n = len(before)
+            for p in range(n + 1):
+                for twin_of in (p, p - 1):
+                    if not 0 <= twin_of < n:
+                        continue
+                    twin = {**before[twin_of], "id": 99999}
+                    after = [dict(w) for w in before[:p]] + [twin] + [dict(w) for w in before[p:]]
+                    true_map = {}
+                    for i, w in enumerate(after, 1):
+                        if w is not twin and w["seq"] != i:
+                            true_map[w["seq"]] = i
+                        w["seq"] = i
+                    entry = {"submission_id": 900, "type": "waypoint-enrichment",
+                             "waypoints": [p + 1], "inserted": [p + 1]}
+                    if true_map:
+                        entry["renumbered"] = {str(o): v for o, v in true_map.items()}
+                    bundle = {**b, "waypoints": after,
+                              "provenance": A.normalize_provenance(b.get("provenance")) + [entry]}
+                    want = ({"old_to_new": true_map, "submission_ids": [900]} if true_map
+                            else {"old_to_new": {}, "submission_ids": []})
+                    got = A.pending_renumbering(self.rows(before), bundle)
+                    if got != want:
+                        wrong.append((f.name, p, twin_of, got))
+                    if A.pending_renumbering(self.rows(after), bundle) != {"old_to_new": {}, "submission_ids": []}:
+                        wrong.append((f.name, p, twin_of, "reload moved something"))
+                    checked += 1
+        self.assertGreater(checked, 900)
+        self.assertEqual(wrong, [], f"{len(wrong)} wrong of {checked}: {wrong[:5]}")
+
+    def test_two_numberings_that_both_fit_are_refused_as_ambiguous(self):
+        # Two renumbering entries from before `inserted` existed leave the
+        # counts unknown; with indistinguishable stops both earlier numberings
+        # fit the rows, and nothing tells them apart.
+        wps = [{"seq": i, "place_historical": "Brest", "latitude": 1.0, "longitude": 1.0}
+               for i in range(1, 5)]
+        bundle = {"waypoints": wps, "provenance": [
+            {"submission_id": 900, "type": "waypoint-enrichment", "renumbered": {"2": 3}},
+            {"submission_id": 901, "type": "waypoint-enrichment", "renumbered": {"3": 4}}]}
+        got = A.pending_renumbering(self.rows(wps[:2]), bundle)
+        self.assertIn(A.AMBIGUOUS, got)
 
 
 if __name__ == "__main__":

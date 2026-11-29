@@ -5,7 +5,7 @@ import { CARTA_VERSION } from "@/lib/carta";
 import { type Bearer, type Scope, insufficientScope, unauthorized, verifyBearer } from "@/lib/oauth";
 import { createAgentAccount, ensureAgentForConnection } from "@/lib/agentIdentity";
 import { getVoyageBundle, knownVoyages, pickRandomVoyageSlug } from "@/lib/data";
-import { allPlaces } from "@/lib/gazetteer";
+import { allPlaces, stopForVisit } from "@/lib/gazetteer";
 import { stageNow } from "@/lib/waypointRenumbering";
 import { searchIndex, rank, normalize as norm } from "@/lib/search-index";
 import { evidenceBasisOf, evidenceCopy } from "@/lib/evidence";
@@ -1668,17 +1668,20 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       const visited = await Promise.all(hit.visits.map(async (v) => {
         const entry = ATLAS.find((a) => a.slug === v.voyage);
         let excerpt: string | null = null, citation: string | null = null;
+        let stage = v.seq;
         try {
           const b = await getVoyageBundle(v.voyage);
-          const w = (b.waypoints as any[]).find((x) => x.seq === v.seq);
+          // checked by name: the visit's seq can be one renumbering ahead of the rows
+          const w = stopForVisit(b.waypoints as any[], v);
           excerpt = w?.diary_excerpt ?? null;
           citation = w?.diary_source_citation ?? null;
+          if (w) stage = w.seq;
         } catch { /* a gazetteer entry can outlive a bundle; the visit still stands */ }
         return {
           voyage: v.voyage, navigator: entry?.navigator ?? v.voyage, years: entry?.years,
-          called_it: v.called_it ?? undefined, stage: v.seq, confidence: v.confidence,
+          called_it: v.called_it ?? undefined, stage, confidence: v.confidence,
           excerpt, citation,
-          url: `https://www.terraveler.com${voyageLogPath(v.voyage)}#stage-${v.seq}`,
+          url: `https://www.terraveler.com${voyageLogPath(v.voyage)}#stage-${stage}`,
         };
       }));
 

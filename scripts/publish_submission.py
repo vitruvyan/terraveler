@@ -844,6 +844,11 @@ def publish_waypoint_enrichment(args, row: dict, meta: dict, spans: dict, proven
     print(f"  2. review the diff and commit: publication is a reviewable change, not a side effect")
     print(f"  3. python3 scripts/load_bundles.py --voyage {target_slug}   — put it in Postgres too: "
           f"rows, (voyage, seq) pointers and the renumbering ledger move in one transaction")
+    if merge.renumbered:
+        print(f"\n  ⚠ THIS VOYAGE WAS RENUMBERED. Run step 3 RIGHT AFTER the commit deploys: until then "
+              f"the site's stops (Postgres) are in the old numbering and the bundle, gazetteer and "
+              f"attribution in the new. Gazetteer joins and attribution check the stop by name, so "
+              f"nothing attaches to the wrong stop meanwhile — places are simply not shown.\n")
     print(f"  4. python3 scripts/build_world_events.py --voyage {target_slug}   — its position list "
           f"gains the new stops")
 
