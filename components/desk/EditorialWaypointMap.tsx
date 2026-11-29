@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { basemapStyle, collapseAttributionOnPhone } from "@/lib/basemaps";
+import { unwrapLongitudes } from "@/lib/route-geometry";
 import type { EditorialPreviewWaypoint } from "@/lib/editorialPreview";
 
 export default function EditorialWaypointMap({ waypoints }: { waypoints: EditorialPreviewWaypoint[] }) {
@@ -20,7 +21,9 @@ export default function EditorialWaypointMap({ waypoints }: { waypoints: Editori
       map.on("load", () => {
         if (!map || cancelled) return;
         collapseAttributionOnPhone(containerRef.current);
-        const coordinates = waypoints.map(waypoint => [waypoint.longitude, waypoint.latitude] as [number, number]);
+        // Unwrapped across the antimeridian so lines, markers and bounds all take the short way.
+        const lngs = unwrapLongitudes(waypoints.map(waypoint => waypoint.longitude));
+        const coordinates = waypoints.map((waypoint, i) => [lngs[i], waypoint.latitude] as [number, number]);
         if (coordinates.length > 1) {
           map.addSource("preview-route", { type: "geojson", data: { type: "Feature", properties: {},
             geometry: { type: "LineString", coordinates } } });
@@ -29,8 +32,8 @@ export default function EditorialWaypointMap({ waypoints }: { waypoints: Editori
             paint: { "line-color": routeColor, "line-width": 2, "line-dasharray": [2, 2] } });
         }
         const bounds = new gl.LngLatBounds();
-        for (const waypoint of waypoints) {
-          const coordinate: [number, number] = [waypoint.longitude, waypoint.latitude];
+        for (const [i, waypoint] of waypoints.entries()) {
+          const coordinate = coordinates[i];
           bounds.extend(coordinate);
           const marker = document.createElement("button");
           marker.type = "button";
