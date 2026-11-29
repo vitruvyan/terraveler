@@ -15,6 +15,7 @@ import ContributePanel from "@/components/ContributePanel";
 import { voyageLogPath } from "@/lib/voyages";
 import AtlasBrowser from "@/components/AtlasBrowser";
 import { OTHER_COLOR, empireColorExpression, epochFor } from "@/lib/historical-maps";
+import { unwrapLngFrom } from "@/lib/route-geometry";
 import { basemapStyle, bodyBlurb, TILE_ATTRIBUTION, collapseAttributionOnPhone } from "@/lib/basemaps";
 import {
   DAY,
@@ -67,11 +68,7 @@ function toMotionLeg(l: Leg): MotionLeg<Waypoint> {
 // continuity — identical logic to the pre-extraction inline version.
 function buildLegs(waypoints: Waypoint[]): Leg[] {
   return buildMotionLegs(waypoints, (wp, prevLng) => {
-    let lng = wp.longitude;
-    if (prevLng !== null) {
-      while (lng - prevLng > 180) lng -= 360;
-      while (lng - prevLng < -180) lng += 360;
-    }
+    const lng = prevLng === null ? wp.longitude : unwrapLngFrom(wp.longitude, prevLng);
     return { x: lng, y: wp.latitude };
   }).map(toLeg);
 }
