@@ -286,6 +286,25 @@ def _run_git(repo_root: Path, *args: str) -> str:
     return result.stdout.strip()
 
 
+# Jenkins' pr-head check on a content-only change takes a few minutes.
+CHECKS_TIMEOUT_SECONDS = 1800
+
+
+def _run_gh(repo_root: Path, *args: str, timeout: int = 120) -> str:
+    """The GitHub CLI, from the publish checkout only (same guard as
+    _run_git)."""
+    if _is_live_checkout(Path(repo_root)):
+        raise RuntimeError(f"refusing gh {' '.join(args[:2])}: {repo_root} is the live checkout")
+    try:
+        result = subprocess.run(["gh", *args], cwd=repo_root, capture_output=True, text=True,
+                                check=False, timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f"gh {' '.join(args[:2])} timed out after {timeout}s") from exc
+    if result.returncode != 0:
+        raise RuntimeError(f"gh {' '.join(args[:2])} failed: {(result.stderr or result.stdout).strip()[-500:]}")
+    return result.stdout.strip()
+
+
 def _refused(state: State, now, decision: str, what: str, reason: str, evidence: dict) -> State:
     """A refusal is a Rejection (why) AND a Decision (which the graph routes on).
     Either alone is not enough: the Rejection does not stop a run, the Decision
@@ -1113,15 +1132,38 @@ def make_nodes(cfg: PublishConfig) -> dict:
             message = f"feat(atlas): publish {target_voyage}\n\nvia the Publisher (orchestration/publish.py)"
         _run_git(root, "commit", "-m", message)
         sha = _run_git(root, "rev-parse", "HEAD")
-        # The bug this line exists to not repeat: a bare `git push` sends the
-        # CURRENT branch to its own upstream. Publishing from anywhere but
-        # `main` landed on a Vercel Preview while still reporting success.
-        # Target `main` explicitly, from whatever branch this happens to run on.
-        _run_git(root, "push", "origin", "HEAD:main")
+        # main is protected: it takes no direct push, only a merged pull
+        # request whose required checks passed. So the publication travels
+        # as one: push the commit to its own branch (never a bare `git push`,
+        # never a force), open the PR against main, wait for the required
+        # checks, merge with a merge commit — the content commit and its
+        # trailers land on main unchanged, which is what prepare_clone's
+        # idempotency check greps for. A failed check raises: nothing reaches
+        # main, the database is untouched, and the PR stays open for the
+        # editor to read.
+        stamp = re.sub(r"[^0-9A-Za-z]", "", str(state.fact("run_id") or sha[:12]))[-20:]
+        branch = f"publish/submission-{sid}-{stamp}"
+        _run_git(root, "push", "origin", f"HEAD:refs/heads/{branch}")
+        pr_url = _run_gh(root, "pr", "create", "--base", "main", "--head", branch,
+                         "--title", message.splitlines()[0],
+                         "--body", message + "\n\nOpened by the Publisher; merged automatically "
+                                             "once the required checks pass.")
+        pr = pr_url.strip().rstrip("/").rsplit("/", 1)[-1]
+        try:
+            _run_gh(root, "pr", "checks", pr, "--watch", "--required", "--fail-fast", "-i", "20",
+                    timeout=CHECKS_TIMEOUT_SECONDS)
+        except RuntimeError as exc:
+            raise RuntimeError(f"required checks did not pass on {pr_url} — nothing merged, the "
+                               f"database is untouched; close that PR before a rerun. {exc}") from exc
+        _run_gh(root, "pr", "merge", pr, "--merge", "--match-head-commit", sha)
+        try:
+            _run_gh(root, "api", "-X", "DELETE", f"repos/{{owner}}/{{repo}}/git/refs/heads/{branch}")
+        except RuntimeError:
+            pass                                      # a leftover branch is harmless
 
         ctx.record_effect(EffectDescriptor(
             effect_class=RECORDED,
-            description=f"committed {sha[:8]} and pushed origin HEAD:main"))
+            description=f"committed {sha[:8]}, merged into main via {pr_url}"))
         return (state
                 .with_fact(Fact("commit_sha", sha, "commit_push", now))
                 .with_fact(Fact("pushed", True, "commit_push", now)))

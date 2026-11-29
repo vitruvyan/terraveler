@@ -9,8 +9,8 @@ type Report = {
   dropped: Dropped[]; gate_failures: string[];
 };
 type Outcome = { status?: "dry-run" | "created" | "duplicate"; report?: Report | null; submission_id?: number | null; warning?: string; error?: string; code?: string };
-const VERDICTS: Record<string, string> = { "ready-for-editor": "Revisione degli agenti completata, nessun rilievo", "changes-requested": "I revisori hanno chiesto modifiche", blocked: "I revisori hanno segnalato un blocco" };
-const KINDS: Record<string, string> = { waypoint: "Tappa", paragraph: "Paragrafo", reference: "Fonte", plate: "Tavola" };
+const VERDICTS: Record<string, string> = { "ready-for-editor": "Agent review complete, no issues", "changes-requested": "The reviewers requested changes", blocked: "The reviewers flagged a blocker" };
+const KINDS: Record<string, string> = { waypoint: "Stop", paragraph: "Paragraph", reference: "Source", plate: "Plate" };
 
 export default function DossierCompiler({ topicId, resultId }: { topicId: number; resultId: number }) {
   const [busy, setBusy] = useState(false);
@@ -23,9 +23,9 @@ export default function DossierCompiler({ topicId, resultId }: { topicId: number
       const response = await fetch("/api/desk/projects/compile", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ topic_id: topicId, result_id: resultId, confirm, acknowledge_review: ack }) });
       const data: Outcome = await response.json();
-      if (!response.ok) { setOut(data.report ? data : null); throw new Error(data.error || "Operazione non riuscita. Riprova."); }
+      if (!response.ok) { setOut(data.report ? data : null); throw new Error(data.error || "That did not work. Try again."); }
       setOut(data);
-    } catch (e) { setError(e instanceof Error ? e.message : "Il compilatore non è raggiungibile. Riprova."); }
+    } catch (e) { setError(e instanceof Error ? e.message : "The compiler could not be reached. Try again."); }
     finally { setBusy(false); }
   }
   const report = out?.report ?? null;
@@ -33,27 +33,27 @@ export default function DossierCompiler({ topicId, resultId }: { topicId: number
   const needsAck = report !== null && verdict !== "ready-for-editor";
   const done = out?.status === "created" || out?.status === "duplicate";
   return <section className="preview-compile" id="dossier-compile" aria-labelledby="compile-title">
-    <h2 id="compile-title">Pubblicazione nel viaggio</h2>
-    <p>Il dossier diventa un contributo di arricchimento per un viaggio già in atlante. Non viene pubblicato nulla: il contributo entra nella coda di revisione e resta in attesa della tua approvazione. Ogni fonte è verificata sulla consultazione governata; nessun testo è generato.</p>
-    <button className="desk-btn" type="button" disabled={busy} onClick={() => { setOut(null); setAck(false); void call(false); }}>{busy && !report ? "Verifica in corso…" : "Prepara contributo per la pubblicazione"}</button>
+    <h2 id="compile-title">Publish into the voyage</h2>
+    <p>The dossier becomes an enrichment contribution to a voyage already in the atlas. Nothing is published yet: the contribution joins the review queue and waits for your approval. Every source is checked against its governed consultation; no text is generated.</p>
+    <button className="desk-btn" type="button" disabled={busy} onClick={() => { setOut(null); setAck(false); void call(false); }}>{busy && !report ? "Checking…" : "Prepare contribution for publication"}</button>
     {error && <p role="alert">{error}</p>}
     {report && <div className="preview-compile-report" role="status">
-      <p className="preview-citations">Viaggio di destinazione · {report.target_voyage}</p>
+      <p className="preview-citations">Target voyage · {report.target_voyage}</p>
       {report.gate_failures.length > 0
-        ? <><p><strong>Il contributo non può essere creato.</strong></p><ul>{report.gate_failures.map((f, i) => <li key={i}>{f}</li>)}</ul></>
-        : <p>Entrano nel contributo: {report.included.waypoints} tappe, {report.included.paragraphs} paragrafi, {report.included.references} fonti, {report.included.plates} tavole.</p>}
+        ? <><p><strong>The contribution cannot be created.</strong></p><ul>{report.gate_failures.map((f, i) => <li key={i}>{f}</li>)}</ul></>
+        : <p>Included: {report.included.waypoints} stops, {report.included.paragraphs} paragraphs, {report.included.references} sources, {report.included.plates} plates.</p>}
       {report.stops.length > 0 && <ol className="preview-compile-stops">{report.stops.map(s => <li key={s.seq}><span>{s.seq}. {s.place}</span> <span className="preview-citations">{s.arrival_date} · {s.source}</span></li>)}</ol>}
-      <p>Il Publisher inserirà queste tappe in ordine cronologico nel viaggio esistente e rinumererà le tappe successive.</p>
-      {report.dropped.length > 0 && <><h3>Esclusi ({report.dropped.length})</h3><ul>{report.dropped.map((d, i) => <li key={i}><span className="preview-citations">{KINDS[d.kind] ?? d.kind} · {d.id}</span> {d.reason}</li>)}</ul></>}
-      <h3>Verdetto dei revisori</h3>
-      <p>{verdict ? `${VERDICTS[verdict] ?? verdict}.` : "Nessuna revisione completata registrata per questa versione."} Non è un’autorizzazione alla pubblicazione.</p>
-      {report.review_issues.length > 0 && <details><summary>Rilievi dei revisori ({report.review_issues.length})</summary><ul>{report.review_issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul></details>}
+      <p>The Publisher will insert these stops into the existing voyage in chronological order and renumber the stops that follow.</p>
+      {report.dropped.length > 0 && <><h3>Left out ({report.dropped.length})</h3><ul>{report.dropped.map((d, i) => <li key={i}><span className="preview-citations">{KINDS[d.kind] ?? d.kind} · {d.id}</span> {d.reason}</li>)}</ul></>}
+      <h3>Reviewers’ verdict</h3>
+      <p>{verdict ? `${VERDICTS[verdict] ?? verdict}.` : "No completed review is recorded for this version."} This is not an authorization to publish.</p>
+      {report.review_issues.length > 0 && <details><summary>Reviewers’ issues ({report.review_issues.length})</summary><ul>{report.review_issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul></details>}
       {report.gate_failures.length === 0 && !done && <>
-        {needsAck && <label className="preview-compile-ack"><input type="checkbox" checked={ack} disabled={busy} onChange={e => setAck(e.target.checked)} /> Ho letto i rilievi dei revisori e voglio creare il contributo comunque.</label>}
-        <button className="desk-btn desk-btn-primary" type="button" disabled={busy || (needsAck && !ack)} onClick={() => void call(true)}>{busy ? "Creazione in corso…" : "Crea contributo"}</button>
+        {needsAck && <label className="preview-compile-ack"><input type="checkbox" checked={ack} disabled={busy} onChange={e => setAck(e.target.checked)} /> I have read the reviewers’ issues and want to create the contribution anyway.</label>}
+        <button className="desk-btn desk-btn-primary" type="button" disabled={busy || (needsAck && !ack)} onClick={() => void call(true)}>{busy ? "Creating…" : "Create contribution"}</button>
       </>}
     </div>}
-    {done && out?.submission_id && <p role="status">{out.status === "duplicate" ? "Esiste già un contributo identico" : "Contributo creato"}: n. {out.submission_id}. <a href="/desk?tab=submissions&sub=needs_verdict">Apri la coda dei contributi</a> per approvarlo.</p>}
+    {done && out?.submission_id && <p role="status">{out.status === "duplicate" ? "An identical contribution already exists" : "Contribution created"}: #{out.submission_id}. <a href="/desk?tab=submissions&sub=needs_verdict">Open the submissions queue</a> to approve it.</p>}
     {done && out?.warning && <p role="alert">{out.warning}</p>}
   </section>;
 }

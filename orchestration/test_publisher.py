@@ -145,7 +145,11 @@ class CommitPushTargetsMainExplicitly(unittest.TestCase):
 
     def test_push_is_origin_head_colon_main_not_a_bare_push(self):
         source = (ROOT / "orchestration" / "motus" / "nodes" / "publisher.py").read_text()
-        self.assertIn('_run_git(root, "push", "origin", "HEAD:main")', source)
+        # main is protected: the push names its own branch, and main is only
+        # ever reached by merging the PR.
+        self.assertIn('_run_git(root, "push", "origin", f"HEAD:refs/heads/{branch}")', source)
+        self.assertIn('"pr", "merge", pr, "--merge", "--match-head-commit", sha', source)
+        self.assertNotIn('"--force"', source)
         self.assertNotRegex(source, r'_run_git\(root,\s*"push"\)\s*$',
                             "a bare `git push` with no explicit refspec must never reappear")
 
@@ -264,7 +268,8 @@ def _scratch_repo(parent: Path) -> Path:
 
 def _git_writes(git_calls) -> list:
     """The git calls that change what is published (add/commit/push)."""
-    return [c for c in git_calls if c[1] and c[1][0] in ("add", "commit", "push")]
+    return [c for c in git_calls if c[1] and (c[1][0] in ("add", "commit", "push")
+                                               or c[1][:2] == ("gh", "pr"))]
 
 
 def _tree(repo: Path) -> dict:
@@ -289,11 +294,15 @@ def _sandbox(db: FakeDb):
     P.psycopg2.connect = lambda **kw: _Conn(db)
     P._run_git = lambda root, *a: git_calls.append((str(root), a)) or (
         db.git_log if a and a[0] == "log" else "deadbeef")
+    real_gh = P._run_gh
+    P._run_gh = lambda root, *a, **kw: git_calls.append((str(root), ("gh",) + a)) or (
+        "https://github.com/o/r/pull/7" if a[:2] == ("pr", "create") else "")
     P.make_nodes = make_nodes
     try:
         yield git_calls, nodes_run
     finally:
         P.psycopg2.connect, P._run_git, P.make_nodes = real_connect, real_git, real_make
+        P._run_gh = real_gh
 
 
 class RefusalsEndTheRun(unittest.TestCase):
@@ -455,6 +464,17 @@ class AtlasEntryIsComplete(unittest.TestCase):
     """F3: the entry the node writes must satisfy `AtlasEntry` or the Vercel
     build breaks on the first real publish."""
 
+    def assertPublishedViaPr(self, git_calls):
+        calls = [c[1] for c in git_calls]
+        push = [c for c in calls if c[0] == "push"]
+        self.assertEqual(len(push), 1)
+        self.assertEqual(push[0][:2], ("push", "origin"))
+        self.assertTrue(push[0][2].startswith("HEAD:refs/heads/publish/submission-1-"), push[0])
+        verbs = [c[:3] for c in calls if c[0] == "gh"]
+        self.assertEqual([v[1:3] for v in verbs[:3]], [("pr", "create"), ("pr", "checks"), ("pr", "merge")])
+        merge = next(c for c in calls if c[:3] == ("gh", "pr", "merge"))
+        self.assertIn("--match-head-commit", merge)
+
     def _required_keys(self):
         ts = (ROOT / "lib" / "voyages.ts").read_text(encoding="utf-8")
         body = re.search(r"export interface AtlasEntry \{(.*?)\n\}", ts, re.S).group(1)
@@ -477,7 +497,7 @@ class AtlasEntryIsComplete(unittest.TestCase):
                                  (ROOT / "lib" / "voyageIllustrations.ts").read_text(), re.S).group(1)
             written = re.search(r'visualProfile: "([^"]+)"', entry).group(1)
             self.assertIn(f'"{written}"', profiles)
-            self.assertEqual(git_calls[-1][1], ("push", "origin", "HEAD:main"))
+            self.assertPublishedViaPr(git_calls)
             self.assertTrue(all(root == str(repo) for root, _ in git_calls))
 
 
@@ -1003,7 +1023,7 @@ class EnrichmentThroughTheGraph(unittest.TestCase):
             for trailer in ("Submission-Id: 1", "Publisher-Verdict: 1", "Payload-Sha256: pin-1",
                             "Motus-Run-Id: test-enrich"):
                 self.assertIn(trailer, msg)
-            self.assertEqual(git_calls[-1][1][:3], ("push", "origin", "HEAD:main"))
+            AtlasEntryIsComplete.assertPublishedViaPr(self, git_calls)
             rows = _rows(table)
             self.assertEqual([r["place_historical"] for r in rows], names)
             self.assertEqual(table["editorial_gaps"][0]["context_waypoint_seq"], 13)
@@ -1135,6 +1155,27 @@ class EnrichmentThroughTheGraph(unittest.TestCase):
         emitted = set(_re.findall(r'Note\(\s*"([a-z_]+)"', src))
         self.assertTrue(emitted)
         self.assertLessEqual(emitted, set(A.MERGE_NOTE_NAMES))
+
+    def test_failed_required_checks_merge_nothing_and_leave_the_database_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, table = _enrich_repo(Path(tmp)), self._table()
+            rows_before = copy.deepcopy(table["waypoints"])
+            db = _enrich_db()
+            with _enrich_sandbox(db, table) as (git_calls, nodes_run, rag):
+                stub = P._run_gh
+
+                def gh(root, *a, **kw):
+                    if a[:2] == ("pr", "checks"):
+                        git_calls.append((str(root), ("gh",) + a))
+                        raise RuntimeError("gh pr checks failed: jenkins red")
+                    return stub(root, *a, **kw)
+                P._run_gh = gh
+                with self.assertRaises(NodeFailed):
+                    P.run_publish(P.PublishConfig(pg={}, carta="0.7", repo_root=repo), 1, run_id="t")
+            self.assertFalse(any(c[1][:3] == ("gh", "pr", "merge") for c in git_calls))
+            self.assertEqual(table["waypoints"], rows_before)
+            self.assertEqual(table["ledger"], [])
+            self.assertFalse(any("insert into audit_log" in q for q in db.sql))
 
     def test_meta_type_must_match_the_submission_type(self):
         payload = _laperouse_enrichment()
