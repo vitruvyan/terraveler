@@ -20,13 +20,17 @@ CURRENT branch to its own upstream — publishing from any branch other than
 "pushed": true. Fixed here by pushing explicitly to `origin HEAD:main`,
 never the ambient branch.
 
-Scope, deliberately narrow for this rebuild: `new-voyage` submissions only
-— the type every real historical `feat(atlas): publish <slug>` commit
-handled. `content-suggestion` (an edit to an already-published waypoint)
-and `idea` (a proposal, not content) are real and valuable but are a
-different shape of write than "assemble one whole new voyage bundle";
-extending this graph to them is future work, not a gap silently swallowed
-here — `load_approved` refuses any other type by name.
+Scope: `new-voyage` and `waypoint-enrichment` submissions. A
+`waypoint-enrichment` adds stops (and optionally references, an editorial
+and plates) to a voyage that is already published: its waypoints are MERGED
+into the existing bundle in chronological order and later stops renumbered
+(publisher_assembly.assemble_enrich), the bundle and data/gazetteer.json are
+committed, and only after the push are the voyage's Postgres rows rewritten —
+rows, (voyage, seq) pointers and the renumbering ledger in one transaction
+(waypoint_store). The same rewrite is tried first in a transaction that is
+rolled back, so a database that would refuse it refuses the run before any
+file is written or pushed. `content-suggestion` and `idea` are a different
+shape of write; `load_approved` refuses any other type by name.
 
 Also deliberately not attempted here: image matching (`_match_images` in
 the lost version, matching `rag_docs` images to a waypoint's place name).
@@ -70,7 +74,7 @@ LIVE_CHECKOUT = Path("/home/caravaggio/terraveler")
 REPO_ROOT_ENV = "TERRAVELER_PUBLISH_REPO"
 # Leading letter: the slug becomes a JS identifier in lib/data.ts.
 SLUG_RE = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
-PUBLISHABLE_TYPES = ("new-voyage",)
+PUBLISHABLE_TYPES = ("new-voyage", "waypoint-enrichment")
 # The note printed beside a quotation whose licence could not be read as open
 # (the Curator's default profile, ingest/licence.py). Kept identical to
 # scripts/publish_submission.py::RIGHTS_NOTE by a test.
@@ -103,29 +107,46 @@ APPROVING_ACTORS = ("editor-in-chief",)
 SPEC = GraphSpec.from_dict({
     "schema_version": "1.0.0",
     "name": "terraveler-publisher",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "entry": "load_approved",
+    # update_atlas -> commit_push -> update_atlas is a cycle in the graph's
+    # shape only: `mode` is decided once, in load_approved, so a run takes
+    # one of the two edges out of each, never both. The limit is the safety
+    # net R11 asks for, well above the longest real path (10 nodes).
+    "max_transitions": 20,
     "nodes": [
         {"name": "load_approved", "effect_class": "recorded_effect",
          "reads_declared": ["submission_id"],
-         "writes_declared": ["sub_type", "target_voyage", "payload", "queue"]},
+         "writes_declared": ["sub_type", "target_voyage", "payload", "queue", "mode"]},
         {"name": "guard_verdict", "effect_class": "recorded_effect",
          "reads_declared": ["submission_id"],
-         "writes_declared": ["verdict_ok", "authorization"]},
+         "writes_declared": ["verdict_ok", "verdict", "payload_sha256", "authorization"]},
+        {"name": "prepare_clone", "effect_class": "recorded_effect",
+         "reads_declared": ["submission_id"],
+         "writes_declared": ["base_sha", "clone"]},
         {"name": "assemble_bundle", "effect_class": "recorded_effect",
-         "reads_declared": ["submission_id", "payload", "target_voyage"],
-         "writes_declared": ["bundle", "atlas_entry", "assembly"]},
+         "reads_declared": ["mode", "submission_id", "payload", "target_voyage", "verdict",
+                            "payload_sha256", "run_id", "base_sha"],
+         "writes_declared": ["bundle", "atlas_entry", "data_file", "original_bundle_text",
+                             "gazetteer", "merge", "assembly",
+                             # the merge's own observations, one Decision each
+                             *A.MERGE_NOTE_NAMES]},
         {"name": "write_bundle", "effect_class": "recorded_effect",
-         "reads_declared": ["target_voyage", "bundle", "atlas_entry"],
+         "reads_declared": ["mode", "target_voyage", "bundle", "atlas_entry", "data_file", "gazetteer"],
          "writes_declared": ["files_written", "write"]},
         {"name": "update_atlas", "effect_class": "recorded_effect",
-         "reads_declared": ["target_voyage", "bundle", "files_written", "atlas_entry"],
-         "writes_declared": ["navigator_id", "voyage_id", "atlas"]},
+         "reads_declared": ["mode", "target_voyage", "bundle", "files_written", "atlas_entry"],
+         "writes_declared": ["navigator_id", "voyage_id", "rewrite", "atlas"]},
         {"name": "commit_push", "effect_class": "recorded_effect",
-         "reads_declared": ["target_voyage", "files_written"],
+         "reads_declared": ["mode", "target_voyage", "files_written", "submission_id", "verdict",
+                            "merge", "payload_sha256", "run_id"],
          "writes_declared": ["commit_sha", "pushed"]},
+        {"name": "index_rag", "effect_class": "recorded_effect",
+         "reads_declared": ["target_voyage", "bundle"],
+         "writes_declared": ["indexed"]},
         {"name": "record_published", "effect_class": "recorded_effect",
-         "reads_declared": ["submission_id", "target_voyage", "commit_sha"],
+         "reads_declared": ["submission_id", "target_voyage", "commit_sha", "mode", "atlas",
+                            "merge", "rewrite", "indexed", "data_file"],
          "writes_declared": ["published", "outcome"]},
         # A refused submission ends here. Pure and effect-free on purpose.
         {"name": "refuse", "effect_class": "pure",
@@ -140,18 +161,33 @@ SPEC = GraphSpec.from_dict({
                           "map": {"loaded": "guard_verdict", "refused": "refuse"},
                           "default": "refuse"},
         "guard_verdict": {"kind": "route", "on": "authorization",
-                          "map": {"granted": "assemble_bundle", "refused": "refuse"},
+                          "map": {"granted": "prepare_clone", "refused": "refuse"},
+                          "default": "refuse"},
+        "prepare_clone": {"kind": "route", "on": "clone",
+                          "map": {"ready": "assemble_bundle", "refused": "refuse"},
                           "default": "refuse"},
         "assemble_bundle": {"kind": "route", "on": "assembly",
                             "map": {"ok": "write_bundle", "refused": "refuse"},
                             "default": "refuse"},
+        # create: files -> Postgres -> git (the order the first publishes used).
+        # enrich: files -> git -> Postgres. The read path is DB-first, so an
+        # enrichment's renumbering reaches the site only once its bundle is in
+        # git; the rewrite was already tried (and rolled back) in
+        # assemble_bundle, so the database refusing it after the push is not
+        # expected — and if it happens anyway the publication is recorded with
+        # the projection pending, never silently dropped.
         "write_bundle": {"kind": "route", "on": "write",
-                         "map": {"written": "update_atlas", "refused": "refuse"},
+                         "map": {"written": "update_atlas", "written-enrich": "commit_push",
+                                 "refused": "refuse"},
                          "default": "refuse"},
         "update_atlas": {"kind": "route", "on": "atlas",
-                         "map": {"updated": "commit_push", "refused": "refuse"},
+                         "map": {"updated": "commit_push", "projected": "index_rag",
+                                 "pending": "record_published", "refused": "refuse"},
                          "default": "refuse"},
-        "commit_push": {"kind": "next", "to": "record_published"},
+        "commit_push": {"kind": "route", "on": "mode",
+                        "map": {"create": "record_published", "enrich": "update_atlas"},
+                        "default": "record_published"},
+        "index_rag": {"kind": "next", "to": "record_published"},
         "record_published": {"kind": "terminal"},
         "refuse": {"kind": "terminal"},
     },
@@ -166,6 +202,11 @@ class PublishConfig:
     # Explicit configuration, never derived from __file__. None means "read
     # TERRAVELER_PUBLISH_REPO"; a real run with neither is refused.
     repo_root: Path | None = None
+    # Preview: the editor's "what would this do" before approving. Accepts a
+    # submission that is still awaiting the verdict and skips the
+    # authorization — so it is only ever allowed with dry_run (load_approved
+    # refuses the combination otherwise).
+    preview: bool = False
 
 
 def _common_git_dir(path: Path) -> Path | None:
@@ -322,11 +363,90 @@ def rewrite_waypoints(cur, voyage_id: int, slug: str, bundle: dict) -> dict:
     return WS.rewrite_voyage_waypoints(cur, voyage_id, slug, bundle, applied_by="publisher")
 
 
+GAZETTEER_REL = "data/gazetteer.json"
+
+
+def _jsonable(value):
+    """Facts are canonical JSON: map keys must be strings (a renumbering is
+    {old seq: new seq} with int keys in Python)."""
+    if isinstance(value, dict):
+        return {str(k): _jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value]
+    return value
+
+
+def resolve_data_file(root: Path, slug: str) -> tuple[str | None, str | None]:
+    """(relative path of the bundle that holds voyage `slug`, None) or
+    (None, why). The filename is not the slug (data/bougainville.json holds
+    boudeuse-1766): lib/data.ts's LOCAL map is read as a lead and the file's
+    own voyage.slug must agree; without a lead, exactly one data/*.json may
+    claim the slug. Same rule as scripts/publish_submission.py."""
+    lib = root / "lib" / "data.ts"
+    lead = None
+    if lib.exists():
+        text = lib.read_text(encoding="utf-8")
+        name_to_file = dict(re.findall(r'import\s+(\w+)\s+from\s+"@/data/([\w.-]+)\.json";', text))
+        block = re.search(r"const LOCAL:[^=]*=\s*\{(.*?)\n\};", text, re.S)
+        slug_to_name = dict(re.findall(r'"([\w-]+)":\s*(\w+),', block.group(1))) if block else {}
+        name = slug_to_name.get(slug)
+        if name in name_to_file:
+            lead = f"data/{name_to_file[name]}.json"
+    candidates = [lead] if lead else [
+        str(f.relative_to(root)) for f in sorted((root / "data").glob("*.json"))]
+    found = []
+    for rel in candidates:
+        try:
+            doc = json.loads((root / rel).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(doc, dict) and (doc.get("voyage") or {}).get("slug") == slug:
+            found.append(rel)
+    if len(found) == 1:
+        return found[0], None
+    if not found:
+        return None, (f"no data/*.json holds voyage {slug!r}"
+                      + (f" ({lead} is LOCAL's lead but its voyage.slug differs)" if lead else ""))
+    return None, f"{len(found)} bundles claim voyage {slug!r} ({found}); refusing to guess"
+
+
+def _preflight_rewrite(cfg: "PublishConfig", slug: str, bundle: dict) -> tuple[dict | None, str | None]:
+    """Try the voyage's row rewrite and roll it back: (what it would do, None)
+    or (None, why the database would refuse it). Nothing is committed — the
+    transaction is rolled back on every path, and closing the connection
+    would roll it back anyway."""
+    conn = None
+    try:
+        conn = psycopg2.connect(**cfg.pg)
+        with conn.cursor() as cur:
+            # Never wait long behind a concurrent load_bundles: a preflight
+            # that cannot take its locks quickly refuses instead.
+            cur.execute("set local lock_timeout = '5s'")
+            cur.execute("select id from voyages where slug = %s", (slug,))
+            row = cur.fetchone()
+            if not row:
+                return None, f"Postgres holds no voyage {slug!r} to enrich"
+            plan = WS.rewrite_voyage_waypoints(cur, row[0], slug, bundle, applied_by="publisher-preflight")
+        return plan, None
+    except (WaypointRewriteRefused, psycopg2.Error) as exc:
+        return None, str(exc)
+    finally:
+        if conn is not None:
+            try:
+                conn.rollback()
+            finally:
+                conn.close()
+
+
 def make_nodes(cfg: PublishConfig) -> dict:
 
     def load_approved(state: State, ctx) -> State:
         sid = state.fact("submission_id")
         now = ctx.now()
+        if cfg.preview and not cfg.dry_run:
+            return _refused(state, now, "queue", "preview with writes",
+                            "a preview skips the authorization, so it is only ever a dry run",
+                            {"submission_id": sid})
         root, why = resolve_repo_root(cfg)
         if root is None:
             return _refused(state, now, "queue", "publish from an unsafe repo root", why,
@@ -338,13 +458,20 @@ def make_nodes(cfg: PublishConfig) -> dict:
                     "select type, status, target_voyage, payload from submissions where id = %s",
                     (sid,))
                 row = cur.fetchone()
-                in_db = None
-                if row and row.get("type") == "new-voyage" and isinstance(row.get("target_voyage"), str):
-                    # A new voyage whose slug Postgres already holds is not new:
-                    # update_atlas would replace that voyage's rows. Refused
-                    # here, before any file is written.
+                in_db = published = None
+                if row and isinstance(row.get("target_voyage"), str):
+                    # new-voyage: a slug Postgres already holds is not new —
+                    # update_atlas would replace that voyage's rows. enrich:
+                    # the voyage must already be there. Both decided here,
+                    # before any file is written.
                     cur.execute("select id from voyages where slug = %s", (row["target_voyage"],))
                     in_db = cur.fetchone()
+                if row:
+                    # Idempotency: one publication per submission. A rerun
+                    # after a crash is the editor's call, not a silent repeat.
+                    cur.execute("select id from audit_log where submission_id = %s "
+                                "and action = 'publish' limit 1", (sid,))
+                    published = cur.fetchone()
         finally:
             conn.close()
 
@@ -355,7 +482,8 @@ def make_nodes(cfg: PublishConfig) -> dict:
         if not row:
             return _refused(state, now, "queue", "publish this submission",
                             f"submission #{sid} not found", {"submission_id": sid})
-        if row["status"] != "approved":
+        allowed = ("approved", "human-review") if cfg.preview else ("approved",)
+        if row["status"] not in allowed:
             return _refused(
                 state, now, "queue", "publish this submission",
                 f"submission #{sid} is '{row['status']}', not 'approved' — "
@@ -367,27 +495,56 @@ def make_nodes(cfg: PublishConfig) -> dict:
                 f"submission #{sid} is type '{row['type']}' — the Publisher handles "
                 f"{PUBLISHABLE_TYPES} only in this version",
                 {"submission_id": sid, "type": row["type"]})
+        if published:
+            return _refused(
+                state, now, "queue", "publish a submission twice",
+                f"submission #{sid} already has a 'publish' row in audit_log — one publication "
+                f"per submission; a correction is a new submission",
+                {"submission_id": sid})
         target = row["target_voyage"]
-        if in_db:
+        enrich = row["type"] == "waypoint-enrichment"
+        if not isinstance(target, str) or not SLUG_RE.match(target):
+            return _refused(
+                state, now, "queue", "publish without a clean target voyage",
+                f"submission #{sid} has target_voyage {target!r}: a "
+                f"{'published' if enrich else 'new'} voyage needs a lowercase-hyphenated slug, "
+                f"and nothing is written without one",
+                {"submission_id": sid, "target_voyage": target})
+        payload = row["payload"] if isinstance(row["payload"], dict) else {}
+        meta = payload.get("meta") if isinstance(payload.get("meta"), dict) else {}
+        if enrich:
+            if meta.get("type") != row["type"]:
+                return _refused(
+                    state, now, "queue", "publish a submission that disagrees with itself",
+                    f"submission #{sid} is a {row['type']} but payload.meta.type is "
+                    f"{meta.get('type')!r}", {"submission_id": sid})
+            if meta.get("target_voyage") not in (None, target):
+                return _refused(
+                    state, now, "queue", "publish a submission that disagrees with itself",
+                    f"submission #{sid}: target_voyage is {target!r} but payload.meta.target_voyage "
+                    f"is {meta.get('target_voyage')!r}; refusing rather than guessing which governs",
+                    {"submission_id": sid})
+            if not in_db:
+                return _refused(
+                    state, now, "queue", "enrich a voyage that is not published",
+                    f"submission #{sid} enriches {target!r}, but Postgres holds no such voyage",
+                    {"submission_id": sid, "target_voyage": target})
+        elif in_db:
             return _refused(
                 state, now, "queue", "publish a new voyage over an existing one",
                 f"submission #{sid} is a new-voyage for {target!r}, but Postgres already holds a "
                 f"voyage with that slug — the Publisher escalates a slug collision (§4.2), it "
                 f"never replaces a published voyage's rows",
                 {"submission_id": sid, "target_voyage": target})
-        if not isinstance(target, str) or not SLUG_RE.match(target):
-            return _refused(
-                state, now, "queue", "publish without a clean target voyage",
-                f"submission #{sid} has target_voyage {target!r}: a new voyage needs a "
-                f"lowercase-hyphenated slug, and nothing is written without one",
-                {"submission_id": sid, "target_voyage": target})
 
+        mode = "enrich" if enrich else "create"
         return (state
                 .with_fact(Fact("sub_type", row["type"], "load_approved", now))
-                .with_fact(Fact("target_voyage", row["target_voyage"], "load_approved", now))
+                .with_fact(Fact("target_voyage", target, "load_approved", now))
                 .with_fact(Fact("payload", row["payload"], "load_approved", now))
+                .with_decision(Decision("mode", mode, now, reason=f"type {row['type']}"))
                 .with_decision(Decision("queue", "loaded", now,
-                                        reason=f"#{sid} approved, type {row['type']}")))
+                                        reason=f"#{sid} {row['status']}, type {row['type']}")))
 
     def guard_verdict(state: State, ctx) -> State:
         sid = state.fact("submission_id")
@@ -399,30 +556,209 @@ def make_nodes(cfg: PublishConfig) -> dict:
                 # approve followed by a reject or a request for changes is no
                 # longer an authorization.
                 cur.execute(
-                    "select actor, verdict from audit_log where submission_id = %s "
+                    "select actor, verdict, subject_sha256, id, carta_version, created_at "
+                    "from audit_log where submission_id = %s "
                     "and action = 'verdict' order by id desc limit 1", (sid,))
                 latest = cur.fetchone()
-                approved = bool(latest and latest[1] == "approve"
-                                and latest[0] in APPROVING_ACTORS)
+                # The pin: the database's own fingerprint of payload + spans
+                # NOW. An approval covers the text that was approved
+                # (supabase/publisher_ledger.sql), not whatever the row holds
+                # later.
+                cur.execute("select submission_subject_sha256(%s)", (sid,))
+                current = cur.fetchone()
+                current_sha = current[0] if current else None
         finally:
             conn.close()
+
+        approved = bool(latest and latest[1] == "approve" and latest[0] in APPROVING_ACTORS)
+        pin = latest[2] if latest and len(latest) > 2 else None
+        verdict = None
+        if latest and len(latest) > 5:
+            verdict = {"audit_id": latest[3], "actor": latest[0], "carta_version": latest[4],
+                       "approved_at": latest[5].isoformat() if hasattr(latest[5], "isoformat") else latest[5]}
 
         ctx.record_effect(EffectDescriptor(
             effect_class=RECORDED,
             description=f"checked audit_log for an approve verdict on #{sid}: "
-                        f"{'present' if approved else 'ABSENT'}"))
+                        f"{'present' if approved else 'ABSENT'}; pin "
+                        f"{'matches' if pin and pin == current_sha else 'does not match'}"))
 
+        if cfg.preview:
+            return (state.with_fact(Fact("verdict_ok", False, "guard_verdict", now))
+                    .with_fact(Fact("verdict", verdict, "guard_verdict", now))
+                    .with_fact(Fact("payload_sha256", current_sha, "guard_verdict", now))
+                    .with_decision(Decision(
+                        "authorization", "granted", now,
+                        reason=f"PREVIEW: authorization not checked (it would be "
+                               f"{'present' if approved and pin == current_sha else 'ABSENT'}); "
+                               f"a dry run writes nothing")))
         if not approved:
             return _refused(
                 state, now, "authorization", "publish without a recorded approval",
                 f"the latest verdict on #{sid} is not an approve from {APPROVING_ACTORS} "
                 f"in audit_log — a status column alone is not §4.2's authorization",
                 {"submission_id": sid})
+        if not pin or pin != current_sha:
+            return _refused(
+                state, now, "authorization", "publish text that was not the text approved",
+                (f"the approve on #{sid} carries no payload pin (it predates the pin): re-approve "
+                 f"to publish" if not pin else
+                 f"#{sid} changed after its approval (payload or verified spans no longer hash to "
+                 f"the approve's pin): re-review and re-approve to publish"),
+                {"submission_id": sid, "pin": pin, "current": current_sha})
         return (state.with_fact(Fact("verdict_ok", True, "guard_verdict", now))
+                .with_fact(Fact("verdict", verdict, "guard_verdict", now))
+                .with_fact(Fact("payload_sha256", current_sha, "guard_verdict", now))
                 .with_decision(Decision("authorization", "granted", now,
-                                        reason=f"latest verdict on #{sid} is an approve")))
+                                        reason=f"latest verdict on #{sid} is an approve, pinned to "
+                                               f"the current payload")))
+
+    def prepare_clone(state: State, ctx) -> State:
+        """Put the publish checkout exactly at origin/main before anything is
+        read from it: the bundle an enrichment merges into must be the
+        published one, and a commit must never carry whatever an earlier
+        crashed run left behind. Only ever the configured publish checkout —
+        resolve_repo_root refuses the live one and every worktree of it."""
+        now = ctx.now()
+        root, why = resolve_repo_root(cfg)
+        if root is None:
+            return _refused(state, now, "clone", "prepare the publish checkout", why, {})
+        if cfg.dry_run:
+            ctx.record_effect(EffectDescriptor(
+                effect_class=RECORDED, description=f"DRY RUN: reading {root} as it stands"))
+            return (state.with_fact(Fact("base_sha", None, "prepare_clone", now))
+                    .with_decision(Decision("clone", "ready", now, reason="dry run")))
+        _run_git(root, "fetch", "origin", "main")
+        _run_git(root, "checkout", "--detach", "origin/main")
+        _run_git(root, "reset", "--hard", "origin/main")
+        _run_git(root, "clean", "-fd")
+        base = _run_git(root, "rev-parse", "HEAD")
+        sid = state.fact("submission_id")
+        # Idempotency beyond the ledger: a run that pushed and then died
+        # before writing its 'publish' row left a commit carrying this
+        # submission's trailer. Re-merging would push a second commit and a
+        # duplicate provenance entry; the editor records or retracts it.
+        already = _run_git(root, "log", "origin/main", "--format=%H",
+                           "--grep", f"^Submission-Id: {sid}$")
+        if already.strip():
+            sha = already.split()[0]
+            return _refused(
+                state, now, "clone", "publish a submission twice",
+                f"origin/main already carries submission #{sid} (commit {sha[:12]}) but audit_log "
+                f"has no 'publish' row: an earlier run pushed and stopped before recording. "
+                f"Check that commit and record or revert it; it is not published again",
+                {"submission_id": sid, "commit": sha})
+        ctx.record_effect(EffectDescriptor(
+            effect_class=RECORDED, description=f"publish checkout reset to origin/main {base[:8]}"))
+        return (state.with_fact(Fact("base_sha", base, "prepare_clone", now))
+                .with_decision(Decision("clone", "ready", now, reason=f"at origin/main {base[:8]}")))
+
+    def assemble_enrichment(state: State, ctx) -> State:
+        """waypoint-enrichment: merge the submission into the PUBLISHED bundle
+        (publisher_assembly.assemble_enrich — matching, chronological
+        insertion, renumbering, sections, provenance), validate it, remap the
+        gazetteer, and try the database rewrite in a rolled-back transaction.
+        Every refusal is decided here, before a file is written."""
+        sid = state.fact("submission_id")
+        payload = state.fact("payload") or {}
+        slug = state.fact("target_voyage")
+        verdict = state.fact("verdict") or {}
+        now = ctx.now()
+
+        root, why = resolve_repo_root(cfg)
+        if root is None:
+            return _refused(state, now, "assembly", "read the published bundle", why, {"slug": slug})
+        rel, why = resolve_data_file(root, slug)
+        if rel is None:
+            return _refused(state, now, "assembly", "read the published bundle", why, {"slug": slug})
+        original_text = (root / rel).read_text(encoding="utf-8")
+        existing = json.loads(original_text)
+
+        conn = psycopg2.connect(**cfg.pg)
+        try:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                cur.execute("select spans from verified_spans where submission_id = %s", (sid,))
+                row = cur.fetchone()
+        finally:
+            conn.close()
+        spans = (row["spans"] if row else {}) or {}
+
+        meta = payload.get("meta") if isinstance(payload.get("meta"), dict) else {}
+        provenance = A.build_provenance(
+            sid, meta, carta_version=verdict.get("carta_version"),
+            approved_at=verdict.get("approved_at"),
+            trusted={"verdict_audit_id": verdict.get("audit_id"),
+                     "approving_actor": verdict.get("actor"),
+                     "payload_sha256": state.fact("payload_sha256"),
+                     "publish_run_id": state.fact("run_id"),
+                     "commit_parent": state.fact("base_sha")},
+            declared=payload.get("provenance"))
+        result = A.assemble_enrich(existing, payload, spans, provenance, submission_id=sid)
+        for note in result.decisions:
+            # A note name the graph does not declare would be an undeclared
+            # write (STRICT runtime: a crash, not a refusal); record it under
+            # the catch-all key instead of losing it.
+            name = note.name if note.name in A.MERGE_NOTE_NAMES else "merge_note"
+            reason = note.reason if name == note.name else f"[{note.name}] {note.reason}"
+            state = state.with_decision(Decision(name, note.value, now, reason=reason))
+        if not result.ok:
+            first = result.refusals[0]
+            return _refused(state, now, "assembly", "merge the enrichment into the published voyage",
+                            "; ".join(f"{r.code}: {r.reason}" for r in result.refusals),
+                            {"slug": slug, "codes": [r.code for r in result.refusals],
+                             "detail": first.detail})
+        problems = A.validate_bundle(result.bundle, mode="enrich", touched_seqs=result.touched_seqs)
+        if problems:
+            return _refused(state, now, "assembly", "validate the merged bundle",
+                            "; ".join(f"{r.code}: {r.reason}" for r in problems),
+                            {"slug": slug, "codes": [r.code for r in problems]})
+
+        gazetteer = None
+        if result.old_to_new and any(o != n for o, n in result.old_to_new.items()):
+            gpath = root / GAZETTEER_REL
+            if gpath.exists():
+                new_gaz, moved = A.remap_gazetteer(
+                    json.loads(gpath.read_text(encoding="utf-8")), slug, result.old_to_new)
+                if moved:
+                    gazetteer = {"text": json.dumps(new_gaz, ensure_ascii=False, indent=1) + "\n",
+                                 "original": gpath.read_text(encoding="utf-8"), "moved": moved}
+
+        plan, why = _preflight_rewrite(cfg, slug, result.bundle)
+        if plan is None:
+            return _refused(state, now, "assembly", "rewrite the voyage's rows in Postgres",
+                            f"the database would refuse this publication, so nothing is written: {why}",
+                            {"slug": slug})
+
+        renumbered = {o: n for o, n in result.old_to_new.items() if o != n}
+        merge = {"existing": len(existing.get("waypoints") or []),
+                 "total": len(result.bundle["waypoints"]),
+                 "inserted": list(result.inserted),
+                 "enriched": sum(1 for _, _, is_new in result.matches if not is_new),
+                 "renumbered": {str(o): n for o, n in sorted(renumbered.items())},
+                 "gazetteer_moved": gazetteer["moved"] if gazetteer else 0,
+                 "db_plan": _jsonable({k: plan.get(k) for k in ("deleted", "inserted", "pointers", "renumbered")
+                                       if k in plan}),
+                 "notes": list(result.notes)}
+        ctx.record_effect(EffectDescriptor(
+            effect_class=RECORDED,
+            description=f"merged #{sid} into {rel}: {merge['existing']} -> {merge['total']} stop(s), "
+                        f"inserted {merge['inserted']}, renumbered {merge['renumbered'] or 'nothing'}; "
+                        f"database rewrite tried and rolled back"))
+        return (state
+                .with_fact(Fact("bundle", result.bundle, "assemble_bundle", now))
+                .with_fact(Fact("atlas_entry", None, "assemble_bundle", now))
+                .with_fact(Fact("data_file", rel, "assemble_bundle", now))
+                .with_fact(Fact("original_bundle_text", original_text, "assemble_bundle", now))
+                .with_fact(Fact("gazetteer", gazetteer, "assemble_bundle", now))
+                .with_fact(Fact("merge", merge, "assemble_bundle", now))
+                .with_decision(Decision("assembly", "ok", now,
+                                        reason=f"{len(result.inserted)} stop(s) inserted, "
+                                               f"{merge['enriched']} enriched, "
+                                               f"{len(renumbered)} renumbered")))
 
     def assemble_bundle(state: State, ctx) -> State:
+        if state.decision("mode") == "enrich":
+            return assemble_enrichment(state, ctx)
         sid = state.fact("submission_id")
         payload = state.fact("payload") or {}
         target_voyage = state.fact("target_voyage")
@@ -539,7 +875,36 @@ def make_nodes(cfg: PublishConfig) -> dict:
                 .with_decision(Decision("assembly", "ok", now,
                                         reason=f"{len(waypoints)} waypoint(s) assembled")))
 
+    def write_enrichment(state: State, ctx) -> State:
+        """Overwrite the published bundle with the merged one, and the
+        gazetteer when the renumbering moved visits. The checkout was reset
+        to origin/main by prepare_clone, so these are the only changes the
+        commit can carry."""
+        now = ctx.now()
+        rel = state.fact("data_file")
+        bundle = state.fact("bundle")
+        gazetteer = state.fact("gazetteer")
+        root, why = resolve_repo_root(cfg)
+        if root is None:
+            return _refused(state, now, "write", "write the merged bundle", why, {"path": rel})
+        files = [rel] + ([GAZETTEER_REL] if gazetteer else [])
+        if cfg.dry_run:
+            ctx.record_effect(EffectDescriptor(
+                effect_class=RECORDED, description=f"DRY RUN: would write {files}"))
+            return (state.with_fact(Fact("files_written", [], "write_bundle", now))
+                    .with_decision(Decision("write", "written-enrich", now, reason="dry run")))
+        (root / rel).write_text(_bundle_text(bundle), encoding="utf-8")
+        if gazetteer:
+            (root / GAZETTEER_REL).write_text(gazetteer["text"], encoding="utf-8")
+        ctx.record_effect(EffectDescriptor(
+            effect_class=RECORDED, description=f"wrote {files}"))
+        return (state.with_fact(Fact("files_written", files, "write_bundle", now))
+                .with_decision(Decision("write", "written-enrich", now,
+                                        reason=f"{len(files)} file(s) written")))
+
     def write_bundle(state: State, ctx) -> State:
+        if state.decision("mode") == "enrich":
+            return write_enrichment(state, ctx)
         target_voyage = state.fact("target_voyage")
         bundle = state.fact("bundle")
         atlas_entry = state.fact("atlas_entry")
@@ -598,7 +963,55 @@ def make_nodes(cfg: PublishConfig) -> dict:
                 .with_decision(Decision("write", "written", now,
                                         reason=f"{len(files)} file(s) written")))
 
+    def project_enrichment(state: State, ctx) -> State:
+        """After the push: rewrite the voyage's rows from the committed
+        bundle — rows, (voyage, seq) pointers and the renumbering ledger in
+        one transaction (waypoint_store). It was tried and rolled back before
+        any file was written; if it fails now anyway, the publication is
+        still recorded (it IS in git), with the projection pending and the
+        command that finishes it."""
+        slug = state.fact("target_voyage")
+        bundle = state.fact("bundle")
+        now = ctx.now()
+        if cfg.dry_run:
+            ctx.record_effect(EffectDescriptor(
+                effect_class=RECORDED, description="DRY RUN: would rewrite the voyage's rows"))
+            return (state.with_fact(Fact("rewrite", None, "update_atlas", now))
+                    .with_decision(Decision("atlas", "projected", now, reason="dry run")))
+        conn = None
+        try:
+            conn = psycopg2.connect(**cfg.pg)
+            with conn, conn.cursor() as cur:
+                cur.execute("select id from voyages where slug = %s", (slug,))
+                voyage_id = cur.fetchone()[0]
+                rewrite = rewrite_waypoints(cur, voyage_id, slug, bundle)
+        except (WaypointRewriteRefused, psycopg2.Error, TypeError) as exc:
+            ctx.record_effect(EffectDescriptor(
+                effect_class=RECORDED,
+                description=f"projection of {slug} FAILED after the push: {exc}"))
+            return (state
+                    .with_fact(Fact("rewrite", {"error": str(exc)}, "update_atlas", now))
+                    .with_decision(Decision(
+                        "atlas", "pending", now,
+                        reason=f"committed but not projected ({exc}); finish with "
+                               f"scripts/load_bundles.py --voyage {slug} once the cause is fixed")))
+        finally:
+            if conn is not None:
+                conn.close()
+        ctx.record_effect(EffectDescriptor(
+            effect_class=RECORDED,
+            description=f"rewrote {slug}'s rows: {rewrite['deleted']} -> {rewrite['inserted']}, "
+                        f"pointers moved {rewrite['pointers']}, renumbered {rewrite.get('renumbered') or 'nothing'}"))
+        return (state.with_fact(Fact("voyage_id", voyage_id, "update_atlas", now))
+                .with_fact(Fact("rewrite", _jsonable({k: rewrite.get(k) for k in
+                                                      ("deleted", "inserted", "pointers", "renumbered")}),
+                                "update_atlas", now))
+                .with_decision(Decision("atlas", "projected", now,
+                                        reason=f"{rewrite['inserted']} waypoint row(s)")))
+
     def update_atlas(state: State, ctx) -> State:
+        if state.decision("mode") == "enrich":
+            return project_enrichment(state, ctx)
         target_voyage = state.fact("target_voyage")
         bundle = state.fact("bundle")
         now = ctx.now()
@@ -683,7 +1096,21 @@ def make_nodes(cfg: PublishConfig) -> dict:
         if root is None:
             raise RuntimeError(f"refusing to commit: {why}")
         _run_git(root, "add", *files)
-        message = f"feat(atlas): publish {target_voyage}\n\nvia the Publisher (orchestration/publish.py)"
+        sid = state.fact("submission_id")
+        verdict = state.fact("verdict") or {}
+        if state.decision("mode") == "enrich":
+            merge = state.fact("merge") or {}
+            summary = (f"{len(merge.get('inserted') or [])} stop(s) inserted, "
+                       f"{merge.get('enriched', 0)} enriched"
+                       + (f", stops renumbered {merge['renumbered']}" if merge.get("renumbered") else ""))
+            message = (f"content: publish submission #{sid} — {target_voyage}\n\n"
+                       f"waypoint-enrichment via the Publisher (orchestration/publish.py): {summary}.\n\n"
+                       f"Submission-Id: {sid}\n"
+                       f"Publisher-Verdict: {verdict.get('audit_id')}\n"
+                       f"Payload-Sha256: {state.fact('payload_sha256')}\n"
+                       f"Motus-Run-Id: {state.fact('run_id')}")
+        else:
+            message = f"feat(atlas): publish {target_voyage}\n\nvia the Publisher (orchestration/publish.py)"
         _run_git(root, "commit", "-m", message)
         sha = _run_git(root, "rev-parse", "HEAD")
         # The bug this line exists to not repeat: a bare `git push` sends the
@@ -710,16 +1137,30 @@ def make_nodes(cfg: PublishConfig) -> dict:
                 effect_class=RECORDED, description="DRY RUN — no audit_log row written"))
             return state.with_fact(Fact("published", False, "record_published", now))
 
+        findings = [["INFO", 0, f"published {target_voyage} at commit {commit_sha}"]]
+        pending = state.decision("mode") == "enrich" and state.decision("atlas") == "pending"
+        if state.decision("mode") == "enrich":
+            merge = state.fact("merge") or {}
+            findings.append(["INFO", 0,
+                             f"waypoint-enrichment: {merge.get('existing')} -> {merge.get('total')} stop(s); "
+                             f"inserted at {merge.get('inserted')}; {merge.get('enriched')} enriched; "
+                             f"renumbered {merge.get('renumbered') or 'nothing'}"])
+            for note in merge.get("notes") or []:
+                findings.append(["INFO", 0, str(note)[:500]])
+            if pending:
+                findings.append(["WARN", 0, f"database projection pending: "
+                                 f"{(state.fact('rewrite') or {}).get('error')} — run "
+                                 f"scripts/load_bundles.py --voyage {target_voyage}"])
+            indexed = state.fact("indexed") or {}
+            findings.append(["INFO" if indexed.get("ok") else "WARN", 0,
+                             f"RAG index: {indexed.get('detail') or 'not run — repeat with scripts/embed_published.py --bundle ' + str(state.fact('data_file')) + ' --slug ' + str(target_voyage)}"])
         conn = psycopg2.connect(**cfg.pg)
         try:
             with conn, conn.cursor() as cur:
                 cur.execute(
                     "insert into audit_log (submission_id, actor, action, verdict, findings, "
                     "carta_version) values (%s, %s, %s, %s, %s, %s)",
-                    (sid, "publisher", "publish", None,
-                     json.dumps([["INFO", 0,
-                       f"published {target_voyage} at commit {commit_sha}"]]),
-                     cfg.carta))
+                    (sid, "publisher", "publish", None, json.dumps(findings), cfg.carta))
         finally:
             conn.close()
 
@@ -728,8 +1169,37 @@ def make_nodes(cfg: PublishConfig) -> dict:
             description=f"recorded publish of #{sid} ({target_voyage}) in audit_log"))
         return (state
                 .with_fact(Fact("published", True, "record_published", now))
-                .with_decision(Decision("outcome", "published", now,
-                                        reason=f"{target_voyage} live at {commit_sha}")))
+                .with_decision(Decision("outcome", "published-db-pending" if pending else "published", now,
+                                        reason=f"{target_voyage} live at {commit_sha}"
+                                               + (" (database projection pending)" if pending else ""))))
+
+    def index_rag(state: State, ctx) -> State:
+        """Re-embed the voyage's narrative and verified-span rows from the
+        FULL merged bundle (embed_published.bundle_docs), never from the
+        submission payload: an enrichment's payload is a fraction of the
+        voyage, and the replace-by-slug upsert would erase the rest. Failure
+        does not undo a publication that is already in git and Postgres — it
+        is recorded, and `scripts/embed_published.py --bundle` repeats it."""
+        slug = state.fact("target_voyage")
+        bundle = state.fact("bundle")
+        now = ctx.now()
+        if cfg.dry_run:
+            return state.with_fact(Fact("indexed", {"ok": True, "detail": "dry run"}, "index_rag", now))
+        try:
+            import embed_published as EP          # scripts/ is on sys.path via orchestration/publish.py
+            docs = EP.bundle_docs(slug, bundle)
+            rows = EP.embed(docs) if docs else []
+            conn = psycopg2.connect(**cfg.pg)
+            try:
+                EP.upsert(conn, slug, rows, dry_run=False)
+            finally:
+                conn.close()
+            detail, ok = f"{len(rows)} chunk(s) embedded from the merged bundle", True
+        except Exception as exc:                  # noqa: BLE001 — recorded, never fatal
+            detail, ok = (f"FAILED ({type(exc).__name__}: {str(exc)[:200]}); repeat with "
+                          f"scripts/embed_published.py --bundle <data file> --slug {slug}"), False
+        ctx.record_effect(EffectDescriptor(effect_class=RECORDED, description=f"RAG index: {detail}"))
+        return state.with_fact(Fact("indexed", {"ok": ok, "detail": detail}, "index_rag", now))
 
     def refuse(state: State, ctx) -> State:
         """Terminal. Whatever refused has already said why, in the trace."""
@@ -743,7 +1213,8 @@ def make_nodes(cfg: PublishConfig) -> dict:
         "refuse": refuse, "load_approved": load_approved, "guard_verdict": guard_verdict,
         "assemble_bundle": assemble_bundle, "write_bundle": write_bundle,
         "update_atlas": update_atlas, "commit_push": commit_push,
-        "record_published": record_published,
+        "record_published": record_published, "prepare_clone": prepare_clone,
+        "index_rag": index_rag,
     }
 
 
@@ -760,6 +1231,7 @@ def run_publish(cfg: PublishConfig, submission_id: int, *, run_id: str | None = 
     runtime = Runtime(SPEC, make_nodes(cfg), sink=sink)
     return runtime.run(
         State.new(f"publish:{submission_id}",
-                 facts=[Fact("submission_id", submission_id, "caller", ts)]),
+                 facts=[Fact("submission_id", submission_id, "caller", ts),
+                        Fact("run_id", run_id, "caller", ts)]),
         run_id=run_id,
     )

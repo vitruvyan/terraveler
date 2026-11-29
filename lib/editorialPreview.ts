@@ -49,7 +49,14 @@ function previewPlate(entry: any): EditorialPreviewPlate | null {
     width: size(image.width), height: size(image.height) };
 }
 /** Latest result of each reviewer of one draft; the most severe verdict wins. Malformed → null. */
-async function combinedReview(topicId: number, draftTaskId: number, read: Read): Promise<{ verdict: string; issues: string[] } | null> {
+export type CombinedReviewDetail = { verdict: string; issues: string[];
+  reviews: { task_id: number; agent_key: string | null; version: number | null; model: string | null; verdict: string }[] };
+export async function combinedReview(topicId: number, draftTaskId: number, read: Read): Promise<{ verdict: string; issues: string[] } | null> {
+  const detail = await combinedReviewDetail(topicId, draftTaskId, read);
+  return detail && { verdict: detail.verdict, issues: detail.issues };
+}
+/** The same combined verdict, plus which reviewer agents said what (for provenance). */
+export async function combinedReviewDetail(topicId: number, draftTaskId: number, read: Read): Promise<CombinedReviewDetail | null> {
   const reviews = await read("GET", `editorial_results?select=task_id,result,editorial_tasks!inner(topic_id,role,dependency_id)&editorial_tasks.topic_id=eq.${topicId}&editorial_tasks.role=eq.reviewer&editorial_tasks.dependency_id=eq.${draftTaskId}&order=id.desc&limit=50`);
   if (!Array.isArray(reviews)) throw new Error("Invalid preview response");
   const latest = new Map<number, any>();
@@ -58,11 +65,15 @@ async function combinedReview(topicId: number, draftTaskId: number, read: Read):
   const values = [...latest.values()];
   if (!(values.length > 0 && values.every(validOne) && reviews.every((v: any) => Number.isSafeInteger(v?.task_id)))) return null;
   const severity = ["ready-for-editor", "changes-requested", "blocked"];
+  const cand = (v: any) => v?.candidate && typeof v.candidate === "object" ? v.candidate : {};
   return { verdict: values.map(v => v.verdict).sort((a, b) => severity.indexOf(b) - severity.indexOf(a))[0],
-    issues: values.flatMap(v => v.issues).slice(0, 100) };
+    issues: values.flatMap(v => v.issues).slice(0, 100),
+    reviews: [...latest.entries()].map(([task_id, v]) => ({ task_id, agent_key: typeof cand(v).agent_key === "string" ? cand(v).agent_key : null,
+      version: Number.isSafeInteger(cand(v).agent_version) ? cand(v).agent_version : null,
+      model: typeof cand(v).reported_model === "string" ? cand(v).reported_model : null, verdict: v.verdict })) };
 }
 /** Caption plates from the same plan run as the draft being read, never from another run. */
-async function previewImages(topicId: number, draftTaskId: number, read: Read): Promise<EditorialPreviewImages | null> {
+export async function previewImages(topicId: number, draftTaskId: number, read: Read): Promise<EditorialPreviewImages | null> {
   const run = await read("GET", `editorial_graph_tasks?task_id=eq.${draftTaskId}&select=run_id&limit=1`);
   if (!Array.isArray(run)) throw new Error("Invalid preview response");
   if (!run[0] || !positiveTopic(run[0].run_id)) return null;
@@ -87,7 +98,7 @@ export function safeSourceHref(value: unknown): string | null {
     return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? url.href : null;
   } catch { return null; }
 }
-const text = (v: unknown, limit: number): v is string => typeof v === "string" && !!v.trim() && v.length <= limit;
+export const text = (v: unknown, limit: number): v is string => typeof v === "string" && !!v.trim() && v.length <= limit;
 const optionalText = (v: unknown, limit: number) => v === null || text(v, limit);
 function partialDate(value: unknown): value is string | null {
   if (value === null) return true;
@@ -100,7 +111,7 @@ function partialDate(value: unknown): value is string | null {
   parsed.setUTCFullYear(Number(year), Number(month) - 1, Number(day));
   return parsed.getUTCFullYear() === Number(year) && parsed.getUTCMonth() === Number(month) - 1 && parsed.getUTCDate() === Number(day);
 }
-function previewWaypoints(value: unknown, known: Set<string>): { values: EditorialPreviewWaypoint[]; omitted: number } {
+export function previewWaypoints(value: unknown, known: Set<string>): { values: EditorialPreviewWaypoint[]; omitted: number } {
   if (value === undefined) return { values: [], omitted: 0 };
   if (!Array.isArray(value) || value.length > 40) throw new Error("Invalid waypoints");
   const values: EditorialPreviewWaypoint[] = [];
@@ -127,6 +138,16 @@ function previewWaypoints(value: unknown, known: Set<string>): { values: Editori
   }
   values.sort((a, b) => a.sequence - b.sequence || a.id.localeCompare(b.id));
   return { values, omitted };
+}
+/** The raw committed writer draft (or the requested version of it), scoped to its topic.
+ * Callers that only display it must go through readEditorialPreview. */
+export async function readWriterDraft(topicId: number, resultId: number | null, read: Read): Promise<{ id: number; task_id: number; draft: any } | null> {
+  const results = await read("GET", `editorial_results?select=id,task_id,created_at,result,editorial_tasks!inner(topic_id,role)&editorial_tasks.topic_id=eq.${topicId}&editorial_tasks.role=eq.writer&result->>format=is.null${resultId === null ? "" : `&id=eq.${resultId}`}&order=id.desc&limit=1`);
+  if (!Array.isArray(results)) throw new Error("Invalid preview response");
+  const row = results[0];
+  if (!row) return null;
+  if (!positiveTopic(row.id) || !positiveTopic(row.task_id) || row.result?.kind !== "draft" || !text(row.result.title, 500) || !text(row.result.body, 50000)) throw new Error("Invalid draft");
+  return { id: row.id, task_id: row.task_id, draft: row.result };
 }
 /** Read only committed, immutable writer results, scoped to the requested dossier.
  * Never send source passages, model envelopes, trace or task input to the reader. */

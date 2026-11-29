@@ -8,6 +8,7 @@ import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import EditorialPreview from "@/components/desk/EditorialPreview";
 import PreviewRevisionRequest from "@/components/desk/PreviewRevisionRequest";
+import DossierCompiler from "@/components/desk/DossierCompiler";
 
 export const metadata: Metadata = { title: "Private editorial preview · Terraveler", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -24,5 +25,5 @@ export default async function PreviewPage({ params, searchParams }: { params: Pr
   catch { return <><SiteHeader /><main className="prose"><h1>Preview temporarily unavailable</h1><p>The saved draft could not be read. Return to the project and retry; this does not mean the work was lost.</p><a href={`/desk/projects?topic_id=${topicId}`}>Return to project</a></main></>; }
   if (!preview) return <><SiteHeader /><main className="prose"><h1>No saved draft available</h1><p>No readable draft exists for this project and version. The agents may still be researching or writing.</p><a href={`/desk/projects?topic_id=${topicId}`}>Return to project</a></main></>;
   if (result === undefined) redirect(`/desk/projects/${topicId}/preview?result=${preview.result_id}`);
-  return <><SiteHeader /><main><EditorialPreview preview={preview} /><PreviewRevisionRequest topicId={preview.topic.id} resultId={preview.result_id} /></main><SiteFooter /></>;
+  return <><SiteHeader /><main><EditorialPreview preview={preview} /><PreviewRevisionRequest topicId={preview.topic.id} resultId={preview.result_id} /><DossierCompiler topicId={preview.topic.id} resultId={preview.result_id} /></main><SiteFooter /></>;
 }

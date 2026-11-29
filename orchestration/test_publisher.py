@@ -196,9 +196,15 @@ class _Cur:
         self.db.sql.append(sql)
         if "from submissions" in sql:
             self.row = self.db.submission
+        elif "from audit_log" in sql and "action = 'publish'" in sql:
+            self.row = self.db.published
+        elif "submission_subject_sha256" in sql:
+            self.row = (self.db.pin,)
         elif "from audit_log" in sql:
             rows = sorted(self.db.verdicts, key=lambda r: r[0], reverse="order by id desc" in sql)
-            self.row = rows[0][1:] if rows else None
+            # (actor, verdict, subject_sha256, id, carta_version, created_at)
+            self.row = (rows[0][1], rows[0][2], (rows[0][3] if len(rows[0]) > 3 else self.db.pin),
+                        rows[0][0], "0.7", "2026-11-29T00:00:00+00:00") if rows else None
         elif "from verified_spans" in sql:
             self.row = None
         elif "from voyages where slug" in sql:
@@ -228,6 +234,9 @@ class FakeDb:
         # verdicts: [(id, actor, verdict), ...]; the cursor answers by the
         # ORDER BY the query actually asks for.
         self.submission, self.sql = submission, []
+        self.published = None          # a 'publish' audit row, when set
+        self.pin = "pin-1"             # submission_subject_sha256() now
+        self.git_log = ""              # `git log --grep Submission-Id` on origin/main
         self.verdicts = verdicts if verdicts is not None else (
             [(1,) + tuple(latest_verdict)] if latest_verdict else [])
 
@@ -253,6 +262,11 @@ def _scratch_repo(parent: Path) -> Path:
     return repo
 
 
+def _git_writes(git_calls) -> list:
+    """The git calls that change what is published (add/commit/push)."""
+    return [c for c in git_calls if c[1] and c[1][0] in ("add", "commit", "push")]
+
+
 def _tree(repo: Path) -> dict:
     return {str(p.relative_to(repo)): p.read_bytes()
             for p in sorted(repo.rglob("*")) if p.is_file() and ".git" not in p.parts}
@@ -273,7 +287,8 @@ def _sandbox(db: FakeDb):
         return {name: traced(name, fn) for name, fn in real_make(cfg).items()}
 
     P.psycopg2.connect = lambda **kw: _Conn(db)
-    P._run_git = lambda root, *a: git_calls.append((str(root), a)) or "deadbeef"
+    P._run_git = lambda root, *a: git_calls.append((str(root), a)) or (
+        db.git_log if a and a[0] == "log" else "deadbeef")
     P.make_nodes = make_nodes
     try:
         yield git_calls, nodes_run
@@ -353,7 +368,9 @@ class RefusalsEndTheRun(unittest.TestCase):
                 P.run_publish(P.PublishConfig(pg={}, carta="0.7", repo_root=repo), 1,
                               run_id="test-collision")
             self.assertEqual(_tree(repo), before)
-            self.assertEqual(git_calls, [])
+            # prepare_clone resets the publish checkout to origin/main before
+            # anything is read; a refusal after it adds, commits and pushes nothing.
+            self.assertEqual(_git_writes(git_calls), [])
             self.assertEqual(nodes_run[-1], "refuse")
             self.assertNotIn("update_atlas", nodes_run)
 
@@ -821,7 +838,9 @@ class UpdateAtlasRefusalRoutes(unittest.TestCase):
             self.assertEqual(nodes_run[-1], "refuse")
             self.assertNotIn("commit_push", nodes_run)
             self.assertEqual(_tree(repo), before)          # exactly as found, byte for byte
-            self.assertEqual(git_calls, [])                # no checkout, no commit, no push
+            # prepare_clone resets the publish checkout to origin/main before
+            # anything is read; a refusal after it adds, commits and pushes nothing.
+            self.assertEqual(_git_writes(git_calls), [])
             self.assertIn("drifted", " ".join(r.reason for r in result.state.rejections))
 
     def test_undo_keeps_unrelated_edits_and_covers_database_errors(self):
@@ -860,6 +879,273 @@ class UpdateAtlasRefusalRoutes(unittest.TestCase):
             self.assertEqual(nodes_run, ["load_approved", "refuse"])
             self.assertEqual(_tree(repo), before)
             self.assertIn("already holds", " ".join(r.reason for r in result.state.rejections))
+
+
+# --------------------------------------------------------------------------
+# waypoint-enrichment through the whole graph: the published La Pérouse
+# bundle, the dossier-shaped contribution, and the order of effects
+# (files -> git -> Postgres -> RAG -> ledger).
+# --------------------------------------------------------------------------
+import json as _json                                                # noqa: E402
+import types as _types                                              # noqa: E402
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
+
+def _laperouse_enrichment():
+    stops = []
+    for w in _json.loads((FIXTURES / "laperouse_topic14_dossier_waypoints.json").read_text()):
+        if w["place_historical"] not in ("Friendly Islands (Tongataboo, Vavao, Hoonga-tonga and Hoonga-hapaee)",
+                                         "Norfolk Island", "Botany Bay"):
+            continue
+        stops.append({"seq": w["sequence"], "place_historical": w["place_historical"],
+                      "place_modern": w["place_modern"], "latitude": w["latitude"],
+                      "longitude": w["longitude"], "arrival_date": w["arrival_date"],
+                      "confidence": w["confidence"],
+                      "claims": [{"text": w["event"], "evidence": {
+                          "source_url": "https://en.wikipedia.org/wiki/Lap%C3%A9rouse",
+                          "source_title": "Wikipedia", "license": "CC BY-SA 4.0",
+                          "excerpt": "The expedition continued to Australia."}}]})
+    return {"meta": {"type": "waypoint-enrichment", "target_voyage": "boussole-1785",
+                     "ideator": "terraveler-newsroom", "scribe_model": "editorial-writer",
+                     "carta_version": "0.7"},
+            "waypoints": stops}
+
+
+def _enrich_repo(parent: Path) -> Path:
+    repo = _scratch_repo(parent)
+    (repo / "data" / "laperouse.json").write_text(
+        (FIXTURES / "laperouse_bundle.json").read_text(encoding="utf-8"), encoding="utf-8")
+    gaz = {"places": [{"qid": "Q1", "name": "Vanikoro", "visits": [
+        {"voyage": "boussole-1785", "seq": 11, "called_it": "Mannicolo (Vanikoro)"}]}]}
+    (repo / "data" / "gazetteer.json").write_text(_json.dumps(gaz), encoding="utf-8")
+    return repo
+
+
+@contextlib.contextmanager
+def _enrich_sandbox(db, table, *, fail_projection=False):
+    """The FakeDb for submissions/audit_log; the in-memory waypoint table for
+    the rewrite (tried and rolled back first, then for real)."""
+    from orchestration.motus.nodes import waypoint_store as WS
+    real_pre, real_rw = P._preflight_rewrite, P.rewrite_waypoints
+    stub = _types.ModuleType("embed_published")
+    stub.calls = []
+    stub.bundle_docs = lambda slug, bundle: [{"title": w["seq"]} for w in bundle["waypoints"]]
+    stub.embed = lambda docs: docs
+    stub.upsert = lambda conn, slug, rows, dry_run: stub.calls.append((slug, len(rows)))
+    real_mod = sys.modules.get("embed_published")
+    sys.modules["embed_published"] = stub
+
+    def pre(cfg, slug, bundle):
+        scratch = copy.deepcopy(table)
+        try:
+            return WS.rewrite_voyage_waypoints(_TableCur(scratch), 7, slug, bundle, applied_by="x"), None
+        except WS.WaypointRewriteRefused as exc:
+            return None, str(exc)
+
+    def rw(cur, voyage_id, slug, bundle):
+        if fail_projection:
+            raise P.WaypointRewriteRefused("database went away")
+        return WS.rewrite_voyage_waypoints(_TableCur(table), 7, slug, bundle, applied_by="publisher")
+
+    P._preflight_rewrite, P.rewrite_waypoints = pre, rw
+    try:
+        with _sandbox(db) as (git_calls, nodes_run):
+            yield git_calls, nodes_run, stub
+    finally:
+        P._preflight_rewrite, P.rewrite_waypoints = real_pre, real_rw
+        if real_mod is None:
+            sys.modules.pop("embed_published", None)
+        else:
+            sys.modules["embed_published"] = real_mod
+
+
+def _enrich_db(**kw):
+    db = FakeDb(_submission(type="waypoint-enrichment", target_voyage="boussole-1785",
+                            payload=_laperouse_enrichment(), **kw))
+    db.voyage_exists = True
+    return db
+
+
+class EnrichmentThroughTheGraph(unittest.TestCase):
+
+    def _table(self):
+        bundle = _json.loads((FIXTURES / "laperouse_bundle.json").read_text(encoding="utf-8"))
+        table = _db_from_bundle(bundle)
+        table["editorial_gaps"] = [{"id": 1, "context_voyage": "boussole-1785", "context_waypoint_seq": 11}]
+        table["source_proposal_intents"] = []
+        return table
+
+    def test_a_real_run_merges_commits_then_projects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, table = _enrich_repo(Path(tmp)), self._table()
+            db = _enrich_db()
+            with _enrich_sandbox(db, table) as (git_calls, nodes_run, rag):
+                result = P.run_publish(P.PublishConfig(pg={}, carta="0.7", repo_root=repo), 1,
+                                       run_id="test-enrich")
+            self.assertEqual(nodes_run, ["load_approved", "guard_verdict", "prepare_clone",
+                                         "assemble_bundle", "write_bundle", "commit_push",
+                                         "update_atlas", "index_rag", "record_published"])
+            self.assertTrue(result.state.fact("published"), result.state.rejections)
+            bundle = _json.loads((repo / "data" / "laperouse.json").read_text(encoding="utf-8"))
+            names = [w["place_historical"] for w in bundle["waypoints"]]
+            self.assertEqual(len(names), 13)
+            self.assertEqual(names[9:], ["Friendly Islands (Tongataboo, Vavao, Hoonga-tonga and Hoonga-hapaee)",
+                                         "Norfolk Island", "Botany Bay", "Mannicolo (Vanikoro)"])
+            self.assertEqual([w["seq"] for w in bundle["waypoints"]], list(range(1, 14)))
+            gaz = _json.loads((repo / "data" / "gazetteer.json").read_text(encoding="utf-8"))
+            self.assertEqual(gaz["places"][0]["visits"][0]["seq"], 13)
+            verbs = [c[1][0] for c in git_calls]
+            self.assertLess(verbs.index("reset"), verbs.index("add"))
+            add = next(c[1] for c in git_calls if c[1][0] == "add")
+            self.assertEqual(set(add[1:]), {"data/laperouse.json", "data/gazetteer.json"})
+            msg = next(c[1][2] for c in git_calls if c[1][0] == "commit")
+            for trailer in ("Submission-Id: 1", "Publisher-Verdict: 1", "Payload-Sha256: pin-1",
+                            "Motus-Run-Id: test-enrich"):
+                self.assertIn(trailer, msg)
+            self.assertEqual(git_calls[-1][1][:3], ("push", "origin", "HEAD:main"))
+            rows = _rows(table)
+            self.assertEqual([r["place_historical"] for r in rows], names)
+            self.assertEqual(table["editorial_gaps"][0]["context_waypoint_seq"], 13)
+            self.assertEqual(len(table["ledger"]), 1)
+            self.assertEqual(rag.calls, [("boussole-1785", 13)])
+            self.assertTrue(any("insert into audit_log" in q for q in db.sql))
+
+    def test_a_database_that_would_refuse_stops_the_run_before_any_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, table = _enrich_repo(Path(tmp)), self._table()
+            table["ledger_exists"] = False   # a renumbering with nowhere to ledger it
+            before = _tree(repo)
+            with _enrich_sandbox(_enrich_db(), table) as (git_calls, nodes_run, rag):
+                result = P.run_publish(P.PublishConfig(pg={}, carta="0.7", repo_root=repo), 1,
+                                       run_id="test-enrich-drift")
+            self.assertEqual(nodes_run[-1], "refuse")
+            self.assertNotIn("write_bundle", nodes_run)
+            self.assertEqual(_tree(repo), before)
+            self.assertEqual(_git_writes(git_calls), [])
+            self.assertIn("database would refuse", " ".join(r.reason for r in result.state.rejections))
+
+    def test_a_projection_failing_after_the_push_is_recorded_not_dropped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, table = _enrich_repo(Path(tmp)), self._table()
+            db = _enrich_db()
+            with _enrich_sandbox(db, table, fail_projection=True) as (git_calls, nodes_run, rag):
+                result = P.run_publish(P.PublishConfig(pg={}, carta="0.7", repo_root=repo), 1,
+                                       run_id="test-enrich-pending")
+            self.assertEqual(nodes_run[-2:], ["update_atlas", "record_published"])
+            self.assertEqual(result.state.decision("outcome"), "published-db-pending")
+            self.assertTrue(result.state.fact("published"))
+
+    def test_a_payload_changed_after_approval_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, table = _enrich_repo(Path(tmp)), self._table()
+            db = _enrich_db()
+            db.verdicts = [(1, "editor-in-chief", "approve", "pin-1")]
+            db.pin = "pin-2"                    # payload or spans edited since
+            before = _tree(repo)
+            with _enrich_sandbox(db, table) as (git_calls, nodes_run, rag):
+                result = P.run_publish(P.PublishConfig(pg={}, carta="0.7", repo_root=repo), 1,
+                                       run_id="test-enrich-pin")
+            self.assertEqual(nodes_run, ["load_approved", "guard_verdict", "refuse"])
+            self.assertEqual(_tree(repo), before)
+            self.assertIn("changed after its approval", " ".join(r.reason for r in result.state.rejections))
+
+    def test_an_unpinned_legacy_approve_is_refused(self):
+        db = _enrich_db()
+        db.verdicts = [(1, "editor-in-chief", "approve", None)]
+        with tempfile.TemporaryDirectory() as tmp:
+            with _enrich_sandbox(db, self._table()) as (git_calls, nodes_run, rag):
+                result = P.run_publish(P.PublishConfig(pg={}, carta="0.7",
+                                                       repo_root=_enrich_repo(Path(tmp))), 1, run_id="t")
+        self.assertIn("re-approve", " ".join(r.reason for r in result.state.rejections))
+
+    def test_a_second_publication_of_the_same_submission_is_refused(self):
+        db = _enrich_db()
+        db.published = (99,)
+        with tempfile.TemporaryDirectory() as tmp:
+            with _enrich_sandbox(db, self._table()) as (git_calls, nodes_run, rag):
+                result = P.run_publish(P.PublishConfig(pg={}, carta="0.7",
+                                                       repo_root=_enrich_repo(Path(tmp))), 1, run_id="t")
+        self.assertEqual(nodes_run, ["load_approved", "refuse"])
+        self.assertIn("already has a 'publish' row", " ".join(r.reason for r in result.state.rejections))
+
+    def test_an_enrichment_of_a_voyage_postgres_does_not_hold_is_refused(self):
+        db = _enrich_db()
+        db.voyage_exists = False
+        with tempfile.TemporaryDirectory() as tmp:
+            with _enrich_sandbox(db, self._table()) as (git_calls, nodes_run, rag):
+                result = P.run_publish(P.PublishConfig(pg={}, carta="0.7",
+                                                       repo_root=_enrich_repo(Path(tmp))), 1, run_id="t")
+        self.assertIn("holds no such voyage", " ".join(r.reason for r in result.state.rejections))
+
+    def test_preview_of_an_unapproved_submission_writes_nothing_and_reports_the_merge(self):
+        db = _enrich_db(status="human-review")
+        db.verdicts = []
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, table = _enrich_repo(Path(tmp)), self._table()
+            before, rows_before = _tree(repo), copy.deepcopy(table["waypoints"])
+            with _enrich_sandbox(db, table) as (git_calls, nodes_run, rag):
+                result = P.run_publish(P.PublishConfig(pg={}, carta="0.7", repo_root=repo,
+                                                       dry_run=True, preview=True), 1, run_id="t")
+            self.assertEqual(_tree(repo), before)
+            self.assertEqual(table["waypoints"], rows_before)
+        self.assertEqual(git_calls, [])
+        self.assertEqual(rag.calls, [])
+        self.assertFalse(result.state.fact("published"))
+        merge = result.state.fact("merge")
+        self.assertEqual((merge["existing"], merge["total"], merge["inserted"]), (11, 13, [10, 11]))
+        self.assertEqual(merge["renumbered"], {"10": 12, "11": 13})
+
+    def test_preview_is_refused_unless_it_is_a_dry_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with _enrich_sandbox(_enrich_db(status="human-review"), self._table()) as (g, nodes_run, rag):
+                result = P.run_publish(P.PublishConfig(pg={}, carta="0.7", preview=True,
+                                                       repo_root=_enrich_repo(Path(tmp))), 1, run_id="t")
+        self.assertEqual(nodes_run, ["load_approved", "refuse"])
+
+    def test_a_pushed_but_unrecorded_run_is_not_published_again(self):
+        db = _enrich_db()
+        db.git_log = "abc123def4567890"
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _enrich_repo(Path(tmp))
+            before = _tree(repo)
+            with _enrich_sandbox(db, self._table()) as (git_calls, nodes_run, rag):
+                result = P.run_publish(P.PublishConfig(pg={}, carta="0.7", repo_root=repo), 1, run_id="t")
+            self.assertEqual(_tree(repo), before)
+        self.assertEqual(nodes_run[-1], "refuse")
+        self.assertEqual(_git_writes(git_calls), [])
+        self.assertIn("already carries submission #1", " ".join(r.reason for r in result.state.rejections))
+
+    def test_a_voyage_already_out_of_date_order_is_merged_not_crashed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, table = _enrich_repo(Path(tmp)), self._table()
+            path = repo / "data" / "laperouse.json"
+            b = _json.loads(path.read_text(encoding="utf-8"))
+            b["waypoints"][1]["arrival_date"], b["waypoints"][2]["arrival_date"] = \
+                b["waypoints"][2]["arrival_date"], b["waypoints"][1]["arrival_date"]
+            path.write_text(_json.dumps(b), encoding="utf-8")
+            with _enrich_sandbox(_enrich_db(), table) as (git_calls, nodes_run, rag):
+                result = P.run_publish(P.PublishConfig(pg={}, carta="0.7", repo_root=repo,
+                                                       dry_run=True), 1, run_id="t")
+        self.assertEqual(nodes_run[-1], "record_published", result.state.rejections)
+
+    def test_every_note_the_assembly_can_emit_is_declared(self):
+        import re as _re
+        src = (ROOT / "orchestration" / "motus" / "nodes" / "publisher_assembly.py").read_text()
+        emitted = set(_re.findall(r'Note\(\s*"([a-z_]+)"', src))
+        self.assertTrue(emitted)
+        self.assertLessEqual(emitted, set(A.MERGE_NOTE_NAMES))
+
+    def test_meta_type_must_match_the_submission_type(self):
+        payload = _laperouse_enrichment()
+        payload["meta"]["type"] = "new-voyage"
+        db = _enrich_db()
+        db.submission["payload"] = payload
+        with tempfile.TemporaryDirectory() as tmp:
+            with _enrich_sandbox(db, self._table()) as (g, nodes_run, rag):
+                result = P.run_publish(P.PublishConfig(pg={}, carta="0.7",
+                                                       repo_root=_enrich_repo(Path(tmp))), 1, run_id="t")
+        self.assertIn("disagrees", " ".join(r.what for r in result.state.rejections))
 
 
 if __name__ == "__main__":

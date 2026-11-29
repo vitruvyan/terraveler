@@ -139,6 +139,14 @@ LICENSE_OK = re.compile(r"public domain|no known copyright restrictions|^cc(0|[ 
 LICENSE_CLOSED = re.compile(r"\bnc\b|\bnd\b|non-?commercial|no-?deriv", re.I)
 
 
+# Every Note name the assembly can emit. The Publisher graph declares each as
+# a write of assemble_bundle (test_publisher checks this list against the
+# source), plus "merge_note" as a catch-all.
+MERGE_NOTE_NAMES = ("order_uncertain", "chronology_conflict", "seq_renumbered",
+                    "span_not_applied", "waypoint_inserted", "existing_out_of_order",
+                    "merge_note")
+
+
 # --- results -----------------------------------------------------------------
 
 @dataclass(frozen=True)
