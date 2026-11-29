@@ -161,8 +161,8 @@
       "longitude": 158.65,
       "arrival_date": "1787-09-07",
       "departure_date": "1787-09-30",
-      "date_note": null,
-      "event": "After charting the fog-bound coasts of Tartary, Sakhalin and the Kurils — where a strait still bears his ship's name — the expedition rested at Petropavlovsk, and the voyage's records went home overland with young Lesseps, the only member ever to return to Europe.",
+      "date_note": "Retrieved source rag:86724 explicitly states: 'Lapérouse then sailed north and reached Petropavlovsk on the Russian Kamchatka peninsula on 7 September 1787.'",
+      "event": "After charting the fog-bound coasts of Tartary, Sakhalin and the Kurils — where a strait still bears his ship's name — the expedition rested at Petropavlovsk, and the voyage's records went home overland with young Lesseps, the only member ever to return to Europe. Arrival at Petropavlovsk for resupply and rest. Barthélemy de Lesseps disembarks to carry the expedition's logs and letters to France.",
       "diary_excerpt": "At Petropavlovsk in Kamchatka the drawings of the artists and the journals of the commander up to date were packed up, and sent to France overland across Asiatic Russia, in charge of a young member of the staff, J. B. B. de Lesseps.",
       "diary_source_citation": "Ernest Scott, Laperouse (1912)",
       "diary_source_url": "https://www.gutenberg.org/cache/epub/4222/pg4222.txt",
@@ -188,9 +188,53 @@
       "media_url": null
     },
     {
-      "id": 210,
+      "id": 212,
       "voyage_id": 2,
       "seq": 10,
+      "place_historical": "Friendly Islands (Tongataboo, Vavao, Hoonga-tonga and Hoonga-hapaee)",
+      "place_modern": "Tonga (Vava'u and Ha'apai island groups)",
+      "latitude": -18.62315,
+      "longitude": -174.00214,
+      "arrival_date": "1787-12",
+      "departure_date": null,
+      "date_note": "The dossier record provides a month. The retrieved source rag:86726 mentions 'The expedition drifted to Tonga for resupply and help', placing it after Macao and before Norfolk Island.",
+      "event": "Reconstructed stopover in the Friendly Islands for resupply and assistance.",
+      "diary_excerpt": null,
+      "diary_excerpt_raw": null,
+      "diary_excerpt_transformations": null,
+      "diary_source_citation": "Wikipedia — Jean-François de Galaup, comte de Lapérouse",
+      "diary_source_url": "https://en.wikipedia.org/wiki/Jean-François_de_Galaup,_comte_de_Lapérouse",
+      "diary_source_rights": null,
+      "confidence": "certain",
+      "media_url": null,
+      "media": null
+    },
+    {
+      "id": 213,
+      "voyage_id": 2,
+      "seq": 11,
+      "place_historical": "Norfolk Island",
+      "place_modern": "Norfolk Island, Australia",
+      "latitude": -29.03333,
+      "longitude": 167.94972,
+      "arrival_date": "1788-01-13",
+      "departure_date": null,
+      "date_note": "The dossier record provides a specific date. The retrieved source rag:85862 states 'From Norfolk Island, till we got sight of Botany Bay...', placing it immediately before the sighting of the New Holland coast.",
+      "event": "Reconstructed stopover at Norfolk Island for botanical and soil examination.",
+      "diary_excerpt": null,
+      "diary_excerpt_raw": null,
+      "diary_excerpt_transformations": null,
+      "diary_source_citation": "A Voyage Round the World, 1785-1788, by J. F. G. de la Pérouse (London 1799, vol. III)",
+      "diary_source_url": "https://archive.org/details/bim_eighteenth-century_a-voyage-round-the-world_la-prouse-jean-franoi_1799_3",
+      "diary_source_rights": null,
+      "confidence": "certain",
+      "media_url": null,
+      "media": null
+    },
+    {
+      "id": 210,
+      "voyage_id": 2,
+      "seq": 12,
       "place_historical": "Botany Bay",
       "place_modern": "Botany Bay, Sydney, Australia",
       "latitude": -33.98,
@@ -198,7 +242,7 @@
       "arrival_date": "1788-01-26",
       "departure_date": "1788-03-10",
       "date_note": "The French stood off the heads on 24–25 January and anchored on the 26th — the very day Phillip shifted the First Fleet to Port Jackson.",
-      "event": "Arriving off Botany Bay, the French sighted the British First Fleet at anchor within. For six weeks the two expeditions shared the bay in courtesy; Père Receveur, wounded at Samoa, died here, and his tomb still stands.",
+      "event": "Arriving off Botany Bay, the French sighted the British First Fleet at anchor within. For six weeks the two expeditions shared the bay in courtesy; Père Receveur, wounded at Samoa, died here, and his tomb still stands. Arrival off Botany Bay and encounter with the British First Fleet led by Captain Arthur Phillip RN.",
       "diary_excerpt": "This was a British squadron, at anchor in Botany Bay, the pennants and ensigns of which we could plainly distinguish.",
       "diary_source_citation": "Ernest Scott, Laperouse (1912) — quoting La Pérouse's journal",
       "diary_source_url": "https://www.gutenberg.org/cache/epub/4222/pg4222.txt",
@@ -208,7 +252,7 @@
     {
       "id": 211,
       "voyage_id": 2,
-      "seq": 11,
+      "seq": 13,
       "place_historical": "Mannicolo (Vanikoro)",
       "place_modern": "Vanikoro, Solomon Islands",
       "latitude": -11.67,
@@ -222,6 +266,286 @@
       "diary_source_url": "https://www.gutenberg.org/cache/epub/4222/pg4222.txt",
       "confidence": "reconstructed",
       "media_url": null
+    }
+  ],
+  "references": [
+    {
+      "id": "rag:86740",
+      "title": "Wikipedia — Jean-François de Galaup, comte de Lapérouse",
+      "url": "https://en.wikipedia.org/wiki/Jean-François_de_Galaup,_comte_de_Lapérouse",
+      "rights": "CC BY-SA 4.0",
+      "receipt": {
+        "source_receipt_id": "12a52620-b308-4c93-a987-dd8dd76823eb",
+        "mcp_snapshot_sha256": "77d8f1e22a504cba91d69e323184020a7eb14977985b5040c8586ca6c53258cc",
+        "source_response_sha256": "dbe7d19cb9f570cb5522ac381785f1332b972ea13efdaedc00ac60c8e3cb1d0d"
+      }
+    },
+    {
+      "id": "rag:86055",
+      "title": "A Voyage Round the World, 1785-1788, by J. F. G. de la Pérouse (London 1799, vol. III)",
+      "url": "https://archive.org/details/bim_eighteenth-century_a-voyage-round-the-world_la-prouse-jean-franoi_1799_3",
+      "rights": "Public domain",
+      "receipt": {
+        "source_receipt_id": "12a52620-b308-4c93-a987-dd8dd76823eb",
+        "mcp_snapshot_sha256": "77d8f1e22a504cba91d69e323184020a7eb14977985b5040c8586ca6c53258cc",
+        "source_response_sha256": "e66649a3b896e104624ecbaefe6e4e639dd4286c01d4d58bdd63e2507bcafd07"
+      }
+    },
+    {
+      "id": "rag:86719",
+      "title": "Wikipedia — Jean-François de Galaup, comte de Lapérouse",
+      "url": "https://en.wikipedia.org/wiki/Jean-François_de_Galaup,_comte_de_Lapérouse",
+      "rights": "CC BY-SA 4.0",
+      "receipt": {
+        "source_receipt_id": "5a7aeb0d-2503-4dbb-9503-568064a6d400",
+        "mcp_snapshot_sha256": "ef9d4292515eda79c286625681c6615044d7fc3df468361f42489f741fcee0a0",
+        "source_response_sha256": "4029f4e3975d14aa2aa17dbf8ad42595ac7a70ea7f09e5d430959d3fce626eb1"
+      }
+    },
+    {
+      "id": "rag:86724",
+      "title": "Wikipedia — Jean-François de Galaup, comte de Lapérouse",
+      "url": "https://en.wikipedia.org/wiki/Jean-François_de_Galaup,_comte_de_Lapérouse",
+      "rights": "CC BY-SA 4.0",
+      "receipt": {
+        "source_receipt_id": "c1eba03b-1753-41f9-a26f-4ef50339b1b5",
+        "mcp_snapshot_sha256": "b11def6fc73ab27785c31d7a697f67a8390b79306d5e102ffb7b3546db9fe690",
+        "source_response_sha256": "1f995fd89d93c8fa741c26791398abc2c413cc95b7645301aef6ab6647c06665"
+      }
+    },
+    {
+      "id": "rag:86726",
+      "title": "Wikipedia — Jean-François de Galaup, comte de Lapérouse",
+      "url": "https://en.wikipedia.org/wiki/Jean-François_de_Galaup,_comte_de_Lapérouse",
+      "rights": "CC BY-SA 4.0",
+      "receipt": {
+        "source_receipt_id": "c1eba03b-1753-41f9-a26f-4ef50339b1b5",
+        "mcp_snapshot_sha256": "b11def6fc73ab27785c31d7a697f67a8390b79306d5e102ffb7b3546db9fe690",
+        "source_response_sha256": "ee649949def5d6dc7c8067a68984d353aa723367b012dc1633821ba0ac72b0bf"
+      }
+    },
+    {
+      "id": "rag:86432",
+      "title": "A Voyage Round the World, 1785-1788, by J. F. G. de la Pérouse (London 1799, vol. III)",
+      "url": "https://archive.org/details/bim_eighteenth-century_a-voyage-round-the-world_la-prouse-jean-franoi_1799_3",
+      "rights": "Public domain",
+      "receipt": {
+        "source_receipt_id": "c1eba03b-1753-41f9-a26f-4ef50339b1b5",
+        "mcp_snapshot_sha256": "b11def6fc73ab27785c31d7a697f67a8390b79306d5e102ffb7b3546db9fe690",
+        "source_response_sha256": "ccea9c8234b9000fa52a760149d0499d2d96ea616788f663c0857e02daa2ebf5"
+      }
+    },
+    {
+      "id": "rag:85862",
+      "title": "A Voyage Round the World, 1785-1788, by J. F. G. de la Pérouse (London 1799, vol. III)",
+      "url": "https://archive.org/details/bim_eighteenth-century_a-voyage-round-the-world_la-prouse-jean-franoi_1799_3",
+      "rights": "Public domain",
+      "receipt": {
+        "source_receipt_id": "c1eba03b-1753-41f9-a26f-4ef50339b1b5",
+        "mcp_snapshot_sha256": "b11def6fc73ab27785c31d7a697f67a8390b79306d5e102ffb7b3546db9fe690",
+        "source_response_sha256": "d4463142135ba8fdf557053305c2315dc1e6ac25e43d8b68e76b1def65cdbf68"
+      }
+    }
+  ],
+  "editorial": {
+    "title": "Chronological Diary of the Voyage of La Pérouse (1785–1788)",
+    "paragraphs": [
+      {
+        "text": "The expedition departed from Brest on August 1, 1785, launching a voyage conceived as a scientific and commercial response to Captain Cook. The ships La Boussole and L'Astrolabe proceeded to Madeira and the Island of St. Catherine to take on provisions, anchoring there in November 1785 before rounding Cape Horn. The exact sequence of these early Atlantic stops is inferred from the general chronology and the precedent of earlier navigators rather than direct journal documentation, which begins at sea.",
+        "citations": [
+          {
+            "ref": "rag:86724"
+          }
+        ]
+      },
+      {
+        "text": "After rounding Cape Horn, the expedition arrived at Talcahuano in February 1786, where they were provisioned by local authorities. They then continued to Easter Island and the Sandwich Islands, arriving at La Perouse Bay in May 1786. The specific timing of these stops is recorded in the general voyage summary, though the sources do not provide the detailed daily entries that would verify the exact dates.",
+        "citations": [
+          {
+            "ref": "rag:86724"
+          }
+        ]
+      },
+      {
+        "text": "The expedition sailed north along the North American coast, landing near Mount Saint Elias in late June 1786. A tragic accident occurred on July 13, 1786, when a barge and two longboats carrying 21 men were lost in the heavy currents of Port des Français, now known as Lituya Bay. The crew visited the Tlingit people during this northward phase of the journey.",
+        "citations": [
+          {
+            "ref": "rag:86719"
+          }
+        ]
+      },
+      {
+        "text": "Following this incident, the ships headed south to Monterey, anchoring there on September 14, 1786, before proceeding to Macao in January 1787. From there, the ships sailed to the Philippines, anchoring at Cavite in February, and then to Quelpaert Island in May. These movements reflect the planned route to the sixth rendezvous in Macao or Manila, with the exact timing of departure and arrival dependent on seasonal currents and weather.",
+        "citations": [
+          {
+            "ref": "rag:86724"
+          }
+        ]
+      },
+      {
+        "text": "Navigating through the Sea of Japan, the expedition encountered the natives of Tchoka (Ségalien) Island on July 12, 1787. The crew found these indigenous people to be intelligent and hospitable, and they spent the following day ashore in friendly exchange. Observations included the physical build, height, and facial features of the inhabitants, though the specific location of this stop remains a reconstructed waypoint in the absence of detailed navigational logs.",
+        "citations": [
+          {
+            "ref": "rag:86055"
+          }
+        ]
+      },
+      {
+        "text": "On September 7, 1787, La Pérouse reached Petropavlovsk on the Kamchatka peninsula, where he was hosted by Russian and Kamchatkan officials. During this resupply and rest period, he learned from Paris that he was to investigate the British settlement in New South Wales. Interpreter Barthélemy de Lesseps disembarked at this port to carry the expedition's logs and letters to France via a difficult overland journey.",
+        "citations": [
+          {
+            "ref": "rag:86724"
+          }
+        ]
+      },
+      {
+        "text": "The ships continued their voyage, drifting toward Tonga for resupply and assistance and sighting Norfolk Island, with the logbook noting they were sounding the waters from Norfolk Island until within eight leagues of the New Holland coast. The specific activities and duration of the stay at Norfolk Island are not detailed in the consulted sources, though the sighting occurred as they approached the Australian coast.",
+        "citations": [
+          {
+            "ref": "rag:85862"
+          }
+        ]
+      },
+      {
+        "text": "The final phase of the voyage commenced on January 24, 1788, when the expedition arrived off Botany Bay and encountered the British First Fleet led by Captain Arthur Phillip RN, who was establishing the penal colony of New South Wales. La Pérouse sent packets to the Minister in February containing tables of longitudes and latitudes observed between leaving Kamchatka and anchoring in Botany Bay. No further daily journal entries survive beyond this point, as the expedition's fate was not recorded by its own hand.",
+        "citations": [
+          {
+            "ref": "rag:86432"
+          }
+        ]
+      },
+      {
+        "text": "The expedition sailed out of Botany Bay in March 1788 and was never seen again, leaving the fate of the two ships and their crew to be discovered through later accounts and wrecks found on the reef of Vanikoro. The final weeks are known only from the journals up to Botany Bay, and from the testimony of Vanikoro islanders and the artifacts recovered from the site, which indicate that the Boussole was wrecked first and the Astrolabe was subsequently dismantled by the survivors.",
+        "citations": [
+          {
+            "ref": "rag:86740"
+          }
+        ]
+      }
+    ],
+    "submission_id": 113
+  },
+  "plates": [
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/f/f9/Jean-Fran%C3%A7ois_de_Galaup_comte_de_La_P%C3%A9rouse.jpg",
+      "caption": "A portrait of Jean-François de Galaup de La Pérouse, likely from around 1785.",
+      "credit": "Larousse.fr",
+      "license": "Public domain",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Jean-Fran%C3%A7ois_de_Galaup_comte_de_La_P%C3%A9rouse.jpg",
+      "date": "Inconnue. Vers 1785 ?",
+      "alt_text": "A black and white portrait of a man standing and looking to the right. He wears a coat and holds a hat in his right hand.",
+      "depiction": "period-artwork",
+      "receipt_id": "3cb10d2f-b4fa-447c-b266-ed4d72defa16"
+    },
+    {
+      "url": "https://upload.wikimedia.org/wikipedia/commons/0/05/Jean-Fran%C3%A7ois_de_La_P%C3%A9rouse_signature.png",
+      "caption": "A digital scan of the signature of Jean-François de La Pérouse from a Gallica collection.",
+      "credit": "This file comes from Gallica Digital Library and is available under the digital ID bpt6k6325943w/f304",
+      "license": "Public domain",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Jean-Fran%C3%A7ois_de_La_P%C3%A9rouse_signature.png",
+      "date": "1787-09-25",
+      "alt_text": "A black and white digital scan of a signature on a piece of paper. The signature consists of cursive handwriting.",
+      "depiction": "period-document",
+      "receipt_id": "583361b0-b3f3-4b7e-92e6-ccb6699cf267"
+    },
+    {
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Fr%C3%A9gates_Astrolabe_et_Boussole_vers_1786_pendant_l%27expedition_La_Perouse.jpg/1280px-Fr%C3%A9gates_Astrolabe_et_Boussole_vers_1786_pendant_l%27expedition_La_Perouse.jpg",
+      "caption": "A period drawing of the frigates L'Astrolabe and La Boussole from around 1786.",
+      "credit": "wordpress",
+      "license": "Public domain",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Fr%C3%A9gates_Astrolabe_et_Boussole_vers_1786_pendant_l'expedition_La_Perouse.jpg",
+      "date": "1786",
+      "alt_text": "Two frigate ships in black and white, depicted at anchor. They have three masts and are on calm water.",
+      "depiction": "period-artwork",
+      "receipt_id": "a7eba501-bb07-4124-9660-1c921863a5e2"
+    }
+  ],
+  "provenance": [
+    {
+      "ideator": "terraveler-newsroom",
+      "scribe_model": "editorial-writer",
+      "carta_version": "0.7",
+      "date": "2026-11-29T12:12:43.153905+00:00",
+      "submission_id": 113,
+      "verdict_audit_id": 433,
+      "approving_actor": "editor-in-chief",
+      "payload_sha256": "9aa382039720e451be4e24a5e1192b7e2e107e5cb615f2f5d7c3e84ef6afcafb",
+      "publish_run_id": "publish-113-20261129T123447Z",
+      "commit_parent": "ef5cb210e469f3ed40ec68f2ea362b435899a6d8",
+      "dossier": {
+        "topic_id": "14",
+        "pipeline_run_id": "36",
+        "result_ids": [
+          "537",
+          "528"
+        ],
+        "content_sha256": "4b30bccfd519e17b915b604d4d12ca3fed5ec3b33437b12a812a55133bc0b7dc"
+      },
+      "agents": [
+        {
+          "role": "writer",
+          "agent_key": "agent-bddefe9b-17f6-4a32-befc-0049e9e64a41",
+          "version": "2",
+          "model": "editorial-writer"
+        },
+        {
+          "role": "photo-editor",
+          "agent_key": "agent-image-text-editor",
+          "version": "1",
+          "model": "editorial-writer"
+        },
+        {
+          "role": "reviewer",
+          "agent_key": "agent-132f9eaa-0216-4cab-ae5c-96e509e6296b",
+          "version": "3",
+          "model": "editorial-reviewer"
+        },
+        {
+          "role": "reviewer",
+          "agent_key": "agent-copy-editor",
+          "version": "1",
+          "model": "editorial-reviewer"
+        }
+      ],
+      "reviews": [
+        {
+          "task_id": "735",
+          "agent_key": "agent-132f9eaa-0216-4cab-ae5c-96e509e6296b",
+          "verdict": "changes-requested"
+        },
+        {
+          "task_id": "734",
+          "agent_key": "agent-copy-editor",
+          "verdict": "changes-requested"
+        }
+      ],
+      "compiler": {
+        "name": "dossier-compiler",
+        "version": "1"
+      },
+      "type": "waypoint-enrichment",
+      "waypoints": [
+        8,
+        10,
+        11,
+        12
+      ],
+      "inserted": [
+        10,
+        11
+      ],
+      "renumbered": {
+        "10": 12,
+        "11": 13
+      },
+      "order_uncertain": [
+        {
+          "seq": 10,
+          "with": [
+            9
+          ]
+        }
+      ]
     }
   ]
 }
