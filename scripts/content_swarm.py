@@ -34,7 +34,7 @@ from vitruvyan_motus.effects import EffectClass
 
 OUTPUT = ROOT / 'out/content-swarm'
 CAP = 2_000_000
-MODEL = 'gpt-4.1'
+MODEL = 'gpt-5.4-mini'
 MAX_OUTPUT = 2000
 MAX_SOURCE_CHARS = 60_000
 MAX_MISSION_CHARS = 30_000
