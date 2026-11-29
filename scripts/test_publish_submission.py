@@ -24,6 +24,11 @@ region got stripped before tokenizing — TestPlaceMatching pins that fix too.
 """
 from __future__ import annotations
 
+import contextlib
+import io
+import json
+import tempfile
+import types
 import unittest
 from pathlib import Path
 
@@ -255,39 +260,45 @@ class NewEnrichmentWaypoint(unittest.TestCase):
 
 class ApplyWaypointEnrichment(unittest.TestCase):
 
-    def test_full_submission_97_shape_matches_appends_and_never_touches_unrelated_waypoints(self):
+    # BOUDEUSE is a sparse three-stop excerpt of the real bundle (seq 1, 6,
+    # 15). These two tests used to pin the old rule — new stops appended as
+    # 16/17, existing seqs untouched. The rule is now chronological insertion
+    # with renumbering 1..n (owner's decision, 2026-11-29; see
+    # publisher_assembly.merge_waypoints), so a sparse excerpt is compacted:
+    # Brest 1, Tahiti 2, St. Maloes 3, then Paris 4 and Fort Dauphin 5 — both
+    # later than every published stop, so still at the end.
+
+    def test_full_submission_97_shape_matches_inserts_and_never_touches_unrelated_waypoints(self):
         bundle = {"navigator": {}, "voyage": {"slug": "boudeuse-1766"},
                   "waypoints": [dict(w) for w in BOUDEUSE]}
         new_bundle, notes, matches = P.apply_waypoint_enrichment(bundle, SUBMISSION_97_LIKE, spans={})
-        by_seq = {w["seq"]: w for w in new_bundle["waypoints"]}
+        by_place = {w["place_historical"]: w for w in new_bundle["waypoints"]}
 
-        # seq 1 (Brest) is wholly unrelated to submission seq 1 (Tahiti) and
-        # must be untouched.
-        self.assertEqual(by_seq[1]["event"], "Start of the expedition.")
+        # Brest is wholly unrelated to submission seq 1 (Tahiti) and must be
+        # untouched.
+        self.assertEqual(by_place["Brest (departure from Nantes)"]["event"], "Start of the expedition.")
+        # Tahiti picked up the new claim; Saint-Malo picked up its own.
+        self.assertIn("Ereti asked", by_place["Taïti (New Cythera / Nouvelle-Cythère)"]["event"])
+        self.assertIn("16 March 1769", by_place["St. Maloes"]["event"])
 
-        # Tahiti (bundle seq 6) picked up the new claim.
-        self.assertIn("Ereti asked", by_seq[6]["event"])
+        # Paris and Fort Dauphin matched nothing and were inserted in date
+        # order — after St. Maloes — with fresh bundle-scoped ids.
+        self.assertEqual([w["place_historical"] for w in new_bundle["waypoints"]],
+                         ["Brest (departure from Nantes)", "Taïti (New Cythera / Nouvelle-Cythère)",
+                          "St. Maloes", "Paris", "Fort Dauphin"])
+        self.assertEqual([w["seq"] for w in new_bundle["waypoints"]], [1, 2, 3, 4, 5])
+        self.assertEqual({w["id"] for w in new_bundle["waypoints"][3:]}, {116, 117})
 
-        # Saint-Malo (bundle seq 15) picked up its matching claim.
-        self.assertIn("16 March 1769", by_seq[15]["event"])
-
-        # Paris and Fort Dauphin matched nothing and were appended with
-        # fresh, bundle-scoped seq/id continuing after the existing max (15).
-        appended = [w for w in new_bundle["waypoints"] if w["seq"] not in (1, 6, 15)]
-        self.assertEqual({w["seq"] for w in appended}, {16, 17})
-        self.assertEqual({w["place_historical"] for w in appended}, {"Paris", "Fort Dauphin"})
-
-        # is_new flags line up with what actually got appended vs merged.
         new_flags = {sub["seq"]: is_new for sub, _, is_new in matches}
         self.assertEqual(new_flags, {1: False, 4: False, 5: True, 8: True})
 
-    def test_existing_waypoints_are_never_reordered_or_renumbered(self):
+    def test_existing_waypoints_are_never_reordered_and_keep_their_ids(self):
         bundle = {"navigator": {}, "voyage": {"slug": "boudeuse-1766"},
                   "waypoints": [dict(w) for w in BOUDEUSE]}
         new_bundle, _, _ = P.apply_waypoint_enrichment(bundle, SUBMISSION_97_LIKE, spans={})
-        original_seqs_and_ids = [(w["seq"], w["id"]) for w in BOUDEUSE]
-        kept = [(w["seq"], w["id"]) for w in new_bundle["waypoints"] if w["seq"] in (1, 6, 15)]
-        self.assertEqual(kept, original_seqs_and_ids)
+        original_ids = [w["id"] for w in BOUDEUSE]
+        kept = [w["id"] for w in new_bundle["waypoints"] if w["id"] in original_ids]
+        self.assertEqual(kept, original_ids)          # same relative order, same identity
 
 
 class NormalizeProvenance(unittest.TestCase):
@@ -329,10 +340,11 @@ class ProvenanceAccumulation(unittest.TestCase):
         result = P.append_provenance(bundle, entry)
         self.assertEqual(result, [{**provenance, "type": "waypoint-enrichment", "waypoints": touched}])
         # Same merge ApplyWaypointEnrichment.test_full_submission_97_shape_...
-        # exercises: Tahiti (bundle seq 6) and Saint-Malo (bundle seq 15) are
-        # enriched, Paris and Fort Dauphin are appended as bundle seq 16/17.
-        # Bundle seq 1 (Brest) matches nothing and stays out of the list.
-        self.assertEqual(touched, [6, 15, 16, 17])
+        # exercises: Tahiti and Saint-Malo are enriched, Paris and Fort
+        # Dauphin inserted after them; the sparse excerpt is renumbered 1..5
+        # (Tahiti 2, St. Maloes 3, Paris 4, Fort Dauphin 5). Brest (1)
+        # matches nothing and stays out of the list.
+        self.assertEqual(touched, [2, 3, 4, 5])
 
     def test_a_second_publication_is_appended_beside_the_first_not_over_it(self):
         first = {"ideator": "alice", "submission_id": 24, "type": "new-voyage", "waypoints": [1, 6, 15]}
@@ -354,6 +366,85 @@ class ProvenanceAccumulation(unittest.TestCase):
         second = P.provenance_entry({"ideator": "bob", "submission_id": 97}, "waypoint-enrichment", [6])
         result = P.append_provenance(bundle, second)
         self.assertEqual(result, [legacy, second])
+
+
+class PublishWaypointEnrichmentLaPerouse(unittest.TestCase):
+    """The script's whole enrichment path on the real La Pérouse case, with
+    data/ redirected to a temp copy and the database call replaced by a
+    recorder — no file in the checkout and no database row is touched."""
+
+    FIX = Path(__file__).resolve().parent.parent / "orchestration" / "fixtures"
+
+    def payload(self):
+        wps = json.loads((self.FIX / "laperouse_topic14_dossier_waypoints.json").read_text(encoding="utf-8"))
+        return {"meta": {"type": "waypoint-enrichment", "target_voyage": "boussole-1785"},
+                "waypoints": [{"seq": w["sequence"], "place_historical": w["place_historical"],
+                               "place_modern": w["place_modern"], "latitude": w["latitude"],
+                               "longitude": w["longitude"], "arrival_date": w["arrival_date"],
+                               "confidence": w.get("confidence"),
+                               "claims": [{"text": w["event"], "evidence": {}}]} for w in wps]}
+
+    def run_script(self, dry_run):
+        real = (P.ROOT, P.DATA, P.LIB_DATA_TS, P.record_publication)
+        calls = []
+        with tempfile.TemporaryDirectory() as d:
+            data = Path(d) / "data"
+            data.mkdir()
+            for f in ("laperouse.json", "gazetteer.json"):
+                (data / f).write_text((P.DATA / f).read_text(encoding="utf-8"), encoding="utf-8")
+            P.ROOT, P.DATA, P.LIB_DATA_TS = Path(d), data, Path(d) / "missing-data.ts"
+            P.record_publication = lambda *a, **kw: calls.append((a, kw))
+            args = types.SimpleNamespace(submission_id=140, dry_run=dry_run, no_embed=True)
+            row = {"status": "approved", "target": "boussole-1785", "payload": self.payload()}
+            prov = {"ideator": "x", "scribe_model": "m", "carta_version": "0.7", "date": None,
+                    "submission_id": 140}
+            out = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(out):
+                    P.publish_waypoint_enrichment(args, row, row["payload"]["meta"], {}, prov)
+            finally:
+                P.ROOT, P.DATA, P.LIB_DATA_TS, P.record_publication = real
+            bundle = json.loads((data / "laperouse.json").read_text(encoding="utf-8"))
+            gaz = json.loads((data / "gazetteer.json").read_text(encoding="utf-8"))
+        return out.getvalue(), bundle, gaz, calls
+
+    def test_a_real_run_writes_the_merged_bundle_the_remapped_gazetteer_and_the_pointer_map(self):
+        printed, bundle, gaz, calls = self.run_script(dry_run=False)
+        self.assertEqual(len(bundle["waypoints"]), 15)
+        visits = {v["seq"]: v["called_it"] for p in gaz["places"] for v in p["visits"]
+                  if v["voyage"] == "boussole-1785"}
+        by_seq = {w["seq"]: w["place_historical"] for w in bundle["waypoints"]}
+        for seq, called in visits.items():
+            self.assertEqual(by_seq[seq], called, seq)          # every place still joins its own stop
+        self.assertEqual(visits[14], "Botany Bay")
+        self.assertEqual(calls[0][1]["renumbered"], {8: 10, 9: 11, 10: 14, 11: 15})
+        self.assertIn("order uncertain", printed)
+        self.assertEqual(bundle["provenance"][-1]["renumbered"], {"8": 10, "9": 11, "10": 14, "11": 15})
+
+    def test_a_dry_run_writes_nothing(self):
+        before = json.loads((P.DATA / "laperouse.json").read_text(encoding="utf-8"))
+        printed, bundle, gaz, calls = self.run_script(dry_run=True)
+        self.assertEqual(bundle, before)
+        self.assertEqual(calls, [])
+        self.assertIn("4 inserted -> 15 total", printed)
+
+    def test_the_pointer_sql_rendered_for_psql_is_the_assembly_statement_with_literals(self):
+        sent = []
+        real = P.subprocess.run
+        P.subprocess.run = lambda cmd, **kw: sent.append(cmd) or types.SimpleNamespace(returncode=0, stderr="")
+        try:
+            P.record_publication(140, "boussole-1785", "0.7", approved=True, renumbered={8: 10, 9: 11})
+        finally:
+            P.subprocess.run = real
+        cmd = sent[0]
+        self.assertIn("-1", cmd)
+        sql = cmd[-1]
+        self.assertIn("insert into audit_log", sql)
+        self.assertIn("update editorial_gaps t set context_waypoint_seq = m.new_seq from "
+                      "unnest(array[8,9]::int[], array[10,11]::int[])", sql)
+        self.assertIn("t.context_voyage = 'boussole-1785'", sql)
+        self.assertIn("update source_proposal_intents", sql)
+        self.assertNotIn("%s", sql)
 
 
 class ResolveDataFile(unittest.TestCase):

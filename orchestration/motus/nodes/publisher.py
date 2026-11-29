@@ -54,6 +54,8 @@ from vitruvyan_motus import (
 )
 from vitruvyan_motus.effects import EffectClass
 
+from orchestration.motus.nodes import publisher_assembly as A
+
 RECORDED = EffectClass.RECORDED_EFFECT
 
 # The checkout the code itself sits in. Used ONLY as a read-only fallback for a
@@ -246,6 +248,104 @@ def _refused(state: State, now, decision: str, what: str, reason: str, evidence:
     does not say why."""
     return (state.with_rejection(Rejection(what, reason, now, evidence=evidence))
             .with_decision(Decision(decision, "refused", now, reason=reason)))
+
+
+# Every column scripts/load_bundles.py loads; kept equal to its WAYPOINT_COLUMNS
+# by a test. The upsert this replaces wrote fifteen of them and, on conflict,
+# only `event`.
+WAYPOINT_COLUMNS = (
+    "seq", "place_historical", "place_modern", "latitude", "longitude",
+    "arrival_date", "departure_date", "date_note", "event",
+    "diary_excerpt", "diary_source_citation", "diary_source_url",
+    "confidence", "media_url", "r_au", "theta_deg", "body", "is_flyby", "media",
+)
+
+
+class WaypointRewriteRefused(RuntimeError):
+    """Raised inside update_atlas's transaction, so nothing it did is kept."""
+
+
+def rewrite_waypoints(cur, voyage_id: int, slug: str, bundle: dict) -> dict:
+    """Replace a voyage's waypoint rows with the bundle's, inside the caller's
+    transaction, and move the DB's (voyage, seq) pointers if the bundle was
+    renumbered.
+
+    Why delete + insert and not update-by-id. The previous code upserted
+    `on conflict (voyage_id, seq) do update set event = excluded.event`: once a
+    merge renumbers a voyage, the row at seq 3 kept its old place and
+    coordinates and took the event of the stop now numbered 3 — a silent
+    corruption. Nothing durable keys on waypoints.id: scripts/load_bundles.py,
+    the canonical loader, already deletes and re-inserts a voyage's rows (new
+    identity values) on every run, and the bundle's own ids are bundle-local.
+    The single FK into waypoints, sources.waypoint_id, cascades on delete, so a
+    voyage whose rows it references is REFUSED here rather than having those
+    sources deleted behind the editor's back.
+
+    Pointers. editorial_gaps.context_waypoint_seq and
+    source_proposal_intents.waypoint name a stop by (voyage slug, seq). The
+    newest provenance entry's `renumbered` says how the numbering moved; it is
+    applied only if the rows being replaced are in the OLD numbering (each
+    moved stop's current row sits at its old seq with the same coordinates). If
+    they already carry the new numbering, the remap was applied before and is
+    skipped (a rerun cannot shift pointers twice); if they are neither — the DB
+    drifted from the bundle — the whole write is refused."""
+    wps = bundle.get("waypoints") or []
+    seqs = [w.get("seq") for w in wps]
+    if any(not isinstance(s_, int) or isinstance(s_, bool) or s_ < 1 for s_ in seqs) \
+            or len(set(seqs)) != len(seqs):
+        raise WaypointRewriteRefused(f"bundle for {slug} has non-unique or non-positive seq values")
+
+    prov = A.normalize_provenance(bundle.get("provenance"))
+    renumbered = {}
+    if prov and isinstance(prov[-1], dict) and isinstance(prov[-1].get("renumbered"), dict):
+        renumbered = {int(o): int(n) for o, n in prov[-1]["renumbered"].items()}
+
+    cur.execute("select seq, latitude, longitude from waypoints where voyage_id = %s", (voyage_id,))
+    current = {r[0]: (r[1], r[2]) for r in (cur.fetchall() or [])}
+    by_seq = {w["seq"]: w for w in wps}
+    pointers = 0
+    if renumbered and current:
+        def at(seq_, w):
+            pos = current.get(seq_)
+            return pos is not None and w is not None and \
+                (pos[0], pos[1]) == (w.get("latitude"), w.get("longitude"))
+        old_numbering = all(at(o, by_seq.get(n)) for o, n in renumbered.items())
+        new_numbering = all(at(n, by_seq.get(n)) for n in renumbered.values())
+        if not old_numbering and not new_numbering:
+            raise WaypointRewriteRefused(
+                f"the database's waypoints for {slug} are in neither the bundle's old nor its new "
+                f"numbering; moving (voyage, seq) pointers would be a guess. Reload the voyage "
+                f"(scripts/load_bundles.py --voyage {slug}) before this publication, by hand")
+        apply_remap = old_numbering and not new_numbering
+    else:
+        apply_remap = bool(renumbered)   # no rows yet: pointers were written against the bundle
+
+    cur.execute("select count(*) from sources s join waypoints w on w.id = s.waypoint_id "
+                "where w.voyage_id = %s", (voyage_id,))
+    row = cur.fetchone()
+    if row and row[0]:
+        raise WaypointRewriteRefused(
+            f"{row[0]} sources row(s) reference {slug}'s waypoints by id and would be deleted by "
+            f"the cascade; re-anchor them first")
+
+    cur.execute("delete from waypoints where voyage_id = %s", (voyage_id,))
+    deleted = cur.rowcount if isinstance(getattr(cur, "rowcount", None), int) else None
+    cols = ", ".join(WAYPOINT_COLUMNS)
+    marks = ", ".join(["%s"] * (len(WAYPOINT_COLUMNS) + 1))
+    for w in sorted(wps, key=lambda w: w["seq"]):
+        vals = [voyage_id]
+        for c in WAYPOINT_COLUMNS:
+            v = w.get(c)
+            if c == "media":
+                v = psycopg2.extras.Json(v) if v else None
+            vals.append(v)
+        cur.execute(f"insert into waypoints (voyage_id, {cols}) values ({marks})", tuple(vals))
+    if apply_remap:
+        for sql, params in A.seq_pointer_updates(slug, renumbered):
+            cur.execute(sql, params)
+            pointers += cur.rowcount if isinstance(getattr(cur, "rowcount", None), int) else 0
+    return {"deleted": deleted, "inserted": len(wps), "pointers": pointers,
+            "remap_applied": apply_remap}
 
 
 def make_nodes(cfg: PublishConfig) -> dict:
@@ -531,7 +631,7 @@ def make_nodes(cfg: PublishConfig) -> dict:
 
         if cfg.dry_run:
             ctx.record_effect(EffectDescriptor(
-                effect_class=RECORDED, description="DRY RUN: would upsert Postgres voyages/navigators/waypoints"))
+                effect_class=RECORDED, description="DRY RUN: would upsert Postgres voyages/navigators and replace the voyage's waypoints"))
             return (state
                     .with_fact(Fact("navigator_id", None, "update_atlas", now))
                     .with_fact(Fact("voyage_id", None, "update_atlas", now)))
@@ -562,25 +662,16 @@ def make_nodes(cfg: PublishConfig) -> dict:
                      voyage["what_was_lost"]))
                 voyage_id = cur.fetchone()[0]
 
-                for wp in bundle["waypoints"]:
-                    cur.execute(
-                        "insert into waypoints (voyage_id, seq, place_historical, place_modern, "
-                        "latitude, longitude, arrival_date, departure_date, date_note, event, "
-                        "diary_excerpt, diary_source_citation, diary_source_url, confidence, "
-                        "media_url) values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
-                        "on conflict (voyage_id, seq) do update set event = excluded.event",
-                        (voyage_id, wp["seq"], wp["place_historical"], wp["place_modern"],
-                         wp["latitude"], wp["longitude"], wp["arrival_date"],
-                         wp["departure_date"], wp["date_note"], wp["event"],
-                         wp["diary_excerpt"], wp["diary_source_citation"],
-                         wp["diary_source_url"], wp["confidence"], wp["media_url"]))
+                rewrite = rewrite_waypoints(cur, voyage_id, voyage["slug"], bundle)
         finally:
             conn.close()
 
         ctx.record_effect(EffectDescriptor(
             effect_class=RECORDED,
             description=f"upserted voyage {target_voyage} (navigator #{navigator_id}, "
-                        f"voyage #{voyage_id}) into Postgres"))
+                        f"voyage #{voyage_id}) into Postgres; waypoints replaced: "
+                        f"{rewrite['deleted']} -> {rewrite['inserted']}, "
+                        f"seq pointers remapped: {rewrite['pointers']}"))
         return (state
                 .with_fact(Fact("navigator_id", navigator_id, "update_atlas", now))
                 .with_fact(Fact("voyage_id", voyage_id, "update_atlas", now)))

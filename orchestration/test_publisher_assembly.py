@@ -66,17 +66,6 @@ def plate(**kw):
     return {k: v for k, v in p.items() if v is not None}
 
 
-def strip_new_media_fields(bundle):
-    """The script dropped plate `date` (design F4). Remove exactly the fields
-    the script cannot carry so the rest compares equal."""
-    b = copy.deepcopy(bundle)
-    for w in b["waypoints"]:
-        for m in w.get("media") or []:
-            for f in ("date",) + A.PLATE_OPTIONAL:
-                m.pop(f, None)
-    return b
-
-
 class Parity(unittest.TestCase):
     """The new functions against the old ones, same inputs."""
 
@@ -102,36 +91,51 @@ class Parity(unittest.TestCase):
         self.assertEqual(got[0][0], 5)
         self.assertNotEqual(got[0][0], 0)
 
-    def _enrich_both(self, spans):
+    # The script used to carry a verbatim copy of the merge and these tests
+    # compared the two. It now delegates (one rule, one place), so comparing
+    # them would compare the function with itself. What the comparison
+    # protected — #97's published result — is pinned instead by a golden the
+    # retired append-only code produced (fixtures/submission_97_append_golden.json,
+    # generated at 6e0deb9). Every stop #97 adds is later than every stop
+    # boudeuse-1766 had, so the chronological rule must reproduce it exactly.
+
+    def test_the_script_delegates_its_merge_to_the_assembly(self):
+        for name in ("find_existing_match_index", "merge_enrichment_waypoint",
+                     "new_enrichment_waypoint", "_date_bounds", "_dates_close",
+                     "_modern_tokens", "_historical_tokens"):
+            self.assertIs(getattr(OLD, name), getattr(A, name), name)
         bundle, payload = load("boudeuse_pre97_bundle.json"), load("submission_97_payload.json")
-        old_b, old_notes, old_m = OLD.apply_waypoint_enrichment(copy.deepcopy(bundle), payload, spans)
-        new_b, new_notes, new_m = A.apply_waypoint_enrichment(copy.deepcopy(bundle), payload, spans)
-        return old_b, old_notes, old_m, new_b, new_notes, new_m
+        spans = synthetic_spans(payload)
+        old_b, old_notes, _ = OLD.apply_waypoint_enrichment(copy.deepcopy(bundle), payload, spans)
+        m = A.merge_waypoints(copy.deepcopy(bundle), payload, spans)
+        self.assertEqual(old_b, m.bundle)
+        self.assertEqual(old_notes, m.notes)
 
-    def test_apply_enrichment_97_without_spans(self):
-        old_b, old_notes, old_m, new_b, new_notes, new_m = self._enrich_both({})
-        self.assertEqual(strip_new_media_fields(new_b), old_b)
-        self.assertEqual(new_notes, old_notes)
-        self.assertEqual([(s["seq"], w["seq"], n) for s, w, n in new_m],
-                         [(s["seq"], w["seq"], n) for s, w, n in old_m])
+    def test_97_chronological_merge_reproduces_the_append_era_bundle(self):
+        golden = load("submission_97_append_golden.json")
+        payload = load("submission_97_payload.json")
+        res = A.assemble_enrich(load("boudeuse_pre97_bundle.json"), payload, synthetic_spans(payload),
+                                PROV, submission_id=97)
+        self.assertTrue(res.ok, res.refusals)
+        got, want = copy.deepcopy(res.bundle), copy.deepcopy(golden["bundle"])
+        got_prov, want_prov = got.pop("provenance"), want.pop("provenance")
+        self.assertEqual(got, want)                      # waypoints, ids, seqs, media: identical
+        self.assertEqual(res.touched_seqs, golden["touched_seqs"])
+        self.assertEqual({str(k): v for k, v in res.seq_map.items()}, golden["seq_map"])
+        self.assertEqual(res.old_to_new, {s: s for s in range(1, 16)})   # appended: nobody moved
+        # The one deliberate difference: Paris (1769-03) and St. Maloes
+        # (1769-03-16) cannot be ordered by their dates, and now the
+        # provenance entry says so. No `renumbered` key: nothing moved.
+        self.assertEqual(got_prov[0].pop("order_uncertain"), [{"seq": 16, "with": [15]}])
+        self.assertEqual(got_prov, want_prov)
 
-    def test_apply_enrichment_97_with_spans_including_a_span_that_cannot_be_applied(self):
-        spans = synthetic_spans(load("submission_97_payload.json"))
-        old_b, old_notes, old_m, new_b, new_notes, new_m = self._enrich_both(spans)
-        self.assertEqual(strip_new_media_fields(new_b), old_b)
-        self.assertEqual(new_notes, old_notes)
-        self.assertTrue(any("noted, not applied" in n for n in old_notes),
-                        "fixture must exercise the not-applied path")
-
-    def test_the_script_dropped_plate_date_the_port_keeps_it(self):
-        spans = {}
-        old_b, *_ , new_b, _n, _m = self._enrich_both(spans)
-        urls = {p["url"] for w in load("submission_97_payload.json")["waypoints"] for p in w.get("plates") or []}
-        old_media = [m for w in old_b["waypoints"] for m in w.get("media") or [] if m["url"] in urls]
-        new_media = [m for w in new_b["waypoints"] for m in w.get("media") or [] if m["url"] in urls]
-        self.assertTrue(old_media and all("date" not in m for m in old_media))
-        self.assertTrue(new_media and all(m["date"] for m in new_media))
-        self.assertEqual(len(old_media), len(new_media))
+    def test_the_span_not_applied_path_is_still_exercised_and_plate_dates_kept(self):
+        payload = load("submission_97_payload.json")
+        m = A.merge_waypoints(load("boudeuse_pre97_bundle.json"), payload, synthetic_spans(payload))
+        self.assertTrue(any("noted, not applied" in n for n in m.notes))
+        urls = {p["url"] for w in payload["waypoints"] for p in w.get("plates") or []}
+        media = [x for w in m.bundle["waypoints"] for x in w.get("media") or [] if x["url"] in urls]
+        self.assertTrue(media and all(x["date"] for x in media))
 
     def test_to_bundle_102_is_identical(self):
         payload, spans = load("submission_102_payload.json"), load("submission_102_spans.json")
@@ -202,14 +206,16 @@ class EnrichAssembly(unittest.TestCase):
                                  payload or self.payload, self.spans if spans is None else spans,
                                  PROV, submission_id=97)
 
-    def test_97_assembles_and_equals_script_plus_provenance(self):
+    def test_97_assembles_with_one_provenance_entry(self):
+        # Was: "equals the script plus provenance". The script now delegates
+        # (see Parity); the bundle is pinned against the append-era golden
+        # there. What stays here is the provenance shape the script defines.
         res = self.run97()
         self.assertTrue(res.ok, res.refusals)
-        old_b, _, _ = OLD.apply_waypoint_enrichment(copy.deepcopy(self.bundle), self.payload, self.spans)
-        got = strip_new_media_fields(res.bundle)
-        prov = got.pop("provenance")
-        self.assertEqual(got, old_b)
-        self.assertEqual(prov, [OLD.provenance_entry(PROV, "waypoint-enrichment", res.touched_seqs)])
+        prov = res.bundle["provenance"]
+        expected = OLD.provenance_entry(PROV, "waypoint-enrichment", res.touched_seqs)
+        expected["order_uncertain"] = [{"seq": 16, "with": [15]}]     # Paris vs St. Maloes
+        self.assertEqual(prov, [expected])
         self.assertEqual(res.touched_seqs, sorted({w["seq"] for _, w, _ in res.matches}))
 
     def test_input_bundle_is_not_mutated(self):
@@ -694,6 +700,291 @@ class Purity(unittest.TestCase):
         b = A.assemble_enrich(load("boudeuse_pre97_bundle.json"), load("submission_97_payload.json"),
                               synthetic_spans(load("submission_97_payload.json")), PROV, submission_id=97)
         self.assertEqual(a.bundle, b.bundle)
+
+
+# --------------------------------------------------------------------------
+# Chronological merge (owner's rule, 2026-11-29): a new stop is inserted in
+# date order and the voyage renumbered, and everything keyed by seq follows.
+# --------------------------------------------------------------------------
+
+def _wp(seq, place, date, lat=None, lon=None, **kw):
+    w = {"id": 100 + seq, "voyage_id": 7, "seq": seq, "place_historical": place, "place_modern": None,
+         "latitude": float(seq) if lat is None else lat, "longitude": float(seq) if lon is None else lon,
+         "arrival_date": date, "departure_date": None, "date_note": None, "event": f"event of {place}",
+         "diary_excerpt": None, "diary_source_citation": None, "diary_source_url": None,
+         "confidence": "certain", "media_url": None}
+    w.update(kw)
+    return w
+
+
+def _sub(seq, place, date, text=None, **kw):
+    w = {"seq": seq, "place_historical": place, "place_modern": None, "latitude": 50.0 + seq,
+         "longitude": 10.0 + seq, "arrival_date": date, "confidence": "certain",
+         "claims": [{"text": text or f"new claim at {place}", "evidence": {"source_title": "S"}}]}
+    w.update(kw)
+    return w
+
+
+def _enrichment(*wps, **extra):
+    p = {"meta": {"type": "waypoint-enrichment", "target_voyage": "testvoy-1700"}, "waypoints": list(wps)}
+    p.update(extra)
+    return p
+
+
+TEN_PLACES = ["Alderney", "Bergen", "Cadiz", "Dakar", "Elmina", "Fernando", "Gorée", "Havana",
+              "Ilheus", "Jamestown"]
+
+
+def ten_stop_bundle():
+    wps = [_wp(i, name, f"1700-{i:02d}-10") for i, name in enumerate(TEN_PLACES, 1)]
+    return {"navigator": {"name": "N"}, "voyage": {"slug": "testvoy-1700"}, "waypoints": wps,
+            "provenance": [{"submission_id": 1, "type": "new-voyage", "waypoints": list(range(1, 11))},
+                           {"submission_id": 2, "type": "waypoint-enrichment", "waypoints": [3, 4, 9]}],
+            "references": references(),
+            "diary": {"submission_id": 2, "entries": [
+                {"seq": 3, "date": "1700-03-10", "paragraphs": paragraphs()},
+                {"seq": 4, "date": "1700-04-10", "paragraphs": paragraphs()},
+                {"date": "1700-05", "paragraphs": paragraphs()}]}}
+
+
+class ChronologicalMerge(unittest.TestCase):
+
+    def run_enrich(self, bundle, payload, sid=50):
+        return A.assemble_enrich(copy.deepcopy(bundle), payload, {}, {**PROV, "submission_id": sid},
+                                 submission_id=sid)
+
+    def test_owner_example_ten_stops_two_new_become_3_and_4_old_3_and_4_become_5_and_6(self):
+        bundle = ten_stop_bundle()
+        # Two stops between Bergen (1700-02-10) and Cadiz (1700-03-10).
+        payload = _enrichment(_sub(1, "Kinsale", "1700-02-20"), _sub(2, "Lisbon", "1700-03-01"),
+                              diary={"entries": [{"seq": 2, "date": "1700-03-01", "paragraphs": paragraphs()}],
+                                     "supersedes": 2})
+        res = self.run_enrich(bundle, payload)
+        self.assertTrue(res.ok, res.refusals)
+        wps = res.bundle["waypoints"]
+        self.assertEqual([w["seq"] for w in wps], list(range(1, 13)))
+        self.assertEqual([w["place_historical"] for w in wps],
+                         ["Alderney", "Bergen", "Kinsale", "Lisbon", "Cadiz", "Dakar", "Elmina",
+                          "Fernando", "Gorée", "Havana", "Ilheus", "Jamestown"])
+        self.assertEqual(res.old_to_new, {1: 1, 2: 2, 3: 5, 4: 6, 5: 7, 6: 8, 7: 9, 8: 10, 9: 11, 10: 12})
+        self.assertEqual(res.seq_map, {1: 3, 2: 4})
+        self.assertEqual(res.inserted, [3, 4])
+        # Every row carries its OWN stop's data after the move (no row took
+        # another stop's event, as the old upsert-by-seq would have).
+        for w in wps:
+            if w["place_historical"] in TEN_PLACES:
+                self.assertEqual(w["event"], f"event of {w['place_historical']}")
+                self.assertEqual(w["latitude"], float(TEN_PLACES.index(w["place_historical"]) + 1))
+        prov = res.bundle["provenance"]
+        self.assertEqual(prov[0]["waypoints"], [1, 2] + list(range(5, 13)))     # 3,4 moved to 5,6
+        self.assertEqual(prov[1]["waypoints"], [5, 6, 11])
+        self.assertEqual(prov[2]["waypoints"], [3, 4])
+        self.assertEqual(prov[2]["renumbered"], {str(o): o + 2 for o in range(3, 11)})
+        self.assertNotIn("order_uncertain", prov[2])
+        # The superseding diary's anchor is translated through sub_to_bundle.
+        self.assertEqual(res.bundle["diary"]["entries"][0]["seq"], 4)
+        self.assertEqual(A.validate_bundle(res.bundle, mode="enrich", touched_seqs=res.touched_seqs), [])
+
+    def test_an_existing_diary_not_replaced_is_remapped(self):
+        res = self.run_enrich(ten_stop_bundle(), _enrichment(_sub(1, "Kinsale", "1700-02-20"),
+                                                             _sub(2, "Lisbon", "1700-03-01")))
+        self.assertTrue(res.ok, res.refusals)
+        self.assertEqual([e.get("seq") for e in res.bundle["diary"]["entries"]], [5, 6, None])
+        cadiz = res.bundle["waypoints"][4]
+        self.assertEqual((cadiz["seq"], cadiz["place_historical"]), (5, "Cadiz"))
+
+    def test_gazetteer_visits_follow_the_renumbering(self):
+        res = self.run_enrich(ten_stop_bundle(), _enrichment(_sub(1, "Kinsale", "1700-02-20"),
+                                                             _sub(2, "Lisbon", "1700-03-01")))
+        gaz = {"places": [
+            {"qid": "Q1", "visits": [{"voyage": "testvoy-1700", "seq": 3, "called_it": "Cadiz"},
+                                     {"voyage": "other-1600", "seq": 3, "called_it": "Cadiz"}]},
+            {"qid": "Q2", "visits": [{"voyage": "testvoy-1700", "seq": 4, "called_it": "Dakar"}]},
+            {"qid": "Q3", "visits": [{"voyage": "testvoy-1700", "seq": 1, "called_it": "Alderney"}]}]}
+        before = copy.deepcopy(gaz)
+        out, moved = A.remap_gazetteer(gaz, "testvoy-1700", res.old_to_new)
+        self.assertEqual(gaz, before)                      # pure
+        self.assertEqual(moved, 2)
+        key = {f"{v['voyage']}:{v['seq']}": v["called_it"] for p in out["places"] for v in p["visits"]}
+        self.assertEqual(key, {"testvoy-1700:5": "Cadiz", "other-1600:3": "Cadiz",
+                               "testvoy-1700:6": "Dakar", "testvoy-1700:1": "Alderney"})
+        for name, seq in (("Cadiz", 5), ("Dakar", 6), ("Alderney", 1)):
+            self.assertEqual(res.bundle["waypoints"][seq - 1]["place_historical"], name)
+
+    def test_db_pointer_updates_move_only_the_renumbered_stops_in_one_statement_per_table(self):
+        stmts = A.seq_pointer_updates("testvoy-1700", {1: 1, 2: 2, 3: 5, 4: 6, 5: 7})
+        self.assertEqual(len(stmts), 2)
+        for sql, params in stmts:
+            self.assertIn("unnest(%s::int[], %s::int[])", sql)
+            self.assertEqual(params, ([3, 4, 5], [5, 6, 7], "testvoy-1700"))
+        self.assertIn("editorial_gaps", stmts[0][0])
+        self.assertIn("source_proposal_intents", stmts[1][0])
+        self.assertEqual(A.seq_pointer_updates("testvoy-1700", {1: 1, 2: 2}), [])
+
+    def test_a_same_day_new_stop_goes_after_the_published_one(self):
+        res = self.run_enrich(ten_stop_bundle(), _enrichment(_sub(1, "Kinsale", "1700-03-10")))
+        names = [w["place_historical"] for w in res.bundle["waypoints"]]
+        self.assertEqual(names[2:4], ["Cadiz", "Kinsale"])
+
+    def test_before_the_first_and_after_the_last(self):
+        res = self.run_enrich(ten_stop_bundle(), _enrichment(_sub(1, "Zanzibar", "1701"),
+                                                             _sub(2, "Yarmouth", "1699-12-31")))
+        self.assertTrue(res.ok, res.refusals)
+        names = [w["place_historical"] for w in res.bundle["waypoints"]]
+        self.assertEqual((names[0], names[-1]), ("Yarmouth", "Zanzibar"))
+        self.assertEqual(res.old_to_new[1], 2)
+
+    def test_an_undated_new_stop_is_refused_never_appended(self):
+        for bad in (None, "", "spring 1700", "1700-13", "c. 1700"):
+            res = self.run_enrich(ten_stop_bundle(), _enrichment(_sub(1, "Kinsale", "1700-02-20"),
+                                                                 _sub(2, "Nowhere", bad)))
+            self.assertFalse(res.ok, bad)
+            self.assertEqual(res.refusals[0].code, "undated_waypoint")
+            self.assertIn("Nowhere", res.refusals[0].reason)
+            self.assertEqual(res.refusals[0].detail["submission_seqs"], [2])
+        with self.assertRaises(SystemExit):           # the script's path refuses too
+            OLD.apply_waypoint_enrichment(ten_stop_bundle(), _enrichment(_sub(1, "Nowhere", None)), {})
+
+    def test_an_undated_stop_that_matches_a_published_one_is_not_a_new_stop_and_is_fine(self):
+        # A match needs a date (find_existing_match_index), so an undated
+        # submission stop can never match: it is new, and refused. Pinned so
+        # nobody "fixes" matching by letting undated stops through.
+        res = self.run_enrich(ten_stop_bundle(), _enrichment(_sub(1, "Cadiz", None)))
+        self.assertEqual(res.refusals[0].code, "undated_waypoint")
+
+    def test_a_pure_enrichment_renumbers_nothing(self):
+        bundle = ten_stop_bundle()
+        res = self.run_enrich(bundle, _enrichment(_sub(1, "Cadiz", "1700-03-11", text="More at Cadiz.")))
+        self.assertTrue(res.ok, res.refusals)
+        self.assertEqual([w["seq"] for w in res.bundle["waypoints"]], list(range(1, 11)))
+        self.assertEqual(res.inserted, [])
+        self.assertNotIn("renumbered", res.bundle["provenance"][-1])
+        self.assertEqual(res.bundle["provenance"][:2], bundle["provenance"])
+        self.assertIn("More at Cadiz.", res.bundle["waypoints"][2]["event"])
+
+    def test_published_order_is_never_repaired_and_the_disorder_is_recorded(self):
+        bundle = ten_stop_bundle()
+        bundle["waypoints"][4]["arrival_date"] = "1699-01-01"     # Elmina, published out of order
+        res = self.run_enrich(bundle, _enrichment(_sub(1, "Kinsale", "1700-07-20")))
+        self.assertTrue(res.ok, res.refusals)
+        names = [w["place_historical"] for w in res.bundle["waypoints"]]
+        self.assertEqual(names[:7], TEN_PLACES[:7])                   # published order kept
+        self.assertEqual(names[7], "Kinsale")                         # after Gorée (07-10)
+        self.assertIn("existing_out_of_order", [d.name for d in res.decisions])
+
+    def test_a_stop_that_contradicts_published_dates_wherever_it_goes_is_flagged(self):
+        bundle = ten_stop_bundle()
+        bundle["waypoints"][1]["arrival_date"] = "1700-09-01"     # Bergen published "after" Havana
+        res = self.run_enrich(bundle, _enrichment(_sub(1, "Kinsale", "1700-05-20")))
+        self.assertTrue(res.ok, res.refusals)
+        self.assertIn("chronology_conflict", [d.name for d in res.decisions])
+        self.assertEqual([w["place_historical"] for w in res.bundle["waypoints"]][:2], ["Alderney", "Bergen"])
+
+    def test_an_undated_published_neighbour_makes_the_order_uncertain(self):
+        bundle = ten_stop_bundle()
+        bundle["waypoints"][2]["arrival_date"] = None              # Cadiz: legacy, no date
+        res = self.run_enrich(bundle, _enrichment(_sub(1, "Kinsale", "1700-03-20")))
+        self.assertTrue(res.ok, res.refusals)
+        names = [w["place_historical"] for w in res.bundle["waypoints"]]
+        self.assertEqual(names[1:4], ["Bergen", "Kinsale", "Cadiz"])  # directly after Bergen
+        self.assertEqual(res.bundle["provenance"][-1]["order_uncertain"], [{"seq": 3, "with": [4]}])
+
+    def test_new_stops_that_share_a_slot_are_ordered_by_date_not_by_submission_order(self):
+        res = self.run_enrich(ten_stop_bundle(), _enrichment(_sub(1, "Lisbon", "1700-03-01"),
+                                                             _sub(2, "Kinsale", "1700-02-20")))
+        self.assertEqual([w["place_historical"] for w in res.bundle["waypoints"]][2:4], ["Kinsale", "Lisbon"])
+        self.assertEqual(res.seq_map, {1: 4, 2: 3})
+
+    def test_a_bundle_whose_provenance_names_a_stage_it_does_not_have_is_refused_before_renumbering(self):
+        bundle = ten_stop_bundle()
+        bundle["provenance"][1]["waypoints"] = [3, 44]
+        res = self.run_enrich(bundle, _enrichment(_sub(1, "Kinsale", "1700-02-20")))
+        self.assertEqual(res.refusals[0].code, "unmapped_seq_reference")
+        self.assertIn("provenance_anchor", [r.code for r in A.validate_bundle(bundle, mode="enrich")])
+
+    def test_the_input_bundle_is_not_mutated(self):
+        bundle = ten_stop_bundle()
+        before = copy.deepcopy(bundle)
+        self.run_enrich(bundle, _enrichment(_sub(1, "Kinsale", "1700-02-20")))
+        A.merge_waypoints(bundle, _enrichment(_sub(1, "Kinsale", "1700-02-20")), {})
+        self.assertEqual(bundle, before)
+
+    def test_republishing_the_same_enrichment_is_a_no_op_for_numbering(self):
+        payload = _enrichment(_sub(1, "Kinsale", "1700-02-20"), _sub(2, "Lisbon", "1700-03-01"))
+        first = self.run_enrich(ten_stop_bundle(), payload)
+        again = A.merge_waypoints(first.bundle, payload, {})
+        self.assertEqual(again.inserted, [])
+        self.assertEqual(again.renumbered, {})
+
+    def test_generic_feature_words_are_not_a_shared_place_name(self):
+        maouna = {"place_historical": "Maouna (Tutuila), Navigator Islands", "place_modern": "Tutuila, American Samoa",
+                  "arrival_date": "1787-12-09", "departure_date": "1787-12-14"}
+        tonga = {"place_historical": "Friendly Islands (Tongataboo, Vavao)", "place_modern": "Tonga",
+                 "arrival_date": "1787-12"}
+        self.assertIsNone(A.find_existing_match_index(tonga, [maouna]))
+        same = dict(tonga, place_historical="Maouna (Navigator Islands)")
+        self.assertEqual(A.find_existing_match_index(same, [maouna]), 0)
+
+
+def laperouse_payload():
+    """topic 14's dossier waypoints (editorial_results, read SELECT-only on
+    2026-11-29) mapped into the waypoint-enrichment shape. The dossier ->
+    submission compiler does not exist yet; this is the mapping it needs:
+    `sequence` -> `seq`, `event` -> the first claim, `source_ids` -> the
+    claim's evidence title. No quotations, so no spans."""
+    out = []
+    for w in load("laperouse_topic14_dossier_waypoints.json"):
+        out.append({"seq": w["sequence"], "place_historical": w["place_historical"],
+                    "place_modern": w["place_modern"], "latitude": w["latitude"],
+                    "longitude": w["longitude"], "arrival_date": w["arrival_date"],
+                    "date_note": w.get("date_note"), "confidence": w.get("confidence"),
+                    "claims": [{"text": w["event"],
+                                "evidence": {"source_title": ", ".join(w.get("source_ids") or [])}}]})
+    return _enrichment(*out) | {"meta": {"type": "waypoint-enrichment", "target_voyage": "boussole-1785"}}
+
+
+class LaPerouse(unittest.TestCase):
+    """The real case: data/laperouse.json (11 stops, Brest -> Vanikoro) and
+    the dossier's 7 candidates."""
+
+    def setUp(self):
+        self.bundle = load("laperouse_bundle.json")
+        self.res = A.assemble_enrich(copy.deepcopy(self.bundle), laperouse_payload(), {},
+                                     {**PROV, "submission_id": 140}, submission_id=140)
+
+    def test_merged_order(self):
+        self.assertTrue(self.res.ok, self.res.refusals)
+        got = [(w["seq"], w["place_historical"].split(",")[0].split(" (")[0])
+               for w in self.res.bundle["waypoints"]]
+        self.assertEqual(got, [
+            (1, "Brest"), (2, "Concepción"), (3, "Easter Island"), (4, "Sandwich Islands"),
+            (5, "Port des Français"), (6, "Monterey"), (7, "Macao"),
+            (8, "Baie de Langle"), (9, "Baie de Castries"),
+            (10, "Petropavlovsk"), (11, "Maouna"),
+            (12, "Friendly Islands"), (13, "Norfolk Island"),
+            (14, "Botany Bay"), (15, "Mannicolo")])
+
+    def test_three_dossier_stops_enrich_published_ones_four_are_new(self):
+        by_sub = {s["seq"]: (w["seq"], new) for s, w, new in self.res.matches}
+        self.assertEqual(by_sub, {13: (9, True), 14: (8, True), 15: (10, False), 16: (11, False),
+                                  17: (12, True), 18: (13, True), 19: (14, False)})
+        wps = self.res.bundle["waypoints"]
+        for seq, original in ((10, 8), (11, 9), (14, 10)):
+            orig = self.bundle["waypoints"][original - 1]
+            self.assertEqual((wps[seq - 1]["latitude"], wps[seq - 1]["arrival_date"]),
+                             (orig["latitude"], orig["arrival_date"]))      # its own row, moved
+            self.assertTrue(wps[seq - 1]["event"].startswith(orig["event"]))  # enriched, not replaced
+
+    def test_castries_langle_and_tonga_maouna_are_flagged_uncertain(self):
+        prov = self.res.bundle["provenance"][-1]
+        self.assertEqual(prov["order_uncertain"], [{"seq": 9, "with": [8]}, {"seq": 12, "with": [11]}])
+        self.assertEqual(prov["renumbered"], {"8": 10, "9": 11, "10": 14, "11": 15})
+        reasons = [d.reason for d in self.res.decisions if d.name == "order_uncertain"]
+        self.assertTrue(any("Castries" in r and "Langle" in r for r in reasons))
+
+    def test_validates(self):
+        self.assertEqual(A.validate_bundle(self.res.bundle, mode="enrich",
+                                           touched_seqs=self.res.touched_seqs), [])
 
 
 if __name__ == "__main__":

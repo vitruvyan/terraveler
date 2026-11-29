@@ -1,0 +1,128 @@
+[
+ {
+  "id": "boussole-1785-13",
+  "event": "Reconstructed stopover point in the Sea of Japan/Korea channel.",
+  "latitude": 51.483,
+  "sequence": 13,
+  "date_note": "Inferred from the chronological sequence provided in the dossier record. Not explicitly dated in retrieved sources.",
+  "longitude": 140.767,
+  "confidence": "reconstructed",
+  "source_ids": [
+   "rag:86724"
+  ],
+  "uncertainty": "The specific location and timing of this stop are not explicitly documented in the consulted sources. It is inferred from the general chronology.",
+  "arrival_date": "1787-07",
+  "place_modern": "De-Kastri Bay (Zaliv De-Kastri), Khabarovsk Krai, Russian Far East",
+  "departure_date": null,
+  "coordinate_note": "Based on the dossier record's coordinates. This is a candidate waypoint pending independent geographical verification.",
+  "place_historical": "Baie de Castries"
+ },
+ {
+  "id": "boussole-1785-14",
+  "event": "Reconstructed anchorage point near Sakhalin Island.",
+  "latitude": 47.5,
+  "sequence": 14,
+  "date_note": "The dossier record provides a specific date. The retrieved sources (rag:86724, rag:83297) mention the Sea of Japan and the region but do not provide specific dates for this location.",
+  "longitude": 142.6,
+  "confidence": "reconstructed",
+  "source_ids": [
+   "rag:86724"
+  ],
+  "uncertainty": "This is a reconstructed waypoint based on the general location. The specific date and event are not detailed in the retrieved sources.",
+  "arrival_date": "1787-07-12",
+  "place_modern": "Sakhalin Island, Russia (near La Pérouse Strait)",
+  "departure_date": null,
+  "coordinate_note": "Based on the dossier record's coordinates. This is a candidate waypoint pending independent geographical verification.",
+  "place_historical": "Baie de Langle, Tchoka (Ségalien) Island"
+ },
+ {
+  "id": "boussole-1785-15",
+  "event": "Arrival at Petropavlovsk for resupply and rest. Barthélemy de Lesseps disembarks to carry the expedition's logs and letters to France.",
+  "latitude": 53.01998,
+  "sequence": 15,
+  "date_note": "Retrieved source rag:86724 explicitly states: 'Lapérouse then sailed north and reached Petropavlovsk on the Russian Kamchatka peninsula on 7 September 1787.'",
+  "longitude": 158.64714,
+  "confidence": "certain",
+  "source_ids": [
+   "rag:86724"
+  ],
+  "uncertainty": "None documented for this waypoint.",
+  "arrival_date": "1787-09-07",
+  "place_modern": "Petropavlovsk-Kamchatsky, Avacha Bay, Kamchatka, Russia",
+  "departure_date": null,
+  "coordinate_note": "Based on the dossier record's coordinates. This is a candidate waypoint pending independent geographical verification.",
+  "place_historical": "Saint Peter and Saint Paul (Baie d'Avatscha)"
+ },
+ {
+  "id": "boussole-1785-16",
+  "event": "Reconstructed stopover in the Navigator Islands (Samoa).",
+  "latitude": -14.30648,
+  "sequence": 16,
+  "date_note": "The dossier record provides a specific date. The retrieved sources (rag:86726) mention Norfolk Island and Tonga but do not provide specific dates for Maouna.",
+  "longitude": -170.75974,
+  "confidence": "certain",
+  "source_ids": [
+   "rag:86726"
+  ],
+  "uncertainty": "The specific date of arrival and departure at Maouna is not detailed in the retrieved sources. The general itinerary places this event in late 1787.",
+  "arrival_date": "1787-12-06",
+  "place_modern": "Tutuila, American Samoa",
+  "departure_date": null,
+  "coordinate_note": "Based on the dossier record's coordinates. This is a candidate waypoint pending independent geographical verification.",
+  "place_historical": "Maouna (Navigator Islands)"
+ },
+ {
+  "id": "boussole-1785-17",
+  "event": "Reconstructed stopover in the Friendly Islands for resupply and assistance.",
+  "latitude": -18.62315,
+  "sequence": 17,
+  "date_note": "The dossier record provides a month. The retrieved source rag:86726 mentions 'The expedition drifted to Tonga for resupply and help', placing it after Macao and before Norfolk Island.",
+  "longitude": -174.00214,
+  "confidence": "certain",
+  "source_ids": [
+   "rag:86726"
+  ],
+  "uncertainty": "The specific date and duration of the stay are not detailed in the retrieved sources.",
+  "arrival_date": "1787-12",
+  "place_modern": "Tonga (Vava'u and Ha'apai island groups)",
+  "departure_date": null,
+  "coordinate_note": "Based on the dossier record's coordinates. This is a candidate waypoint pending independent geographical verification.",
+  "place_historical": "Friendly Islands (Tongataboo, Vavao, Hoonga-tonga and Hoonga-hapaee)"
+ },
+ {
+  "id": "boussole-1785-18",
+  "event": "Reconstructed stopover at Norfolk Island for botanical and soil examination.",
+  "latitude": -29.03333,
+  "sequence": 18,
+  "date_note": "The dossier record provides a specific date. The retrieved source rag:85862 states 'From Norfolk Island, till we got sight of Botany Bay...', placing it immediately before the sighting of the New Holland coast.",
+  "longitude": 167.94972,
+  "confidence": "certain",
+  "source_ids": [
+   "rag:85862"
+  ],
+  "uncertainty": "The specific activities and duration of the stay at Norfolk Island are not detailed in the retrieved sources.",
+  "arrival_date": "1788-01-13",
+  "place_modern": "Norfolk Island, Australia",
+  "departure_date": null,
+  "coordinate_note": "Based on the dossier record's coordinates. This is a candidate waypoint pending independent geographical verification.",
+  "place_historical": "Norfolk Island"
+ },
+ {
+  "id": "boussole-1785-19",
+  "event": "Arrival off Botany Bay and encounter with the British First Fleet led by Captain Arthur Phillip RN.",
+  "latitude": -33.98151,
+  "sequence": 19,
+  "date_note": "Retrieved source rag:86726 explicitly states: 'The expedition continued to Australia, arriving off Botany Bay on 24 January 1788.'",
+  "longitude": 151.17962,
+  "confidence": "certain",
+  "source_ids": [
+   "rag:86726"
+  ],
+  "uncertainty": "None documented for this waypoint.",
+  "arrival_date": "1788-01-24",
+  "place_modern": "Botany Bay, Sydney, New South Wales, Australia",
+  "departure_date": null,
+  "coordinate_note": "Based on the dossier record's coordinates. This is a candidate waypoint pending independent geographical verification.",
+  "place_historical": "Botany Bay"
+ }
+]

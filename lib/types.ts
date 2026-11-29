@@ -75,7 +75,17 @@ export interface ProvenanceEntry {
   scribe_model: string | null;
   carta_version: string | null;
   date: string | null;
+  /** Always in the bundle's CURRENT numbering: a later publication that
+   *  renumbers the voyage remaps every earlier entry's list too. */
   waypoints: number[];
+  /** Set by an enrichment that inserted stops mid-voyage: old seq (as a
+   *  string key) -> new seq, for the stops that moved. Anything written
+   *  against the earlier numbering (a submission payload, a shared #stage-N
+   *  link) is translated through it. */
+  renumbered?: Record<string, number>;
+  /** New stops whose order the dates alone could not decide — placed by the
+   *  Publisher's stated rule, named here for the editor to check. */
+  order_uncertain?: { seq: number; with: number[] }[];
 }
 
 export interface MediaItem {
