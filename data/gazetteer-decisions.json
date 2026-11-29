@@ -2,6 +2,18 @@
  "note": "Which Wikidata entity each landfall is. Content-addressed by the question asked, so re-runs and new voyages reuse them.",
  "decisions": [
   {
+   "qid": "Q126084",
+   "reason": "Acre (Q126084) is the historic city and port where a 1271 voyage would have made landfall.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "f1569e09597e8070",
+   "atlas_name": "Acre",
+   "candidates": [
+    "Q126084",
+    "Q5423103"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q320049",
    "reason": "Agadez is the historic settlement/oasis town matching the landfall name, unlike the modern hospital or the broader region.",
    "decided_by": "claude-sonnet-5",
@@ -61,6 +73,19 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q49344318",
+   "reason": "This entity represents the city of Angra do Heroísmo itself, which is the historical settlement the 1499 voyage would have called at.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "d29cc7428840a306",
+   "atlas_name": "Angra of Terceira",
+   "candidates": [
+    "Q193677",
+    "Q10333737",
+    "Q49344318"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q159325",
    "reason": "Lüderitz is the settlement at the site historically known as Angra Pequena, the 1487 landfall.",
    "decided_by": "claude-sonnet-5",
@@ -94,6 +119,18 @@
     "Q575033"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q316390",
+   "reason": "This is the island itself, which is the geographic feature a 1797 voyage would have landed at and recorded as 'Antigua.'",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "c0e8a3501c36be60",
+   "atlas_name": "Antigua",
+   "candidates": [
+    "Q316390",
+    "Q781"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "key": "1980ddfd6d2eb10e",
@@ -190,6 +227,20 @@
     "Q2575947"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q32056",
+   "reason": "It is the historical region known as Badakhshan, matching the 1273 voyage's context and terminology.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "6d4b891058db3c2d",
+   "atlas_name": "Balashan (Badakhshan)",
+   "candidates": [
+    "Q18844652",
+    "Q165376",
+    "Q32056",
+    "Q207319"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q214495",
@@ -386,6 +437,18 @@
    "decided_at": "2026-07-25"
   },
   {
+   "qid": "Q23154",
+   "reason": "This entity represents the historic city and port of Bristol, which is the actual settlement and landfall the 1497 voyage would have called at.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "199cc90132fa6645",
+   "atlas_name": "Bristol",
+   "candidates": [
+    "Q23154",
+    "Q21693433"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q1486",
    "reason": "Buenos Aires the city/settlement is the plausible 1832 landfall, unlike the modern train station.",
    "decided_by": "claude-sonnet-5",
@@ -396,6 +459,20 @@
     "Q4985538"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q5764",
+   "reason": "The voyage refers to the city itself, which existed in 1333 and matches the recorded landfall.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "7dc53cdc2ee1e46a",
+   "atlas_name": "Bukhara",
+   "candidates": [
+    "Q5764",
+    "Q746558",
+    "Q577668",
+    "Q487372"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "key": "6207a54bb455f682",
@@ -446,6 +523,18 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q85",
+   "reason": "Cairo (Q85) is the historic city itself and matches the 1326 landfall, while the governorate is a modern administrative region.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "4ec6c5ef1154e7be",
+   "atlas_name": "Cairo (al-Qahira)",
+   "candidates": [
+    "Q85",
+    "Q30805"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q28729",
    "reason": "Kozhikode city itself is the historical settlement of Calicut where the 1498 voyage landed, unlike the modern railway station or administrative divisions.",
    "decided_by": "claude-sonnet-5",
@@ -460,6 +549,40 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q28729",
+   "reason": "It is the city itself, which existed in 1347 and was the actual landfall, unlike modern institutions or infrastructure.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "b7330087643e3ea3",
+   "atlas_name": "Caliciit",
+   "candidates": [
+    "Q28729",
+    "Q6435240",
+    "Q1142979",
+    "Q3595239",
+    "Q7895155",
+    "Q6973731",
+    "Q573547"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q28729",
+   "reason": "It is the city itself, which existed in 1341 and was the actual landfall location.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "230c104144af97a2",
+   "atlas_name": "Calicut",
+   "candidates": [
+    "Q28729",
+    "Q6435240",
+    "Q1142979",
+    "Q3595239",
+    "Q7895155",
+    "Q6973731",
+    "Q573547"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q105037",
    "reason": "The voyage would have landed at the historic port city of Callao itself, not the modern administrative district.",
    "decided_by": "claude-sonnet-5",
@@ -470,6 +593,20 @@
     "Q2678730"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q5027065",
+   "reason": "It is specifically the historical Lewis and Clark Expedition camp, matching the 1806 landfall.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "bd3b3594b8c252a4",
+   "atlas_name": "Camp Chopunnish",
+   "candidates": [
+    "Q6357265",
+    "Q49747172",
+    "Q1513681",
+    "Q5027065"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q182984",
@@ -596,6 +733,19 @@
     "Q115212222"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q3023340",
+   "reason": "This entity represents the Portuguese Cape Verde colony, which existed in 1580 and matches the historical landfall described.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "8ffc0b7fe19996d9",
+   "atlas_name": "Cape Verde",
+   "candidates": [
+    "Q3023340",
+    "Q1011",
+    "Q35963"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q31878253",
@@ -748,6 +898,36 @@
    "decided_at": "2026-07-25"
   },
   {
+   "qid": "Q406",
+   "reason": "Istanbul (Q406) is the city itself and matches the historical landfall 'Constantinople the Great' as recorded in 1332.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "3abe33840c8ff6a9",
+   "atlas_name": "Constantinople the Great",
+   "candidates": [
+    "Q534799",
+    "Q192964",
+    "Q406",
+    "Q256"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q967173",
+   "reason": "This is the city of Fort Calhoun, Nebraska, which corresponds to the historical landfall location and is a settlement that could have existed or been recognized as a place in 1804.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "a86d6ac5f62b6dde",
+   "atlas_name": "Council Bluff",
+   "candidates": [
+    "Q116724202",
+    "Q967173",
+    "Q111148612",
+    "Q1739400",
+    "Q5176209",
+    "Q695565"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q1140993",
    "reason": "This is the actual island and district of Crooked Island, the geographic feature matching the 1492 landfall, rather than a redundant island-only duplicate entry.",
    "decided_by": "claude-sonnet-5",
@@ -787,6 +967,20 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q3766",
+   "reason": "The voyage refers to the city of Damascus itself, which is a historic settlement and the only suitable landfall among the entities listed.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "50167d6f2f8fbfcd",
+   "atlas_name": "Damascus",
+   "candidates": [
+    "Q3766",
+    "Q3934822",
+    "Q1351317",
+    "Q232399"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "key": "b2fce6be747afb2c",
    "atlas_name": "Deal",
    "candidates": [
@@ -821,6 +1015,18 @@
     "Q1207020"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q1353",
+   "reason": "Delhi is the historical city and settlement that existed in 1334 and matches the voyage's landfall.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "b9ea35a3b17dc757",
+   "atlas_name": "Dihli",
+   "candidates": [
+    "Q1353",
+    "Q665105"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q784",
@@ -967,6 +1173,57 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q1375324",
+   "reason": "This entity represents the historic military encampment itself, which is the actual site the 1805 voyage would have called at.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "dc55e44c84da3cb0",
+   "atlas_name": "Fort Clatsop",
+   "candidates": [
+    "Q1375324"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q526568",
+   "reason": "This is the city (settlement) itself, which is what the 1771 voyage would have called at as 'Fort Dauphin'.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "427550168a715ed9",
+   "atlas_name": "Fort Dauphin",
+   "candidates": [
+    "Q111386789",
+    "Q105650797",
+    "Q105650795",
+    "Q526568",
+    "Q3031894",
+    "Q2984257",
+    "Q939516"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q1147514",
+   "reason": "Fort Mandan was the American frontier fort used by Lewis & Clark in 1804, matching the historical landfall recorded by the voyage.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "e97e2b37e1685734",
+   "atlas_name": "Fort Mandan",
+   "candidates": [
+    "Q1147514",
+    "Q5471525"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q678",
+   "reason": "Q678 represents the country and archipelago of Tonga, which matches the historical landfall described by the voyage.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "15aba8c5be521560",
+   "atlas_name": "Friendly Islands (Tongataboo, Vavao, Hoonga-tonga and Hoonga-hapaee)",
+   "candidates": [
+    "Q678"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "key": "30db31600a6d26b1",
    "atlas_name": "Funchall",
    "candidates": [
@@ -1049,6 +1306,19 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q8810",
+   "reason": "The voyage refers to the city itself, which is the municipality of Granada, matching the geographic settlement present in 1350.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "2c48976a4811eb17",
+   "atlas_name": "Gharnata",
+   "candidates": [
+    "Q8810",
+    "Q238445",
+    "Q5115696"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "key": "d6d3eed72b577176",
    "atlas_name": "Golfe de la Louisiade; Isle & Bay of Choiseul",
    "candidates": [
@@ -1073,6 +1343,34 @@
     "Q604275"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q985271",
+   "reason": "The Dalles is the historic settlement at the recorded landfall location and existed as a geographic place in 1805.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "ab6cd9b6c9d0ddbb",
+   "atlas_name": "Great Falls of the Columbia (Celilo Falls)",
+   "candidates": [
+    "Q985271",
+    "Q14709285",
+    "Q112663016",
+    "Q7728756",
+    "Q2746999",
+    "Q49471062"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q37774",
+   "reason": "The 1805 voyage recorded a landfall at the natural waterfalls, not the later city, so the geographic feature (the series of falls) is the correct entity.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "458a0df350c523c3",
+   "atlas_name": "Great Falls of the Missouri",
+   "candidates": [
+    "Q466190",
+    "Q37774"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q863683",
@@ -1231,6 +1529,19 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q695265",
+   "reason": "The 1272 voyage made landfall on the geographic feature Hormuz Island, which is the physical place recorded, not the later city or historical kingdom.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "bf6fb6357e7187c8",
+   "atlas_name": "Hormuz",
+   "candidates": [
+    "Q2478280",
+    "Q888643",
+    "Q695265"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "key": "591bbed5500aa6c9",
    "atlas_name": "Huahine",
    "candidates": [
@@ -1271,6 +1582,21 @@
     "Q6319902"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q468782",
+   "reason": "The voyage's landfall was at the settlement itself, which is the city of Huancayo.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "6b8eca0cd6990fa7",
+   "atlas_name": "Huanca-pampa",
+   "candidates": [
+    "Q5758478",
+    "Q42841251",
+    "Q468782",
+    "Q1777621",
+    "Q6319902"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q14440",
@@ -1327,6 +1653,20 @@
    "decided_at": "2026-07-25"
   },
   {
+   "qid": "Q3929",
+   "reason": "Port Louis is the historic port city where a 1770 voyage would have made landfall, matching the recorded name and location.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "fe15a07dd12e0b04",
+   "atlas_name": "Isle de France",
+   "candidates": [
+    "Q3929",
+    "Q960645",
+    "Q12060804",
+    "Q2656389"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q3593077",
    "reason": "Funk Island itself is the actual landfall island seen by the 1534 voyage, not the modern ecological reserve or an offshore bank.",
    "decided_by": "claude-sonnet-5",
@@ -1352,6 +1692,21 @@
    "reason": "Port Louis itself, the settlement they anchored at; the archipelago is wider than the stop, and a 1982 war and an encyclopaedia article are not places.",
    "decided_by": "ai-review",
    "decided_at": "2026-07-25"
+  },
+  {
+   "qid": "Q3435209",
+   "reason": "This is the settlement of Port Louis on East Falkland, matching the 1767 landfall and not a modern or non-settlement entity.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "010cdad2c6661890",
+   "atlas_name": "Isles Malouines (Falkland Islands), Port Louis",
+   "candidates": [
+    "Q3435209",
+    "Q48249",
+    "Q5535263",
+    "Q9648",
+    "Q1249802"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "key": "a2b7f7d1336cc08e",
@@ -1430,6 +1785,17 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q3492",
+   "reason": "Sumatra is the island itself and matches the geographic landfall recorded in 1292.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "e8b22019aef54cc4",
+   "atlas_name": "Java Minor",
+   "candidates": [
+    "Q3492"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q3757",
    "reason": "Java island itself matches the recorded landfall 'Java-dvipa' and is a geographic feature consistent with a 412 CE voyage.",
    "decided_by": "claude-sonnet-5",
@@ -1439,6 +1805,18 @@
     "Q3757"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q1711203",
+   "reason": "Jufureh is the human settlement that matches the historical landfall, not a modern building or institution.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "c7dacfa95b3c9d3c",
+   "atlas_name": "Jillifree",
+   "candidates": [
+    "Q1711203",
+    "Q1590899"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q1150706",
@@ -1466,6 +1844,32 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q197402",
+   "reason": "Zhangye is the prefecture-level city and historical settlement that existed in 1274, matching the landfall described.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "3c85dbbe622623e4",
+   "atlas_name": "Kampion",
+   "candidates": [
+    "Q197402",
+    "Q8070487"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q101186473",
+   "reason": "Khanbaliq was the Yuan dynasty capital at the time of the 1275 voyage and matches the historical landfall recorded as 'Kanbalu (Cambaluc)'.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "625253a2b9171cdd",
+   "atlas_name": "Kanbalu (Cambaluc)",
+   "candidates": [
+    "Q956",
+    "Q101186473",
+    "Q193074",
+    "Q16952"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q212332",
    "reason": "Kanchipuram is the historical city/settlement matching the recorded landfall, unlike the nearby monastery, stations, or district.",
    "decided_by": "claude-sonnet-5",
@@ -1479,6 +1883,18 @@
     "Q15157"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q1367638",
+   "reason": "This entity represents the Kansas River itself, the geographic feature at whose mouth the 1804 landfall occurred.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "2fbebc471ee3fa54",
+   "atlas_name": "Kansas River",
+   "candidates": [
+    "Q116712230",
+    "Q1367638"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q614890",
@@ -1519,6 +1935,32 @@
     "Q173816"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q43194",
+   "reason": "It is the geographic province itself, which existed in 1283 and matches the voyage's landfall; the other entity is a modern administrative unit.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "45f4a6a3c677ac3e",
+   "atlas_name": "Karazan (Kara-jang)",
+   "candidates": [
+    "Q43194",
+    "Q9574038"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q170521",
+   "reason": "The voyage landed at the historical city of Kashgar, which is represented by the settlement entity, not the modern prefecture or railway station.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "a042f399107191d5",
+   "atlas_name": "Kashcar",
+   "candidates": [
+    "Q739890",
+    "Q170521",
+    "Q800996",
+    "Q1511750"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q170521",
@@ -1572,6 +2014,35 @@
     "Q914898"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q171714",
+   "reason": "This is the city of Kerman itself, which is a historical settlement and matches the landfall described in the 1272 voyage.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "443e240c80a88e0a",
+   "atlas_name": "Kierman",
+   "candidates": [
+    "Q171714",
+    "Q1286434",
+    "Q165352"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q11523764",
+   "reason": "This is the historical administrative division corresponding to Hangzhou in 1280, matching the landfall's period and location.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "48505e6fe242acc4",
+   "atlas_name": "Kin-sai",
+   "candidates": [
+    "Q11523764",
+    "Q112246115",
+    "Q113700534",
+    "Q4970",
+    "Q2419742",
+    "Q5760704"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "key": "d295e82a774cb488",
@@ -1711,6 +2182,23 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q939243",
+   "reason": "This is the town of Yumurtalık (ancient Ayas), a historical port settlement matching the 1271 landfall.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "9e01108897ebaf18",
+   "atlas_name": "Laiassus (Ayas)",
+   "candidates": [
+    "Q1884223",
+    "Q939243",
+    "Q109383931",
+    "Q49371555",
+    "Q6506320",
+    "Q3816021",
+    "Q10837900"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q105037",
    "reason": "The 1579 landfall refers to the port/city of Callao itself, not the modern district.",
    "decided_by": "claude-sonnet-5",
@@ -1736,6 +2224,18 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q597",
+   "reason": "Lisbon (Q597) is the historic city and port that a 1493 voyage would have called at, matching the recorded landfall.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "f5dc29e839b2bdd7",
+   "atlas_name": "Lisbon",
+   "candidates": [
+    "Q597",
+    "Q207199"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q84",
    "reason": "London the city/settlement is the natural landfall for a 1914 voyage, not the modern administrative region.",
    "decided_by": "claude-sonnet-5",
@@ -1746,6 +2246,32 @@
     "Q23939248"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q84",
+   "reason": "London (Q84) is the city itself and matches the 1914 landfall; it is not a modern facility or institution.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "c1ae2745bbf697a3",
+   "atlas_name": "London",
+   "candidates": [
+    "Q84"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q1023120",
+   "reason": "Ruoqiang County is the only entity representing a settlement or inhabited area that could plausibly have existed as a landfall in 1274.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "498a857cf8d8f4a2",
+   "atlas_name": "Lop",
+   "candidates": [
+    "Q107404059",
+    "Q1023120",
+    "Q3942764",
+    "Q28795015",
+    "Q16258278"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q9213",
@@ -1774,6 +2300,17 @@
    "decided_at": "2026-07-25"
   },
   {
+   "qid": "Q35484",
+   "reason": "It is the historic city of Medina, a major settlement and pilgrimage site that existed in 1326.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "28d136fb04d93127",
+   "atlas_name": "Madina (Tayba)",
+   "candidates": [
+    "Q35484"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q2449",
    "reason": "Mogadishu is the historic port city that matches the recorded landfall of Magadoxo, unlike the modern airport or university.",
    "decided_by": "claude-sonnet-5",
@@ -1787,6 +2324,43 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q9347",
+   "reason": "Malé is the inhabited city and historic port where a 1341 voyage could have made landfall, matching the recorded name and location.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "23701eea6c5d7c0d",
+   "atlas_name": "Mahal (Maldive Islands)",
+   "candidates": [
+    "Q9347",
+    "Q12552654"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q473181",
+   "reason": "Malabar Coast is the geographic region and coastline that matches the historical landfall described in the 1293 voyage.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "1a987a325eb81ade",
+   "atlas_name": "Malabar",
+   "candidates": [
+    "Q473181",
+    "Q36236"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q180558",
+   "reason": "The Bafing River is the relevant geographic feature that a 1797 voyage could have made landfall at, matching the historical context and location.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "65c5d4918881c863",
+   "atlas_name": "Malacotta",
+   "candidates": [
+    "Q4841340",
+    "Q4841344",
+    "Q180558"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q16258",
    "reason": "Maldonado is the coastal city in Uruguay matching the recorded landfall's name and near-zero distance.",
    "decided_by": "claude-sonnet-5",
@@ -1797,6 +2371,17 @@
     "Q331196"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q3339489",
+   "reason": "It is a village at the traditional site of Niani, matching the historical landfall and not a modern facility.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "68076fcae77a6fde",
+   "atlas_name": "Malli",
+   "candidates": [
+    "Q3339489"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "key": "2cf7ab41ba8a638b",
@@ -1822,6 +2407,34 @@
    "decided_at": "2026-07-25"
   },
   {
+   "qid": "Q2449",
+   "reason": "Mogadishu is the historic port city and settlement that a 1331 voyage would have called 'Maqdashaw'.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "fc9e2cbc4c0d3d2f",
+   "atlas_name": "Maqdashaw",
+   "candidates": [
+    "Q2449",
+    "Q1119032",
+    "Q721115"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q7859083",
+   "reason": "This is the river itself, matching the geographic feature the 1806 voyage would have landed at.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "681e61e5aa8a02cf",
+   "atlas_name": "Marias River",
+   "candidates": [
+    "Q7859083",
+    "Q138717105",
+    "Q38250824",
+    "Q49521657",
+    "Q595366"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q17054",
    "reason": "Martinique island itself matches the recorded landfall and is a plausible 1502-era place name, not a modern-only institution.",
    "decided_by": "claude-sonnet-5",
@@ -1831,6 +2444,18 @@
     "Q17054"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q168193",
+   "reason": "Najaf is the city itself and matches the historical landfall described in the 1347 voyage.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "6f52ea2ea871d492",
+   "atlas_name": "Mash-had 'Ali (Najaf)",
+   "candidates": [
+    "Q168193",
+    "Q192882"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q200311",
@@ -1844,6 +2469,18 @@
     "Q3634234"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q200311",
+   "reason": "It is the city and human settlement that existed in 633 and could be a landfall.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "2a5fad8fdadee9a4",
+   "atlas_name": "Mathura",
+   "candidates": [
+    "Q200311",
+    "Q1773422"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q2656389",
@@ -1881,6 +2518,30 @@
     "Q31826201"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q5806",
+   "reason": "It is the historic city of Mecca itself, a human settlement and holy city, matching the 1327 landfall.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "7ca2961bea0710d9",
+   "atlas_name": "Mecca",
+   "candidates": [
+    "Q5806",
+    "Q234167"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q5806",
+   "reason": "It is the historic city of Mecca itself, a settlement extant in 1326 and the clear landfall described.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "4c8e5cbf51d4a1de",
+   "atlas_name": "Mecca (the City of Surety)",
+   "candidates": [
+    "Q5806",
+    "Q234167"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "key": "1e33eb4e86008868",
@@ -2057,6 +2718,30 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q7980275",
+   "reason": "It is the historic prairie itself, a geographic feature present in 1805 and recorded as the landfall.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "0797ffdee3ffed35",
+   "atlas_name": "Nez Perce villages near the Kooskooskee (Weippe Prairie)",
+   "candidates": [
+    "Q7980275"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q8437343",
+   "reason": "This is the main island itself, which is the geographic feature the 1788 voyage landed on.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "5cd8c6c2500be824",
+   "atlas_name": "Norfolk Island",
+   "candidates": [
+    "Q31057",
+    "Q8437343",
+    "Q2732089"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "key": "126b91d666a5ba98",
    "atlas_name": "North Island of New Zealand",
    "candidates": [
@@ -2145,6 +2830,17 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q161750",
+   "reason": "The Pamir Mountains are a geographic feature that matches the historical landfall and existed in 1273.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "0d3ab5edb7b88f67",
+   "atlas_name": "Pamer",
+   "candidates": [
+    "Q161750"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q1142129",
    "reason": "The nearest match is the Pearl Islands archipelago itself, the actual geographic landfall, rather than the distant city or country.",
    "decided_by": "claude-sonnet-5",
@@ -2156,6 +2852,17 @@
     "Q804"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q90",
+   "reason": "Paris was already a major settlement in 1769 and matches the landfall described.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "0046727bf63eb61d",
+   "atlas_name": "Paris",
+   "candidates": [
+    "Q90"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q80484",
@@ -2183,6 +2890,19 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q48344",
+   "reason": "This is the municipality and city of Recife, which existed in 1836 and matches the historical landfall called 'Pernambuco'.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "4c20b2eecb31fbca",
+   "atlas_name": "Pernambuco",
+   "candidates": [
+    "Q48344",
+    "Q10276091",
+    "Q387704"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "key": "82bb05eb4d79f565",
    "atlas_name": "Petropavlovsk, Kamchatka",
    "candidates": [
@@ -2193,6 +2913,22 @@
    "reason": "Petropavlovsk-Kamchatsky, the Russian port; not its airport.",
    "decided_by": "ai-review",
    "decided_at": "2026-07-25"
+  },
+  {
+   "qid": "Q1728955",
+   "reason": "It is the closest human settlement entity to the recorded position and matches the historical context of a landfall in 1795.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "d04136005fa46ae2",
+   "atlas_name": "Pisania",
+   "candidates": [
+    "Q1728955",
+    "Q1728957",
+    "Q16541966",
+    "Q60845832",
+    "Q2863824",
+    "Q1728958"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q43382",
@@ -2368,6 +3104,19 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q72259",
+   "reason": "This is the city and port settlement itself, which is what a 1795 voyage would have called at and recorded as a landfall.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "2d593dbe2560e25b",
+   "atlas_name": "Portsmouth",
+   "candidates": [
+    "Q72259",
+    "Q21683233",
+    "Q19604"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "key": "298da8c8b1af5047",
    "atlas_name": "Poverty Bay",
    "candidates": [
@@ -2540,6 +3289,18 @@
    "decided_at": "2026-07-25"
   },
   {
+   "qid": "Q2935211",
+   "reason": "Camp Dubois was the historical winter camp and starting point for the Lewis and Clark Expedition at the mouth of the River Dubois in 1804.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "ddc02cd204b9cb25",
+   "atlas_name": "River Dubois (Camp Dubois / winter cantonment at mouth of River Dubois)",
+   "candidates": [
+    "Q185601",
+    "Q2935211"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q392161",
    "reason": "The Saguenay River mouth is the geographic feature matching the recorded 1535 landfall, unlike any modern institution.",
    "decided_by": "claude-sonnet-5",
@@ -2549,6 +3310,17 @@
     "Q392161"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q82185",
+   "reason": "It is the commune and port city of La Rochelle, which existed as a settlement and port in 1770 and could be a landfall of that period.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "57287e669aa7e23c",
+   "atlas_name": "Rochelle",
+   "candidates": [
+    "Q82185"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q220",
@@ -2729,6 +3501,20 @@
    "decided_at": "2026-07-25"
   },
   {
+   "qid": "Q4526612",
+   "reason": "It is the main island of Sri Lanka, a geographic feature that existed in 1344 and matches the landfall described.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "1bb5985b5228189b",
+   "atlas_name": "Saylan (Ceylon)",
+   "candidates": [
+    "Q4526612",
+    "Q854",
+    "Q2670092",
+    "Q918153"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q1017333",
    "reason": "Tafilalt (historically Sijilmasa) is the oasis/settlement region matching the landfall name, unlike the broader modern administrative region.",
    "decided_by": "claude-sonnet-5",
@@ -2739,6 +3525,30 @@
     "Q19950954"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q333476",
+   "reason": "This is the city of Ségou, a settlement that existed in 1796 and matches the recorded landfall.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "0208148f9c0c4ad7",
+   "atlas_name": "Sego",
+   "candidates": [
+    "Q333476",
+    "Q656845"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q489255",
+   "reason": "Sioux City is the settlement at the location of the historical landfall, while the high school is a modern institution.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "caa047e5b031ca7c",
+   "atlas_name": "Sergeant Floyd's Bluff",
+   "candidates": [
+    "Q489255",
+    "Q5328598"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q8717",
@@ -2755,6 +3565,43 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q8717",
+   "reason": "This is the municipality of Seville, the historic settlement the 1504 voyage would have called at.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "31adac345dd8deb6",
+   "atlas_name": "Seville",
+   "candidates": [
+    "Q8717",
+    "Q95088",
+    "Q7458064"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q471765",
+   "reason": "This entity represents the historical city of Xanadu, which matches the 1275 landfall and is not a modern or anachronistic feature.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "85fc6f64290e409e",
+   "atlas_name": "Shaudu",
+   "candidates": [
+    "Q471765"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": null,
+   "reason": "None of the entities are the historical Camp Fortunate itself; the closest is a modern commemorative plaque, not the original landfall.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "7914aee6a1ab0bad",
+   "atlas_name": "Shoshone Camp / Camp Fortunate",
+   "candidates": [
+    "Q49476678",
+    "Q110212",
+    "Q4878245"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q3445630",
    "reason": "The nearest feature is the Sierra Leone River estuary, matching the 1578 landfall on the coast, not the modern state or colonial-era political entities.",
    "decided_by": "claude-sonnet-5",
@@ -2767,6 +3614,17 @@
     "Q14920623"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q773432",
+   "reason": "This entity represents the city of St. Charles, Missouri, which existed as a settlement in 1804 and matches the historical landfall.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "017aeff9704284b5",
+   "atlas_name": "St. Charles",
+   "candidates": [
+    "Q773432"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "key": "f68ebe4d24716013",
@@ -2790,6 +3648,18 @@
     "Q41211"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q38022",
+   "reason": "This entity represents the historic settlement of St. Louis, which existed in 1806 and matches the recorded landfall location.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "16106ed1c07c8ac3",
+   "atlas_name": "St. Louis",
+   "candidates": [
+    "Q38022",
+    "Q498034"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q163108",
@@ -2896,6 +3766,21 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q3350313",
+   "reason": "It is the historic settlement and maritime centre that existed in 1345 and could be a landfall.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "e04948302c580424",
+   "atlas_name": "Sunurkawan",
+   "candidates": [
+    "Q13059828",
+    "Q3350313",
+    "Q3345715",
+    "Q18379267",
+    "Q110423145"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q5753",
    "reason": "Samarkand city itself is the historical settlement the voyage recorded as a landfall, unlike the larger modern administrative region.",
    "decided_by": "claude-sonnet-5",
@@ -2971,6 +3856,31 @@
     "Q7681519"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q126148",
+   "reason": "This entity represents the city of Tangier itself, which existed in 1325 and could be a landfall of that period.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "b9f5e56ca1abf59e",
+   "atlas_name": "Tangier",
+   "candidates": [
+    "Q126148"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q80053",
+   "reason": "This is the city of Tabriz itself, which is the historical settlement the 1272 voyage would have called at.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "93d91cd8dd64abfa",
+   "atlas_name": "Tauris (Tabriz)",
+   "candidates": [
+    "Q80053",
+    "Q1286247",
+    "Q2002703",
+    "Q4819474"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q156093",
@@ -3087,6 +3997,17 @@
    "decided_at": "2026-07-25"
   },
   {
+   "qid": "Q4101376",
+   "reason": "It is the river itself, a geographic feature present in 1804 and matching the voyage's landfall.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "afaa45ab33e435aa",
+   "atlas_name": "Teton River (Bad River)",
+   "candidates": [
+    "Q4101376"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "key": "7e3a18fd2bde4247",
    "atlas_name": "Tezcuco",
    "candidates": [
@@ -3147,6 +4068,17 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q6521136",
+   "reason": "It is the mountain pass itself, a geographic feature present and known in 1805.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "4480d52b01723e9b",
+   "atlas_name": "the dividing ridge of the Rocky Mountains (Lemhi Pass)",
+   "candidates": [
+    "Q6521136"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "key": "00619c2fdf086885",
    "atlas_name": "the extremity of New Wales",
    "candidates": [
@@ -3169,6 +4101,29 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q188489",
+   "reason": "Cape Breton Island is the geographic island itself and matches the 1497 landfall description.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "7148bf448f89ae87",
+   "atlas_name": "the mainland (new isle)",
+   "candidates": [
+    "Q188489"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q89010796",
+   "reason": "This is the historic Lolo Trail, a geographic feature matching the recorded landfall and period.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "461033a78175f901",
+   "atlas_name": "the mountains beyond Travelers Rest / Glade Creek (Lolo Trail)",
+   "candidates": [
+    "Q89010796",
+    "Q48971977"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q42070",
    "reason": "The Gobi Desert itself matches the recorded landfall 'the river of sand' and is a plausible geographic feature for the voyage's description.",
    "decided_by": "claude-sonnet-5",
@@ -3178,6 +4133,17 @@
     "Q42070"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q272074",
+   "reason": "It is the river itself, a natural geographic feature that existed in 1805 and matches the voyage's description.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "0e3a3de9172b8aa5",
+   "atlas_name": "the River on which the Snake Indians live",
+   "candidates": [
+    "Q272074"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q1113311",
@@ -3228,6 +4194,18 @@
    "decided_at": "2026-07-25"
   },
   {
+   "qid": "Q966283",
+   "reason": "It is the city corresponding to the geographic location the 1805 voyage would have called at, not a modern commemorative marker.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "0b18b3241397b546",
+   "atlas_name": "Three Forks of the Missouri",
+   "candidates": [
+    "Q966283",
+    "Q49570499"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q12506955",
    "reason": "The 1521 landfall would have been the island of Tidore itself, not the modern city administration or the language.",
    "decided_by": "claude-sonnet-5",
@@ -3252,6 +4230,18 @@
     "Q339462"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q9427",
+   "reason": "It is the historic city itself, which existed at the time and could be a landfall.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "754d9d92630cd7db",
+   "atlas_name": "Timbuktu",
+   "candidates": [
+    "Q9427",
+    "Q339462"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q83067",
@@ -3309,6 +4299,47 @@
    "decided_at": "2026-07-25"
   },
   {
+   "qid": "Q49949924",
+   "reason": "It is the natural watercourse in Montana closest to the recorded position and matches the historical landfall described.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "239036e2ef4c1d85",
+   "atlas_name": "Travellers rest Creek",
+   "candidates": [
+    "Q49949924",
+    "Q49947753",
+    "Q49947748"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q45301",
+   "reason": "The 1295 voyage landed at the city itself, which is represented by the modern city entity.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "7cf5f8c9764398b4",
+   "atlas_name": "Trebizond",
+   "candidates": [
+    "Q178913",
+    "Q5069394",
+    "Q45301",
+    "Q116408",
+    "Q3854038",
+    "Q1169859",
+    "Q388995"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q216786",
+   "reason": "Champa was the historical kingdom and region on the central coast of Vietnam that a 1292 voyage would have called at.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "bbcb3ac23a31994f",
+   "atlas_name": "Tsiampa (Champa)",
+   "candidates": [
+    "Q216786"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q827640",
    "reason": "The landfall corresponds to the actual city of Tumbes, the settlement the 1532 voyage would have encountered.",
    "decided_by": "claude-sonnet-5",
@@ -3349,6 +4380,20 @@
     "Q10918051"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q868527",
+   "reason": "It is the settlement itself, which the 629 voyage could have called at, unlike the modern airport or railway station.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "2085129b0ecf0863",
+   "atlas_name": "Turf an",
+   "candidates": [
+    "Q868527",
+    "Q6588610",
+    "Q284780",
+    "Q10918051"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "key": "ff8935e6c4434c8b",
@@ -3408,6 +4453,30 @@
     "Q33986"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q33986",
+   "reason": "It is the city and port settlement that a 1578 voyage would have called at, matching the historical landfall.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "cff988653ac3afe2",
+   "atlas_name": "Valperizo",
+   "candidates": [
+    "Q33986",
+    "Q219458"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q641",
+   "reason": "The voyage landed at the city of Venice itself, which existed in 1271 as a settlement and port.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "235c47818ef390f2",
+   "atlas_name": "Venice",
+   "candidates": [
+    "Q641",
+    "Q4948"
+   ],
+   "decided_at": "2026-11-29"
   },
   {
    "qid": "Q593137",
@@ -3497,6 +4566,17 @@
    "decided_at": "2026-07-28"
   },
   {
+   "qid": "Q1542610",
+   "reason": "It is the river itself, a geographic feature present in 1804 and matching the recorded landfall.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "1d4e8221b15bd58b",
+   "atlas_name": "Yankton Sioux village near the mouth of the River Jacque (James River)",
+   "candidates": [
+    "Q1542610"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
    "qid": "Q12832321",
    "reason": "Yarkand town is the actual settlement that historically served as the landfall/city known as Yarkand, unlike the county or the former khanate.",
    "decided_by": "claude-sonnet-5",
@@ -3508,6 +4588,58 @@
     "Q1188459"
    ],
    "decided_at": "2026-07-28"
+  },
+  {
+   "qid": "Q68695",
+   "reason": "Quanzhou is the historical city known as Zai-tun and was a major port for landfalls in 1292.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "6dd3e7d08616218f",
+   "atlas_name": "Zai-tun",
+   "candidates": [
+    "Q68695",
+    "Q7269119"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q68695",
+   "reason": "Quanzhou is the historical city and port known as Zaytun, which was a major landfall for voyages in 1345.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "2742a84cbb6a061b",
+   "atlas_name": "Zaytun (land of China)",
+   "candidates": [
+    "Q7269119",
+    "Q68695"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q854",
+   "reason": "This is the island country itself, matching the geographic landfall recorded in 1293, and not a later colonial or administrative entity.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "3a2ce870f23e1c96",
+   "atlas_name": "Zeilan",
+   "candidates": [
+    "Q854",
+    "Q4526612",
+    "Q2670092",
+    "Q918153"
+   ],
+   "decided_at": "2026-11-29"
+  },
+  {
+   "qid": "Q171810",
+   "reason": "It is the town and settlement of Alanya, which existed in 1331 and matches the recorded landfall.",
+   "decided_by": "gpt-4.1-2025-04-14",
+   "key": "924b272da3abd657",
+   "atlas_name": "‘Alaya",
+   "candidates": [
+    "Q171810",
+    "Q1635214",
+    "Q6368287",
+    "Q4708293"
+   ],
+   "decided_at": "2026-11-29"
   }
  ]
 }

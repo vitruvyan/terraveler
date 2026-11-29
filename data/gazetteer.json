@@ -7,6 +7,39 @@
  },
  "places": [
   {
+   "qid": "Q126084",
+   "name": "Acre",
+   "description": "city in Israel",
+   "latitude": 32.92611,
+   "longitude": 35.08389,
+   "instance_of": [
+    "city"
+   ],
+   "aliases": [
+    "Akko",
+    "Akka",
+    "St. Jean d'Acre",
+    "‘Akká"
+   ],
+   "names_in_the_atlas": [
+    "Acre",
+    "Acre (Akko), Israel"
+   ],
+   "visits": [
+    {
+     "voyage": "polo-1271",
+     "seq": 2,
+     "called_it": "Acre",
+     "distance_km": 0.0,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q126084",
+   "voyages": [
+    "polo-1271"
+   ]
+  },
+  {
    "qid": "Q320049",
    "name": "Agadez",
    "description": "urban commune in Niger",
@@ -35,6 +68,37 @@
    "source_url": "https://www.wikidata.org/wiki/Q320049",
    "voyages": [
     "leoafricanus-1510"
+   ]
+  },
+  {
+   "qid": "Q171810",
+   "name": "Alanya",
+   "description": "district and town in Antalya, Turkey",
+   "latitude": 36.54361,
+   "longitude": 31.99972,
+   "instance_of": [
+    "town municipality of Turkey"
+   ],
+   "aliases": [
+    "Coracesium",
+    "Alaya"
+   ],
+   "names_in_the_atlas": [
+    "‘Alaya",
+    "Alanya, Turkey"
+   ],
+   "visits": [
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 10,
+     "called_it": "‘Alaya",
+     "distance_km": 0.0,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q171810",
+   "voyages": [
+    "ibnbattuta-1325"
    ]
   },
   {
@@ -147,11 +211,7 @@
     "island"
    ],
    "aliases": [
-    "Pulau Ambon",
-    "Amboina",
-    "Amboyna",
-    "Ambon",
-    "Ambon Island"
+    "Amboyna"
    ],
    "names_in_the_atlas": [
     "Ambon",
@@ -179,7 +239,8 @@
    "longitude": -27.21667,
    "instance_of": [
     "city of Portugal",
-    "municipality seat"
+    "municipality seat",
+    "town of Portugal"
    ],
    "aliases": [],
    "names_in_the_atlas": [
@@ -268,6 +329,36 @@
    ]
   },
   {
+   "qid": "Q316390",
+   "name": "Antigua",
+   "description": "island in Antigua and Barbuda",
+   "latitude": 17.085,
+   "longitude": -61.8,
+   "instance_of": [
+    "island"
+   ],
+   "aliases": [
+    "Wadadli"
+   ],
+   "names_in_the_atlas": [
+    "Antigua",
+    "Antigua, West Indies"
+   ],
+   "visits": [
+    {
+     "voyage": "mungopark-1795",
+     "seq": 12,
+     "called_it": "Antigua",
+     "distance_km": 2.3,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q316390",
+   "voyages": [
+    "mungopark-1795"
+   ]
+  },
+  {
    "qid": "Q58705",
    "name": "Arabian Sea",
    "description": "marginal sea of the northern Indian Ocean",
@@ -348,9 +439,7 @@
     "administrative territorial entity of the United Kingdom"
    ],
    "aliases": [
-    "ac",
-    "AC",
-    "Ascension"
+    "ac"
    ],
    "names_in_the_atlas": [
     "Ascension Island",
@@ -406,6 +495,90 @@
    "source_url": "https://www.wikidata.org/wiki/Q130135",
    "voyages": [
     "leoafricanus-1510"
+   ]
+  },
+  {
+   "qid": "Q4101376",
+   "name": "Bad River",
+   "description": "river in central South Dakota",
+   "latitude": 44.3544,
+   "longitude": -100.368,
+   "instance_of": [
+    "stream"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Teton River (Bad River)",
+    "Bad River, South Dakota, USA"
+   ],
+   "visits": [
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 8,
+     "called_it": "Teton River (Bad River)",
+     "distance_km": 54.7,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q4101376",
+   "voyages": [
+    "lewisclark-1804"
+   ]
+  },
+  {
+   "qid": "Q32056",
+   "name": "Badakhshan",
+   "description": "historic region comprising parts of what is now northeastern Afghanistan and southeastern Tajikistan",
+   "latitude": 37.96804,
+   "longitude": 71.83012,
+   "instance_of": [
+    "historical region"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Balashan (Badakhshan)",
+    "Badakhshan Province, Afghanistan"
+   ],
+   "visits": [
+    {
+     "voyage": "polo-1271",
+     "seq": 7,
+     "called_it": "Balashan (Badakhshan)",
+     "distance_km": 136.1,
+     "confidence": "approximate"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q32056",
+   "voyages": [
+    "polo-1271"
+   ]
+  },
+  {
+   "qid": "Q180558",
+   "name": "Bafing River",
+   "description": "river in Guinea and Mali",
+   "latitude": 13.812,
+   "longitude": -10.8284,
+   "instance_of": [
+    "river"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Malacotta",
+    "Malakoota area on the Sénégal (Bafing) River, Guinea/Mali border region, West Africa"
+   ],
+   "visits": [
+    {
+     "voyage": "mungopark-1795",
+     "seq": 9,
+     "called_it": "Malacotta",
+     "distance_km": 140.5,
+     "confidence": "approximate"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q180558",
+   "voyages": [
+    "mungopark-1795"
    ]
   },
   {
@@ -546,7 +719,7 @@
    "latitude": 4.91667,
    "longitude": 114.91667,
    "instance_of": [
-    "city",
+    "capital city",
     "municipality"
    ],
    "aliases": [
@@ -862,7 +1035,6 @@
     "state of Nigeria"
    ],
    "aliases": [
-    "Borno",
     "Home of peace"
    ],
    "names_in_the_atlas": [
@@ -927,8 +1099,8 @@
    "qid": "Q12193",
    "name": "Brest",
    "description": "port city in the Finistère department, Brittany, France",
-   "latitude": 48.39,
-   "longitude": -4.48694,
+   "latitude": 48.39056,
+   "longitude": -4.48611,
    "instance_of": [
     "commune of France",
     "big city",
@@ -945,14 +1117,14 @@
      "voyage": "boudeuse-1766",
      "seq": 1,
      "called_it": "Brest (departure from Nantes)",
-     "distance_km": 0.1,
+     "distance_km": 0.0,
      "confidence": "certain"
     },
     {
      "voyage": "boussole-1785",
      "seq": 1,
      "called_it": "Brest",
-     "distance_km": 0.1,
+     "distance_km": 0.0,
      "confidence": "certain"
     }
    ],
@@ -960,6 +1132,49 @@
    "voyages": [
     "boudeuse-1766",
     "boussole-1785"
+   ]
+  },
+  {
+   "qid": "Q23154",
+   "name": "Bristol",
+   "description": "city in South West England, United Kingdom",
+   "latitude": 51.45361,
+   "longitude": -2.5975,
+   "instance_of": [
+    "city",
+    "big city",
+    "port city",
+    "city of United Kingdom"
+   ],
+   "aliases": [
+    "Bristol, England",
+    "Bristol, Gloucestershire",
+    "Bristol, UK"
+   ],
+   "names_in_the_atlas": [
+    "Bristol",
+    "Bristol, England",
+    "Bristol, England, United Kingdom"
+   ],
+   "visits": [
+    {
+     "voyage": "cabot-1497",
+     "seq": 1,
+     "called_it": "Bristol",
+     "distance_km": 0.0,
+     "confidence": "certain"
+    },
+    {
+     "voyage": "cabot-1497",
+     "seq": 4,
+     "called_it": "Bristol",
+     "distance_km": 0.0,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q23154",
+   "voyages": [
+    "cabot-1497"
    ]
   },
   {
@@ -1008,6 +1223,42 @@
    "voyages": [
     "darwin-1831",
     "shackleton-1914"
+   ]
+  },
+  {
+   "qid": "Q5764",
+   "name": "Bukhara",
+   "description": "city in Bukhara Province of Uzbekistan",
+   "latitude": 39.77472,
+   "longitude": 64.42861,
+   "instance_of": [
+    "city",
+    "local administrative unit in the NUTS system",
+    "big city"
+   ],
+   "aliases": [
+    "Buxoro",
+    "Boukhara",
+    "Bouchara",
+    "Bokhara",
+    "Bokhàra"
+   ],
+   "names_in_the_atlas": [
+    "Bukhara",
+    "Bukhara, Uzbekistan"
+   ],
+   "visits": [
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 12,
+     "called_it": "Bukhara",
+     "distance_km": 1.2,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q5764",
+   "voyages": [
+    "ibnbattuta-1325"
    ]
   },
   {
@@ -1089,10 +1340,18 @@
     "ghahere"
    ],
    "names_in_the_atlas": [
-    "Cairo",
-    "Cairo, Egypt"
+    "Cairo (al-Qahira)",
+    "Cairo, Egypt",
+    "Cairo"
    ],
    "visits": [
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 3,
+     "called_it": "Cairo (al-Qahira)",
+     "distance_km": 0.0,
+     "confidence": "certain"
+    },
     {
      "voyage": "leoafricanus-1510",
      "seq": 11,
@@ -1103,6 +1362,7 @@
    ],
    "source_url": "https://www.wikidata.org/wiki/Q85",
    "voyages": [
+    "ibnbattuta-1325",
     "leoafricanus-1510"
    ]
   },
@@ -1188,44 +1448,57 @@
    ]
   },
   {
-   "qid": "Q2936966",
-   "name": "Cap-Rouge",
-   "description": "neighbourhood in Quebec City, Quebec, Canada, former municipality",
-   "latitude": 46.75833,
-   "longitude": -71.35417,
-   "instance_of": [
-    "parish municipality",
-    "city or town of Quebec",
-    "neighborhood",
-    "neighbourhood of Quebec City",
-    "former municipality"
-   ],
-   "aliases": [
-    "Cap-Rouge, Quebec City",
-    "Quartier Cap-Rouge",
-    "Cap-Rouge Quarter",
-    "Cap Rouge Quarter",
-    "Cap Rouge, Quebec City",
-    "Red Cape, Quebec City",
-    "Saint-Félix-du-Cap-Rouge",
-    "Saint-Felix-du-Cap-Rouge"
-   ],
+   "qid": "Q5027065",
+   "name": "Camp Chopunnish",
+   "description": "lewis and Clark Expedition camp in Idaho",
+   "latitude": 46.22246,
+   "longitude": -116.00963,
+   "instance_of": [],
+   "aliases": [],
    "names_in_the_atlas": [
-    "cape Rouge",
-    "Cap-Rouge, Quebec, Canada"
+    "Camp Chopunnish",
+    "Kamiah, Idaho, USA"
    ],
    "visits": [
     {
-     "voyage": "cartier-1534",
-     "seq": 20,
-     "called_it": "cape Rouge",
-     "distance_km": 3.1,
+     "voyage": "lewisclark-1804",
+     "seq": 23,
+     "called_it": "Camp Chopunnish",
+     "distance_km": 1.7,
      "confidence": "certain"
     }
    ],
-   "source_url": "https://www.wikidata.org/wiki/Q2936966",
+   "source_url": "https://www.wikidata.org/wiki/Q5027065",
    "voyages": [
-    "cartier-1534"
+    "lewisclark-1804"
+   ]
+  },
+  {
+   "qid": "Q2935211",
+   "name": "Camp Dubois",
+   "description": "starting point for the Lewis and Clark Expedition",
+   "latitude": 38.80272,
+   "longitude": -90.10125,
+   "instance_of": [
+    "human settlement"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "River Dubois (Camp Dubois / winter cantonment at mouth of River Dubois)",
+    "Wood River, Illinois, USA"
+   ],
+   "visits": [
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 1,
+     "called_it": "River Dubois (Camp Dubois / winter cantonment at mouth of River Dubois)",
+     "distance_km": 6.5,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q2935211",
+   "voyages": [
+    "lewisclark-1804"
    ]
   },
   {
@@ -1254,6 +1527,37 @@
    "source_url": "https://www.wikidata.org/wiki/Q5034593",
    "voyages": [
     "cartier-1534"
+   ]
+  },
+  {
+   "qid": "Q188489",
+   "name": "Cape Breton Island",
+   "description": "island in Nova Scotia, Canada",
+   "latitude": 46.18673,
+   "longitude": -60.77078,
+   "instance_of": [
+    "island"
+   ],
+   "aliases": [
+    "Île du Cap-Breton",
+    "Cape Breton"
+   ],
+   "names_in_the_atlas": [
+    "the mainland (new isle)",
+    "Cape Breton Island, Canada"
+   ],
+   "visits": [
+    {
+     "voyage": "cabot-1497",
+     "seq": 2,
+     "called_it": "the mainland (new isle)",
+     "distance_km": 17.5,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q188489",
+   "voyages": [
+    "cabot-1497"
    ]
   },
   {
@@ -1570,6 +1874,44 @@
    ]
   },
   {
+   "qid": "Q216786",
+   "name": "Champa",
+   "description": "Civilization, comprised of multiple kingdoms, sometimes unified, sometimes not, in South-East Asia",
+   "latitude": 14.0,
+   "longitude": 108.0,
+   "instance_of": [
+    "realm",
+    "empire",
+    "civilization",
+    "historical region",
+    "historical country"
+   ],
+   "aliases": [
+    "Campā",
+    "Champā",
+    "Kingdom of Champā",
+    "Champā Empire",
+    "Campā Civilization"
+   ],
+   "names_in_the_atlas": [
+    "Tsiampa (Champa)",
+    "Coast of Central Vietnam (former Champa kingdom, near Qui Nhon)"
+   ],
+   "visits": [
+    {
+     "voyage": "polo-1271",
+     "seq": 18,
+     "called_it": "Tsiampa (Champa)",
+     "distance_km": 134.2,
+     "confidence": "approximate"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q216786",
+   "voyages": [
+    "polo-1271"
+   ]
+  },
+  {
    "qid": "Q6501000",
    "name": "Chang'an",
    "description": "ancient capital and city of China",
@@ -1667,8 +2009,8 @@
    "qid": "Q7380613",
    "name": "Cholula",
    "description": "important city of pre-Columbian Mesoamerica",
-   "latitude": 19.06,
-   "longitude": -98.31,
+   "latitude": 19.05694,
+   "longitude": -98.30139,
    "instance_of": [
     "archaeological site"
    ],
@@ -1682,7 +2024,7 @@
      "voyage": "cortes-1519",
      "seq": 9,
      "called_it": "Cholulla",
-     "distance_km": 0.9,
+     "distance_km": 1.6,
      "confidence": "certain"
     }
    ],
@@ -1702,10 +2044,8 @@
     "external territory of Australia"
    ],
    "aliases": [
-    "Keeling Islands",
     "Territory of the Cocos (Keeling) Islands",
-    "cc",
-    "Cocos Islands"
+    "cc"
    ],
    "names_in_the_atlas": [
     "Keeling Island",
@@ -1869,7 +2209,6 @@
     "urban area"
    ],
    "aliases": [
-    "World heritage city",
     "Rome of America",
     "Imperial city of Cusco",
     "Empire city of Cusco",
@@ -1883,9 +2222,7 @@
     "Imperial City of the Cusco",
     "City of Cusco",
     "Cusco World Heritage Site",
-    "Imperial City of the Cuzco",
-    "Qusqu",
-    "Qosqo"
+    "Imperial City of the Cuzco"
    ],
    "names_in_the_atlas": [
     "Cuzco",
@@ -1957,6 +2294,50 @@
    ]
   },
   {
+   "qid": "Q3766",
+   "name": "Damascus",
+   "description": "capital and largest city of Syria",
+   "latitude": 33.51306,
+   "longitude": 36.29194,
+   "instance_of": [
+    "city",
+    "big city",
+    "populated place in Syria",
+    "national capital",
+    "largest city",
+    "ancient city"
+   ],
+   "aliases": [
+    "Sham city",
+    "Jasmine city",
+    "Mint of Damascus"
+   ],
+   "names_in_the_atlas": [
+    "Damascus",
+    "Damascus, Syria"
+   ],
+   "visits": [
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 4,
+     "called_it": "Damascus",
+     "distance_km": 1.6,
+     "confidence": "certain"
+    },
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 20,
+     "called_it": "Damascus",
+     "distance_km": 1.6,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q3766",
+   "voyages": [
+    "ibnbattuta-1325"
+   ]
+  },
+  {
    "qid": "Q1011096",
    "name": "Deal",
    "description": "town in Kent, England, UK",
@@ -1985,6 +2366,39 @@
    "source_url": "https://www.wikidata.org/wiki/Q1011096",
    "voyages": [
     "cook-1768"
+   ]
+  },
+  {
+   "qid": "Q1353",
+   "name": "Delhi",
+   "description": "megacity and union territory of India",
+   "latitude": 28.66667,
+   "longitude": 77.21667,
+   "instance_of": [
+    "megacity",
+    "metropolis",
+    "city",
+    "largest city",
+    "municipality",
+    "national capital"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Dihli",
+    "Delhi, India"
+   ],
+   "visits": [
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 13,
+     "called_it": "Dihli",
+     "distance_km": 5.9,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q1353",
+   "voyages": [
+    "ibnbattuta-1325"
    ]
   },
   {
@@ -2091,7 +2505,7 @@
    "latitude": 40.14111,
    "longitude": 94.66389,
    "instance_of": [
-    "county-level city"
+    "county-level city of China"
    ],
    "aliases": [
     "Tun-huang",
@@ -2388,7 +2802,8 @@
    "latitude": 50.15,
    "longitude": -5.06667,
    "instance_of": [
-    "town"
+    "town",
+    "civil parish"
    ],
    "aliases": [
     "Falmouth, Cornwall"
@@ -2404,11 +2819,19 @@
      "called_it": "Falmouth",
      "distance_km": 0.5,
      "confidence": "certain"
+    },
+    {
+     "voyage": "mungopark-1795",
+     "seq": 13,
+     "called_it": "Falmouth",
+     "distance_km": 0.7,
+     "confidence": "certain"
     }
    ],
    "source_url": "https://www.wikidata.org/wiki/Q478029",
    "voyages": [
-    "darwin-1831"
+    "darwin-1831",
+    "mungopark-1795"
    ]
   },
   {
@@ -2431,6 +2854,13 @@
    ],
    "visits": [
     {
+     "voyage": "ibnbattuta-1325",
+     "seq": 22,
+     "called_it": "Fez",
+     "distance_km": 0.0,
+     "confidence": "certain"
+    },
+    {
      "voyage": "leoafricanus-1510",
      "seq": 14,
      "called_it": "Fez",
@@ -2440,6 +2870,7 @@
    ],
    "source_url": "https://www.wikidata.org/wiki/Q80985",
    "voyages": [
+    "ibnbattuta-1325",
     "leoafricanus-1510"
    ]
   },
@@ -2530,6 +2961,37 @@
    ]
   },
   {
+   "qid": "Q967173",
+   "name": "Fort Calhoun",
+   "description": "city in Washington County, Nebraska, United States",
+   "latitude": 41.45667,
+   "longitude": -96.02472,
+   "instance_of": [
+    "city in the United States"
+   ],
+   "aliases": [
+    "Fort Calhoun, Nebraska",
+    "Fort Calhoun, NE"
+   ],
+   "names_in_the_atlas": [
+    "Council Bluff",
+    "Fort Calhoun, Nebraska (Fort Atkinson State Historical Park), USA"
+   ],
+   "visits": [
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 5,
+     "called_it": "Council Bluff",
+     "distance_km": 5.3,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q967173",
+   "voyages": [
+    "lewisclark-1804"
+   ]
+  },
+  {
    "qid": "Q2960771",
    "name": "Fort Charlesbourg Royal",
    "description": "fort and National Historic Site in Quebec City, Canada",
@@ -2561,6 +3023,70 @@
    ]
   },
   {
+   "qid": "Q1375324",
+   "name": "Fort Clatsop",
+   "description": "historic military encampment in Oregon, USA",
+   "latitude": 46.13361,
+   "longitude": -123.88028,
+   "instance_of": [
+    "fort"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Fort Clatsop",
+    "Fort Clatsop National Memorial, near Astoria, Oregon, USA",
+    "Fort Clatsop National Memorial, Oregon, USA"
+   ],
+   "visits": [
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 21,
+     "called_it": "Fort Clatsop",
+     "distance_km": 0.5,
+     "confidence": "certain"
+    },
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 22,
+     "called_it": "Fort Clatsop",
+     "distance_km": 0.6,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q1375324",
+   "voyages": [
+    "lewisclark-1804"
+   ]
+  },
+  {
+   "qid": "Q1147514",
+   "name": "Fort Mandan",
+   "description": "American frontier fort used by Lewis & Clark",
+   "latitude": 47.29611,
+   "longitude": -101.28599,
+   "instance_of": [
+    "fort"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Fort Mandan",
+    "Fort Mandan site near Washburn, North Dakota, USA"
+   ],
+   "visits": [
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 10,
+     "called_it": "Fort Mandan",
+     "distance_km": 15.6,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q1147514",
+   "voyages": [
+    "lewisclark-1804"
+   ]
+  },
+  {
    "qid": "Q134983322",
    "name": "Funchal",
    "description": "city and seat of Funchal municipality, Portugal",
@@ -2569,7 +3095,8 @@
    "instance_of": [
     "city of Portugal",
     "big city",
-    "municipality seat"
+    "municipality seat",
+    "town of Portugal"
    ],
    "aliases": [],
    "names_in_the_atlas": [
@@ -2625,7 +3152,7 @@
    "latitude": 16.26667,
    "longitude": -0.05,
    "instance_of": [
-    "communes of Algeria and Mali"
+    "commune of Mali"
    ],
    "aliases": [
     "Gawgaw",
@@ -2740,6 +3267,64 @@
    ]
   },
   {
+   "qid": "Q8810",
+   "name": "Granada",
+   "description": "municipality and capital of the province of Granada, Spain",
+   "latitude": 37.175,
+   "longitude": -3.6,
+   "instance_of": [
+    "municipality of Spain"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Gharnata",
+    "Granada, Spain"
+   ],
+   "visits": [
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 23,
+     "called_it": "Gharnata",
+     "distance_km": 0.2,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q8810",
+   "voyages": [
+    "ibnbattuta-1325"
+   ]
+  },
+  {
+   "qid": "Q37774",
+   "name": "Great Falls",
+   "description": "series of falls along the Missouri River in Montana",
+   "latitude": 47.57,
+   "longitude": -111.123,
+   "instance_of": [
+    "waterfall"
+   ],
+   "aliases": [
+    "Great Falls of the Missouri River"
+   ],
+   "names_in_the_atlas": [
+    "Great Falls of the Missouri",
+    "Great Falls, Montana, USA"
+   ],
+   "visits": [
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 11,
+     "called_it": "Great Falls of the Missouri",
+     "distance_km": 14.6,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q37774",
+   "voyages": [
+    "lewisclark-1804"
+   ]
+  },
+  {
    "qid": "Q1130009",
    "name": "Great Fish River",
    "description": "river in South Africa",
@@ -2811,8 +3396,8 @@
    "qid": "Q17012",
    "name": "Guadeloupe",
    "description": "overseas region and department of France, and archipelago in the Caribbean",
-   "latitude": 16.2595,
-   "longitude": -61.5605,
+   "latitude": 16.25,
+   "longitude": -61.5,
    "instance_of": [
     "region of France",
     "overseas department and region of France",
@@ -2834,7 +3419,7 @@
      "voyage": "columbus-1492",
      "seq": 17,
      "called_it": "Guadeloupe",
-     "distance_km": 2.6,
+     "distance_km": 8.9,
      "confidence": "certain"
     }
    ],
@@ -2857,10 +3442,7 @@
     "nationality for sports"
    ],
    "aliases": [
-    "GU",
     "Territory of Guam",
-    "US-GU",
-    "GUM",
     "Guåhån",
     "Guahan",
     "ISO 3166-1:GU",
@@ -2923,7 +3505,7 @@
    "latitude": 42.83224,
    "longitude": 93.51548,
    "instance_of": [
-    "prefecture-level city"
+    "prefecture-level city of China"
    ],
    "aliases": [
     "Kumul",
@@ -2966,14 +3548,45 @@
    ]
   },
   {
+   "qid": "Q11523764",
+   "name": "Hang Prefecture",
+   "description": "historical administrative division in Zhejiang, China",
+   "latitude": 30.26667,
+   "longitude": 120.16667,
+   "instance_of": [
+    "zhou",
+    "former administrative territorial entity"
+   ],
+   "aliases": [
+    "Hangzhou",
+    "Hang Zhou"
+   ],
+   "names_in_the_atlas": [
+    "Kin-sai",
+    "Hangzhou, Zhejiang, China"
+   ],
+   "visits": [
+    {
+     "voyage": "polo-1271",
+     "seq": 16,
+     "called_it": "Kin-sai",
+     "distance_km": 1.4,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q11523764",
+   "voyages": [
+    "polo-1271"
+   ]
+  },
+  {
    "qid": "Q40191",
    "name": "Hobart",
    "description": "capital city of Tasmania, Australia",
    "latitude": -42.88333,
    "longitude": 147.31667,
    "instance_of": [
-    "city",
-    "big city"
+    "capital city"
    ],
    "aliases": [
     "Hobart Town",
@@ -3066,6 +3679,45 @@
    ]
   },
   {
+   "qid": "Q695265",
+   "name": "Hormuz Island",
+   "description": "island in Bandar Abbas County, Iran",
+   "latitude": 27.0675,
+   "longitude": 56.46,
+   "instance_of": [
+    "island"
+   ],
+   "aliases": [
+    "Ormuz",
+    "Ormuz Island"
+   ],
+   "names_in_the_atlas": [
+    "Hormuz",
+    "Hormuz Island, Hormozgan Province, Iran",
+    "Hormuz Island, Iran"
+   ],
+   "visits": [
+    {
+     "voyage": "polo-1271",
+     "seq": 5,
+     "called_it": "Hormuz",
+     "distance_km": 2.7,
+     "confidence": "certain"
+    },
+    {
+     "voyage": "polo-1271",
+     "seq": 22,
+     "called_it": "Hormuz",
+     "distance_km": 9.2,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q695265",
+   "voyages": [
+    "polo-1271"
+   ]
+  },
+  {
    "qid": "Q235389",
    "name": "Hotan",
    "description": "oasis town in the Tarim Basin, southwestern Xinjiang, an autonomous region in Western China",
@@ -3073,7 +3725,7 @@
    "longitude": 79.9327,
    "instance_of": [
     "oasis",
-    "county-level city"
+    "county-level city of China"
    ],
    "aliases": [
     "Khotan",
@@ -3224,7 +3876,8 @@
    "instance_of": [
     "port city",
     "city in Chile",
-    "big city"
+    "big city",
+    "human settlement"
    ],
    "aliases": [],
    "names_in_the_atlas": [
@@ -3273,6 +3926,40 @@
    "source_url": "https://www.wikidata.org/wiki/Q25276415",
    "voyages": [
     "columbus-1492"
+   ]
+  },
+  {
+   "qid": "Q406",
+   "name": "Istanbul",
+   "description": "largest city in Turkey",
+   "latitude": 41.01,
+   "longitude": 28.96028,
+   "instance_of": [
+    "metropolitan municipality in Turkey",
+    "former capital",
+    "megacity",
+    "largest city",
+    "port city",
+    "big city",
+    "ancient city"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Constantinople the Great",
+    "Istanbul, Turkey"
+   ],
+   "visits": [
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 11,
+     "called_it": "Constantinople the Great",
+     "distance_km": 1.4,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q406",
+   "voyages": [
+    "ibnbattuta-1325"
    ]
   },
   {
@@ -3389,6 +4076,34 @@
    ]
   },
   {
+   "qid": "Q1542610",
+   "name": "James River",
+   "description": "river in North Dakota and South Dakota in the United States",
+   "latitude": 42.8714,
+   "longitude": -97.2906,
+   "instance_of": [
+    "river"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Yankton Sioux village near the mouth of the River Jacque (James River)",
+    "Near Yankton, South Dakota, USA (mouth of the James River)"
+   ],
+   "visits": [
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 7,
+     "called_it": "Yankton Sioux village near the mouth of the River Jacque (James River)",
+     "distance_km": 8.6,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q1542610",
+   "voyages": [
+    "lewisclark-1804"
+   ]
+  },
+  {
    "qid": "Q1638699",
    "name": "Jardines de la Reina National Park",
    "description": "national park in Cuba",
@@ -3449,8 +4164,8 @@
    "qid": "Q3757",
    "name": "Java",
    "description": "island of Indonesia",
-   "latitude": -7.49167,
-   "longitude": 110.00444,
+   "latitude": -7.31167,
+   "longitude": 109.41833,
    "instance_of": [
     "island"
    ],
@@ -3462,7 +4177,6 @@
     "Jawa",
     "Java island",
     "Java, Indonesia",
-    "Giava",
     "Ява"
    ],
    "names_in_the_atlas": [
@@ -3475,15 +4189,15 @@
      "voyage": "drake-1577",
      "seq": 21,
      "called_it": "Java",
-     "distance_km": 0.0,
-     "confidence": "certain"
+     "distance_km": 67.7,
+     "confidence": "approximate"
     },
     {
      "voyage": "faxian-399",
      "seq": 18,
      "called_it": "Java-dvipa",
-     "distance_km": 0.0,
-     "confidence": "certain"
+     "distance_km": 67.7,
+     "confidence": "approximate"
     }
    ],
    "source_url": "https://www.wikidata.org/wiki/Q3757",
@@ -3493,9 +4207,37 @@
    ]
   },
   {
+   "qid": "Q1711203",
+   "name": "Jufureh",
+   "description": "place in North Bank Division, The Gambia",
+   "latitude": 13.33861,
+   "longitude": -16.3825,
+   "instance_of": [
+    "human settlement"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Jillifree",
+    "Jufureh (Juffure), The Gambia"
+   ],
+   "visits": [
+    {
+     "voyage": "mungopark-1795",
+     "seq": 2,
+     "called_it": "Jillifree",
+     "distance_km": 0.1,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q1711203",
+   "voyages": [
+    "mungopark-1795"
+   ]
+  },
+  {
    "qid": "Q1150706",
    "name": "Kalinga",
-   "description": "former country",
+   "description": "Indian historical region",
    "latitude": 20.15,
    "longitude": 85.5,
    "instance_of": [
@@ -3642,6 +4384,36 @@
    ]
   },
   {
+   "qid": "Q1367638",
+   "name": "Kansas River",
+   "description": "river in northeastern Kansas, United States",
+   "latitude": 39.06,
+   "longitude": -96.80139,
+   "instance_of": [
+    "river"
+   ],
+   "aliases": [
+    "Kaw River"
+   ],
+   "names_in_the_atlas": [
+    "Kansas River",
+    "Mouth of the Kansas River, Kansas City, Missouri/Kansas, USA"
+   ],
+   "visits": [
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 4,
+     "called_it": "Kansas River",
+     "distance_km": 191.2,
+     "confidence": "approximate"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q1367638",
+   "voyages": [
+    "lewisclark-1804"
+   ]
+  },
+  {
    "qid": "Q30610827",
    "name": "Kapilavastu",
    "description": "ancient Buddhist city",
@@ -3690,9 +4462,7 @@
    "instance_of": [
     "province of Afghanistan"
    ],
-   "aliases": [
-    "Kapisa"
-   ],
+   "aliases": [],
    "names_in_the_atlas": [
     "Kapisa",
     "Kapisa (near Kabul), Afghanistan"
@@ -3712,13 +4482,41 @@
    ]
   },
   {
+   "qid": "Q1728955",
+   "name": "Karantaba",
+   "description": "human settlement",
+   "latitude": 13.44044,
+   "longitude": -15.51484,
+   "instance_of": [
+    "human settlement"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Pisania",
+    "Karantaba (Pisania), Gambia"
+   ],
+   "visits": [
+    {
+     "voyage": "mungopark-1795",
+     "seq": 11,
+     "called_it": "Pisania",
+     "distance_km": 42.5,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q1728955",
+   "voyages": [
+    "mungopark-1795"
+   ]
+  },
+  {
    "qid": "Q170521",
    "name": "Kashgar",
    "description": "city in Kashgar Prefecture, Xinjiang, China",
    "latitude": 39.45,
    "longitude": 75.98333,
    "instance_of": [
-    "county-level city",
+    "county-level city of China",
     "big city"
    ],
    "aliases": [
@@ -3732,11 +4530,19 @@
     "Su-lo"
    ],
    "names_in_the_atlas": [
-    "Pu-ho",
+    "Kashcar",
     "Kashgar, Xinjiang, China",
+    "Pu-ho",
     "Kashgar"
    ],
    "visits": [
+    {
+     "voyage": "polo-1271",
+     "seq": 9,
+     "called_it": "Kashcar",
+     "distance_km": 2.3,
+     "confidence": "certain"
+    },
     {
      "voyage": "xuanzang-629",
      "seq": 7,
@@ -3754,7 +4560,93 @@
    ],
    "source_url": "https://www.wikidata.org/wiki/Q170521",
    "voyages": [
+    "polo-1271",
     "xuanzang-629"
+   ]
+  },
+  {
+   "qid": "Q171714",
+   "name": "Kerman",
+   "description": "city in Kerman Province, Iran",
+   "latitude": 30.29111,
+   "longitude": 57.06778,
+   "instance_of": [
+    "city of Iran",
+    "big city"
+   ],
+   "aliases": [
+    "Kermān",
+    "Kermun",
+    "Kirman",
+    "Carmania"
+   ],
+   "names_in_the_atlas": [
+    "Kierman",
+    "Kerman, Iran"
+   ],
+   "visits": [
+    {
+     "voyage": "polo-1271",
+     "seq": 6,
+     "called_it": "Kierman",
+     "distance_km": 1.4,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q171714",
+   "voyages": [
+    "polo-1271"
+   ]
+  },
+  {
+   "qid": "Q101186473",
+   "name": "Khanbaliq",
+   "description": "capital of the Yuan dynasty within present-day Beijing",
+   "latitude": 39.93333,
+   "longitude": 116.4,
+   "instance_of": [
+    "ancient city"
+   ],
+   "aliases": [
+    "Dadu",
+    "Cambaluc",
+    "Khanbalik",
+    "Khan-balik",
+    "Khan Balik",
+    "Ta-tu",
+    "Tatu",
+    "Hanbali",
+    "Khanbalyk",
+    "Khanbalyq",
+    "Khan-baligh",
+    "Khanbaligh",
+    "Cambalou",
+    "Canbalu",
+    "Cambalec",
+    "Cambaleth",
+    "Cambuluc",
+    "Yuan Dadu",
+    "Daidu",
+    "Kanbalu",
+    "Tai-tu",
+    "Taitu"
+   ],
+   "names_in_the_atlas": [
+    "Kanbalu (Cambaluc)",
+    "Beijing, China"
+   ],
+   "visits": [
+    {
+     "voyage": "polo-1271",
+     "seq": 13,
+     "called_it": "Kanbalu (Cambaluc)",
+     "distance_km": 3.3,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q101186473",
+   "voyages": [
+    "polo-1271"
    ]
   },
   {
@@ -3800,7 +4692,10 @@
    ],
    "names_in_the_atlas": [
     "Calecut",
-    "Kozhikode, Kerala, India"
+    "Kozhikode, Kerala, India",
+    "Calicut",
+    "Caliciit",
+    "Calicut (Kozhikode), Kerala, India"
    ],
    "visits": [
     {
@@ -3816,11 +4711,26 @@
      "called_it": "Calecut",
      "distance_km": 0.6,
      "confidence": "certain"
+    },
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 14,
+     "called_it": "Calicut",
+     "distance_km": 0.6,
+     "confidence": "certain"
+    },
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 19,
+     "called_it": "Caliciit",
+     "distance_km": 0.6,
+     "confidence": "certain"
     }
    ],
    "source_url": "https://www.wikidata.org/wiki/Q28729",
    "voyages": [
-    "gama-1497"
+    "gama-1497",
+    "ibnbattuta-1325"
    ]
   },
   {
@@ -3965,6 +4875,66 @@
    ]
   },
   {
+   "qid": "Q82185",
+   "name": "La Rochelle",
+   "description": "French commune and prefecture of Charente-Maritime, New Aquitaine",
+   "latitude": 46.15944,
+   "longitude": -1.15139,
+   "instance_of": [
+    "commune of France",
+    "port city",
+    "city"
+   ],
+   "aliases": [
+    "Rochelle"
+   ],
+   "names_in_the_atlas": [
+    "Rochelle",
+    "La Rochelle, France"
+   ],
+   "visits": [
+    {
+     "voyage": "boudeuse-1766",
+     "seq": 17,
+     "called_it": "Rochelle",
+     "distance_km": 0.1,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q82185",
+   "voyages": [
+    "boudeuse-1766"
+   ]
+  },
+  {
+   "qid": "Q6521136",
+   "name": "Lemhi Pass",
+   "description": "mountain pass in Montana, United States",
+   "latitude": 44.97417,
+   "longitude": -113.445,
+   "instance_of": [
+    "mountain pass"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "the dividing ridge of the Rocky Mountains (Lemhi Pass)",
+    "Lemhi Pass, Montana/Idaho border, USA"
+   ],
+   "visits": [
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 14,
+     "called_it": "the dividing ridge of the Rocky Mountains (Lemhi Pass)",
+     "distance_km": 2.4,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q6521136",
+   "voyages": [
+    "lewisclark-1804"
+   ]
+  },
+  {
    "qid": "Q31826201",
    "name": "Limasawa",
    "description": "island in the Philippines",
@@ -4083,6 +5053,62 @@
    ]
   },
   {
+   "qid": "Q49949924",
+   "name": "Lolo Creek",
+   "description": "natural watercourse in Missoula County, Montana, United States of America",
+   "latitude": 46.74306,
+   "longitude": -114.06167,
+   "instance_of": [
+    "stream"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Travellers rest Creek",
+    "Lolo Creek, Montana, USA"
+   ],
+   "visits": [
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 24,
+     "called_it": "Travellers rest Creek",
+     "distance_km": 1.6,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q49949924",
+   "voyages": [
+    "lewisclark-1804"
+   ]
+  },
+  {
+   "qid": "Q89010796",
+   "name": "Lolo Trail",
+   "description": null,
+   "latitude": 46.63333,
+   "longitude": -114.57944,
+   "instance_of": [
+    "trail"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "the mountains beyond Travelers Rest / Glade Creek (Lolo Trail)",
+    "Lolo Trail, Bitterroot Mountains (near Lolo Pass), Idaho/Montana border, USA"
+   ],
+   "visits": [
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 16,
+     "called_it": "the mountains beyond Travelers Rest / Glade Creek (Lolo Trail)",
+     "distance_km": 1.3,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q89010796",
+   "voyages": [
+    "lewisclark-1804"
+   ]
+  },
+  {
    "qid": "Q84",
    "name": "London",
    "description": "capital and largest city of England and the United Kingdom",
@@ -4153,8 +5179,7 @@
    "latitude": 23.25,
    "longitude": -75.1,
    "instance_of": [
-    "island",
-    "district of The Bahamas"
+    "island"
    ],
    "aliases": [
     "Long Island, Bahamas"
@@ -4184,7 +5209,8 @@
    "latitude": 27.4814,
    "longitude": 83.27583,
    "instance_of": [
-    "pilgrimage site"
+    "pilgrimage site",
+    "World Heritage Site"
    ],
    "aliases": [
     "Lumbini sal park lumbini sal park"
@@ -4315,13 +5341,43 @@
    ]
   },
   {
+   "qid": "Q473181",
+   "name": "Malabar Coast",
+   "description": "coastline on the southwestern shore line of the mainland Indian subcontinent",
+   "latitude": 12.0167,
+   "longitude": 75.2833,
+   "instance_of": [
+    "coast",
+    "region"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Malabar",
+    "Malabar Coast, Kerala, India"
+   ],
+   "visits": [
+    {
+     "voyage": "polo-1271",
+     "seq": 21,
+     "called_it": "Malabar",
+     "distance_km": 101.0,
+     "confidence": "approximate"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q473181",
+   "voyages": [
+    "polo-1271"
+   ]
+  },
+  {
    "qid": "Q16258",
    "name": "Maldonado",
    "description": "city in Uruguay",
    "latitude": -34.90874,
    "longitude": -54.95827,
    "instance_of": [
-    "city"
+    "city",
+    "human settlement"
    ],
    "aliases": [],
    "names_in_the_atlas": [
@@ -4375,6 +5431,40 @@
    "source_url": "https://www.wikidata.org/wiki/Q271411",
    "voyages": [
     "gama-1497"
+   ]
+  },
+  {
+   "qid": "Q9347",
+   "name": "Malé",
+   "description": "capital of the Maldives",
+   "latitude": 4.175,
+   "longitude": 73.50833,
+   "instance_of": [
+    "city",
+    "first-level administrative division",
+    "big city",
+    "largest city",
+    "national capital"
+   ],
+   "aliases": [
+    "Malé City"
+   ],
+   "names_in_the_atlas": [
+    "Mahal (Maldive Islands)",
+    "Malé, Maldives"
+   ],
+   "visits": [
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 15,
+     "called_it": "Mahal (Maldive Islands)",
+     "distance_km": 0.4,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q9347",
+   "voyages": [
+    "ibnbattuta-1325"
    ]
   },
   {
@@ -4516,6 +5606,95 @@
    ]
   },
   {
+   "qid": "Q5806",
+   "name": "Mecca",
+   "description": "Saudi Arabian city and capital of the Makkah province",
+   "latitude": 21.4225,
+   "longitude": 39.82611,
+   "instance_of": [
+    "holy city of Islam",
+    "holy city",
+    "human settlement"
+   ],
+   "aliases": [
+    "Bakkah",
+    "The Holy City of Mecca",
+    "Umm al-Qurā",
+    "Mother of All Settlements",
+    "Makkah",
+    "Holy City of Mecca",
+    "Mecca (Saudi Arabia)",
+    "Macoraba",
+    "mecca"
+   ],
+   "names_in_the_atlas": [
+    "Mecca (the City of Surety)",
+    "Mecca, Saudi Arabia",
+    "Mecca"
+   ],
+   "visits": [
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 6,
+     "called_it": "Mecca (the City of Surety)",
+     "distance_km": 0.2,
+     "confidence": "certain"
+    },
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 8,
+     "called_it": "Mecca",
+     "distance_km": 0.2,
+     "confidence": "certain"
+    },
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 21,
+     "called_it": "Mecca",
+     "distance_km": 0.2,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q5806",
+   "voyages": [
+    "ibnbattuta-1325"
+   ]
+  },
+  {
+   "qid": "Q35484",
+   "name": "Medina",
+   "description": "city in Medina Province, Saudi Arabia",
+   "latitude": 24.47,
+   "longitude": 39.61,
+   "instance_of": [
+    "big city",
+    "holy city of Islam"
+   ],
+   "aliases": [
+    "Al-Madīnah al-Munawwarah",
+    "The Radiant City",
+    "Madīnah",
+    "The Luminous City"
+   ],
+   "names_in_the_atlas": [
+    "Madina (Tayba)",
+    "Medina, Saudi Arabia"
+   ],
+   "visits": [
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 5,
+     "called_it": "Madina (Tayba)",
+     "distance_km": 0.2,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q35484",
+   "voyages": [
+    "ibnbattuta-1325"
+   ]
+  },
+  {
    "qid": "Q1489",
    "name": "Mexico City",
    "description": "capital and largest city of Mexico",
@@ -4625,7 +5804,8 @@
    ],
    "names_in_the_atlas": [
     "Magadoxo",
-    "Mogadishu, Somalia"
+    "Mogadishu, Somalia",
+    "Maqdashaw"
    ],
    "visits": [
     {
@@ -4634,11 +5814,19 @@
      "called_it": "Magadoxo",
      "distance_km": 0.0,
      "confidence": "certain"
+    },
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 9,
+     "called_it": "Maqdashaw",
+     "distance_km": 0.5,
+     "confidence": "certain"
     }
    ],
    "source_url": "https://www.wikidata.org/wiki/Q2449",
    "voyages": [
-    "gama-1497"
+    "gama-1497",
+    "ibnbattuta-1325"
    ]
   },
   {
@@ -4679,7 +5867,7 @@
    "longitude": -121.89468,
    "instance_of": [
     "city of California",
-    "charter city"
+    "charter city of California"
    ],
    "aliases": [
     "City of Monterey",
@@ -4712,13 +5900,14 @@
    "latitude": -34.90592,
    "longitude": -56.19131,
    "instance_of": [
-    "administrative territorial entity",
     "national capital",
     "largest city",
     "primate city",
     "million city"
    ],
-   "aliases": [],
+   "aliases": [
+    "Montevideo, Uruguay"
+   ],
    "names_in_the_atlas": [
     "Montevideo, Río de la Plata",
     "Montevideo, Uruguay",
@@ -4758,8 +5947,8 @@
    "qid": "Q673400",
    "name": "Moorea",
    "description": "island in French Polynesia",
-   "latitude": -17.51667,
-   "longitude": -149.81667,
+   "latitude": -17.535,
+   "longitude": -149.835,
    "instance_of": [
     "island",
     "volcanic island"
@@ -4777,7 +5966,7 @@
      "voyage": "cook-1768",
      "seq": 9,
      "called_it": "Eimeo",
-     "distance_km": 2.8,
+     "distance_km": 0.7,
      "confidence": "certain"
     }
    ],
@@ -4827,11 +6016,11 @@
   {
    "qid": "Q27194533",
    "name": "Motupe",
-   "description": null,
+   "description": "locality in Peru",
    "latitude": -6.15194,
    "longitude": -79.71417,
    "instance_of": [
-    "locality"
+    "city"
    ],
    "aliases": [],
    "names_in_the_atlas": [
@@ -4857,6 +6046,39 @@
    "source_url": "https://www.wikidata.org/wiki/Q27194533",
    "voyages": [
     "pizarro-1532"
+   ]
+  },
+  {
+   "qid": "Q168193",
+   "name": "Najaf",
+   "description": "city in central-south Iraq",
+   "latitude": 32.02895,
+   "longitude": 44.33962,
+   "instance_of": [
+    "city",
+    "big city"
+   ],
+   "aliases": [
+    "An Najaf",
+    "Al-Najaf Al-Ashraf",
+    "An Najaf Al Ashraf"
+   ],
+   "names_in_the_atlas": [
+    "Mash-had 'Ali (Najaf)",
+    "Najaf, Iraq"
+   ],
+   "visits": [
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 7,
+     "called_it": "Mash-had 'Ali (Najaf)",
+     "distance_km": 3.2,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q168193",
+   "voyages": [
+    "ibnbattuta-1325"
    ]
   },
   {
@@ -4891,6 +6113,64 @@
    "source_url": "https://www.wikidata.org/wiki/Q10906766",
    "voyages": [
     "faxian-399"
+   ]
+  },
+  {
+   "qid": "Q3339489",
+   "name": "Niani village",
+   "description": "village in Kankan Region, Guinea",
+   "latitude": 11.37972,
+   "longitude": -8.38417,
+   "instance_of": [
+    "village"
+   ],
+   "aliases": [
+    "Nyeni"
+   ],
+   "names_in_the_atlas": [
+    "Malli",
+    "Niani (traditional site of the Mali Empire capital), Guinea"
+   ],
+   "visits": [
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 24,
+     "called_it": "Malli",
+     "distance_km": 0.3,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q3339489",
+   "voyages": [
+    "ibnbattuta-1325"
+   ]
+  },
+  {
+   "qid": "Q8437343",
+   "name": "Norfolk Island",
+   "description": "main island in the group of islands comprising the Australian external territory of Norfolk Island in the South Pacific Oceanic between Australia and New Zealand",
+   "latitude": -29.03333,
+   "longitude": 167.95,
+   "instance_of": [
+    "island"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Norfolk Island",
+    "Norfolk Island, Australia"
+   ],
+   "visits": [
+    {
+     "voyage": "boussole-1785",
+     "seq": 11,
+     "called_it": "Norfolk Island",
+     "distance_km": 0.0,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q8437343",
+   "voyages": [
+    "boussole-1785"
    ]
   },
   {
@@ -5028,7 +6308,7 @@
   {
    "qid": "Q1279608",
    "name": "Pacasmayo",
-   "description": "city",
+   "description": "city in Peru",
    "latitude": -7.40028,
    "longitude": -79.57,
    "instance_of": [
@@ -5120,7 +6400,6 @@
    "latitude": 37.22777,
    "longitude": -6.89323,
    "instance_of": [
-    "city",
     "municipality of Spain"
    ],
    "aliases": [],
@@ -5165,7 +6444,9 @@
    ],
    "names_in_the_atlas": [
     "the Little Snowy mountains",
-    "Pamir Mountains, Tajikistan"
+    "Pamir Mountains, Tajikistan",
+    "Pamer",
+    "Pamir Plateau (Roof of the World), Tajikistan/Afghanistan border region"
    ],
    "visits": [
     {
@@ -5174,11 +6455,19 @@
      "called_it": "the Little Snowy mountains",
      "distance_km": 8.4,
      "confidence": "certain"
+    },
+    {
+     "voyage": "polo-1271",
+     "seq": 8,
+     "called_it": "Pamer",
+     "distance_km": 212.3,
+     "confidence": "approximate"
     }
    ],
    "source_url": "https://www.wikidata.org/wiki/Q161750",
    "voyages": [
-    "faxian-399"
+    "faxian-399",
+    "polo-1271"
    ]
   },
   {
@@ -5219,6 +6508,52 @@
    ]
   },
   {
+   "qid": "Q90",
+   "name": "Paris",
+   "description": "capital and most populous city in France",
+   "latitude": 48.85667,
+   "longitude": 2.35222,
+   "instance_of": [
+    "commune of France",
+    "territorial collectivity of France with special status",
+    "metropolis",
+    "tourist destination",
+    "global city",
+    "largest city",
+    "college town",
+    "big city",
+    "primate city",
+    "national capital",
+    "financial center",
+    "commercial capital city",
+    "cultural capital",
+    "fashion capital",
+    "megacity"
+   ],
+   "aliases": [
+    "City of Light",
+    "City of Love",
+    "Lutetia"
+   ],
+   "names_in_the_atlas": [
+    "Paris",
+    "Paris, France"
+   ],
+   "visits": [
+    {
+     "voyage": "boudeuse-1766",
+     "seq": 16,
+     "called_it": "Paris",
+     "distance_km": 0.0,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q90",
+   "voyages": [
+    "boudeuse-1766"
+   ]
+  },
+  {
    "qid": "Q80484",
    "name": "Patna",
    "description": "metropolis and state capital of Bihar, India",
@@ -5228,7 +6563,8 @@
     "city",
     "big city",
     "largest city",
-    "state capital"
+    "state capital",
+    "urban area"
    ],
    "aliases": [
     "Pataliputra",
@@ -5399,7 +6735,9 @@
     "city",
     "big city"
    ],
-   "aliases": [],
+   "aliases": [
+    "Piura"
+   ],
    "names_in_the_atlas": [
     "San Miguel",
     "Piura, Peru"
@@ -5637,7 +6975,8 @@
    ],
    "names_in_the_atlas": [
     "Isle de France",
-    "Mauritius (Port Louis)"
+    "Mauritius (Port Louis)",
+    "Port-Louis, Mauritius"
    ],
    "visits": [
     {
@@ -5646,11 +6985,51 @@
      "called_it": "Isle de France",
      "distance_km": 0.0,
      "confidence": "certain"
+    },
+    {
+     "voyage": "boudeuse-1766",
+     "seq": 18,
+     "called_it": "Isle de France",
+     "distance_km": 0.3,
+     "confidence": "certain"
     }
    ],
    "source_url": "https://www.wikidata.org/wiki/Q3929",
    "voyages": [
     "boudeuse-1766"
+   ]
+  },
+  {
+   "qid": "Q72259",
+   "name": "Portsmouth",
+   "description": "city in Hampshire, England, United Kingdom",
+   "latitude": 50.80583,
+   "longitude": -1.08722,
+   "instance_of": [
+    "city",
+    "big city",
+    "port city"
+   ],
+   "aliases": [
+    "Portsmouth, Hampshire",
+    "Portsmouth, England"
+   ],
+   "names_in_the_atlas": [
+    "Portsmouth",
+    "Portsmouth, England"
+   ],
+   "visits": [
+    {
+     "voyage": "mungopark-1795",
+     "seq": 1,
+     "called_it": "Portsmouth",
+     "distance_km": 2.3,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q72259",
+   "voyages": [
+    "mungopark-1795"
    ]
   },
   {
@@ -5859,6 +7238,58 @@
    "source_url": "https://www.wikidata.org/wiki/Q336661",
    "voyages": [
     "leoafricanus-1510"
+   ]
+  },
+  {
+   "qid": "Q68695",
+   "name": "Quanzhou",
+   "description": "prefecture-level city in Fujian, China",
+   "latitude": 24.91389,
+   "longitude": 118.58583,
+   "instance_of": [
+    "prefecture-level city of China",
+    "big city"
+   ],
+   "aliases": [
+    "Choanchiu",
+    "Chuanchow",
+    "Chinchew",
+    "Chin-chiu",
+    "Chinchu",
+    "Ch'uan-chou",
+    "Ch'üan-chou",
+    "Cyuanjhou",
+    "Tsuan-tsiu",
+    "Tsuantchew",
+    "Chuan Chiew",
+    "Chuan Chou",
+    "Sintschieuw"
+   ],
+   "names_in_the_atlas": [
+    "Zaytun (land of China)",
+    "Quanzhou, Fujian, China",
+    "Zai-tun"
+   ],
+   "visits": [
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 18,
+     "called_it": "Zaytun (land of China)",
+     "distance_km": 39.5,
+     "confidence": "certain"
+    },
+    {
+     "voyage": "polo-1271",
+     "seq": 17,
+     "called_it": "Zai-tun",
+     "distance_km": 0.0,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q68695",
+   "voyages": [
+    "ibnbattuta-1325",
+    "polo-1271"
    ]
   },
   {
@@ -6108,7 +7539,8 @@
     "college town",
     "big city",
     "comune of Italy",
-    "national capital"
+    "national capital",
+    "capital city"
    ],
    "aliases": [
     "The Eternal City",
@@ -6167,6 +7599,37 @@
    "source_url": "https://www.wikidata.org/wiki/Q1859950",
    "voyages": [
     "columbus-1492"
+   ]
+  },
+  {
+   "qid": "Q1023120",
+   "name": "Ruoqiang County",
+   "description": "county in Xinjiang, China",
+   "latitude": 39.02049,
+   "longitude": 88.16899,
+   "instance_of": [
+    "county of China"
+   ],
+   "aliases": [
+    "Ruoqiang",
+    "Qakilik"
+   ],
+   "names_in_the_atlas": [
+    "Lop",
+    "Lop Nur region / Ruoqiang, Xinjiang, China"
+   ],
+   "visits": [
+    {
+     "voyage": "polo-1271",
+     "seq": 10,
+     "called_it": "Lop",
+     "distance_km": 227.1,
+     "confidence": "approximate"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q1023120",
+   "voyages": [
+    "polo-1271"
    ]
   },
   {
@@ -6313,8 +7776,8 @@
    "qid": "Q34497",
    "name": "Saint Helena",
    "description": "island in the South Atlantic Ocean",
-   "latitude": -15.95,
-   "longitude": -5.71667,
+   "latitude": -15.965,
+   "longitude": -5.715,
    "instance_of": [
     "island",
     "British Overseas Territories",
@@ -6332,14 +7795,14 @@
      "voyage": "cook-1768",
      "seq": 30,
      "called_it": "St. Helena",
-     "distance_km": 1.2,
+     "distance_km": 2.8,
      "confidence": "certain"
     },
     {
      "voyage": "darwin-1831",
      "seq": 28,
      "called_it": "St. Helena",
-     "distance_km": 1.9,
+     "distance_km": 0.7,
      "confidence": "certain"
     }
    ],
@@ -6893,6 +8356,147 @@
    ]
   },
   {
+   "qid": "Q489255",
+   "name": "Sioux City",
+   "description": "city ​​in Woodbury and Plymouth counties in Iowa, United States",
+   "latitude": 42.49639,
+   "longitude": -96.405,
+   "instance_of": [
+    "city in the United States",
+    "county seat"
+   ],
+   "aliases": [
+    "Sioux City, Iowa",
+    "Sioux City, IA"
+   ],
+   "names_in_the_atlas": [
+    "Sergeant Floyd's Bluff",
+    "Sioux City, Iowa, USA"
+   ],
+   "visits": [
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 6,
+     "called_it": "Sergeant Floyd's Bluff",
+     "distance_km": 1.7,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q489255",
+   "voyages": [
+    "lewisclark-1804"
+   ]
+  },
+  {
+   "qid": "Q272074",
+   "name": "Snake River",
+   "description": "major tributary of the Columbia River in the northwestern United States",
+   "latitude": 46.1861,
+   "longitude": -119.029,
+   "instance_of": [
+    "river"
+   ],
+   "aliases": [
+    "Great Snake River",
+    "Kimeonim",
+    "Kimooenim",
+    "Kooskooskee River",
+    "Lewis Fork",
+    "Lewis River",
+    "Lewis and Clark's River",
+    "Louis River",
+    "Mad River",
+    "Sahaptin",
+    "Saptin River",
+    "Shawpatin",
+    "Sho-sho-nepah",
+    "Shoshone River",
+    "South Fork Snake River",
+    "South Fork of Snake River",
+    "South Fork of the Snake River",
+    "Yam-pah-pa"
+   ],
+   "names_in_the_atlas": [
+    "the River on which the Snake Indians live",
+    "Snake River (confluence with the Columbia River), near Pasco, Washington, USA"
+   ],
+   "visits": [
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 18,
+     "called_it": "the River on which the Snake Indians live",
+     "distance_km": 0.7,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q272074",
+   "voyages": [
+    "lewisclark-1804"
+   ]
+  },
+  {
+   "qid": "Q3350313",
+   "name": "Sonargaon",
+   "description": "historic administrative, commercial and maritime centre in Bengal",
+   "latitude": 23.65,
+   "longitude": 90.61667,
+   "instance_of": [
+    "village",
+    "archaeological site"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Sunurkawan",
+    "Sonargaon, Bangladesh"
+   ],
+   "visits": [
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 17,
+     "called_it": "Sunurkawan",
+     "distance_km": 2.2,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q3350313",
+   "voyages": [
+    "ibnbattuta-1325"
+   ]
+  },
+  {
+   "qid": "Q4526612",
+   "name": "Sri Lanka",
+   "description": "main island in the nation of Sri Lanka",
+   "latitude": 7.5,
+   "longitude": 80.75,
+   "instance_of": [
+    "island"
+   ],
+   "aliases": [
+    "Ceylon",
+    "Lanka-dvipa",
+    "Simhala-dvipa",
+    "Srí Lanka"
+   ],
+   "names_in_the_atlas": [
+    "Saylan (Ceylon)",
+    "Sri Lanka"
+   ],
+   "visits": [
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 16,
+     "called_it": "Saylan (Ceylon)",
+     "distance_km": 43.0,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q4526612",
+   "voyages": [
+    "ibnbattuta-1325"
+   ]
+  },
+  {
    "qid": "Q854",
    "name": "Sri Lanka",
    "description": "island country in South Asia",
@@ -6917,10 +8521,19 @@
     "SRI"
    ],
    "names_in_the_atlas": [
+    "Zeilan",
+    "Sri Lanka (Ceylon)",
     "Ceylon",
     "Sri Lanka"
    ],
    "visits": [
+    {
+     "voyage": "polo-1271",
+     "seq": 20,
+     "called_it": "Zeilan",
+     "distance_km": 0.0,
+     "confidence": "certain"
+    },
     {
      "voyage": "xuanzang-629",
      "seq": 32,
@@ -6931,7 +8544,81 @@
    ],
    "source_url": "https://www.wikidata.org/wiki/Q854",
    "voyages": [
+    "polo-1271",
     "xuanzang-629"
+   ]
+  },
+  {
+   "qid": "Q773432",
+   "name": "St. Charles",
+   "description": "city in and county seat of St. Charles County, Missouri, United States",
+   "latitude": 38.78861,
+   "longitude": -90.51167,
+   "instance_of": [
+    "city in the United States",
+    "county seat"
+   ],
+   "aliases": [
+    "Saint Charles, Missouri",
+    "Saint Charles, MO",
+    "St. Charles, MO",
+    "Saint Charles",
+    "St. Charles, Missouri"
+   ],
+   "names_in_the_atlas": [
+    "St. Charles",
+    "St. Charles, Missouri, USA"
+   ],
+   "visits": [
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 2,
+     "called_it": "St. Charles",
+     "distance_km": 14.1,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q773432",
+   "voyages": [
+    "lewisclark-1804"
+   ]
+  },
+  {
+   "qid": "Q38022",
+   "name": "St. Louis",
+   "description": "independent city in Missouri, United States",
+   "latitude": 38.62639,
+   "longitude": -90.19944,
+   "instance_of": [
+    "big city",
+    "independent city in the United States",
+    "city in the United States"
+   ],
+   "aliases": [
+    "St. Louis, Missouri",
+    "City of St. Louis",
+    "St. Louis City",
+    "St. Louis, MO",
+    "Saint Louis, Missouri",
+    "Saint Louis, MO",
+    "STL"
+   ],
+   "names_in_the_atlas": [
+    "St. Louis",
+    "St. Louis, Missouri, USA"
+   ],
+   "visits": [
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 29,
+     "called_it": "St. Louis",
+     "distance_km": 0.1,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q38022",
+   "voyages": [
+    "lewisclark-1804"
    ]
   },
   {
@@ -7095,6 +8782,41 @@
    ]
   },
   {
+   "qid": "Q3492",
+   "name": "Sumatra",
+   "description": "island in western Indonesia, westernmost of the Sunda Islands",
+   "latitude": -0.29889,
+   "longitude": 101.27083,
+   "instance_of": [
+    "island"
+   ],
+   "aliases": [
+    "Sumatra, Indonesia",
+    "Sumatera Island",
+    "Sumatera",
+    "Pulau Sumatera",
+    "Sumatra Island",
+    "Andalas"
+   ],
+   "names_in_the_atlas": [
+    "Java Minor",
+    "Sumatra, Indonesia"
+   ],
+   "visits": [
+    {
+     "voyage": "polo-1271",
+     "seq": 19,
+     "called_it": "Java Minor",
+     "distance_km": 0.0,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q3492",
+   "voyages": [
+    "polo-1271"
+   ]
+  },
+  {
    "qid": "Q389161",
    "name": "Swat District",
    "description": "district in Khyber Pakhtunkhwa, Pakistan",
@@ -7149,6 +8871,67 @@
    "source_url": "https://www.wikidata.org/wiki/Q139570137",
    "voyages": [
     "faxian-399"
+   ]
+  },
+  {
+   "qid": "Q333476",
+   "name": "Ségou",
+   "description": "city in Mali",
+   "latitude": 13.45,
+   "longitude": -6.26667,
+   "instance_of": [
+    "city",
+    "big city"
+   ],
+   "aliases": [
+    "Sego",
+    "Segou",
+    "Segu"
+   ],
+   "names_in_the_atlas": [
+    "Sego",
+    "Ségou, Mali"
+   ],
+   "visits": [
+    {
+     "voyage": "mungopark-1795",
+     "seq": 6,
+     "called_it": "Sego",
+     "distance_km": 1.0,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q333476",
+   "voyages": [
+    "mungopark-1795"
+   ]
+  },
+  {
+   "qid": "Q80053",
+   "name": "Tabriz",
+   "description": "city in East Azerbaijan Province, Iran",
+   "latitude": 38.07389,
+   "longitude": 46.29611,
+   "instance_of": [
+    "city of Iran"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Tauris (Tabriz)",
+    "Tabriz, Iran"
+   ],
+   "visits": [
+    {
+     "voyage": "polo-1271",
+     "seq": 4,
+     "called_it": "Tauris (Tabriz)",
+     "distance_km": 0.8,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q80053",
+   "voyages": [
+    "polo-1271"
    ]
   },
   {
@@ -7344,14 +9127,52 @@
    ]
   },
   {
+   "qid": "Q126148",
+   "name": "Tangier",
+   "description": "city in and capital of Tanger-Tetouan-Al Hoceima, Morocco",
+   "latitude": 35.76949,
+   "longitude": -5.80447,
+   "instance_of": [
+    "city",
+    "big city"
+   ],
+   "aliases": [
+    "Tangiers",
+    "Tangeri",
+    "Tanger",
+    "Ṭanjah",
+    "Ṭanja",
+    "Tingi",
+    "Tinigi",
+    "Tingis",
+    "Tánger"
+   ],
+   "names_in_the_atlas": [
+    "Tangier",
+    "Tangier, Morocco"
+   ],
+   "visits": [
+    {
+     "voyage": "ibnbattuta-1325",
+     "seq": 1,
+     "called_it": "Tangier",
+     "distance_km": 0.1,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q126148",
+   "voyages": [
+    "ibnbattuta-1325"
+   ]
+  },
+  {
    "qid": "Q979927",
    "name": "Tashkorgan",
    "description": "town in China",
    "latitude": 37.77056,
    "longitude": 75.22861,
    "instance_of": [
-    "town of China",
-    "human settlement"
+    "town of China"
    ],
    "aliases": [
     "Tashiku'ergan"
@@ -7416,7 +9237,7 @@
   {
    "qid": "Q40846",
    "name": "Tenerife",
-   "description": "One of the main islands of the Canary archipelago",
+   "description": "one of the main islands of the Canary archipelago",
    "latitude": 28.26861,
    "longitude": -16.60556,
    "instance_of": [
@@ -7577,6 +9398,39 @@
    ]
   },
   {
+   "qid": "Q985271",
+   "name": "The Dalles",
+   "description": "city in and county seat of Wasco County, Oregon, United States",
+   "latitude": 45.60111,
+   "longitude": -121.18278,
+   "instance_of": [
+    "city of Oregon",
+    "county seat"
+   ],
+   "aliases": [
+    "The Dalles, Oregon",
+    "The Dalles, OR",
+    "City of The Dalles"
+   ],
+   "names_in_the_atlas": [
+    "Great Falls of the Columbia (Celilo Falls)",
+    "Celilo Falls / The Dalles, Columbia River, Oregon/Washington, USA"
+   ],
+   "visits": [
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 19,
+     "called_it": "Great Falls of the Columbia (Celilo Falls)",
+     "distance_km": 0.1,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q985271",
+   "voyages": [
+    "lewisclark-1804"
+   ]
+  },
+  {
    "qid": "Q21900556",
    "name": "Thirsty Sound",
    "description": "sound in Australia",
@@ -7602,6 +9456,37 @@
    "source_url": "https://www.wikidata.org/wiki/Q21900556",
    "voyages": [
     "cook-1768"
+   ]
+  },
+  {
+   "qid": "Q966283",
+   "name": "Three Forks",
+   "description": "city in Gallatin County, Montana, United States",
+   "latitude": 45.89139,
+   "longitude": -111.55167,
+   "instance_of": [
+    "city in the United States"
+   ],
+   "aliases": [
+    "Three Forks, Montana",
+    "Three Forks, MT"
+   ],
+   "names_in_the_atlas": [
+    "Three Forks of the Missouri",
+    "Three Forks, Montana, USA"
+   ],
+   "visits": [
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 12,
+     "called_it": "Three Forks of the Missouri",
+     "distance_km": 0.1,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q966283",
+   "voyages": [
+    "lewisclark-1804"
    ]
   },
   {
@@ -7769,6 +9654,89 @@
    ]
   },
   {
+   "qid": "Q678",
+   "name": "Tonga",
+   "description": "sovereign state in Oceania, situated on an archipelago",
+   "latitude": -20.58778,
+   "longitude": -174.81028,
+   "instance_of": [
+    "country",
+    "sovereign state",
+    "island country",
+    "territorial evolution of the British Empire"
+   ],
+   "aliases": [
+    "to",
+    "Kingdom of Tonga",
+    "Friendly Islands",
+    "Tonga Islands"
+   ],
+   "names_in_the_atlas": [
+    "Friendly Islands (Tongataboo, Vavao, Hoonga-tonga and Hoonga-hapaee)",
+    "Tonga (Vava'u and Ha'apai island groups)"
+   ],
+   "visits": [
+    {
+     "voyage": "boussole-1785",
+     "seq": 10,
+     "called_it": "Friendly Islands (Tongataboo, Vavao, Hoonga-tonga and Hoonga-hapaee)",
+     "distance_km": 234.3,
+     "confidence": "approximate"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q678",
+   "voyages": [
+    "boussole-1785"
+   ]
+  },
+  {
+   "qid": "Q45301",
+   "name": "Trabzon",
+   "description": "city in Turkey",
+   "latitude": 41.005,
+   "longitude": 39.7225,
+   "instance_of": [
+    "metropolitan municipality in Turkey",
+    "big city",
+    "city"
+   ],
+   "aliases": [
+    "Trebizond",
+    "Trapezous",
+    "Trapezus",
+    "Trapezounta",
+    "Trapizon",
+    "Trebizonde",
+    "Trapezunt",
+    "Trebisonda",
+    "Trapesunta",
+    "Trapisonda",
+    "Tribisonde",
+    "Terabesoun",
+    "Trebesun",
+    "Trabuzan",
+    "Trabizond",
+    "Tarabossan"
+   ],
+   "names_in_the_atlas": [
+    "Trebizond",
+    "Trabzon, Turkey"
+   ],
+   "visits": [
+    {
+     "voyage": "polo-1271",
+     "seq": 23,
+     "called_it": "Trebizond",
+     "distance_km": 0.6,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q45301",
+   "voyages": [
+    "polo-1271"
+   ]
+  },
+  {
    "qid": "Q827640",
    "name": "Tumbes",
    "description": "city of Peru, capital of Tumbes region",
@@ -7813,6 +9781,13 @@
    ],
    "visits": [
     {
+     "voyage": "ibnbattuta-1325",
+     "seq": 2,
+     "called_it": "Tunis",
+     "distance_km": 0.5,
+     "confidence": "certain"
+    },
+    {
      "voyage": "leoafricanus-1510",
      "seq": 10,
      "called_it": "Tunis",
@@ -7822,6 +9797,7 @@
    ],
    "source_url": "https://www.wikidata.org/wiki/Q3572",
    "voyages": [
+    "ibnbattuta-1325",
     "leoafricanus-1510"
    ]
   },
@@ -7832,7 +9808,7 @@
    "latitude": 42.95,
    "longitude": 89.18222,
    "instance_of": [
-    "prefecture-level city",
+    "prefecture-level city of China",
     "big city"
    ],
    "aliases": [
@@ -7897,6 +9873,66 @@
    "source_url": "https://www.wikidata.org/wiki/Q269205",
    "voyages": [
     "boussole-1785"
+   ]
+  },
+  {
+   "qid": "Q7859083",
+   "name": "Two Medicine River",
+   "description": "river in the United States of America",
+   "latitude": 48.48639,
+   "longitude": -112.22778,
+   "instance_of": [
+    "river"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Marias River",
+    "Two Medicine River, Montana, USA"
+   ],
+   "visits": [
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 25,
+     "called_it": "Marias River",
+     "distance_km": 25.2,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q7859083",
+   "voyages": [
+    "lewisclark-1804"
+   ]
+  },
+  {
+   "qid": "Q526568",
+   "name": "Tôlanaro",
+   "description": "city in Madagascar",
+   "latitude": -25.0325,
+   "longitude": 46.98333,
+   "instance_of": [
+    "city"
+   ],
+   "aliases": [
+    "Tolagnaro",
+    "Fort Dauphin",
+    "Tolanaro"
+   ],
+   "names_in_the_atlas": [
+    "Fort Dauphin",
+    "Tolanaro (Fort Dauphin), Madagascar"
+   ],
+   "visits": [
+    {
+     "voyage": "boudeuse-1766",
+     "seq": 19,
+     "called_it": "Fort Dauphin",
+     "distance_km": 1.5,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q526568",
+   "voyages": [
+    "boudeuse-1766"
    ]
   },
   {
@@ -7984,8 +10020,7 @@
     "legislature"
    ],
    "aliases": [
-    "Valparaiso, Chile",
-    "Valparaiso"
+    "Valparaiso, Chile"
    ],
    "names_in_the_atlas": [
     "Valparaiso",
@@ -8079,9 +10114,54 @@
    ]
   },
   {
+   "qid": "Q641",
+   "name": "Venice",
+   "description": "capital city of Veneto, Italy",
+   "latitude": 45.43972,
+   "longitude": 12.33194,
+   "instance_of": [
+    "comune of Italy",
+    "carfree city",
+    "port city",
+    "city",
+    "big city",
+    "Italian city-state"
+   ],
+   "aliases": [
+    "Serenissima",
+    "Venexia",
+    "Venetia",
+    "Venice, Italy"
+   ],
+   "names_in_the_atlas": [
+    "Venice",
+    "Venice, Italy"
+   ],
+   "visits": [
+    {
+     "voyage": "polo-1271",
+     "seq": 1,
+     "called_it": "Venice",
+     "distance_km": 1.3,
+     "confidence": "certain"
+    },
+    {
+     "voyage": "polo-1271",
+     "seq": 24,
+     "called_it": "Venice",
+     "distance_km": 1.3,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q641",
+   "voyages": [
+    "polo-1271"
+   ]
+  },
+  {
    "qid": "Q173270",
    "name": "Veracruz",
-   "description": "city of Veracruz, Mexico",
+   "description": "town in Veracruz Municipality, State of Veracruz, Mexico",
    "latitude": 19.19028,
    "longitude": -96.15333,
    "instance_of": [
@@ -8091,9 +10171,7 @@
     "locality of Mexico"
    ],
    "aliases": [
-    "Veracruz, Mexico",
-    "Veracruz, Veracruz, Mexico",
-    "Vera Cruz"
+    "Veracruz City"
    ],
    "names_in_the_atlas": [
     "Villa Rica de la Vera Cruz",
@@ -8174,6 +10252,34 @@
    ]
   },
   {
+   "qid": "Q7980275",
+   "name": "Weippe Prairie",
+   "description": "historic site in the U.S. state of Idaho",
+   "latitude": 46.3667,
+   "longitude": -115.933,
+   "instance_of": [
+    "prairie"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Nez Perce villages near the Kooskooskee (Weippe Prairie)",
+    "Weippe Prairie, Idaho, USA"
+   ],
+   "visits": [
+    {
+     "voyage": "lewisclark-1804",
+     "seq": 17,
+     "called_it": "Nez Perce villages near the Kooskooskee (Weippe Prairie)",
+     "distance_km": 0.3,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q7980275",
+   "voyages": [
+    "lewisclark-1804"
+   ]
+  },
+  {
    "qid": "Q21899019",
    "name": "Whitsunday Passage",
    "description": "river in Australia",
@@ -8199,6 +10305,45 @@
    "source_url": "https://www.wikidata.org/wiki/Q21899019",
    "voyages": [
     "cook-1768"
+   ]
+  },
+  {
+   "qid": "Q471765",
+   "name": "Xanadu",
+   "description": "former summer capital of Kublai Khan's Yuan Dynasty",
+   "latitude": 42.35802,
+   "longitude": 116.18516,
+   "instance_of": [
+    "archaeological site",
+    "ancient city",
+    "summer capital",
+    "planned community"
+   ],
+   "aliases": [
+    "Shangdu",
+    "Shang-tu",
+    "Kaiping",
+    "Site of Xanadu",
+    "Yuan Shangdu",
+    "K'ai-p'ing",
+    "Kai-ping"
+   ],
+   "names_in_the_atlas": [
+    "Shaudu",
+    "Xanadu (Shangdu ruins), Inner Mongolia, China"
+   ],
+   "visits": [
+    {
+     "voyage": "polo-1271",
+     "seq": 12,
+     "called_it": "Shaudu",
+     "distance_km": 0.1,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q471765",
+   "voyages": [
+    "polo-1271"
    ]
   },
   {
@@ -8259,8 +10404,7 @@
    "latitude": 40.35217,
    "longitude": 93.86383,
    "instance_of": [
-    "gate",
-    "mountain pass"
+    "gate"
    ],
    "aliases": [
     "Site of Yumen Pass and Beacons"
@@ -8281,6 +10425,104 @@
    "source_url": "https://www.wikidata.org/wiki/Q1324562",
    "voyages": [
     "xuanzang-629"
+   ]
+  },
+  {
+   "qid": "Q939243",
+   "name": "Yumurtalık",
+   "description": "town in Yumurtalık District, Adana Province, Turkey",
+   "latitude": 36.76778,
+   "longitude": 35.79222,
+   "instance_of": [
+    "resort town",
+    "town",
+    "village"
+   ],
+   "aliases": [
+    "Ayas"
+   ],
+   "names_in_the_atlas": [
+    "Laiassus (Ayas)",
+    "Yumurtalık (ancient Ayas), Adana Province, Turkey"
+   ],
+   "visits": [
+    {
+     "voyage": "polo-1271",
+     "seq": 3,
+     "called_it": "Laiassus (Ayas)",
+     "distance_km": 0.9,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q939243",
+   "voyages": [
+    "polo-1271"
+   ]
+  },
+  {
+   "qid": "Q43194",
+   "name": "Yunnan",
+   "description": "province of China",
+   "latitude": 25.04944,
+   "longitude": 102.70889,
+   "instance_of": [
+    "province of China"
+   ],
+   "aliases": [
+    "Younnan",
+    "Yunan",
+    "Yün-nan",
+    "Yun-nan",
+    "Yun Nan",
+    "Yunnan Province",
+    "Province of Yunnan",
+    "Yünnan"
+   ],
+   "names_in_the_atlas": [
+    "Karazan (Kara-jang)",
+    "Yunnan Province, China"
+   ],
+   "visits": [
+    {
+     "voyage": "polo-1271",
+     "seq": 14,
+     "called_it": "Karazan (Kara-jang)",
+     "distance_km": 1.2,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q43194",
+   "voyages": [
+    "polo-1271"
+   ]
+  },
+  {
+   "qid": "Q197402",
+   "name": "Zhangye",
+   "description": "prefecture-level city in Gansu, China",
+   "latitude": 38.93545,
+   "longitude": 100.45529,
+   "instance_of": [
+    "prefecture-level city of China",
+    "big city"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Kampion",
+    "Zhangye, Gansu Province, China"
+   ],
+   "visits": [
+    {
+     "voyage": "polo-1271",
+     "seq": 11,
+     "called_it": "Kampion",
+     "distance_km": 1.2,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q197402",
+   "voyages": [
+    "polo-1271"
    ]
   },
   {

@@ -1,8 +1,8 @@
 {
- "generated_at": "2026-10-01T10:58:19Z",
+ "generated_at": "2026-11-29T15:17:20Z",
  "source": "Wikipedia year articles via MediaWiki API; structured with Wikidata (wbgetentities).",
  "attribution": "Contains information from Wikipedia and Wikidata, available under CC BY-SA 4.0 and CC0 respectively.",
- "catalogue_events": 4766,
+ "catalogue_events": 4812,
  "voyages": {
   "apollo-11": {
    "count": 15,
@@ -18,8 +18,8 @@
    "count": 15,
    "classes": {
     "world": 7,
-    "route": 7,
-    "connected": 1
+    "route": 6,
+    "connected": 2
    },
    "years": "1766–1769",
    "uncovered": false
@@ -27,9 +27,9 @@
   "boussole-1785": {
    "count": 15,
    "classes": {
-    "world": 12,
+    "world": 11,
     "route": 2,
-    "connected": 1
+    "connected": 2
    },
    "years": "1785–1788",
    "uncovered": false
@@ -137,8 +137,8 @@
   "ibnbattuta-1325": {
    "count": 15,
    "classes": {
-    "world": 4,
-    "route": 7,
+    "world": 3,
+    "route": 8,
     "connected": 4
    },
    "years": "1325–1352",
@@ -208,8 +208,8 @@
    "count": 15,
    "classes": {
     "world": 2,
-    "route": 12,
-    "connected": 1
+    "route": 11,
+    "connected": 2
    },
    "years": "1914–1917",
    "uncovered": false

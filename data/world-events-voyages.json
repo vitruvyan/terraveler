@@ -66,9 +66,12 @@
    "Q3929",
    "Q42000",
    "Q48365",
+   "Q526568",
    "Q5465",
+   "Q82185",
    "Q8678",
-   "Q867864"
+   "Q867864",
+   "Q90"
   ],
   "waypoints": [
    {
@@ -198,7 +201,10 @@
   "start_year": 1497,
   "end_year": 1497,
   "navigator_qid": "Q85642",
-  "place_qids": [],
+  "place_qids": [
+   "Q188489",
+   "Q23154"
+  ],
   "waypoints": [
    {
     "latitude": 51.4538,
@@ -240,7 +246,6 @@
    "Q128172",
    "Q141903",
    "Q163108",
-   "Q2936966",
    "Q2960771",
    "Q3339246",
    "Q3437623",
@@ -1892,7 +1897,28 @@
   "start_year": 1325,
   "end_year": 1352,
   "navigator_qid": "Q7331",
-  "place_qids": [],
+  "place_qids": [
+   "Q126148",
+   "Q1353",
+   "Q168193",
+   "Q171810",
+   "Q2449",
+   "Q28729",
+   "Q3339489",
+   "Q3350313",
+   "Q35484",
+   "Q3572",
+   "Q3766",
+   "Q406",
+   "Q4526612",
+   "Q5764",
+   "Q5806",
+   "Q68695",
+   "Q80985",
+   "Q85",
+   "Q8810",
+   "Q9347"
+  ],
   "waypoints": [
    {
     "latitude": 35.76963,
@@ -2060,7 +2086,9 @@
    "Q188705",
    "Q269205",
    "Q487315",
+   "Q678",
    "Q7951",
+   "Q8437343",
    "Q894682"
   ],
   "waypoints": [
@@ -2101,6 +2129,14 @@
     "longitude": -170.7024
    },
    {
+    "latitude": -18.62315,
+    "longitude": -174.00214
+   },
+   {
+    "latitude": -29.03333,
+    "longitude": 167.94972
+   },
+   {
     "latitude": -33.98,
     "longitude": 151.22
    },
@@ -2132,6 +2168,10 @@
    "Petropavlovsk-Kamchatsky, Russia",
    "Maouna (Tutuila), Navigator Islands",
    "Tutuila, American Samoa",
+   "Friendly Islands (Tongataboo, Vavao, Hoonga-tonga and Hoonga-hapaee)",
+   "Tonga (Vava'u and Ha'apai island groups)",
+   "Norfolk Island",
+   "Norfolk Island, Australia",
    "Botany Bay",
    "Botany Bay, Sydney, Australia",
    "Mannicolo (Vanikoro)",
@@ -2262,7 +2302,28 @@
   "start_year": 1804,
   "end_year": 1806,
   "navigator_qid": "Q15253129",
-  "place_qids": [],
+  "place_qids": [
+   "Q1147514",
+   "Q1367638",
+   "Q1375324",
+   "Q1542610",
+   "Q272074",
+   "Q2935211",
+   "Q37774",
+   "Q38022",
+   "Q4101376",
+   "Q489255",
+   "Q49949924",
+   "Q5027065",
+   "Q6521136",
+   "Q773432",
+   "Q7859083",
+   "Q7980275",
+   "Q89010796",
+   "Q966283",
+   "Q967173",
+   "Q985271"
+  ],
   "waypoints": [
    {
     "latitude": 38.86116,
@@ -2633,7 +2694,15 @@
   "start_year": 1795,
   "end_year": 1797,
   "navigator_qid": "Q219086",
-  "place_qids": [],
+  "place_qids": [
+   "Q1711203",
+   "Q1728955",
+   "Q180558",
+   "Q316390",
+   "Q333476",
+   "Q478029",
+   "Q72259"
+  ],
   "waypoints": [
    {
     "latitude": 50.82211,
@@ -2855,7 +2924,29 @@
   "start_year": 1271,
   "end_year": 1295,
   "navigator_qid": "Q6101",
-  "place_qids": [],
+  "place_qids": [
+   "Q101186473",
+   "Q1023120",
+   "Q11523764",
+   "Q126084",
+   "Q161750",
+   "Q170521",
+   "Q171714",
+   "Q197402",
+   "Q216786",
+   "Q32056",
+   "Q3492",
+   "Q43194",
+   "Q45301",
+   "Q471765",
+   "Q473181",
+   "Q641",
+   "Q68695",
+   "Q695265",
+   "Q80053",
+   "Q854",
+   "Q939243"
+  ],
   "waypoints": [
    {
     "latitude": 45.4408,
