@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import content_swarm as C
-from outreach_core import BudgetExceeded, OpenAIClient, RemoteError
+from outreach_core import PRICES, BudgetExceeded, OpenAIClient, RemoteError, cost_microdollars
 
 
 def bundle():
@@ -36,6 +36,14 @@ def research():
 def review(ident='motux', verdict='pass'):
     return {'reviews': [{'mission_id': ident, 'verdict': verdict,
                          'findings': [] if verdict == 'pass' else ['Needs evidence for the summary.']}]}
+
+
+# Costs follow the swarm's model rather than one model's prices: CALL is what a
+# fixture reply (20 in / 30 out) costs, FILL the input tokens that leave the
+# lifetime cap with less headroom than one more call.
+CALL = cost_microdollars(C.MODEL, 20, 30)
+FILL = (C.CAP - cost_microdollars(C.MODEL, 0, 2000) - 4_000) * 1_000_000 // PRICES[C.MODEL][0]
+OVERFLOW = 2 * C.CAP * 1_000_000 // PRICES[C.MODEL][0]
 
 
 def response(result, input_tokens=20, output_tokens=30):
@@ -155,7 +163,7 @@ class PilotTests(unittest.TestCase):
         def request(base, key, path, payload):
             self.assertEqual(base, 'https://api.openai.com')
             self.assertEqual(path, '/v1/responses')
-            self.assertEqual(payload['model'], 'gpt-4.1')
+            self.assertEqual(payload['model'], C.MODEL)
             self.assertEqual(payload['max_output_tokens'], 2000)
             self.assertFalse(payload['store'])
             # The attempt is committed before any paid request crosses the boundary.
@@ -175,7 +183,7 @@ class PilotTests(unittest.TestCase):
         self.assertEqual(self.pilot.dossier['publication_authority'], 'human-editor')
         self.assertEqual(self.pilot.ledger.summary()['cap_microdollars'], 2_000_000)
         self.assertEqual(self.pilot.ledger.summary()['pending_requests'], 0)
-        self.assertEqual(self.pilot.ledger.summary()['spent_microdollars'], 560)
+        self.assertEqual(self.pilot.ledger.summary()['spent_microdollars'], 2 * CALL)
         sent = json.loads(self.requests[0]['input'][1]['content'])
         self.assertEqual(sent['sources'][0]['provenance'], bundle()['sources'][0]['provenance'])
         self.assertIn('title and summary', self.requests[1]['input'][0]['content'])
@@ -243,7 +251,7 @@ class PilotTests(unittest.TestCase):
         api.assert_not_called()
 
     def test_usage_overflow_blocks_future_calls_even_after_restart(self):
-        with patch('outreach_core._request', return_value=response(research(), input_tokens=2_000_000)), \
+        with patch('outreach_core._request', return_value=response(research(), input_tokens=OVERFLOW)), \
                 self.assertRaises(Exception):
             C.run_graph(self.pilot)
         self.assertTrue(self.pilot.ledger.summary()['blocked'])
@@ -253,12 +261,12 @@ class PilotTests(unittest.TestCase):
         api.assert_not_called()
 
     def test_two_dollar_cap_is_lifetime_not_reset_by_instantiation(self):
-        reservation = self.pilot.ledger.reserve(C.MODEL, 990_000, 2000)
-        self.pilot.ledger.settle(reservation, 990_000, 2000)
+        reservation = self.pilot.ledger.reserve(C.MODEL, FILL, 2000)
+        self.pilot.ledger.settle(reservation, FILL, 2000)
         reopened = C.Pilot(self.source_path, self.directory)
         with self.assertRaises(BudgetExceeded): reopened.ledger.reserve(C.MODEL, 4096, 2000)
         self.assertEqual(reopened.ledger.summary()['cap_microdollars'], 2_000_000)
-        self.assertEqual(reopened.ledger.summary()['spent_microdollars'], 1_996_000)
+        self.assertEqual(reopened.ledger.summary()['spent_microdollars'], cost_microdollars(C.MODEL, FILL, 2000))
 
     def test_exclusive_lock_prevents_concurrent_pilots(self):
         with C.run_lock(self.directory):
@@ -284,7 +292,7 @@ class PilotTests(unittest.TestCase):
         self.assertEqual(len(self.requests), 4)
         self.assertEqual(revision.dossier['status'], 'awaiting-human')
         self.assertEqual(revision.dossier['revision_round'], 1)
-        self.assertEqual(revision.ledger.summary()['spent_microdollars'], 1120)
+        self.assertEqual(revision.ledger.summary()['spent_microdollars'], 4 * CALL)
         self.assertEqual(revision.ledger.summary()['cap_microdollars'], 2_000_000)
         sent = json.loads(self.requests[2]['input'][1]['content'])
         self.assertEqual(sent['previous_draft'], research())
@@ -316,7 +324,7 @@ class PilotTests(unittest.TestCase):
         with patch('outreach_core._request') as api, self.assertRaises(Exception): C.run_graph(reopened)
         api.assert_not_called()
         self.assertEqual(reopened.ledger.summary()['reserved_microdollars'], pending)
-        self.assertEqual(reopened.ledger.summary()['spent_microdollars'], 560)
+        self.assertEqual(reopened.ledger.summary()['spent_microdollars'], 2 * CALL)
 
     def test_revision_missing_review_fails_closed_and_is_not_repurchased(self):
         with self.provider([research(), review(verdict='revise')]): C.run_graph(self.pilot)
@@ -460,7 +468,7 @@ class EvidenceTests(unittest.TestCase):
         v2 = self.v2()
         with self.provider([calibration_review(), evidence_research(), review()]):C.run_graph(v2)
         self.assertEqual(len(self.requests), 5);self.assertEqual(v2.dossier['status'], 'awaiting-human')
-        self.assertEqual(v2.ledger.summary()['spent_microdollars'], 1400)
+        self.assertEqual(v2.ledger.summary()['spent_microdollars'], 5 * CALL)
         self.assertTrue(v2.calibration_passed)
         sent = json.loads(self.requests[2]['input'][1]['content'])
         self.assertNotIn('expected', C.canonical(sent));self.assertNotIn('reason', sent)
@@ -554,8 +562,8 @@ class EvidenceTests(unittest.TestCase):
 
     def test_insufficient_budget_or_orphan_reservation_creates_no_paid_attempt(self):
         self.configure()
-        reservation = self.pilot.ledger.reserve(C.MODEL, 990_000, 2000)
-        self.pilot.ledger.settle(reservation, 990_000, 2000)
+        reservation = self.pilot.ledger.reserve(C.MODEL, FILL, 2000)
+        self.pilot.ledger.settle(reservation, FILL, 2000)
         with patch('outreach_core._request') as api, self.assertRaises(Exception):C.run_graph(self.v2())
         api.assert_not_called()
         with self.pilot.db() as db:self.assertEqual(db.execute('SELECT count(*) FROM content_attempts').fetchone()[0], 0)
@@ -637,7 +645,7 @@ class CalibrationCorrectionTests(unittest.TestCase):
         with self.provider([calibration_review(),evidence_research(),review()]):C.run_graph(pilot)
         self.assertEqual(len(self.requests),4)
         self.assertEqual(pilot.ledger.summary()['cap_microdollars'],C.CAP)
-        self.assertEqual(pilot.ledger.summary()['spent_microdollars'],1120)
+        self.assertEqual(pilot.ledger.summary()['spent_microdollars'],4 * CALL)
         self.assertEqual(pilot.dossier['status'],'awaiting-human')
         calibration_payload=json.loads(self.requests[1]['input'][1]['content'])
         research_payload=json.loads(self.requests[2]['input'][1]['content'])
