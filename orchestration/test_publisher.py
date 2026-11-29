@@ -471,7 +471,8 @@ class AtlasEntryIsComplete(unittest.TestCase):
         self.assertEqual(push[0][:2], ("push", "origin"))
         self.assertTrue(push[0][2].startswith("HEAD:refs/heads/publish/submission-1-"), push[0])
         verbs = [c[:3] for c in calls if c[0] == "gh"]
-        self.assertEqual([v[1:3] for v in verbs[:3]], [("pr", "create"), ("pr", "checks"), ("pr", "merge")])
+        self.assertEqual([v[1:3] for v in verbs[:4]],
+                         [("pr", "create"), ("pr", "checks"), ("pr", "checks"), ("pr", "merge")])
         merge = next(c for c in calls if c[:3] == ("gh", "pr", "merge"))
         self.assertIn("--match-head-commit", merge)
 
@@ -1187,6 +1188,38 @@ class EnrichmentThroughTheGraph(unittest.TestCase):
                 result = P.run_publish(P.PublishConfig(pg={}, carta="0.7",
                                                        repo_root=_enrich_repo(Path(tmp))), 1, run_id="t")
         self.assertIn("disagrees", " ".join(r.what for r in result.state.rejections))
+
+
+class WaitForRequiredChecks(unittest.TestCase):
+    """`gh pr checks --required` right after `gh pr create` reports no checks:
+    that is "not registered yet", and must be waited out, not taken as a
+    failure (the first PR-path publish of #113 stopped exactly there)."""
+
+    def _run(self, answers, limit=600):
+        calls, t = [], [0.0]
+        real, real_limit = P._run_gh, P.CHECKS_APPEAR_SECONDS
+
+        def gh(root, *a, **kw):
+            calls.append(a)
+            ans = answers.pop(0) if answers else "ok"
+            if ans != "ok":
+                raise RuntimeError(f"gh pr checks failed: {ans}")
+            return ""
+        P._run_gh, P.CHECKS_APPEAR_SECONDS = gh, limit
+        try:
+            P._wait_for_required_checks(Path("/tmp/x"), "7", sleep=lambda s: t.__setitem__(0, t[0] + s),
+                                        clock=lambda: t[0])
+        finally:
+            P._run_gh, P.CHECKS_APPEAR_SECONDS = real, real_limit
+        return calls
+
+    def test_waits_until_the_check_registers(self):
+        calls = self._run(["no required checks reported on the 'b' branch"] * 3 + ["some pending"])
+        self.assertEqual(len(calls), 4)
+
+    def test_a_check_that_never_registers_fails(self):
+        with self.assertRaises(RuntimeError):
+            self._run(["no required checks reported on the 'b' branch"] * 100, limit=60)
 
 
 if __name__ == "__main__":

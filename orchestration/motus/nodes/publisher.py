@@ -290,6 +290,33 @@ def _run_git(repo_root: Path, *args: str) -> str:
 CHECKS_TIMEOUT_SECONDS = 1800
 
 
+# Right after `gh pr create` the CI has not registered its check yet, and
+# `gh pr checks --required` exits with "no required checks reported" — which
+# is "not yet", not "failed". Poll for the check to appear first.
+CHECKS_APPEAR_SECONDS = 600
+CHECKS_POLL_SECONDS = 15
+NO_CHECKS_YET = "no required checks reported"
+
+
+def _wait_for_required_checks(repo_root: Path, pr: str, *, sleep=None, clock=None) -> None:
+    import time
+    sleep = sleep or time.sleep
+    clock = clock or time.monotonic
+    deadline = clock() + CHECKS_APPEAR_SECONDS
+    while True:
+        try:
+            _run_gh(repo_root, "pr", "checks", pr, "--required")
+            return                                   # all registered checks already passed
+        except RuntimeError as exc:
+            msg = str(exc)
+            if NO_CHECKS_YET not in msg:
+                # registered but pending exits non-zero too: that is what --watch is for
+                return
+        if clock() >= deadline:
+            raise RuntimeError(f"no required check registered on PR {pr} within {CHECKS_APPEAR_SECONDS}s")
+        sleep(CHECKS_POLL_SECONDS)
+
+
 def _run_gh(repo_root: Path, *args: str, timeout: int = 120) -> str:
     """The GitHub CLI, from the publish checkout only (same guard as
     _run_git)."""
@@ -1150,6 +1177,7 @@ def make_nodes(cfg: PublishConfig) -> dict:
                                              "once the required checks pass.")
         pr = pr_url.strip().rstrip("/").rsplit("/", 1)[-1]
         try:
+            _wait_for_required_checks(root, pr)
             _run_gh(root, "pr", "checks", pr, "--watch", "--required", "--fail-fast", "-i", "20",
                     timeout=CHECKS_TIMEOUT_SECONDS)
         except RuntimeError as exc:
