@@ -1,0 +1,399 @@
+{
+ "generated_from": "scripts/build_gazetteer.py",
+ "source": "Wikidata (CC0), verified against each voyage's own recorded coordinates",
+ "tolerance_km": {
+  "certain": 60,
+  "accepted": 250
+ },
+ "places": [
+  {
+   "qid": "Q894682",
+   "name": "Botany Bay",
+   "description": "bay in Sydney",
+   "latitude": -33.98333,
+   "longitude": 151.18333,
+   "instance_of": [
+    "bay"
+   ],
+   "aliases": [
+    "Botany Bay, New South Wales",
+    "Kamay"
+   ],
+   "names_in_the_atlas": [
+    "Botany Bay",
+    "Botany Bay, New South Wales, Australia",
+    "Botany Bay, Sydney, Australia"
+   ],
+   "visits": [
+    {
+     "voyage": "boussole-1785",
+     "seq": 10,
+     "called_it": "Botany Bay",
+     "distance_km": 3.4,
+     "confidence": "certain"
+    },
+    {
+     "voyage": "cook-1768",
+     "seq": 18,
+     "called_it": "Botany Bay",
+     "distance_km": 0.4,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q894682",
+   "voyages": [
+    "boussole-1785",
+    "cook-1768"
+   ]
+  },
+  {
+   "qid": "Q12193",
+   "name": "Brest",
+   "description": "port city in the Finistère department, Brittany, France",
+   "latitude": 48.39,
+   "longitude": -4.48694,
+   "instance_of": [
+    "commune of France",
+    "big city",
+    "port city"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Brest (departure from Nantes)",
+    "Brest, France",
+    "Brest"
+   ],
+   "visits": [
+    {
+     "voyage": "boudeuse-1766",
+     "seq": 1,
+     "called_it": "Brest (departure from Nantes)",
+     "distance_km": 0.1,
+     "confidence": "certain"
+    },
+    {
+     "voyage": "boussole-1785",
+     "seq": 1,
+     "called_it": "Brest",
+     "distance_km": 0.1,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q12193",
+   "voyages": [
+    "boudeuse-1766",
+    "boussole-1785"
+   ]
+  },
+  {
+   "qid": "Q1880",
+   "name": "Concepción",
+   "description": "city in Chile",
+   "latitude": -36.82694,
+   "longitude": -73.05028,
+   "instance_of": [
+    "city in Chile",
+    "big city",
+    "commune of Chile"
+   ],
+   "aliases": [
+    "Concepcion",
+    "Conception",
+    "Concepcion, Chile"
+   ],
+   "names_in_the_atlas": [
+    "Concepcion",
+    "Concepción, Biobío, Chile",
+    "Concepción, Chili",
+    "Concepción, Chile"
+   ],
+   "visits": [
+    {
+     "voyage": "boussole-1785",
+     "seq": 2,
+     "called_it": "Concepción, Chili",
+     "distance_km": 0.0,
+     "confidence": "certain"
+    },
+    {
+     "voyage": "darwin-1831",
+     "seq": 16,
+     "called_it": "Concepcion",
+     "distance_km": 0.0,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q1880",
+   "voyages": [
+    "boussole-1785",
+    "darwin-1831"
+   ]
+  },
+  {
+   "qid": "Q14452",
+   "name": "Easter Island",
+   "description": "Polynesian island and special territory of Chile",
+   "latitude": -27.12,
+   "longitude": -109.35,
+   "instance_of": [
+    "island",
+    "administrative territorial entity"
+   ],
+   "aliases": [
+    "Te pito o te kainga a Hau Maka"
+   ],
+   "names_in_the_atlas": [
+    "Easter Island",
+    "Rapa Nui (Easter Island), Chile"
+   ],
+   "visits": [
+    {
+     "voyage": "boussole-1785",
+     "seq": 3,
+     "called_it": "Easter Island",
+     "distance_km": 0.8,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q14452",
+   "voyages": [
+    "boussole-1785"
+   ]
+  },
+  {
+   "qid": "Q1086178",
+   "name": "Lituya Bay",
+   "description": "fjord on the southeast coast of Alaska, United States",
+   "latitude": 58.63694,
+   "longitude": -137.57306,
+   "instance_of": [
+    "bay"
+   ],
+   "aliases": [],
+   "names_in_the_atlas": [
+    "Port des Français",
+    "Lituya Bay, Alaska"
+   ],
+   "visits": [
+    {
+     "voyage": "boussole-1785",
+     "seq": 5,
+     "called_it": "Port des Français",
+     "distance_km": 6.2,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q1086178",
+   "voyages": [
+    "boussole-1785"
+   ]
+  },
+  {
+   "qid": "Q14773",
+   "name": "Macau",
+   "description": "city and special administrative region of China",
+   "latitude": 22.19,
+   "longitude": 113.53806,
+   "instance_of": [
+    "special administrative region of China",
+    "city-state",
+    "big city",
+    "human settlement",
+    "tourist destination",
+    "dependent territory",
+    "customs territory of China"
+   ],
+   "aliases": [
+    "Macau Special Administrative Region",
+    "Macau Special Administrative Region of the People's Republic of China",
+    "Aomen",
+    "Macao Special Administrative Region",
+    "Macao Special Administrative Region of the People's Republic of China",
+    "Macau SAR",
+    "Macau SAR, China",
+    "Macao SAR",
+    "Macao SAR, China",
+    "Macao S.A.R."
+   ],
+   "names_in_the_atlas": [
+    "Macao",
+    "Macau, China"
+   ],
+   "visits": [
+    {
+     "voyage": "boussole-1785",
+     "seq": 7,
+     "called_it": "Macao",
+     "distance_km": 0.6,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q14773",
+   "voyages": [
+    "boussole-1785"
+   ]
+  },
+  {
+   "qid": "Q188705",
+   "name": "Maui",
+   "description": "second-largest of the Hawaiian Islands, in the United States",
+   "latitude": 20.77024,
+   "longitude": -156.26816,
+   "instance_of": [
+    "volcanic island",
+    "island"
+   ],
+   "aliases": [
+    "Island of Maui"
+   ],
+   "names_in_the_atlas": [
+    "Sandwich Islands (Mowee)",
+    "Maui, Hawaii"
+   ],
+   "visits": [
+    {
+     "voyage": "boussole-1785",
+     "seq": 4,
+     "called_it": "Sandwich Islands (Mowee)",
+     "distance_km": 7.3,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q188705",
+   "voyages": [
+    "boussole-1785"
+   ]
+  },
+  {
+   "qid": "Q487315",
+   "name": "Monterey",
+   "description": "city in Monterey County, California, United States",
+   "latitude": 36.60024,
+   "longitude": -121.89468,
+   "instance_of": [
+    "city of California",
+    "charter city"
+   ],
+   "aliases": [
+    "City of Monterey",
+    "Monterey, California",
+    "Monterey, CA",
+    "Monterey, Calif."
+   ],
+   "names_in_the_atlas": [
+    "Monterey, New Spain",
+    "Monterey, California"
+   ],
+   "visits": [
+    {
+     "voyage": "boussole-1785",
+     "seq": 6,
+     "called_it": "Monterey, New Spain",
+     "distance_km": 0.0,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q487315",
+   "voyages": [
+    "boussole-1785"
+   ]
+  },
+  {
+   "qid": "Q7951",
+   "name": "Petropavlovsk-Kamchatsky",
+   "description": "city in far-eastern Russia",
+   "latitude": 53.01667,
+   "longitude": 158.65,
+   "instance_of": [
+    "city or town",
+    "big city",
+    "port city"
+   ],
+   "aliases": [
+    "Petropavlovsk"
+   ],
+   "names_in_the_atlas": [
+    "Petropavlovsk, Kamchatka",
+    "Petropavlovsk-Kamchatsky, Russia"
+   ],
+   "visits": [
+    {
+     "voyage": "boussole-1785",
+     "seq": 8,
+     "called_it": "Petropavlovsk, Kamchatka",
+     "distance_km": 0.0,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q7951",
+   "voyages": [
+    "boussole-1785"
+   ]
+  },
+  {
+   "qid": "Q269205",
+   "name": "Tutuila",
+   "description": "largest island in American Samoa",
+   "latitude": -14.29972,
+   "longitude": -170.7225,
+   "instance_of": [
+    "island",
+    "volcanic island"
+   ],
+   "aliases": [
+    "Tutuila Island",
+    "Tootooellah",
+    "Tutyella"
+   ],
+   "names_in_the_atlas": [
+    "Maouna (Tutuila), Navigator Islands",
+    "Tutuila, American Samoa"
+   ],
+   "visits": [
+    {
+     "voyage": "boussole-1785",
+     "seq": 9,
+     "called_it": "Maouna (Tutuila), Navigator Islands",
+     "distance_km": 2.3,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q269205",
+   "voyages": [
+    "boussole-1785"
+   ]
+  },
+  {
+   "qid": "Q1536424",
+   "name": "Vanikoro",
+   "description": "island",
+   "latitude": -11.61667,
+   "longitude": 166.96667,
+   "instance_of": [
+    "island",
+    "volcanic island"
+   ],
+   "aliases": [
+    "Vanikolo"
+   ],
+   "names_in_the_atlas": [
+    "Mannicolo (Vanikoro)",
+    "Vanikoro, Solomon Islands"
+   ],
+   "visits": [
+    {
+     "voyage": "boussole-1785",
+     "seq": 11,
+     "called_it": "Mannicolo (Vanikoro)",
+     "distance_km": 9.4,
+     "confidence": "certain"
+    }
+   ],
+   "source_url": "https://www.wikidata.org/wiki/Q1536424",
+   "voyages": [
+    "boussole-1785"
+   ]
+  }
+ ],
+ "note": "Fixture: data/gazetteer.json before submission #113 was published (7218250^), trimmed to places boussole-1785 visits."
+}
