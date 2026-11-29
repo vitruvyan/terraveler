@@ -904,7 +904,7 @@
    "visits": [
     {
      "voyage": "boussole-1785",
-     "seq": 10,
+     "seq": 12,
      "called_it": "Botany Bay",
      "distance_km": 3.4,
      "confidence": "certain"
@@ -8034,7 +8034,7 @@
    "visits": [
     {
      "voyage": "boussole-1785",
-     "seq": 11,
+     "seq": 13,
      "called_it": "Mannicolo (Vanikoro)",
      "distance_km": 9.4,
      "confidence": "certain"
