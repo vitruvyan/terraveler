@@ -44,7 +44,7 @@ def main():
     ap.add_argument("--voyage", required=True)
     ap.add_argument("--subject", default="")
     ap.add_argument("--lang", default="en")
-    ap.add_argument("--curator-model", default="gpt-4.1-mini")
+    ap.add_argument("--curator-model", default="gpt-5.4-mini")
     ap.add_argument("--policy", choices=["strict", "exploration"], default="exploration")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--wipe", action="store_true")

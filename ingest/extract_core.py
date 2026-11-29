@@ -30,7 +30,7 @@ import oculus
 
 KEY = os.getenv("OPENAI_API_KEY", "")
 ANTHROPIC_KEY = os.getenv("ANTHROPIC_API_KEY", "")
-EXTRACT_MODEL = os.getenv("EXTRACT_MODEL", "claude-sonnet-5")
+EXTRACT_MODEL = os.getenv("EXTRACT_MODEL", "gpt-5.5")
 PLAN_MODEL = os.getenv("PLAN_MODEL", EXTRACT_MODEL)
 UA = "terraveler-extract/0.1 (contact: dbaldoni@gmail.com)"
 
@@ -775,7 +775,8 @@ def _chat_json(model, system, user, temperature=0, timeout=180):
             raise RuntimeError("OPENAI_API_KEY not set")
         url = "https://api.openai.com/v1/chat/completions"
         headers = {"Content-Type": "application/json", "Authorization": f"Bearer {KEY}"}
-        body = {"model": model, "temperature": temperature,
+        # gpt-5.5 rejects any temperature but the default; gpt-4 models take it.
+        body = {"model": model, **({"temperature": temperature} if model.startswith("gpt-4") else {}),
                 "response_format": {"type": "json_object"},
                 "messages": [{"role": "system", "content": system},
                              {"role": "user", "content": user}]}

@@ -30,12 +30,14 @@ def judge(subject: str, candidates: list) -> dict:
     """candidates: [{id, kind, title, hint}]. Returns {id: {keep, reason}}."""
     if not KEY:
         raise RuntimeError("OPENAI_API_KEY not set")
-    model = os.getenv("CURATOR_MODEL", "gpt-4.1")
+    model = os.getenv("CURATOR_MODEL", "gpt-5.5")
     listing = "\n".join(
         f'{c["id"]}. [{c["kind"]}] {c["title"]} — {(c.get("hint") or "")[:180]}'
         for c in candidates)
     body = {
-        "model": model, "temperature": 0,
+        "model": model,
+        # gpt-5.5 rejects any temperature but the default; gpt-4 models take 0.
+        **({"temperature": 0} if model.startswith("gpt-4") else {}),
         "response_format": {"type": "json_object"},
         "messages": [
             {"role": "system", "content": SYSTEM},

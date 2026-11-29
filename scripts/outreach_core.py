@@ -14,7 +14,9 @@ import urllib.request
 import urllib.error
 import uuid
 
-PRICES = {'gpt-4.1-mini': (400_000, 1_600_000), 'gpt-4.1': (2_000_000, 8_000_000)}
+# Microdollars per 1M tokens (input, output), from openai.com/api/pricing.
+PRICES = {'gpt-4.1-mini': (400_000, 1_600_000), 'gpt-4.1': (2_000_000, 8_000_000),
+          'gpt-5.4-mini': (750_000, 4_500_000), 'gpt-5.5': (5_000_000, 30_000_000)}
 MAX_RESPONSE_BYTES = 2_000_000
 
 class BudgetExceeded(RuntimeError):
@@ -183,6 +185,10 @@ class OpenAIClient:
                                         {'role': 'user', 'content': content}],
                 'max_output_tokens': max_output_tokens, 'store': False,
                 'text': {'format': {'type': 'json_object'}}}
+        if model.startswith('gpt-5'):
+            # Reasoning tokens count against max_output_tokens; keep them small
+            # so the JSON still fits the reserved budget.
+            body['reasoning'] = {'effort': 'low'}
         # A UTF-8 byte per token bounds normal text tokenization conservatively;
         # overhead covers role framing and provider bookkeeping.
         input_bound = len(json.dumps(body, ensure_ascii=False).encode('utf-8')) + 4096

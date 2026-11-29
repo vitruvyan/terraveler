@@ -156,7 +156,7 @@ class IngestConfig:
     voyage: str
     subject: str = ""
     lang: str = "en"
-    curator_model: str = "gpt-4.1-mini"
+    curator_model: str = "gpt-5.4-mini"
     policy_name: str = "exploration"
     limit: int = 0
     wipe: bool = False

@@ -1,5 +1,5 @@
 """Verify the photo-association agent: assign each voyage photo to the waypoint
-it illustrates (or none). gpt-4.1, one call. Dry-run — prints, writes nothing.
+it illustrates (or none). gpt-5.5, one call. Dry-run — prints, writes nothing.
 
 READ THIS BEFORE TRUSTING ITS OUTPUT — it is not a dry run of a working thing.
 
@@ -35,7 +35,7 @@ import subprocess
 import urllib.request
 
 KEY = os.environ["OPENAI_API_KEY"]
-MODEL = os.getenv("MATCH_MODEL", "gpt-4.1")
+MODEL = os.getenv("MATCH_MODEL", "gpt-5.5")
 VOYAGE = os.getenv("VOYAGE", "boudeuse-1766")
 
 wps = json.load(open("bougainville.json", encoding="utf-8"))["waypoints"]
@@ -65,7 +65,8 @@ SYSTEM = (
     '{"assignments":[{"photo_id":<int>,"seq":<int|null>,"reason":"<short>"}]}')
 USER = f"WAYPOINTS:\n{wp_txt}\n\nPHOTOS:\n{ph_txt}"
 
-body = {"model": MODEL, "temperature": 0, "response_format": {"type": "json_object"},
+body = {"model": MODEL, **({"temperature": 0} if MODEL.startswith("gpt-4") else {}),
+        "response_format": {"type": "json_object"},
         "messages": [{"role": "system", "content": SYSTEM},
                      {"role": "user", "content": USER}]}
 req = urllib.request.Request(
