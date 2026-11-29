@@ -277,9 +277,30 @@ def upsert(conn, slug: str, rows: list[dict], dry_run: bool) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("submission_id", type=int)
+    ap.add_argument("submission_id", type=int, nargs="?")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--bundle", help="embed the voyage from this published bundle (data/<file>.json) "
+                                     "instead of a submission — the recovery path when the Publisher's "
+                                     "own index step failed")
+    ap.add_argument("--slug", help="with --bundle: the voyage slug (must equal the bundle's voyage.slug)")
     args = ap.parse_args()
+
+    if args.bundle:
+        bundle = json.loads(Path(args.bundle).read_text(encoding="utf-8"))
+        slug = (bundle.get("voyage") or {}).get("slug")
+        if not slug or (args.slug and args.slug != slug):
+            raise SystemExit(f"{args.bundle} holds voyage {slug!r}, not {args.slug!r}")
+        docs = bundle_docs(slug, bundle)
+        conn = psycopg2.connect(**pg_params())
+        try:
+            rows = embed(docs) if docs else []
+            upsert(conn, slug, rows, args.dry_run)
+        finally:
+            conn.close()
+        print(f"embedded {len(rows)} chunk(s) for {slug} from {args.bundle}")
+        return 0
+    if args.submission_id is None:
+        ap.error("a submission id, or --bundle")
 
     conn = psycopg2.connect(**pg_params())
     try:
@@ -294,6 +315,14 @@ def main() -> int:
             print(f"submission #{args.submission_id} names no target_voyage — skipping")
             return 0
         payload = sub["payload"] or {}
+        if ((payload.get("meta") or {}).get("type")) == "waypoint-enrichment":
+            # An enrichment's payload is a fraction of the voyage, numbered in
+            # its own scope; upsert() replaces every narrative row for the
+            # slug, so embedding it would erase the rest of the voyage. The
+            # Publisher embeds the full merged bundle itself (index_rag).
+            print(f"submission #{args.submission_id} is a waypoint-enrichment of {slug}: embedded by "
+                  f"the Publisher from the full merged bundle, not from this partial payload — skipping")
+            return 0
         docs = narrative_docs(slug, payload) + span_docs(slug, payload, spans)
         if not docs:
             print(f"submission #{args.submission_id} ({slug}) has nothing embeddable — skipping")

@@ -203,5 +203,31 @@ class Ownership(unittest.TestCase):
         self.assertFalse(bulk_row["chunk_index"] == 0 and bulk_row["source_url"] is None)
 
 
+class ArchivistSkipsEnrichmentPayloads(unittest.TestCase):
+    """The Archivist wakes on submission.published and would embed the
+    submission's payload — for an enrichment a fraction of the voyage, which
+    upsert()'s replace-by-slug would turn into erasing the rest. The
+    Publisher embeds the full merged bundle itself."""
+
+    def test_an_enrichment_is_skipped_without_embedding(self):
+        import sys as _sys
+        calls = []
+        real = (E.psycopg2.connect, E.load_submission, E.embed, _sys.argv)
+
+        class _C:
+            def close(self): pass
+        E.psycopg2.connect = lambda **kw: _C()
+        E.load_submission = lambda conn, sid: (
+            {"target_voyage": "boussole-1785",
+             "payload": {"meta": {"type": "waypoint-enrichment"}, "waypoints": [{"seq": 1}]}}, True, {})
+        E.embed = lambda docs: calls.append(docs) or []
+        _sys.argv = ["embed_published.py", "7"]
+        try:
+            self.assertEqual(E.main(), 0)
+        finally:
+            E.psycopg2.connect, E.load_submission, E.embed, _sys.argv = real
+        self.assertEqual(calls, [])
+
+
 if __name__ == "__main__":
     unittest.main()

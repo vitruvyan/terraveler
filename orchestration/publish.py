@@ -106,10 +106,28 @@ def persist_trace(pg: dict, submission_id: int, run_id: str, slug: str | None,
     return root
 
 
+def _safe_fact(state, key):
+    try:
+        return state.fact(key)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _safe_decision(state, key):
+    try:
+        return state.decision(key)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("submission_id", type=int)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--preview", action="store_true",
+                    help="what publishing would do, for a submission still awaiting the editor's "
+                         "verdict (human-review) or already approved: always a dry run, the "
+                         "authorization is reported but not required")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--trace-dir", default=None)
     ap.add_argument("--repo", default=None,
@@ -117,12 +135,14 @@ def main() -> int:
                          "Required for a real run; the live checkout is refused.")
     args = ap.parse_args()
 
+    if args.preview:
+        args.dry_run = True
     carta = carta_version()
     pg = pg_params()
     if not args.dry_run:
         ensure_trace_table(pg)
 
-    cfg = P.PublishConfig(pg=pg, carta=carta, dry_run=args.dry_run,
+    cfg = P.PublishConfig(pg=pg, carta=carta, dry_run=args.dry_run, preview=args.preview,
                         repo_root=pathlib.Path(args.repo) if args.repo else None)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     run_id = f"publish-{args.submission_id}-{stamp}"
@@ -155,6 +175,10 @@ def main() -> int:
         "rejections": [
             {"what": r.what, "why": r.reason} for r in (state.rejections or [])
         ],
+        "mode": _safe_decision(state, "mode"),
+        "merge": _safe_fact(state, "merge"),
+        "authorization": _safe_decision(state, "authorization"),
+        "outcome": _safe_decision(state, "outcome"),
     }
 
     if args.json:
@@ -168,6 +192,13 @@ def main() -> int:
                 print(f"  {rej['what']}: {rej['why']}")
         if res["trace_root"]:
             print(f"trace {run_id}  root {res['trace_root']}")
+        merge = res["merge"]
+        if merge:
+            print(f"  merge: {merge['existing']} -> {merge['total']} stop(s); inserted at "
+                  f"{merge['inserted']}; {merge['enriched']} enriched; renumbered "
+                  f"{merge['renumbered'] or 'nothing'}; gazetteer visits moved {merge['gazetteer_moved']}")
+            for note in merge.get("notes") or []:
+                print(f"  {note}")
         if args.dry_run:
             print("(dry run — no files written, no git, no audit_log row)")
 
