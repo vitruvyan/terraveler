@@ -655,6 +655,19 @@ _ONLY_NATIVE = {"voyage", "out_dir", "plan_sample_size", "chunk_limit", "policy"
 class Parity(unittest.TestCase):
     maxDiff = None
 
+    @classmethod
+    def setUpClass(cls):
+        # The corpus is real (see the module docstring): without the database
+        # every run stops at load_corpus with an OperationalError and the
+        # failure reads as a missing submission file. Say what is missing.
+        try:
+            conn = C.pg_connect(_ctx(VOYAGES[0], tempfile.gettempdir()))
+            conn.close()
+        except psycopg2.OperationalError as e:
+            raise unittest.SkipTest(
+                "parity needs the rag_docs corpus: set PGHOST/PGPORT/PGUSER/"
+                f"PGPASSWORD for the VPS Postgres ({str(e).strip()[:80]})")
+
     def _both(self, voyage):
         world = StubWorld(voyage)
         with tempfile.TemporaryDirectory() as d_old, tempfile.TemporaryDirectory() as d_new:

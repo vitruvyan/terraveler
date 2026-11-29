@@ -394,8 +394,11 @@ class PublishWaypointEnrichmentLaPerouse(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             data = Path(d) / "data"
             data.mkdir()
-            for f in ("laperouse.json", "gazetteer.json"):
-                (data / f).write_text((P.DATA / f).read_text(encoding="utf-8"), encoding="utf-8")
+            # Frozen pre-publication data, not the live data/ files: once #113
+            # was published the live bundle already holds these stops.
+            for f, fix in (("laperouse.json", "laperouse_bundle.json"),
+                           ("gazetteer.json", "laperouse_gazetteer.json")):
+                (data / f).write_text((self.FIX / fix).read_text(encoding="utf-8"), encoding="utf-8")
             P.ROOT, P.DATA, P.LIB_DATA_TS = Path(d), data, Path(d) / "missing-data.ts"
             P.record_publication = lambda *a, **kw: calls.append((a, kw))
             args = types.SimpleNamespace(submission_id=140, dry_run=dry_run, no_embed=True)
@@ -428,7 +431,7 @@ class PublishWaypointEnrichmentLaPerouse(unittest.TestCase):
         self.assertEqual(bundle["provenance"][-1]["renumbered"], {"8": 10, "9": 11, "10": 14, "11": 15})
 
     def test_a_dry_run_writes_nothing(self):
-        before = json.loads((P.DATA / "laperouse.json").read_text(encoding="utf-8"))
+        before = json.loads((self.FIX / "laperouse_bundle.json").read_text(encoding="utf-8"))
         printed, bundle, gaz, calls = self.run_script(dry_run=True)
         self.assertEqual(bundle, before)
         self.assertEqual(calls, [])
