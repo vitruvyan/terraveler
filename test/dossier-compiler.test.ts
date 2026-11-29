@@ -195,7 +195,7 @@ test("confirm: unacknowledged verdict refuses; acknowledged creates human-review
   assert.equal(sub.body.target_voyage, "boussole-1785");
   assert.equal(sub.body.content_fingerprint, contentFingerprint("waypoint-enrichment", sub.body.payload));
   assert.equal(sub.body.carta_version, sub.body.payload.meta.carta_version);
-  assert.equal(audit.path, "audit_log"); assert.equal(audit.body.submission_id, 321); assert.equal(audit.body.actor, "editor-in-chief"); assert.equal(audit.body.action, "verdict");
+  assert.equal(audit.path, "audit_log"); assert.equal(audit.body.submission_id, 321); assert.equal(audit.body.actor, "curator-gate"); assert.equal(audit.body.action, "verdict");
   // a clean verdict needs no acknowledgement
   writes.length = 0;
   const clean: any = await compileDossierSubmission(req, deps({ verdict: "ready-for-editor" }));
@@ -256,4 +256,31 @@ test("route: auth, origin, validation, dry run, confirm, duplicate", async () =>
     const dup: any = await (await POST(req({ topic_id: 14, result_id: 537, confirm: true, acknowledge_review: true }))).json();
     assert.equal(dup.status, "duplicate"); assert.equal(dup.submission_id, 555); assert.equal(writes.length, 0);
   } finally { globalThis.fetch = old; }
+});
+
+test("rights come from the consulted snapshot: a draft that upgrades them drops the reference", async () => {
+  const { input, compileDossier } = await compileReal();
+  const cons = clone(input.consultations);
+  for (const row of Object.values(cons) as any[]) for (const item of row.snapshot) if (item.id === "rag:86726") item.rights = "unknown";
+  const result = compileDossier({ ...input, consultations: cons });
+  assert.ok(result.report.dropped.some((d: any) => d.kind === "reference" && d.id === "rag:86726"), JSON.stringify(result.report.dropped));
+  assert.ok(!(result.payload?.references ?? []).some((r: any) => r.id === "rag:86726"));
+});
+
+test("text in quotation marks never reaches print: such paragraphs and stops are dropped", async () => {
+  const { hasQuotation } = await import("../lib/dossierCompiler");
+  assert.equal(hasQuotation('He wrote "we sounded every hour" at dawn.'), true);
+  assert.equal(hasQuotation("La Boussole's crew"), false);
+  assert.equal(hasQuotation('the "Astrolabe"'), false);
+  assert.equal(hasQuotation("«nous avons sondé sans cesse»"), true);
+  const { input, compileDossier } = await compileReal();
+  const draft = clone(input.draft);
+  const first = draft.body.split(/\n\s*\n/)[0].trim();
+  const quoted = first + ' He noted: "the natives were most hospitable to us".';
+  draft.body = draft.body.replace(first, quoted);
+  for (const c of draft.citations) if (c.claim === first) c.claim = quoted;
+  for (const w of draft.waypoints) if (w.sequence === 19) w.event = 'Arrived; "a fine harbour indeed" he wrote.';
+  const result = compileDossier({ ...input, draft });
+  assert.ok(result.report.dropped.some((d: any) => d.kind === "paragraph" && /quotation/.test(d.reason)));
+  assert.ok(result.report.dropped.some((d: any) => d.kind === "waypoint" && d.id === "seq 19" && /quotation/.test(d.reason)));
 });

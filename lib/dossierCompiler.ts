@@ -117,6 +117,14 @@ type VerifiedRef = { id: string; title: string; url: string; rights: string;
   receipt: { source_receipt_id: string; mcp_snapshot_sha256: string; source_response_sha256: string }; text: string };
 
 /** Verify one draft reference against its governed consultation; returns the ref or why it fails. */
+/** A quotation: three or more words inside straight or typographic double
+ * quotes, or guillemets. Single quotes are left alone (apostrophes, ship names). */
+export function hasQuotation(text: unknown): boolean {
+  if (typeof text !== "string") return false;
+  const spans = text.match(/["\u201C\u201D\u201E\u00AB\u00BB][^"\u201C\u201D\u201E\u00AB\u00BB]{1,2000}["\u201C\u201D\u201E\u00AB\u00BB]/g) ?? [];
+  return spans.some(q => q.slice(1, -1).trim().split(/\s+/).length >= 3);
+}
+
 function verifyReference(ref: any, topicId: number, consultations: DossierInput["consultations"]): VerifiedRef | string {
   const g = ref?.governance;
   const cid = g?.mcp_consultation_id, sha = g?.mcp_snapshot_sha256;
@@ -131,7 +139,13 @@ function verifyReference(ref: any, topicId: number, consultations: DossierInput[
   if (row.topic_id !== topicId) return "consultation belongs to another topic";
   const item = Array.isArray(row.snapshot) ? (row.snapshot as any[]).find(i => i?.id === ref.id && i?.url === ref.url) : undefined;
   if (!item || typeof item.text !== "string" || !item.text.trim()) return "consulted snapshot has no item with this id and url";
-  return { id: ref.id, title: ref.title, url: ref.url, rights: ref.rights, text: item.text,
+  // Rights and title are what the receipt-bound snapshot recorded, never the
+  // writer's restatement: a draft that upgrades "unknown" to "Public domain"
+  // would otherwise publish a closed source as open (Carta 3.2).
+  if (typeof item.rights !== "string" || !licenceUsable(item.rights)) return `consulted rights '${item.rights}' are not PD/CC`;
+  if (item.rights !== ref.rights) return `the draft states rights '${ref.rights}' but the consultation recorded '${item.rights}'`;
+  if (typeof item.title !== "string" || !item.title.trim() || item.title.length > 300) return "consulted snapshot item has no usable title";
+  return { id: ref.id, title: item.title, url: ref.url, rights: item.rights, text: item.text,
     receipt: { source_receipt_id: cid, mcp_snapshot_sha256: row.snapshot_sha256.toLowerCase(), source_response_sha256: sha256Hex(item.text) } };
 }
 
@@ -179,6 +193,7 @@ export function compileDossier(input: DossierInput, opts: { governedHost?: (url:
   const waypoints: any[] = [];
   for (const w of route.values) {
     const id = `seq ${w.sequence}`;
+    if (hasQuotation(w.event)) { dropped.push({ kind: "waypoint", id, reason: "its event text contains a quotation (text in quotation marks); only a verified span may be printed as quoted" }); continue; }
     if (!w.arrival_date) { dropped.push({ kind: "waypoint", id, reason: "no arrival_date" }); continue; }
     const live = w.source_ids.filter(s => verified.has(s));
     if (!live.length) { dropped.push({ kind: "waypoint", id, reason: "every cited reference failed verification" }); continue; }
@@ -195,7 +210,9 @@ export function compileDossier(input: DossierInput, opts: { governedHost?: (url:
     report.stops.push({ seq: w.sequence, place: w.place_historical, arrival_date: w.arrival_date, source: chosen.ref.id });
   }
 
-  // 3. editorial paragraphs: only those with a surviving citation.
+  // 3. editorial paragraphs: only those with a surviving citation, and never
+  // with a quotation — nothing verifies section text, and "quotations are
+  // verbatim or absent" (Carta 3.4).
   const citations = Array.isArray(draft.citations) ? draft.citations.slice(0, 200) : [];
   const paragraphs: any[] = [];
   const bodies = draft.body.split(/\n\s*\n/).map((p: string) => p.trim()).filter(Boolean);
@@ -204,6 +221,7 @@ export function compileDossier(input: DossierInput, opts: { governedHost?: (url:
     const ids = [...new Set<string>(citations.filter((c: any) => c?.claim === p && typeof c.source_id === "string").map((c: any) => c.source_id))];
     const live = ids.filter(s => verified.has(s));
     if (!live.length) { dropped.push({ kind: "paragraph", id, reason: ids.length ? "every cited reference failed verification" : "no citation recorded for this paragraph" }); return; }
+    if (hasQuotation(p)) { dropped.push({ kind: "paragraph", id, reason: "contains a quotation (text in quotation marks); nothing verifies section quotations — paraphrase and cite" }); return; }
     if (p.length > MAX_PARAGRAPH_CHARS) { dropped.push({ kind: "paragraph", id, reason: `over ${MAX_PARAGRAPH_CHARS} characters` }); return; }
     if (paragraphs.length >= MAX_PARAGRAPHS) { dropped.push({ kind: "paragraph", id, reason: `more than ${MAX_PARAGRAPHS} paragraphs` }); return; }
     live.forEach(s => used.add(s));

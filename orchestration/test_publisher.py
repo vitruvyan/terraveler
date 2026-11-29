@@ -236,6 +236,7 @@ class FakeDb:
         self.submission, self.sql = submission, []
         self.published = None          # a 'publish' audit row, when set
         self.pin = "pin-1"             # submission_subject_sha256() now
+        self.git_log = ""              # `git log --grep Submission-Id` on origin/main
         self.verdicts = verdicts if verdicts is not None else (
             [(1,) + tuple(latest_verdict)] if latest_verdict else [])
 
@@ -286,7 +287,8 @@ def _sandbox(db: FakeDb):
         return {name: traced(name, fn) for name, fn in real_make(cfg).items()}
 
     P.psycopg2.connect = lambda **kw: _Conn(db)
-    P._run_git = lambda root, *a: git_calls.append((str(root), a)) or "deadbeef"
+    P._run_git = lambda root, *a: git_calls.append((str(root), a)) or (
+        db.git_log if a and a[0] == "log" else "deadbeef")
     P.make_nodes = make_nodes
     try:
         yield git_calls, nodes_run
@@ -1100,6 +1102,39 @@ class EnrichmentThroughTheGraph(unittest.TestCase):
                 result = P.run_publish(P.PublishConfig(pg={}, carta="0.7", preview=True,
                                                        repo_root=_enrich_repo(Path(tmp))), 1, run_id="t")
         self.assertEqual(nodes_run, ["load_approved", "refuse"])
+
+    def test_a_pushed_but_unrecorded_run_is_not_published_again(self):
+        db = _enrich_db()
+        db.git_log = "abc123def4567890"
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _enrich_repo(Path(tmp))
+            before = _tree(repo)
+            with _enrich_sandbox(db, self._table()) as (git_calls, nodes_run, rag):
+                result = P.run_publish(P.PublishConfig(pg={}, carta="0.7", repo_root=repo), 1, run_id="t")
+            self.assertEqual(_tree(repo), before)
+        self.assertEqual(nodes_run[-1], "refuse")
+        self.assertEqual(_git_writes(git_calls), [])
+        self.assertIn("already carries submission #1", " ".join(r.reason for r in result.state.rejections))
+
+    def test_a_voyage_already_out_of_date_order_is_merged_not_crashed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, table = _enrich_repo(Path(tmp)), self._table()
+            path = repo / "data" / "laperouse.json"
+            b = _json.loads(path.read_text(encoding="utf-8"))
+            b["waypoints"][1]["arrival_date"], b["waypoints"][2]["arrival_date"] = \
+                b["waypoints"][2]["arrival_date"], b["waypoints"][1]["arrival_date"]
+            path.write_text(_json.dumps(b), encoding="utf-8")
+            with _enrich_sandbox(_enrich_db(), table) as (git_calls, nodes_run, rag):
+                result = P.run_publish(P.PublishConfig(pg={}, carta="0.7", repo_root=repo,
+                                                       dry_run=True), 1, run_id="t")
+        self.assertEqual(nodes_run[-1], "record_published", result.state.rejections)
+
+    def test_every_note_the_assembly_can_emit_is_declared(self):
+        import re as _re
+        src = (ROOT / "orchestration" / "motus" / "nodes" / "publisher_assembly.py").read_text()
+        emitted = set(_re.findall(r'Note\(\s*"([a-z_]+)"', src))
+        self.assertTrue(emitted)
+        self.assertLessEqual(emitted, set(A.MERGE_NOTE_NAMES))
 
     def test_meta_type_must_match_the_submission_type(self):
         payload = _laperouse_enrichment()

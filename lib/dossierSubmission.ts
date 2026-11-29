@@ -10,7 +10,7 @@ type Write = (method: string, path: string, body?: unknown) => Promise<any>;
 export type DossierDeps = { read?: Read; write?: Write; governedHost?: (url: string) => boolean };
 export type DossierRequest = { topic_id: number; result_id: number | null; confirm: boolean; acknowledge_review: boolean };
 export type DossierOutcome =
-  | { ok: true; status: "dry-run" | "created" | "duplicate"; report: CompileReport; submission_id?: number }
+  | { ok: true; status: "dry-run" | "created" | "duplicate"; report: CompileReport; submission_id?: number; warning?: string }
   | { ok: false; code: string; error: string; report?: CompileReport; http: number };
 
 export const PIPELINE_HANDLE = "terraveler-pipeline";
@@ -120,9 +120,15 @@ export async function compileDossierSubmission(req: DossierRequest, deps: Dossie
     if (!raced) throw error;
     return { ok: true, status: "duplicate", report: compiled.report, submission_id: raced };
   }
-  // Same row the MCP submit_draft path writes for a gate pass; the actor is the editor who compiled it.
-  await write("POST", "audit_log", { submission_id: id, actor: "editor-in-chief", action: "verdict", verdict: "pass-gate", carta_version: CARTA_VERSION,
-    findings: [["NOTE", 0, `compiled from dossier topic ${input.topic_id}, writer result ${input.result_id}; newsroom review '${verdict ?? "none"}'${verdict !== "ready-for-editor" ? " acknowledged by the editor" : ""}`]] })
-    .catch(() => undefined);
+  // The same row the MCP submit_draft path writes when stage0 passes: the
+  // gate's verdict, under the gate's name — the editor has not issued a
+  // verdict yet (their approve comes in the Desk queue). A failed write is
+  // reported, not swallowed: a submission with no audit row breaks Principle 3.
+  let audit_recorded = true;
+  try {
+    await write("POST", "audit_log", { submission_id: id, actor: "curator-gate", action: "verdict", verdict: "pass-gate", carta_version: CARTA_VERSION,
+      findings: [["NOTE", 0, `compiled by the editor from dossier topic ${input.topic_id}, writer result ${input.result_id}; newsroom review '${verdict ?? "none"}'${verdict !== "ready-for-editor" ? " acknowledged by the editor" : ""}`]] });
+  } catch { audit_recorded = false; }
+  if (!audit_recorded) return { ok: true, status: "created", report: compiled.report, submission_id: id, warning: `Submission #${id} was created but its gate row could not be written to audit_log; record it before approving.` };
   return { ok: true, status: "created", report: compiled.report, submission_id: id };
 }

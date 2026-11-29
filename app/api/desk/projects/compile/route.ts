@@ -19,6 +19,6 @@ export async function POST(req: Request) {
  try {
   const out = await compileDossierSubmission(input);
   if (!out.ok) return reply({ error: out.error, code: out.code, report: out.report ?? null }, out.http);
-  return reply({ status: out.status, report: out.report, submission_id: out.submission_id ?? null });
+  return reply({ status: out.status, report: out.report, submission_id: out.submission_id ?? null, ...(out.warning ? { warning: out.warning } : {}) });
  } catch { return reply({ error: "The dossier could not be read or compiled. Retry; nothing was created unless a submission id was returned.", code: "dossier-compile-unavailable" }, 502); }
 }

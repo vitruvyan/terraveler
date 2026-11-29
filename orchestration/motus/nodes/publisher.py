@@ -122,7 +122,7 @@ SPEC = GraphSpec.from_dict({
          "reads_declared": ["submission_id"],
          "writes_declared": ["verdict_ok", "verdict", "payload_sha256", "authorization"]},
         {"name": "prepare_clone", "effect_class": "recorded_effect",
-         "reads_declared": [],
+         "reads_declared": ["submission_id"],
          "writes_declared": ["base_sha", "clone"]},
         {"name": "assemble_bundle", "effect_class": "recorded_effect",
          "reads_declared": ["mode", "submission_id", "payload", "target_voyage", "verdict",
@@ -130,8 +130,7 @@ SPEC = GraphSpec.from_dict({
          "writes_declared": ["bundle", "atlas_entry", "data_file", "original_bundle_text",
                              "gazetteer", "merge", "assembly",
                              # the merge's own observations, one Decision each
-                             "order_uncertain", "chronology_conflict", "seq_renumbered",
-                             "span_not_applied", "waypoint_inserted"]},
+                             *A.MERGE_NOTE_NAMES]},
         {"name": "write_bundle", "effect_class": "recorded_effect",
          "reads_declared": ["mode", "target_voyage", "bundle", "atlas_entry", "data_file", "gazetteer"],
          "writes_declared": ["files_written", "write"]},
@@ -147,7 +146,7 @@ SPEC = GraphSpec.from_dict({
          "writes_declared": ["indexed"]},
         {"name": "record_published", "effect_class": "recorded_effect",
          "reads_declared": ["submission_id", "target_voyage", "commit_sha", "mode", "atlas",
-                            "merge", "rewrite", "indexed"],
+                            "merge", "rewrite", "indexed", "data_file"],
          "writes_declared": ["published", "outcome"]},
         # A refused submission ends here. Pure and effect-free on purpose.
         {"name": "refuse", "effect_class": "pure",
@@ -420,6 +419,9 @@ def _preflight_rewrite(cfg: "PublishConfig", slug: str, bundle: dict) -> tuple[d
     try:
         conn = psycopg2.connect(**cfg.pg)
         with conn.cursor() as cur:
+            # Never wait long behind a concurrent load_bundles: a preflight
+            # that cannot take its locks quickly refuses instead.
+            cur.execute("set local lock_timeout = '5s'")
             cur.execute("select id from voyages where slug = %s", (slug,))
             row = cur.fetchone()
             if not row:
@@ -631,6 +633,21 @@ def make_nodes(cfg: PublishConfig) -> dict:
         _run_git(root, "reset", "--hard", "origin/main")
         _run_git(root, "clean", "-fd")
         base = _run_git(root, "rev-parse", "HEAD")
+        sid = state.fact("submission_id")
+        # Idempotency beyond the ledger: a run that pushed and then died
+        # before writing its 'publish' row left a commit carrying this
+        # submission's trailer. Re-merging would push a second commit and a
+        # duplicate provenance entry; the editor records or retracts it.
+        already = _run_git(root, "log", "origin/main", "--format=%H",
+                           "--grep", f"^Submission-Id: {sid}$")
+        if already.strip():
+            sha = already.split()[0]
+            return _refused(
+                state, now, "clone", "publish a submission twice",
+                f"origin/main already carries submission #{sid} (commit {sha[:12]}) but audit_log "
+                f"has no 'publish' row: an earlier run pushed and stopped before recording. "
+                f"Check that commit and record or revert it; it is not published again",
+                {"submission_id": sid, "commit": sha})
         ctx.record_effect(EffectDescriptor(
             effect_class=RECORDED, description=f"publish checkout reset to origin/main {base[:8]}"))
         return (state.with_fact(Fact("base_sha", base, "prepare_clone", now))
@@ -678,7 +695,12 @@ def make_nodes(cfg: PublishConfig) -> dict:
             declared=payload.get("provenance"))
         result = A.assemble_enrich(existing, payload, spans, provenance, submission_id=sid)
         for note in result.decisions:
-            state = state.with_decision(Decision(note.name, note.value, now, reason=note.reason))
+            # A note name the graph does not declare would be an undeclared
+            # write (STRICT runtime: a crash, not a refusal); record it under
+            # the catch-all key instead of losing it.
+            name = note.name if note.name in A.MERGE_NOTE_NAMES else "merge_note"
+            reason = note.reason if name == note.name else f"[{note.name}] {note.reason}"
+            state = state.with_decision(Decision(name, note.value, now, reason=reason))
         if not result.ok:
             first = result.refusals[0]
             return _refused(state, now, "assembly", "merge the enrichment into the published voyage",
@@ -1131,7 +1153,7 @@ def make_nodes(cfg: PublishConfig) -> dict:
                                  f"scripts/load_bundles.py --voyage {target_voyage}"])
             indexed = state.fact("indexed") or {}
             findings.append(["INFO" if indexed.get("ok") else "WARN", 0,
-                             f"RAG index: {indexed.get('detail') or 'not run'}"])
+                             f"RAG index: {indexed.get('detail') or 'not run — repeat with scripts/embed_published.py --bundle ' + str(state.fact('data_file')) + ' --slug ' + str(target_voyage)}"])
         conn = psycopg2.connect(**cfg.pg)
         try:
             with conn, conn.cursor() as cur:

@@ -8,7 +8,7 @@ type Report = {
   stops: { seq: number; place: string; arrival_date: string; source: string }[];
   dropped: Dropped[]; gate_failures: string[];
 };
-type Outcome = { status?: "dry-run" | "created" | "duplicate"; report?: Report | null; submission_id?: number | null; error?: string; code?: string };
+type Outcome = { status?: "dry-run" | "created" | "duplicate"; report?: Report | null; submission_id?: number | null; warning?: string; error?: string; code?: string };
 const VERDICTS: Record<string, string> = { "ready-for-editor": "Revisione degli agenti completata, nessun rilievo", "changes-requested": "I revisori hanno chiesto modifiche", blocked: "I revisori hanno segnalato un blocco" };
 const KINDS: Record<string, string> = { waypoint: "Tappa", paragraph: "Paragrafo", reference: "Fonte", plate: "Tavola" };
 
@@ -54,5 +54,6 @@ export default function DossierCompiler({ topicId, resultId }: { topicId: number
       </>}
     </div>}
     {done && out?.submission_id && <p role="status">{out.status === "duplicate" ? "Esiste già un contributo identico" : "Contributo creato"}: n. {out.submission_id}. <a href="/desk?tab=submissions&sub=needs_verdict">Apri la coda dei contributi</a> per approvarlo.</p>}
+    {done && out?.warning && <p role="alert">{out.warning}</p>}
   </section>;
 }
