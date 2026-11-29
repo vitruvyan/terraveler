@@ -1,7 +1,7 @@
-"""Photo-association agent — per-waypoint Commons search + gpt-4.1 association.
+"""Photo-association agent — per-waypoint Commons search + gpt-5.5 association.
 
 For each waypoint: search Wikimedia Commons (PD/CC only) for images of that
-place/event, then let gpt-4.1 pick up to 2 that genuinely depict it. Writes
+place/event, then let gpt-5.5 pick up to 2 that genuinely depict it. Writes
 `bougainville_media.json` = { seq: [ {url, caption, credit, source_url, license} ] }.
 """
 import os
@@ -12,7 +12,7 @@ import urllib.request
 import fetch as F
 
 KEY = os.environ["OPENAI_API_KEY"]
-MODEL = os.getenv("MATCH_MODEL", "gpt-4.1")
+MODEL = os.getenv("MATCH_MODEL", "gpt-5.5")
 
 wps = json.load(open("bougainville.json", encoding="utf-8"))["waypoints"]
 
@@ -62,7 +62,8 @@ SYSTEM = (
     '{"media":[{"seq":<int>,"photo_ids":[<int>,...]}]}')
 USER = f"WAYPOINTS:\n{wp_txt}\n\nCANDIDATES BY WAYPOINT:{cand_txt}"
 
-body = {"model": MODEL, "temperature": 0, "response_format": {"type": "json_object"},
+body = {"model": MODEL, **({"temperature": 0} if MODEL.startswith("gpt-4") else {}),
+        "response_format": {"type": "json_object"},
         "messages": [{"role": "system", "content": SYSTEM},
                      {"role": "user", "content": USER}]}
 req = urllib.request.Request(

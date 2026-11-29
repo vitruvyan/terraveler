@@ -333,7 +333,7 @@ def main() -> int:
         isolation, which is what distinguishes an island from the airport on
         it. Returning null is a valid answer: an unidentified landfall is
         better than an invented one (Carta §3.4)."""
-        model = os.getenv("GAZETTEER_MODEL", "claude-sonnet-5")
+        model = os.getenv("GAZETTEER_MODEL", "gpt-5.5")
         key = os.getenv("ANTHROPIC_API_KEY" if model.startswith("claude")
                         else "OPENAI_API_KEY", "")
         if not key:
@@ -367,7 +367,7 @@ def main() -> int:
         else:
             url = "https://api.openai.com/v1/chat/completions"
             headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
-            body = {"model": model, "temperature": 0,
+            body = {"model": model, **({"temperature": 0} if model.startswith("gpt-4") else {}),
                     "response_format": {"type": "json_object"},
                     "messages": [{"role": "user", "content": prompt}]}
         req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers)
