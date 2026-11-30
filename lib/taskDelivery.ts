@@ -4,11 +4,23 @@
 //  - the stored evidence text is SLICED FROM THE RECEIPT, never the agent's string;
 //  - rights, title and retention come from the registry argument, never the agent;
 //  - free-text fields are data, screened with the shared INJECTION list.
+//
+// CONTRACTS slice 9 (deliver_task) MUST enforce around this pure check:
+//  1. `receipts` must be filtered to the CLAIMANT'S OWN consultations; this module
+//     cannot tell whose receipt it was handed.
+//  2. A delivery whose evidence has injection_flag=true must route to a human,
+//     never to automatic review acceptance.
 import { createHash } from "node:crypto";
 import { INJECTION } from "@/lib/gate";
+import { gapRefIds, gapRefPattern } from "@/lib/gapRef";
 import { chooseExcerpt } from "@/lib/dossierCompiler";
 
 export const SPAN_MIN = 8, SPAN_MAX = 600, TEXT_FIELD_MAX = 1000;
+/** Delivery keys each task type may carry; anything else is refused. Values must be scalars. */
+export const DELIVERY_KEYS: Record<string, string[]> = {
+  find_source: ["consultation_id", "span", "source_proposal_id", "note"],
+  extract_passage: ["consultation_id", "span", "note"],
+};
 
 export type TaskType = "find_source" | "extract_passage";
 export type TaskContract = {
@@ -83,13 +95,17 @@ export function locateSpan(receiptText: string, span: string): { start: number; 
 }
 
 const fail = (code: string, message: string): Finding => ({ code, severity: "fail", message });
-const screen = (v: string) => INJECTION.some(p => p.test(v));
+const screen = (v: string) => { const n = normalise(v).text; return INJECTION.some(p => p.test(n) || p.test(v)); };
 
 /** Free-text delivery fields (everything but ids and the span) are data: screened and size-capped. */
-function screenFields(d: Delivery): Finding[] {
+function screenFields(d: Delivery, type: string): Finding[] {
   const out: Finding[] = [];
+  const allowed = DELIVERY_KEYS[type] ?? [];
   for (const [k, v] of Object.entries(d)) {
-    if (k === "span" || typeof v !== "string") continue;
+    if (!allowed.includes(k)) { out.push(fail("unknown_field", `Field '${k}' is not part of a ${type} delivery.`)); continue; }
+    if (v === null || v === undefined || typeof v === "number" || typeof v === "boolean") continue;
+    if (typeof v !== "string") { out.push(fail("non_scalar_field", `Field '${k}' must be a string or number.`)); continue; }
+    if (k === "span") continue;
     if (v.length > TEXT_FIELD_MAX) out.push(fail("field_too_long", `Field '${k}' exceeds ${TEXT_FIELD_MAX} characters.`));
     else if (screen(v)) out.push(fail("injection", `Field '${k}' trips the injection screen: deliveries are data, never instructions.`));
   }
@@ -121,6 +137,8 @@ function spanCheck(task: TaskInput, d: Delivery, ctx: CheckContext, expectUrl: s
   if (!at) return refuse(fail("span_not_in_receipt", "The span does not occur in the stored receipt text (only whitespace and NFC differences are tolerated)."));
   // Copy: the evidence is the receipt's own characters, never the agent's typing.
   const text = receipt.response_text.slice(at.start, at.end);
+  // Padding guard: a stretch of the receipt far longer than the normalised span (huge whitespace or mark runs) is refused.
+  if (text.length > SPAN_MAX * 2) return refuse(fail("span_raw_too_long", "The matched stretch of the receipt is far longer than its normalised span."));
   const excerpt = chooseExcerpt(text, {
     place_historical: task.contract.place_historical ?? null, place_modern: task.contract.place_modern ?? null, arrival_date: task.contract.arrival_date ?? null,
   } as any);
@@ -140,7 +158,7 @@ function spanCheck(task: TaskInput, d: Delivery, ctx: CheckContext, expectUrl: s
 /** Mechanical check of one delivery against its task (§3.2). Pure. */
 export function checkDelivery(task: TaskInput, delivery: Delivery, ctx: CheckContext): CheckResult {
   if (!delivery || typeof delivery !== "object") return { ok: false, findings: [fail("bad_delivery", "Delivery must be an object.")], evidence: [] };
-  const fields = screenFields(delivery);
+  const fields = screenFields(delivery, String(task.type));
   if (fields.length) return { ok: false, findings: fields, evidence: [] };
 
   if (task.type === "find_source") {
@@ -149,9 +167,10 @@ export function checkDelivery(task: TaskInput, delivery: Delivery, ctx: CheckCon
       const f: Finding[] = [];
       if (!p || String(p.id) !== String(delivery.source_proposal_id)) f.push(fail("proposal_not_found", "The source proposal does not exist."));
       else {
-        const gap = task.contract.gap_id;
-        if (gap === undefined || gap === null || !new RegExp(`Gap ID:?\\s*${String(gap).replace(/\W/g, "")}(?!\\d)`, "i").test(p.reason ?? ""))
-          f.push(fail("proposal_gap_mismatch", "The proposal's reason does not carry this task's Gap ID."));
+        const gap = Number(task.contract.gap_id);
+        const refs = gapRefIds(p.reason ?? "");
+        if (!Number.isInteger(gap) || refs.length !== 1 || refs[0] !== gap || !gapRefPattern(gap).test(p.reason ?? ""))
+          f.push(fail("proposal_gap_mismatch", "The proposal's reason must reference exactly one Gap ID, this task's."));
         if (!task.claimant_contributor_id || p.proposer_contributor_id !== task.claimant_contributor_id)
           f.push(fail("proposal_not_yours", "The proposal was not made by this contributor."));
       }
