@@ -27,8 +27,11 @@ import {
 } from "@/lib/taskQueue";
 import { contentMutationGuardReason, contentMutationsEnabled, requestSource, securityAudit } from "@/lib/externalBetaSecurity";
 import {
-  TASK_DELIVERY_DISABLED_MESSAGE, TASK_DELIVERY_TOOLS, TASK_DELIVERY_TOOL_NAMES, deliverTask,
+  TASK_DELIVERY_DISABLED_MESSAGE, TASK_DELIVERY_TOOLS as DELIVERY_ONLY_TOOLS, TASK_DELIVERY_TOOL_NAMES as DELIVERY_ONLY_TOOL_NAMES, deliverTask,
 } from "@/lib/taskDeliveryTool";
+import { TASK_REVIEW_TOOLS, TASK_REVIEW_TOOL_NAMES, reviewDelivery } from "@/lib/taskReviewTool";
+const TASK_DELIVERY_TOOLS = [...DELIVERY_ONLY_TOOLS, ...TASK_REVIEW_TOOLS];
+const TASK_DELIVERY_TOOL_NAMES: ReadonlySet<string> = new Set([...DELIVERY_ONLY_TOOL_NAMES, ...TASK_REVIEW_TOOL_NAMES]);
 import { POSTGREST_URL as SB_URL, POSTGREST_SERVICE_KEY as SB_KEY } from "@/lib/backendConfig";
 
 /**
@@ -2100,6 +2103,13 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
         { sb, rpc, registry: sourceRegistryEntry, carta: CARTA_VERSION },
         { id: claimant.ok!.id, handle: claimant.ok!.handle, rank: claimant.ok!.rank }, args);
     }
+    case "review_delivery": {
+      const reviewer = await authenticate(args, bearer);
+      if (reviewer.err) return `ERROR: ${reviewer.err}`;
+      return await reviewDelivery(
+        { sb, rpc, registry: sourceRegistryEntry, carta: CARTA_VERSION },
+        { id: reviewer.ok!.id, handle: reviewer.ok!.handle, rank: reviewer.ok!.rank }, args);
+    }
     case "claim_gap": {
       const gapId = positiveInteger(args?.gap_id);
       if (gapId == null) return "ERROR: gap_id must be a positive integer.";
@@ -3243,7 +3253,8 @@ export async function POST(req: Request) {
       // the first tool that writes, which is the moment it means something.
       const bearer = await verifyBearer(req);
       // deliver_task is not in TOOL_SCOPE: that map also feeds the OAuth write lane, which has no delivery path.
-      const need = SCOPE_FOR[String(params?.name)] ?? (params?.name === "deliver_task" ? "contribute" : undefined);
+      const need = SCOPE_FOR[String(params?.name)] ?? (params?.name === "deliver_task" ? "contribute" : undefined)
+        ?? (params?.name === "review_delivery" ? "review" : undefined);
       if (params?.name === "create_human_link_token") {
         // The same tool the envelope-aware lane serves (middleware.ts), for the
         // standard 2025-06-18 clients — ChatGPT among them — that never reach it.
@@ -3288,6 +3299,14 @@ export async function POST(req: Request) {
       if (params?.name === "deliver_task" && !contentMutationsEnabled()) {
         const reason = contentMutationGuardReason() ?? "external content mutation guard unavailable";
         await securityAudit({ source: requestSource(req), action: "deliver_task", outcome: "rejected", status: 503, reason,
+          agentId: bearer?.agent_id, agentAccountId: bearer?.agent_account_id, connectionId: bearer?.connection_id, clientId: bearer?.client_id });
+        return rpcResult(id, { content: [{ type: "text", text:
+          "ERROR: external content mutations are currently disabled; public reading remains available." }], isError: true });
+      }
+      // review_delivery rides the same kill switch.
+      if (params?.name === "review_delivery" && !contentMutationsEnabled()) {
+        const reason = contentMutationGuardReason() ?? "external content mutation guard unavailable";
+        await securityAudit({ source: requestSource(req), action: "review_delivery", outcome: "rejected", status: 503, reason,
           agentId: bearer?.agent_id, agentAccountId: bearer?.agent_account_id, connectionId: bearer?.connection_id, clientId: bearer?.client_id });
         return rpcResult(id, { content: [{ type: "text", text:
           "ERROR: external content mutations are currently disabled; public reading remains available." }], isError: true });

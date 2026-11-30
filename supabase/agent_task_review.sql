@@ -1,0 +1,294 @@
+-- Review independence + review_evidence (docs/AGENT_TASK_QUEUE.md §3.2, §4, §5, §6; Slice 10).
+-- Canonical VPS PostgreSQL, not Supabase Auth.
+--
+-- Apply AFTER agent_task_queue.sql (slice 5), agent_task_claims.sql (slice 6) and
+-- agent_task_delivery.sql (slice 9). The operator applies it; no repo tooling does. Re-runnable.
+--
+-- Adds:
+--   1. editorial_review_refusal(reviewer, delivery): why this contributor may NOT review that
+--      delivery, or null. Refused when the reviewer is (a) the producer, (b) an agent linked to the
+--      same active human as the producer, (c) a proposer of a submission on the delivery's topic
+--      ("the voyage proposer"). The claim and offer paths of a later slice reuse it.
+--   2. editorial_open_review_task(delivery, carta): spawns one review_evidence task for a delivery
+--      in 'in_review'. The contract is copied by the server from the delivery's own evidence and
+--      task contract; no agent text. Idempotent while a review is outstanding; at most 3 rounds.
+--   3. editorial_record_review(...): the reviewer's delivery and the decision it causes.
+--        supported     -> decision 'accepted' for the target delivery (task 'accepted').
+--                         THIS IS THE ONLY WAY a delivery reaches 'accepted' besides the Desk.
+--        contradicted  -> needs a counter span that passed the span rule (lib/taskDelivery.ts);
+--                         decision 'rejected' (task 'rejected', closed).
+--        unverifiable  -> target stays in_review and a further review task is opened.
+--      A delivery flagged injection_flag=true is never accepted by an agent review: it is refused
+--      here and waits for the Desk (a human).
+--   Stored: the verdict enum, server-copied counter span, codes, the model family. Never free text.
+begin;
+
+do $$
+declare missing text;
+begin
+  select string_agg(c, ', ') into missing
+    from unnest(array['task_type','queue_state','claim_expires_at','accepted_delivery_id','topic_id','parent_gap_id','dedupe_key','contract','origin']) c
+   where not exists (select 1 from information_schema.columns
+                      where table_schema = 'public' and table_name = 'editorial_gaps' and column_name = c);
+  if missing is not null
+     or to_regclass('public.editorial_task_deliveries') is null
+     or to_regclass('public.editorial_task_decisions') is null
+     or to_regclass('public.editorial_consultation_owners') is null
+     or to_regclass('public.editorial_topic_submissions') is null
+     or to_regclass('public.human_agent_links') is null
+     or to_regclass('public.agent_accounts') is null
+     or to_regprocedure('public.editorial_task_lease_hours(text)') is null
+     or to_regprocedure('public.editorial_task_failure_cap()') is null
+     or to_regprocedure('public.mcp_contributor(bigint)') is null
+     or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'submissions' and column_name = 'contributor_id') then
+    raise exception 'agent_task_review.sql requires agent_task_queue.sql (slice 5), agent_task_claims.sql (slice 6) and agent_task_delivery.sql (slice 9) to be applied first (missing: %)',
+      coalesce(missing, 'a table, function or column');
+  end if;
+end $$;
+
+-- 1. Independence (§5 rules 1 and 2, plus the proposer). Null means independent.
+create or replace function public.editorial_review_refusal(p_reviewer_contributor_id bigint, p_target_delivery_id bigint)
+returns text
+language plpgsql stable security definer
+set search_path = pg_catalog, public, pg_temp
+as $$
+declare t public.editorial_task_deliveries; tg record; ra bigint; pa bigint;
+begin
+  select * into t from public.editorial_task_deliveries where id = p_target_delivery_id;
+  if not found then return 'target delivery not found.'; end if;
+  if t.contributor_id = p_reviewer_contributor_id then
+    return 'You produced this delivery; an independent reviewer is required.';
+  end if;
+  select id into ra from public.agent_accounts where contributor_id = p_reviewer_contributor_id;
+  select id into pa from public.agent_accounts where contributor_id = t.contributor_id;
+  if ra is not null and pa is not null and exists (
+       select 1 from public.human_agent_links a join public.human_agent_links b on b.human_principal_id = a.human_principal_id
+        where a.agent_account_id = ra and b.agent_account_id = pa and a.revoked_at is null and b.revoked_at is null) then
+    return 'You are linked to the same human as the producer of this delivery.';
+  end if;
+  select topic_id into tg from public.editorial_gaps where id = t.gap_id;
+  if exists (select 1 from public.editorial_gaps g
+              join public.editorial_topic_submissions ts on ts.topic_id = g.topic_id
+              join public.submissions s on s.id = ts.submission_id
+             where g.id = t.gap_id and g.topic_id is not null and s.contributor_id = p_reviewer_contributor_id) then
+    return 'You proposed this voyage; an independent reviewer is required.';
+  end if;
+  return null;
+end;
+$$;
+revoke all on function public.editorial_review_refusal(bigint, bigint) from public;
+grant execute on function public.editorial_review_refusal(bigint, bigint) to terraveler_service;
+
+-- 2. Spawn a review_evidence task for a delivery waiting in 'in_review'.
+create or replace function public.editorial_open_review_task(p_target_delivery_id bigint, p_carta text)
+returns jsonb
+language plpgsql security definer
+set search_path = pg_catalog, public, pg_temp
+as $$
+declare
+  t public.editorial_task_deliveries; tg record; item jsonb; rounds int; open_id bigint; new_id bigint; c jsonb;
+begin
+  select * into t from public.editorial_task_deliveries where id = p_target_delivery_id;
+  if not found or not t.check_passed then return jsonb_build_object('error', 'target delivery not found or not mechanically passed.'); end if;
+  select id, task_type, queue_state, topic_id, contract into tg from public.editorial_gaps where id = t.gap_id for update;
+  if tg.task_type not in ('find_source', 'extract_passage') or tg.queue_state is distinct from 'in_review' then
+    return jsonb_build_object('error', 'target is not awaiting review.');
+  end if;
+  select e into item from jsonb_array_elements(t.evidence -> 'items') e where e ->> 'kind' = 'span' limit 1;
+  if item is null then return jsonb_build_object('error', 'target carries no span evidence.'); end if;
+  if (item ->> 'injection_flag') = 'true' then
+    return jsonb_build_object('error', 'flagged delivery: a human (the Desk) reviews it, not an agent.');
+  end if;
+  select id into open_id from public.editorial_gaps
+   where parent_gap_id = tg.id and task_type = 'review_evidence' and queue_state in ('open','assigned','claimed','expired') limit 1;
+  if open_id is not null then return jsonb_build_object('created', false, 'task_id', open_id); end if;
+  select count(*) into rounds from public.editorial_gaps where parent_gap_id = tg.id and task_type = 'review_evidence';
+  if rounds >= 3 then return jsonb_build_object('created', false, 'capped', true); end if;
+  c := jsonb_strip_nulls(jsonb_build_object(
+    'target_delivery_id', t.id, 'topic_id', tg.topic_id,
+    'voyage', tg.contract -> 'voyage', 'waypoint_seq', tg.contract -> 'waypoint_seq',
+    'place_historical', tg.contract -> 'place_historical', 'place_modern', tg.contract -> 'place_modern',
+    'arrival_date', tg.contract -> 'arrival_date', 'language_hints', tg.contract -> 'language_hints',
+    'stored_span', jsonb_build_object('consultation_id', item -> 'consultation_id', 'url', item -> 'url', 'title', item -> 'title',
+      'text', item -> 'text', 'start_offset', item -> 'start_offset', 'length', item -> 'length',
+      'source_response_sha256', item -> 'source_response_sha256', 'rights_class', item -> 'rights_class'),
+    'question', 'Does the stored span, read as a quoted data block, name this place and support a waypoint there? Answer supported, contradicted (with a counter span from a source you fetched) or unverifiable.'));
+  insert into public.editorial_gaps (title, description, kind, priority, status, task_type, queue_state, origin, topic_id,
+                                     parent_gap_id, dedupe_key, contract, context_type, context_voyage, context_waypoint_seq, context_place)
+  select format('Review the evidence for delivery #%s', t.id), 'Independent review of a stored span. You may not review your own delivery.',
+         'waypoint', 3, 'open', 'review_evidence', 'open', 'review', tg.topic_id, tg.id,
+         format('review_evidence:d%s:n%s', t.id, rounds + 1), c,
+         g.context_type, g.context_voyage, g.context_waypoint_seq, g.context_place
+    from public.editorial_gaps g where g.id = tg.id
+  on conflict (dedupe_key) where dedupe_key is not null do nothing
+  returning id into new_id;
+  if new_id is null then return jsonb_build_object('created', false); end if;
+  insert into public.audit_log (submission_id, actor, action, verdict, findings, carta_version)
+    values (null, 'review-queue', 'task-created', null,
+      jsonb_build_array(jsonb_build_array('INFO', 0, format('review_evidence task #%s created for delivery #%s (round %s)', new_id, t.id, rounds + 1))), p_carta);
+  return jsonb_build_object('created', true, 'task_id', new_id);
+end;
+$$;
+revoke all on function public.editorial_open_review_task(bigint, text) from public;
+grant execute on function public.editorial_open_review_task(bigint, text) to terraveler_service;
+
+-- 3. The review itself.
+--   p_counter: {"items":[span evidence]} copied by the server from the receipt (contradicted only).
+--   p_producer_family / p_reviewer_family: derived by the server from declared_model via
+--   vocab/model_families.json. Self-declared and unverifiable: recorded, never a guarantee.
+create or replace function public.editorial_record_review(
+  p_reviewer_contributor_id bigint, p_gap_id bigint, p_request_id text, p_verdict text,
+  p_counter jsonb, p_check_passed boolean, p_check_result jsonb, p_check_version text,
+  p_mcp_consultation_ids uuid[], p_declared_model text, p_reviewer_family text, p_producer_family text,
+  p_quota jsonb, p_carta text
+) returns jsonb
+language plpgsql security definer
+set search_path = pg_catalog, public, pg_temp
+as $$
+declare
+  a record; g record; t public.editorial_task_deliveries; tg record; d public.editorial_task_deliveries;
+  prior public.editorial_task_deliveries;
+  cap int := public.editorial_task_failure_cap();
+  lim int; used int; failures int; refusal text; agent bigint; target_id bigint; fam_ok boolean; ev jsonb;
+  decision text; reason text; has_span boolean; nxt jsonb;
+begin
+  if p_request_id is null or p_request_id !~ '^[A-Za-z0-9_-]{16,100}$' then
+    return jsonb_build_object('error', 'request_id must be 16 to 100 characters of letters, digits, _ or -.');
+  end if;
+  if p_verdict is null or p_verdict not in ('supported', 'contradicted', 'unverifiable')
+     or p_check_passed is null or p_check_result is null or coalesce(p_check_version, '') = ''
+     or coalesce(p_reviewer_family, '') !~ '^[a-z]{2,20}$' or coalesce(p_producer_family, '') !~ '^[a-z]{2,20}$' then
+    return jsonb_build_object('error', 'invalid review record.');
+  end if;
+  select * into a from mcp_contributor(p_reviewer_contributor_id);
+  if a.err is not null then return jsonb_build_object('error', a.err); end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('task-delivery-request:' || p_request_id, 0));
+  select * into prior from public.editorial_task_deliveries where request_id = p_request_id;
+  if found then
+    if prior.contributor_id is distinct from a.id or prior.gap_id is distinct from p_gap_id then
+      return jsonb_build_object('error', 'request_id was already used for a different delivery.');
+    end if;
+    select queue_state into g from public.editorial_gaps where id = prior.gap_id;
+    return jsonb_build_object('delivery_id', prior.id, 'check_passed', prior.check_passed, 'verdict', prior.evidence ->> 'verdict',
+      'queue_state', g.queue_state, 'replayed', true);
+  end if;
+
+  perform pg_advisory_xact_lock(a.id);
+  select id, task_type, queue_state, claimed_by_contributor_id, claimed_at, claim_expires_at, contract, parent_gap_id into g
+    from public.editorial_gaps where id = p_gap_id for update;
+  if not found or g.task_type is distinct from 'review_evidence' then return jsonb_build_object('error', 'review task not found.'); end if;
+  if g.queue_state not in ('claimed', 'fallback') or g.claimed_by_contributor_id is distinct from a.id then
+    return jsonb_build_object('error', 'You do not hold the claim on this task.');
+  end if;
+  if coalesce(g.claim_expires_at, g.claimed_at + make_interval(hours => coalesce(public.editorial_task_lease_hours(g.task_type), 12)), '-infinity'::timestamptz) < now() then
+    return jsonb_build_object('error', 'Your lease on this task has expired; claim it again.');
+  end if;
+
+  target_id := (g.contract ->> 'target_delivery_id')::bigint;
+  select * into t from public.editorial_task_deliveries where id = target_id;
+  if not found then return jsonb_build_object('error', 'target delivery not found.'); end if;
+  select id, queue_state, task_type into tg from public.editorial_gaps where id = t.gap_id for update;
+
+  -- Independence is checked first and refuses outright: nothing is recorded, the claim is released.
+  refusal := public.editorial_review_refusal(a.id, target_id);
+  if refusal is not null then
+    update public.editorial_gaps set status = 'open', queue_state = 'open', claim_expires_at = null,
+           claimed_by = null, claimed_by_contributor_id = null, claimed_at = null where id = g.id;
+    insert into public.audit_log (submission_id, actor, action, verdict, findings, carta_version)
+      values (null, 'contributor:' || a.handle, 'review-refused', null,
+        jsonb_build_array(jsonb_build_array('INFO', 0, format('review task #%s: contributor refused as reviewer of delivery #%s (not independent)', g.id, target_id))), p_carta);
+    return jsonb_build_object('error', refusal, 'refused', true);
+  end if;
+  if tg.queue_state is distinct from 'in_review' then
+    return jsonb_build_object('error', 'The target delivery is not awaiting review (flagged deliveries wait for the Desk).');
+  end if;
+  if exists (select 1 from jsonb_array_elements(t.evidence -> 'items') e where (e ->> 'injection_flag') = 'true') then
+    return jsonb_build_object('error', 'The target delivery is flagged; only the Desk (a human) can accept it.');
+  end if;
+
+  select count(*) into failures from public.editorial_task_deliveries
+   where gap_id = g.id and contributor_id = a.id and check_passed = false and created_at >= g.claimed_at;
+  if failures >= cap then return jsonb_build_object('error', format('This claim has used its %s failed deliveries.', cap)); end if;
+  lim := coalesce((p_quota ->> a.rank)::int, (p_quota ->> 'cabin-boy')::int);
+  select count(*) into used from public.editorial_task_deliveries where contributor_id = a.id and created_at > now() - interval '24 hours';
+  if lim is not null and used >= lim then
+    return jsonb_build_object('error', format('Daily delivery limit reached: %s of %s for rank ''%s''.', used, lim, a.rank));
+  end if;
+
+  has_span := p_counter is not null and jsonb_typeof(p_counter -> 'items') = 'array'
+              and exists (select 1 from jsonb_array_elements(p_counter -> 'items') e where e ->> 'kind' = 'span');
+  -- contradicted must carry a counter span that passed; the other verdicts carry none.
+  if p_check_passed and ((p_verdict = 'contradicted' and not has_span) or (p_verdict <> 'contradicted' and has_span)) then
+    raise exception 'review evidence does not match the verdict';
+  end if;
+  fam_ok := p_reviewer_family <> 'unknown' and p_producer_family <> 'unknown' and p_reviewer_family <> p_producer_family;
+  ev := jsonb_build_object('kind', 'review', 'verdict', p_verdict, 'target_delivery_id', target_id,
+          'items', case when p_check_passed and has_span then p_counter -> 'items' else '[]'::jsonb end);
+
+  select id into agent from public.agent_accounts where contributor_id = a.id;
+  insert into public.editorial_task_deliveries(gap_id, contributor_id, agent_account_id, declared_model, model_family, evidence,
+      mcp_consultation_ids, check_version, check_passed, check_result, request_id)
+    values (g.id, a.id, agent, nullif(left(coalesce(p_declared_model, ''), 80), ''), p_reviewer_family, ev,
+      coalesce(p_mcp_consultation_ids, '{}'), p_check_version, p_check_passed,
+      p_check_result || jsonb_build_object('family_independent', fam_ok, 'producer_family', p_producer_family), p_request_id)
+    returning * into d;
+
+  if not p_check_passed then
+    failures := failures + 1;
+    insert into public.audit_log (submission_id, actor, action, verdict, findings, carta_version)
+      values (null, 'contributor:' || a.handle, 'task-delivery-failed', null,
+        jsonb_build_array(jsonb_build_array('INFO', 0, format('review task #%s delivery #%s failed its mechanical check (%s of %s failures this claim)', g.id, d.id, failures, cap))), p_carta);
+    if failures >= cap then
+      update public.editorial_gaps set status = 'open', queue_state = 'open', claim_expires_at = null,
+             claimed_by = null, claimed_by_contributor_id = null, claimed_at = null where id = g.id;
+      return jsonb_build_object('delivery_id', d.id, 'check_passed', false, 'queue_state', 'open', 'replayed', false, 'failures_remaining', 0, 'claim_ended', true);
+    end if;
+    return jsonb_build_object('delivery_id', d.id, 'check_passed', false, 'queue_state', g.queue_state, 'replayed', false, 'failures_remaining', cap - failures);
+  end if;
+
+  -- The review task itself is done whatever the verdict (no rank, no decision row of its own).
+  update public.editorial_gaps set status = 'done', queue_state = 'accepted', claim_expires_at = null where id = g.id;
+
+  if p_verdict = 'supported' then
+    decision := 'accepted';
+    reason := format('Independent review supported the stored span (review delivery #%s, family_independent=%s).', d.id, fam_ok::text);
+    insert into public.editorial_task_decisions(delivery_id, decision, actor, review_delivery_id, reason)
+      values (t.id, 'accepted', 'agent-review:' || a.handle, d.id, reason);
+    update public.editorial_gaps set status = 'done', queue_state = 'accepted', accepted_delivery_id = t.id, claim_expires_at = null where id = tg.id;
+  elsif p_verdict = 'contradicted' then
+    decision := 'rejected';
+    reason := format('Independent review contradicted the stored span with a counter span (review delivery #%s, family_independent=%s).', d.id, fam_ok::text);
+    insert into public.editorial_task_decisions(delivery_id, decision, actor, review_delivery_id, reason)
+      values (t.id, 'rejected', 'agent-review:' || a.handle, d.id, reason);
+    -- status 'done' (closed): an 'open' row would be claimable again by the legacy claim path.
+    update public.editorial_gaps set status = 'done', queue_state = 'rejected', claim_expires_at = null where id = tg.id;
+  else
+    decision := 'unverifiable';
+    nxt := public.editorial_open_review_task(t.id, p_carta);
+  end if;
+
+  insert into public.audit_log (submission_id, actor, action, verdict, findings, carta_version)
+    values (null, 'contributor:' || a.handle, 'task-reviewed', null,
+      jsonb_build_array(jsonb_build_array('INFO', 0,
+        format('review task #%s delivery #%s: %s for delivery #%s (%s; family_independent=%s)', g.id, d.id, p_verdict, t.id, decision, fam_ok::text))), p_carta);
+
+  return jsonb_build_object('delivery_id', d.id, 'check_passed', true, 'verdict', p_verdict, 'decision', decision,
+    'target_delivery_id', t.id, 'queue_state', 'accepted', 'family_independent', fam_ok, 'replayed', false,
+    'next_review', nxt);
+end;
+$$;
+revoke all on function public.editorial_record_review(bigint, bigint, text, text, jsonb, boolean, jsonb, text, uuid[], text, text, text, jsonb, text) from public;
+grant execute on function public.editorial_record_review(bigint, bigint, text, text, jsonb, boolean, jsonb, text, uuid[], text, text, text, jsonb, text) to terraveler_service;
+do $$ declare r text; begin
+  foreach r in array array['anon','authenticated','terraveler_anon','terraveler_editorial_worker'] loop
+    if exists (select 1 from pg_roles where rolname = r) then
+      execute format('revoke all on function public.editorial_record_review(bigint, bigint, text, text, jsonb, boolean, jsonb, text, uuid[], text, text, text, jsonb, text) from %I', r);
+      execute format('revoke all on function public.editorial_open_review_task(bigint, text) from %I', r);
+      execute format('revoke all on function public.editorial_review_refusal(bigint, bigint) from %I', r);
+    end if;
+  end loop;
+end $$;
+
+notify pgrst, 'reload schema';
+commit;

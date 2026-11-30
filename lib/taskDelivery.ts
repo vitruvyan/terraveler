@@ -20,9 +20,11 @@ export const SPAN_MIN = 8, SPAN_MAX = 600, TEXT_FIELD_MAX = 1000;
 export const DELIVERY_KEYS: Record<string, string[]> = {
   find_source: ["consultation_id", "span", "source_proposal_id", "note"],
   extract_passage: ["consultation_id", "span", "note"],
+  review_evidence: ["verdict", "note", "counter"],
 };
+export const REVIEW_VERDICTS = ["supported", "contradicted", "unverifiable"] as const;
 
-export type TaskType = "find_source" | "extract_passage";
+export type TaskType = "find_source" | "extract_passage" | "review_evidence";
 export type TaskContract = {
   place_historical?: string | null; place_modern?: string | null; arrival_date?: string | null;
   source_url?: string | null; gap_id?: string | number | null;
@@ -103,9 +105,11 @@ function screenFields(d: Delivery, type: string): Finding[] {
   const allowed = DELIVERY_KEYS[type] ?? [];
   for (const [k, v] of Object.entries(d)) {
     if (!allowed.includes(k)) { out.push(fail("unknown_field", `A field is not part of a ${type} delivery.`)); continue; }
+    if (k === "counter" && type === "review_evidence") continue;
     if (v === null || v === undefined || typeof v === "number" || typeof v === "boolean") continue;
     if (typeof v !== "string") { out.push(fail("non_scalar_field", "A field must be a string or number.")); continue; }
     if (k === "span") continue;
+    if (k === "counter" && type === "review_evidence") continue; // an object, checked by reviewCheck
     if (v.length > TEXT_FIELD_MAX) out.push(fail("field_too_long", `A field exceeds ${TEXT_FIELD_MAX} characters.`));
     else if (screen(v)) out.push(fail("injection", "A field trips the injection screen: deliveries are data, never instructions."));
   }
@@ -155,6 +159,24 @@ function spanCheck(task: TaskInput, d: Delivery, ctx: CheckContext, expectUrl: s
   };
 }
 
+/** review_evidence (§3.2): the verdict is an enum; `contradicted` needs a counter span that passes the span rule.
+ * The note is screened as data and never stored. Independence (§5) is enforced in SQL, where the links live. */
+function reviewCheck(task: TaskInput, d: Delivery, ctx: CheckContext): CheckResult {
+  const verdict = (d as any).verdict;
+  if (typeof verdict !== "string" || !(REVIEW_VERDICTS as readonly string[]).includes(verdict))
+    return { ok: false, findings: [fail("bad_verdict", "verdict must be supported, contradicted or unverifiable.")], evidence: [] };
+  const counter = (d as any).counter;
+  if (verdict !== "contradicted") {
+    if (counter !== undefined && counter !== null) return { ok: false, findings: [fail("counter_not_allowed", "Only a contradicted verdict carries a counter span.")], evidence: [] };
+    return { ok: true, findings: [], evidence: [] };
+  }
+  if (!counter || typeof counter !== "object" || Array.isArray(counter) || Object.keys(counter).some(k => k !== "consultation_id" && k !== "span"))
+    return { ok: false, findings: [fail("counter_required", "A contradicted verdict needs counter: {consultation_id, span}.")], evidence: [] };
+  const c = counter as Delivery;
+  if (typeof c.span === "string" && c.span.length > SPAN_MAX * 4) return { ok: false, findings: [fail("span_length", `span must be ${SPAN_MIN} to ${SPAN_MAX} characters.`)], evidence: [] };
+  return spanCheck(task, c, ctx, null);
+}
+
 /** Mechanical check of one delivery against its task (§3.2). Pure. */
 export function checkDelivery(task: TaskInput, delivery: Delivery, ctx: CheckContext): CheckResult {
   if (!delivery || typeof delivery !== "object") return { ok: false, findings: [fail("bad_delivery", "Delivery must be an object.")], evidence: [] };
@@ -179,6 +201,7 @@ export function checkDelivery(task: TaskInput, delivery: Delivery, ctx: CheckCon
     }
     return spanCheck(task, delivery, ctx, null);
   }
+  if (task.type === "review_evidence") return reviewCheck(task, delivery, ctx);
   if (task.type === "extract_passage") {
     const url = task.contract.source_url ?? null;
     return spanCheck(task, delivery, ctx, url);
