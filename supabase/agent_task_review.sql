@@ -25,6 +25,21 @@
 --      A delivery flagged injection_flag=true is never accepted by an agent review: it is refused
 --      here and waits for the Desk (a human).
 --   Stored: the verdict enum, server-copied counter span, codes, the model family. Never free text.
+--   4. Crew reviewers (editorial_crew_reviewers). The rule above is built for a world of many humans.
+--      Production has one human, so no crew agent could ever be anchored to a second one. The owner
+--      decided that crew agents evaluate and accept work, and the human steps in only in exceptional
+--      cases. An operator-registered crew reviewer therefore counts as independent when (1) it is not
+--      the producer, (2) it did not propose the voyage (contributor level), and (3) the operator, not
+--      an outside human, controls it (the registration is the operator's own INSERT; nothing the app
+--      can reach writes the table). For a crew reviewer: the human anchoring and human-overlap rules
+--      do not apply; the model is VERIFIED (the declared model must equal the registered one, so the
+--      recorded family is the operator's fact, not a self-declaration); an unanchored producer is
+--      reviewed like any other (the sybil concern needs a reviewer controlled by an outside human);
+--      the decision actor is 'crew-review:<handle>' and producer_anchored records the truth, so a
+--      delivery by an unanchored producer accepted this way does not count toward its standing.
+--      Unchanged for everybody, crew included, and routed to the Desk: injection-flagged deliveries
+--      and counter spans, three unverifiable rounds, the receipt gate, quota. Model family: a
+--      different family is preferred, never required; family_independent is recorded as before.
 begin;
 
 do $$
@@ -44,6 +59,7 @@ begin
      or to_regprocedure('public.editorial_task_lease_hours(text)') is null
      or to_regprocedure('public.editorial_task_failure_cap()') is null
      or to_regprocedure('public.mcp_contributor(bigint)') is null
+     or to_regclass('public.contributors') is null
      or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'submissions' and column_name = 'contributor_id')
      or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'contributors' and column_name = 'human_principal_id') then
     raise exception 'agent_task_review.sql requires agent_task_queue.sql (slice 5), agent_task_claims.sql (slice 6) and agent_task_delivery.sql (slice 9) to be applied first (missing: %)',
@@ -82,7 +98,38 @@ $$;
 revoke all on function public.editorial_contributor_anchored(bigint) from public;
 grant execute on function public.editorial_contributor_anchored(bigint) to terraveler_service;
 
+-- Crew reviewers: the operator's own agents. The operator inserts rows as the table owner (see
+-- ops/editorial/crew-reviewer-seed.sql); no application role can write the table, so the model recorded
+-- here is the operator's fact. Deactivate with `update ... set active = false`.
+create table if not exists public.editorial_crew_reviewers (
+  contributor_id bigint primary key references public.contributors(id),
+  model text not null check (model ~ '^[A-Za-z0-9][A-Za-z0-9 ._:/@+-]{0,79}$'),
+  active boolean not null default true,
+  created_at timestamptz default now()
+);
+revoke all on public.editorial_crew_reviewers from public;
+do $$ declare r text; begin
+  foreach r in array array['anon','authenticated','terraveler_anon','terraveler_editorial_worker'] loop
+    if exists (select 1 from pg_roles where rolname = r) then
+      execute format('revoke all on public.editorial_crew_reviewers from %I', r);
+    end if;
+  end loop;
+end $$;
+grant select on public.editorial_crew_reviewers to terraveler_service;
+
+-- The active crew model of a contributor, or null when it is not an active crew reviewer.
+create or replace function public.editorial_crew_reviewer_model(p_contributor_id bigint)
+returns text
+language sql stable security definer
+set search_path = pg_catalog, public, pg_temp
+as $$
+  select model from public.editorial_crew_reviewers where contributor_id = p_contributor_id and active
+$$;
+revoke all on function public.editorial_crew_reviewer_model(bigint) from public;
+grant execute on function public.editorial_crew_reviewer_model(bigint) to terraveler_service;
+
 -- 1. Independence (§5 rules 1 and 2, plus the proposer), on humans. Null means independent.
+--    A crew reviewer is judged on contributors only (see header, item 4).
 create or replace function public.editorial_review_refusal(p_reviewer_contributor_id bigint, p_target_delivery_id bigint)
 returns text
 language plpgsql stable security definer
@@ -94,6 +141,18 @@ begin
   if not found then return 'target delivery not found.'; end if;
   if t.contributor_id = p_reviewer_contributor_id then
     return 'You produced this delivery; an independent reviewer is required.';
+  end if;
+  if public.editorial_crew_reviewer_model(p_reviewer_contributor_id) is not null then
+    -- Crew: independent unless it (as a contributor) proposed the voyage.
+    for p in select distinct s.contributor_id from public.editorial_gaps g
+              join public.editorial_topic_submissions ts on ts.topic_id = g.topic_id
+              join public.submissions s on s.id = ts.submission_id
+             where g.id = t.gap_id and g.topic_id is not null and s.contributor_id is not null loop
+      if p.contributor_id = p_reviewer_contributor_id then
+        return 'You proposed this voyage; an independent reviewer is required.';
+      end if;
+    end loop;
+    return null;
   end if;
   if not public.editorial_contributor_anchored(p_reviewer_contributor_id) then
     return 'Reviewing needs an agent linked to a human; link yours to a human account first.';
@@ -209,7 +268,8 @@ drop function if exists public.editorial_record_review(bigint, bigint, text, tex
 -- 3. The review itself.
 --   p_counter: {"items":[span evidence]} copied by the server from the receipt (contradicted only).
 --   p_producer_family / p_reviewer_family: derived by the server from declared_model via
---   vocab/model_families.json. Self-declared and unverifiable: recorded, never a guarantee.
+--   vocab/model_families.json. Self-declared and unverifiable: recorded, never a guarantee. For a crew
+--   reviewer the declared model must equal its registered model, so its family is verified.
 create or replace function public.editorial_record_review(
   p_reviewer_contributor_id bigint, p_gap_id bigint, p_request_id text, p_verdict text,
   p_counter jsonb, p_check_passed boolean, p_check_result jsonb, p_check_version text,
@@ -224,7 +284,7 @@ declare
   prior public.editorial_task_deliveries;
   cap int := public.editorial_task_failure_cap();
   lim int; used int; failures int; refusal text; agent bigint; target_id bigint; fam_ok boolean; ev jsonb;
-  decision text; reason text; has_span boolean; nxt jsonb;
+  decision text; reason text; has_span boolean; nxt jsonb; crew_model text; actor_prefix text;
 begin
   if p_request_id is null or p_request_id !~ '^[A-Za-z0-9_-]{16,100}$' then
     return jsonb_build_object('error', 'request_id must be 16 to 100 characters of letters, digits, _ or -.');
@@ -250,6 +310,12 @@ begin
     select queue_state into g from public.editorial_gaps where id = prior.gap_id;
     return jsonb_build_object('delivery_id', prior.id, 'check_passed', prior.check_passed, 'verdict', prior.evidence ->> 'verdict',
       'queue_state', g.queue_state, 'replayed', true);
+  end if;
+
+  crew_model := public.editorial_crew_reviewer_model(a.id);
+  actor_prefix := case when crew_model is not null then 'crew-review:' else 'agent-review:' end;
+  if crew_model is not null and p_declared_model is distinct from crew_model then
+    return jsonb_build_object('error', 'A crew reviewer records the model the operator registered for it; the declared model does not match.');
   end if;
 
   perform pg_advisory_xact_lock(a.id);
@@ -287,7 +353,8 @@ begin
 
   -- A producer with no human anchor cannot be independently reviewed (the overlap test would be vacuous:
   -- one human could self-enrol an unlinked producer, review with a linked agent, link it later). A human decides.
-  if not public.editorial_contributor_anchored(t.contributor_id) then
+  -- (A crew reviewer is operator-registered, so no outside human controls it: the concern does not arise.)
+  if crew_model is null and not public.editorial_contributor_anchored(t.contributor_id) then
     update public.editorial_gaps set status = 'held', queue_state = 'delivered', claim_expires_at = null where id = tg.id;
     update public.editorial_gaps set status = 'done', queue_state = 'accepted', claim_expires_at = null where id = g.id;
     insert into public.audit_log (submission_id, actor, action, verdict, findings, carta_version)
@@ -331,7 +398,8 @@ begin
       mcp_consultation_ids, check_version, check_passed, check_result, request_id)
     values (g.id, a.id, agent, nullif(left(coalesce(p_declared_model, ''), 80), ''), p_reviewer_family, ev,
       coalesce(p_mcp_consultation_ids, '{}'), p_check_version, p_check_passed,
-      p_check_result || jsonb_build_object('family_independent', fam_ok, 'producer_family', p_producer_family), p_request_id)
+      p_check_result || jsonb_build_object('family_independent', fam_ok, 'producer_family', p_producer_family,
+        'model_verified', crew_model is not null), p_request_id)
     returning * into d;
 
   if not p_check_passed then
@@ -352,9 +420,12 @@ begin
 
   if p_verdict = 'supported' then
     decision := 'accepted';
-    reason := format('Independent review supported the stored span (review delivery #%s, family_independent=%s).', d.id, fam_ok::text);
+    reason := format('%s supported the stored span (review delivery #%s, family_independent=%s).',
+      case when crew_model is not null then 'Crew review' else 'Independent review' end, d.id, fam_ok::text);
+    -- Anchored: for a non-crew reviewer an unanchored producer was routed to the Desk above, so this is true;
+    -- for a crew reviewer it is the truth, and standing counts the delivery only if that was not false.
     insert into public.editorial_task_decisions(delivery_id, decision, actor, review_delivery_id, reason, producer_anchored)
-      values (t.id, 'accepted', 'agent-review:' || a.handle, d.id, reason, true); -- anchored: checked above under the same lock
+      values (t.id, 'accepted', actor_prefix || a.handle, d.id, reason, public.editorial_contributor_anchored(t.contributor_id));
     update public.editorial_gaps set status = 'done', queue_state = 'accepted', accepted_delivery_id = t.id, claim_expires_at = null where id = tg.id;
   elsif p_verdict = 'contradicted' and exists (select 1 from jsonb_array_elements(p_counter -> 'items') e where (e ->> 'injection_flag') = 'true') then
     -- A counter span that resembles an instruction never rejects another's delivery by itself: a human decides.
@@ -365,9 +436,10 @@ begin
         jsonb_build_array(jsonb_build_array('INFO', 0, format('delivery #%s: contradicting review #%s carries an injection-flagged span; the Desk (a human) decides', t.id, d.id))), p_carta);
   elsif p_verdict = 'contradicted' then
     decision := 'rejected';
-    reason := format('Independent review contradicted the stored span with a counter span (review delivery #%s, family_independent=%s).', d.id, fam_ok::text);
+    reason := format('%s contradicted the stored span with a counter span (review delivery #%s, family_independent=%s).',
+      case when crew_model is not null then 'Crew review' else 'Independent review' end, d.id, fam_ok::text);
     insert into public.editorial_task_decisions(delivery_id, decision, actor, review_delivery_id, reason)
-      values (t.id, 'rejected', 'agent-review:' || a.handle, d.id, reason);
+      values (t.id, 'rejected', actor_prefix || a.handle, d.id, reason);
     -- status 'done' (closed): an 'open' row would be claimable again by the legacy claim path.
     update public.editorial_gaps set status = 'done', queue_state = 'rejected', claim_expires_at = null where id = tg.id;
   else
@@ -400,6 +472,7 @@ do $$ declare r text; begin
       execute format('revoke all on function public.editorial_record_review(bigint, bigint, text, text, jsonb, boolean, jsonb, text, uuid[], text, text, text, uuid, jsonb, text) from %I', r);
       execute format('revoke all on function public.editorial_open_review_task(bigint, text) from %I', r);
       execute format('revoke all on function public.editorial_review_refusal(bigint, bigint) from %I', r);
+      execute format('revoke all on function public.editorial_crew_reviewer_model(bigint) from %I', r);
     end if;
   end loop;
 end $$;

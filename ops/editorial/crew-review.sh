@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+#
+# Operator-run (cron) crew reviewer (docs/AGENT_TASK_QUEUE.md section 5). It claims open
+# review_evidence tasks as the registered crew reviewer, fetches each stored span's source itself,
+# makes ONE model call per located span and records the review. No new long-running process.
+# Needs supabase/agent_task_review.sql applied and ops/editorial/crew-reviewer-seed.sql run.
+# Does nothing unless CREW_REVIEW_ENABLED=1.
+#
+#   23 * * * * set -a; . $HOME/.terraveler-data.env; set +a; $HOME/terraveler/ops/editorial/crew-review.sh >> $HOME/crew-review.log 2>&1
+#
+# The env file (root-only, mode 600) must define the variables below; `set -a` exports them.
+# Cron has a minimal PATH: set TASK_NODE_BIN_DIR to the directory holding npx, or this fails loudly.
+# Environment: CREW_REVIEW_ENABLED=1, TASK_QUEUE_ENABLED=1, TASK_QUEUE_DELIVERY_ENABLED=1,
+#              POSTGREST_URL, POSTGREST_SERVICE_KEY, OPENAI_API_KEY,
+#              EDITORIAL_MCP_RECEIPTS_ENABLED=1, ITEM_RECEIPTS_ENABLED=1,
+#              CREW_REVIEWER_HANDLE (default terraveler-reviewer), CREW_REVIEW_LIMIT (default 5),
+#              CREW_REVIEW_TRACE_DIR (optional, Motus traces as JSONL).
+# The reviewer's model is NOT configurable here: it is the editorial_crew_reviewers row.
+set -euo pipefail
+[ "${CREW_REVIEW_ENABLED:-}" = "1" ] || { echo "crew review disabled"; exit 0; }
+: "${POSTGREST_URL:?}" "${POSTGREST_SERVICE_KEY:?}" "${OPENAI_API_KEY:?}"
+[ -z "${TASK_NODE_BIN_DIR:-}" ] || PATH="$TASK_NODE_BIN_DIR:$PATH"
+command -v npx >/dev/null || { echo "crew review: npx not found; set TASK_NODE_BIN_DIR" >&2; exit 1; }
+cd "$(dirname "$0")/../.."
+npx tsx scripts/crew_review.ts --limit "${CREW_REVIEW_LIMIT:-5}"

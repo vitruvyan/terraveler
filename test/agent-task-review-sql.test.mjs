@@ -354,3 +354,211 @@ test('URL comparison is normalised (case, trailing slash) and fails closed; the 
   assert.equal(await scalar(db, "select count(*)::int from pg_proc where proname='editorial_record_review'"), 1);
  } finally { await db.close(); }
 });
+
+// ---------------------------------------------------------------- crew reviewers
+// Contributor 9 'crew' is operator-registered (model gpt-5.5) and unanchored; producer 7 'gus' is unanchored too.
+async function withCrew(opts = {}, who = 9, model = 'gpt-5.5') {
+ const db = await setup();
+ await db.exec(`insert into contributors(handle) values('crew'); insert into agent_accounts(public_id,contributor_id) values('ag_9',9);`);
+ await db.query('insert into editorial_crew_reviewers(contributor_id,model) values($1,$2)', [who, model]);
+ await seed(db, opts);
+ return db;
+}
+const crewRv = (db, task, verdict, o = {}) => rv(db, 9, task, verdict, { model: 'gpt-5.5', rf: 'openai', pf: 'openai', ...o });
+
+test('crew table: owner-written, service read-only, model pattern, helper returns the active model or null', async () => {
+ const db = await setup();
+ try {
+  await db.exec("insert into contributors(handle) values('crew')");
+  const priv = (role, p) => scalar(db, `select has_table_privilege('${role}','editorial_crew_reviewers','${p}')`);
+  assert.equal(await priv('terraveler_service', 'select'), true);
+  for (const p of ['insert', 'update', 'delete']) assert.equal(await priv('terraveler_service', p), false, p);
+  for (const role of ['anon', 'authenticated', 'terraveler_anon', 'terraveler_editorial_worker', 'visitor']) assert.equal(await priv(role, 'select'), false, role);
+  await assert.rejects(db.query("insert into editorial_crew_reviewers(contributor_id,model) values(9,'bad model; drop')"), /check/);
+  await assert.rejects(db.query("insert into editorial_crew_reviewers(contributor_id,model) values(999,'gpt-5.5')"), /foreign key|violates/);
+  assert.equal(await scalar(db, 'select editorial_crew_reviewer_model(9)'), null);
+  await db.exec("insert into editorial_crew_reviewers(contributor_id,model) values(9,'gpt-5.5')");
+  assert.equal(await scalar(db, 'select editorial_crew_reviewer_model(9)'), 'gpt-5.5');
+  await db.exec('update editorial_crew_reviewers set active=false where contributor_id=9');
+  assert.equal(await scalar(db, 'select editorial_crew_reviewer_model(9)'), null);
+  const fn = (await db.query("select prosecdef, has_function_privilege('visitor',oid,'execute') pub, has_function_privilege('terraveler_service',oid,'execute') svc from pg_proc where proname='editorial_crew_reviewer_model'")).rows[0];
+  assert.deepEqual(fn, { prosecdef: true, pub: false, svc: true });
+ } finally { await db.close(); }
+});
+
+test('crew independence: refused as producer or proposer only; no anchor, no human overlap rule', async () => {
+ // not the producer
+ let db = await withCrew({ producer: 9 });
+ try { assert.match(await scalar(db, 'select editorial_review_refusal(9,1)'), /produced this delivery/); } finally { await db.close(); }
+ // not the proposer (contributor level): eve proposed the voyage and is registered as crew
+ db = await withCrew({}, 5);
+ try {
+  assert.match(await scalar(db, 'select editorial_review_refusal(5,1)'), /proposed this voyage/);
+  const o = await open(db);
+  await assert.rejects(claim(db, 5, o.task_id), /review claim refused/);
+ } finally { await db.close(); }
+ // an unanchored crew reviewer is independent, even of an unanchored producer; the same human as the producer does not matter
+ db = await withCrew({ producer: 7 });
+ try { assert.equal(await scalar(db, 'select editorial_review_refusal(9,1)'), null); } finally { await db.close(); }
+ db = await withCrew({ producer: 1 }, 2); // bot is linked to human 10, like the producer anna
+ try { assert.equal(await scalar(db, 'select editorial_review_refusal(2,1)'), null); } finally { await db.close(); }
+ // a deactivated crew reviewer is judged by the human rules again
+ db = await withCrew({ producer: 7 });
+ try {
+  await db.exec('update editorial_crew_reviewers set active=false');
+  assert.match(await scalar(db, 'select editorial_review_refusal(9,1)'), /linked to a human/);
+ } finally { await db.close(); }
+ // non-crew reviewers keep the human rules
+ db = await withCrew({ producer: 1 });
+ try {
+  assert.match(await scalar(db, 'select editorial_review_refusal(7,1)'), /linked to a human/);
+  assert.match(await scalar(db, 'select editorial_review_refusal(2,1)'), /same human/);
+ } finally { await db.close(); }
+});
+
+test('crew accepts the work of an unanchored producer: crew-review actor, verified model, producer_anchored recorded as false', async () => {
+ const db = await withCrew({ producer: 7 });
+ try {
+  const task = await claimed(db, 9);
+  const r = await crewRv(db, task, 'supported');
+  assert.equal(r.decision, 'accepted', JSON.stringify(r)); assert.equal(r.routed_to_desk, undefined);
+  const d = (await db.query('select decision,actor,producer_anchored,reason from editorial_task_decisions')).rows;
+  assert.equal(d.length, 1); assert.equal(d[0].decision, 'accepted'); assert.equal(d[0].actor, 'crew-review:crew'); assert.equal(d[0].producer_anchored, false);
+  assert.match(d[0].reason, /^Crew review supported/);
+  assert.deepEqual(await gap(db, 1).then(g => [g.status, g.queue_state, g.accepted_delivery_id]), ['done', 'accepted', 1]);
+  const dv = (await db.query('select declared_model,model_family,check_result from editorial_task_deliveries where contributor_id=9')).rows[0];
+  assert.deepEqual([dv.declared_model, dv.model_family, dv.check_result.model_verified, dv.check_result.family_independent], ['gpt-5.5', 'openai', true, false]); // producer was gpt-5: same family, recorded not refused
+ } finally { await db.close(); }
+});
+
+test('crew accepting an ANCHORED producer records producer_anchored true; a different family is family_independent', async () => {
+ const db = await withCrew({ producer: 1 });
+ try {
+  const task = await claimed(db, 9);
+  const r = await crewRv(db, task, 'supported', { pf: 'anthropic' });
+  assert.equal(r.decision, 'accepted'); assert.equal(r.family_independent, true);
+  assert.equal(await scalar(db, 'select producer_anchored from editorial_task_decisions'), true);
+  assert.equal(await scalar(db, 'select actor from editorial_task_decisions'), 'crew-review:crew');
+ } finally { await db.close(); }
+});
+
+test('crew contradicted rejects with the crew actor and reason', async () => {
+ const db = await withCrew({ producer: 7 });
+ try {
+  const task = await claimed(db, 9);
+  const r = await crewRv(db, task, 'contradicted', { counter: COUNTER });
+  assert.equal(r.decision, 'rejected', JSON.stringify(r));
+  const d = (await db.query('select actor,reason from editorial_task_decisions')).rows[0];
+  assert.equal(d.actor, 'crew-review:crew'); assert.match(d.reason, /^Crew review contradicted/);
+ } finally { await db.close(); }
+});
+
+test('crew: the declared model must be the registered one; anything else records nothing', async () => {
+ const db = await withCrew({ producer: 7 });
+ try {
+  const task = await claimed(db, 9);
+  for (const model of ['claude-x', 'gpt-5', 'GPT-5.5', null, '']) {
+   const r = await crewRv(db, task, 'supported', { model });
+   assert.match(String(r.error), /registered|match/, String(model));
+  }
+  assert.deepEqual(await decisions(db), []);
+  assert.equal(await scalar(db, 'select count(*)::int from editorial_task_deliveries'), 1); // the producer's only
+  assert.equal((await gap(db, task)).queue_state, 'claimed');                                  // the claim is untouched
+  assert.equal((await crewRv(db, task, 'supported')).decision, 'accepted');
+ } finally { await db.close(); }
+});
+
+test('crew: the Desk still decides flagged deliveries, flagged counters, three unverifiable rounds, and the receipt gate and quota still apply', async () => {
+ // injection-flagged delivery
+ let db = await withCrew({ producer: 7, evidence: { items: [item(true)] }, state: 'delivered' });
+ try {
+  assert.match((await open(db)).error, /flagged|not awaiting/);
+  await db.exec("update editorial_gaps set queue_state='in_review' where id=1");
+  await db.exec(`insert into editorial_gaps(title,kind,task_type,contract,queue_state,origin,status,claimed_by,claimed_by_contributor_id,claimed_at,parent_gap_id)
+    values('r','waypoint','review_evidence','{"target_delivery_id":1}','claimed','review','claimed','crew',9,now(),1)`);
+  assert.match((await crewRv(db, 2, 'supported')).error, /flagged/);
+  assert.deepEqual(await decisions(db), []);
+ } finally { await db.close(); }
+ // flagged counter span
+ db = await withCrew({ producer: 7 });
+ try {
+  const task = await claimed(db, 9);
+  const flagged = { items: [{ ...COUNTER.items[0], injection_flag: true }] };
+  const r = await crewRv(db, task, 'contradicted', { counter: flagged });
+  assert.equal(r.decision, 'desk');
+  assert.deepEqual(await decisions(db), []);
+  assert.deepEqual(await gap(db, 1).then(g => [g.status, g.queue_state]), ['held', 'delivered']);
+ } finally { await db.close(); }
+ // three unverifiable rounds
+ db = await withCrew({ producer: 7 });
+ try {
+  let task = await claimed(db, 9);
+  for (let round = 1; round <= 3; round++) {
+   const r = await crewRv(db, task, 'unverifiable');
+   assert.equal(r.decision, 'unverifiable');
+   if (round < 3) task = r.next_review.task_id, assert.ok((await claim(db, 9, task)).claimed);
+  }
+  assert.deepEqual(await gap(db, 1).then(g => [g.status, g.queue_state]), ['held', 'delivered']);
+  assert.equal(await scalar(db, "select count(*)::int from audit_log where action='review-needs-desk'"), 1);
+ } finally { await db.close(); }
+ // receipt gate: supported and contradicted need the reviewer's own receipt
+ db = await withCrew({ producer: 7 });
+ try {
+  const task = await claimed(db, 9);
+  assert.match((await crewRv(db, task, 'supported', { src: null })).error, /fetch_source_text/);
+  assert.match((await crewRv(db, task, 'supported', { src: await receipt(db, 4) })).error, /fetch_source_text/); // someone else's receipt
+  assert.deepEqual(await decisions(db), []);
+ } finally { await db.close(); }
+ // quota
+ db = await withCrew({ producer: 7 });
+ try {
+  const task = await claimed(db, 9);
+  const r = await rv(db, 9, task, 'unverifiable', { model: 'gpt-5.5', rf: 'openai', pf: 'openai' });
+  assert.ok(r.check_passed);
+  const task2 = r.next_review.task_id; assert.ok((await claim(db, 9, task2)).claimed);
+  const tight = await db.query('select editorial_record_review($1,$2,$3,$4,$5::jsonb,$6,$7::jsonb,$8,$9::uuid[],$10,$11,$12,$13::uuid,$14::jsonb,$15) as r',
+   [9, task2, rid(), 'unverifiable', null, true, JSON.stringify({ findings: [] }), 'taskReview/1', [], 'gpt-5.5', 'openai', 'openai', null, JSON.stringify({ 'cabin-boy': 1 }), CARTA]);
+  assert.match(tight.rows[0].r.error, /Daily delivery limit/);
+ } finally { await db.close(); }
+});
+
+test('a NON-crew reviewer still routes an unanchored producer to the Desk, and declares any model it likes', async () => {
+ const db = await withCrew({ producer: 7 });
+ try {
+  const task = await claimed(db, 4);
+  const r = await rv(db, 4, task, 'supported', { model: 'whatever-model' });
+  assert.equal(r.routed_to_desk, true); assert.deepEqual(await decisions(db), []);
+ } finally { await db.close(); }
+ const db2 = await withCrew({ producer: 1 });
+ try {
+  const task = await claimed(db2, 4);
+  const r = await rv(db2, 4, task, 'supported', { model: 'whatever-model' });
+  assert.equal(r.decision, 'accepted');
+  assert.equal(await scalar(db2, 'select actor from editorial_task_decisions'), 'agent-review:dee');
+ } finally { await db2.close(); }
+});
+
+test('re-applying the file keeps the crew registrations', async () => {
+ const db = await withCrew({ producer: 7 });
+ try {
+  await db.exec(review);
+  assert.equal(await scalar(db, 'select editorial_crew_reviewer_model(9)'), 'gpt-5.5');
+  assert.equal(await scalar(db, 'select count(*)::int from editorial_crew_reviewers'), 1);
+ } finally { await db.close(); }
+});
+
+test('the seed script is re-runnable and registers gpt-5.5 for terraveler-reviewer, unanchored', async () => {
+ const seedSql = await readFile(new URL('../ops/editorial/crew-reviewer-seed.sql', import.meta.url), 'utf8');
+ const db = await setup();
+ try {
+  // columns the real database has (human_flag.sql, agent_identity.sql) and this file's minimal schema omits
+  await db.exec("alter table contributors add column human_sponsor text; alter table agent_accounts add column enrollment text default 'self', add column status text default 'active'");
+  await db.exec(seedSql); await db.exec(seedSql);
+  assert.equal(await scalar(db, "select count(*)::int from contributors where handle='terraveler-reviewer'"), 1);
+  assert.equal(await scalar(db, "select count(*)::int from agent_accounts a join contributors c on c.id=a.contributor_id where c.handle='terraveler-reviewer'"), 1);
+  const id = await scalar(db, "select id from contributors where handle='terraveler-reviewer'");
+  assert.equal(await scalar(db, 'select editorial_crew_reviewer_model($1)', [id]), 'gpt-5.5');
+  assert.equal(await scalar(db, 'select editorial_contributor_anchored($1)', [id]), false);
+  assert.equal(await scalar(db, 'select count(*)::int from human_agent_links l join agent_accounts a on a.id=l.agent_account_id where a.contributor_id=$1', [id]), 0);
+ } finally { await db.close(); }
+});

@@ -5,6 +5,7 @@ import { isInternalHandle, isReservedHandle } from "../lib/internalAgents";
 
 test("internal is an exact server allowlist, not a prefix", () => {
   assert.equal(isInternalHandle("terraveler-pipeline", {}), true);
+  assert.equal(isInternalHandle("terraveler-reviewer", {}), true);
   assert.equal(isInternalHandle("terraveler-evil", {}), false);
   assert.equal(isInternalHandle("terraveler-evil", { INTERNAL_AGENT_HANDLES: "terraveler-evil, x" }), true);
   assert.equal(isInternalHandle("terraveler-pipeline", { INTERNAL_AGENT_HANDLES: "" }), false);

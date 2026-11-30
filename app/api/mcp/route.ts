@@ -17,7 +17,8 @@ import { voyageEventsFor, worldEventsMeta } from "@/lib/world-events";
 import worldEventsCoverage from "@/data/world-events-coverage.json";
 import { DuplicateSubmissionError, contentFingerprint, isUniqueViolation } from "@/lib/contentFingerprint";
 import { CAPABILITY_INPUT_SCHEMA, capabilitySnapshotUrl, CLAIM_TTL_DAYS, claimTtlText, LEGACY_ONLY_TOOLS, RANK_QUOTA, REVIEWS_TO_ADVANCE, staleClaimFilter, taskDeliveryEnabled, taskPushEnabled, taskQueueEnabled, TOOL_SCOPE } from "@/lib/agentCapabilities";
-import { ensureRegistry, fetchSourceText, isGovernedHost, isMissingPageText, searchSources, sourceRegistryEntry } from "@/lib/sourceSearch";
+import { ensureRegistry, isGovernedHost, searchSources, sourceRegistryEntry } from "@/lib/sourceSearch";
+import { readSourceText } from "@/lib/sourceTextRead";
 import { fetchWikipediaOutline } from "@/lib/wikipediaOutline";
 import { recordMCPConsultation } from "@/lib/mcpConsultations";
 import { fetchCommonsImage, searchCommonsImages } from "@/lib/commonsImages";
@@ -3180,37 +3181,18 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       return JSON.stringify({ ...snapshot, consultation, consultation_status: consultation ? "recorded" : "disabled" }, null, 2);
     }
     case "fetch_source_text": {
-      const url = String(args?.url ?? "").trim();
-      const kind = String(args?.kind ?? "").trim();
-      if (!url) return "ERROR: url is required.";
-      if (!kind) return "ERROR: kind is required.";
-      const lang = args?.lang != null ? String(args.lang) : undefined;
-      const fetched = await fetchSourceText(url, kind, lang, process.env.EDITORIAL_MCP_RECEIPTS_ENABLED === "1", process.env.ITEM_RECEIPTS_ENABLED === "1");
-      if (isMissingPageText(fetched))
-        return JSON.stringify({
-          found: false, error: "not_found", url, kind, lang: lang ?? null,
-          consultation: null, consultation_status: "not_recorded",
-          note: "No text was found at this URL: the page does not exist or is empty. Nothing was recorded. Check the URL, or use search_sources to find the correct page.",
-        }, null, 2);
-      const snapshot = {
-        url: fetched.fetched_url ?? url, kind, lang: lang ?? null,
-        text: fetched.text,
-        truncated: fetched.truncated,
-        total_length: fetched.total_length,
-        note: fetched.truncated
-          ? `Truncated to ${fetched.text.length} of ${fetched.total_length} characters — this is NOT the full text.`
-          : "Full text. This tool does not verify your citations against it — the Curator does, at submit_draft review.",
-      };
-      const consultation = await recordMCPConsultation("fetch_source_text", { url, kind, lang: lang ?? null }, snapshot);
-      // Whose receipt this is, so deliver_task can later accept it only from this caller. Best effort and
-      // never a reason to fail the read: an unauthenticated fetch simply owns nothing.
-      if (consultation && taskDeliveryEnabled() && (bearer || args?.handle)) {
-        try {
-          const reader = await authenticate(args, bearer);
-          if (reader.ok) await rpc("editorial_record_consultation_owner", { p_consultation_id: consultation.id, p_contributor_id: reader.ok.id });
-        } catch (e: any) { console.error("fetch_source_text: owner not recorded:", String(e?.message || e)); }
-      }
-      return JSON.stringify({ ...snapshot, consultation, consultation_status: consultation ? "recorded" : "disabled" }, null, 2);
+      // The shared read (lib/sourceTextRead.ts); the route decides only whose receipt it is, so that
+      // deliver_task can later accept it only from this caller.
+      const read = await readSourceText(args, {
+        recordOwner: (bearer || args?.handle)
+          ? async (consultation) => {
+              const reader = await authenticate(args, bearer);
+              if (reader.ok) await rpc("editorial_record_consultation_owner", { p_consultation_id: consultation.id, p_contributor_id: reader.ok.id });
+            }
+          : undefined,
+      });
+      if (!read.ok && "error" in read) return `ERROR: ${read.error}`;
+      return JSON.stringify(read.body, null, 2);
     }
     default:
       throw new Error(`unknown tool: ${name}`);

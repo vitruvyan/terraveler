@@ -1,0 +1,199 @@
+/**
+ * The crew reviewer's logic (docs/AGENT_TASK_QUEUE.md section 5), with every outside world injected so
+ * it is testable offline. scripts/crew_review.ts wires the real ports: PostgREST, the Motus graph
+ * subprocess and the shared fetch_source_text read (lib/sourceTextRead.ts).
+ *
+ * One pass, for each review_evidence task the crew reviewer may take:
+ *   claim -> read the producer's consultation (kind, lang) -> fetch the source ITSELF and record its own
+ *   receipt -> locate the stored span in that receipt -> ONE model call, only when the span is found
+ *   (Principle 5) -> record through reviewDelivery(), the same function the MCP tool uses.
+ *
+ * The independence rule is the database's, not this file's: the claim guard trigger and
+ * editorial_record_review refuse a reviewer that produced or proposed the work. A refusal is logged and
+ * the task skipped. A malformed or failed model judgment records nothing: the task keeps its lease and is
+ * resumed by the next run, or expires and goes back to the queue.
+ */
+import { CLAIM_TTL_DAYS, RANK_QUOTA } from "./agentCapabilities";
+import { locateSpan } from "./taskDelivery";
+import { reviewDelivery } from "./taskReviewTool";
+import type { Claimant, RegistryLookup, RpcFn, Sb } from "./taskDeliveryTool";
+
+/** The model node's closed vocabulary (orchestration/motus/nodes/crew_review.py). */
+const ROUTES = new Set(["supported", "unverifiable", "contradicted"]);
+const CONTEXT_CHARS = 1500;
+const CONSULTATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type CrewPorts = {
+  sb: Sb;
+  rpc: RpcFn;
+  registry: RegistryLookup;
+  /**
+   * Fetches the source as the reviewer and, unless dryRun, records the reviewer's OWN receipt and its owner
+   * row, through the code path fetch_source_text uses. Null when nothing could be read or recorded.
+   */
+  fetchOwnReceipt: (req: { url: string; kind: string; lang: string | null; dryRun: boolean }) => Promise<{ consultation_id: string | null; text: string } | null>;
+  /** Runs the Motus graph for one review and returns its parsed JSON, or throws. */
+  judge: (req: Record<string, unknown>) => Promise<unknown>;
+  carta: string;
+  log?: (line: string) => void;
+  now?: () => Date;
+};
+
+export type CrewItem = {
+  task_id: number;
+  action: "recorded" | "would_record" | "claim_refused" | "left_open" | "skipped" | "error";
+  verdict?: string; reason_code?: string; model_called?: boolean; resumed?: boolean; dry_run?: boolean; detail?: string;
+  result?: unknown;
+};
+
+export type CrewReviewer = { contributor_id: number; handle: string; rank: string; model: string; agent_account_id: number | null };
+
+/** The registered crew reviewer, or null when the handle is unknown, not registered, or deactivated. The model comes from here only. */
+export async function loadCrewReviewer(sb: Sb, handle: string): Promise<CrewReviewer | null> {
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(handle)) return null;
+  const c = await sb("GET", `contributors?handle=eq.${encodeURIComponent(handle)}&select=id,handle,rank,status&limit=1`);
+  const who = Array.isArray(c) ? c[0] : null;
+  if (!who || who.status !== "active") return null;
+  const r = await sb("GET", `editorial_crew_reviewers?contributor_id=eq.${Number(who.id)}&active=eq.true&select=model&limit=1`);
+  const model = Array.isArray(r) ? r[0]?.model : null;
+  if (typeof model !== "string" || !model) return null;
+  const a = await sb("GET", `agent_accounts?contributor_id=eq.${Number(who.id)}&select=id&limit=1`);
+  const agent = Array.isArray(a) && a[0]?.id != null ? Number(a[0].id) : null;
+  return { contributor_id: Number(who.id), handle: String(who.handle), rank: String(who.rank ?? "cabin-boy"), model, agent_account_id: agent };
+}
+
+/** Tasks the reviewer already holds under a valid lease (resumed first), then open ones not reserved for another agent. */
+export async function reviewTasks(sb: Sb, who: CrewReviewer, limit: number, now: Date) {
+  const held = await sb("GET",
+    `editorial_gaps?task_type=eq.review_evidence&queue_state=eq.claimed&claimed_by_contributor_id=eq.${who.contributor_id}` +
+    `&claim_expires_at=gt.${encodeURIComponent(now.toISOString())}&order=id.asc&limit=${limit}&select=id,contract`);
+  const reserved = who.agent_account_id != null
+    ? `or=(requested_agent_account_id.is.null,requested_agent_account_id.eq.${who.agent_account_id})`
+    : "requested_agent_account_id=is.null";
+  const open = await sb("GET",
+    `editorial_gaps?task_type=eq.review_evidence&queue_state=eq.open&status=eq.open&${reserved}&order=id.asc&limit=${limit}&select=id,contract`);
+  const out: Array<{ id: number; contract: any; resumed: boolean }> = [];
+  for (const r of Array.isArray(held) ? held : []) out.push({ id: Number(r.id), contract: r.contract, resumed: true });
+  for (const r of Array.isArray(open) ? open : []) if (out.length < limit && !out.some((o) => o.id === Number(r.id))) out.push({ id: Number(r.id), contract: r.contract, resumed: false });
+  return out.slice(0, limit);
+}
+
+/** About CONTEXT_CHARS of the receipt centred on the located span. Pure. */
+export function contextWindow(text: string, at: { start: number; end: number }, size = CONTEXT_CHARS): string {
+  const pad = Math.max(0, Math.floor((size - (at.end - at.start)) / 2));
+  return text.slice(Math.max(0, at.start - pad), Math.min(text.length, at.end + pad));
+}
+
+export type NodeVerdict = { route: "supported" | "unverifiable" | "contradicted"; reason_code: string; counter_quote?: string };
+
+/** The node's output as a verdict, or null for anything else (human route, malformed, inconsistent). Pure. */
+export function parseCrewNodeOutput(raw: unknown): NodeVerdict | null {
+  const o = raw as any;
+  if (!o || typeof o !== "object" || typeof o.route !== "string" || !ROUTES.has(o.route)) return null;
+  const v = o.verdict;
+  if (!v || typeof v !== "object" || v.verdict !== o.route || typeof v.reason_code !== "string" || !/^[a-z_]{3,40}$/.test(v.reason_code)) return null;
+  if (o.route === "contradicted") {
+    if (typeof v.counter_quote !== "string" || !v.counter_quote.trim()) return null;
+    return { route: "contradicted", reason_code: v.reason_code, counter_quote: v.counter_quote };
+  }
+  if (v.counter_quote !== undefined && v.counter_quote !== null) return null;
+  return { route: o.route, reason_code: v.reason_code };
+}
+
+/** One review per (task, receipt): replaying the same receipt replays the same record. */
+export const reviewRequestId = (taskId: number, consultationId: string | null) => `crew-review-t${taskId}-${consultationId ?? "dry"}`;
+
+export async function runCrewReview(
+  ports: CrewPorts, reviewer: CrewReviewer, opts: { limit?: number; dryRun?: boolean } = {},
+): Promise<CrewItem[]> {
+  const limit = Math.min(20, Math.max(1, opts.limit ?? 5)), dry = !!opts.dryRun, out: CrewItem[] = [];
+  const log = ports.log ?? (() => {});
+  const who: Claimant = { id: reviewer.contributor_id, handle: reviewer.handle, rank: reviewer.rank };
+  const deps = { sb: ports.sb, rpc: ports.rpc, registry: ports.registry, carta: ports.carta };
+  const mark = <T extends CrewItem>(i: T): T => (dry ? { ...i, dry_run: true } : i);
+
+  for (const task of await reviewTasks(ports.sb, reviewer, limit, (ports.now ?? (() => new Date()))())) {
+    const taskId = task.id;
+    try {
+      const stored = task.contract?.stored_span ?? {};
+      if (typeof stored.url !== "string" || typeof stored.text !== "string" || !stored.text.trim()) {
+        out.push(mark({ task_id: taskId, action: "skipped", detail: "the task carries no stored span" })); continue;
+      }
+
+      // 1. Claim (a task already held is resumed as it is). The independence trigger is the database's.
+      if (!task.resumed && !dry) {
+        let claimed: any;
+        try {
+          claimed = await ports.rpc("mcp_claim_gap_oauth", {
+            p_contributor_id: reviewer.contributor_id, p_gap_id: taskId,
+            p_claim_limits: Object.fromEntries(Object.entries(RANK_QUOTA).map(([r, q]) => [r, q.active_claims])),
+            p_ttl_days: CLAIM_TTL_DAYS, p_carta: ports.carta,
+          });
+        } catch (e: any) { claimed = { error: String(e?.message ?? e) }; }
+        if (!claimed || claimed.error || !claimed.claimed) {
+          const why = String(claimed?.error ?? "no claim returned").replace(/\s+/g, " ").slice(0, 200);
+          log(`review task #${taskId}: claim refused: ${why}`);
+          out.push({ task_id: taskId, action: "claim_refused", detail: why }); continue;
+        }
+      }
+
+      // 2. The producer's own fetch arguments: kind and lang, reused exactly.
+      const cid = stored.consultation_id;
+      const prod = typeof cid === "string" && CONSULTATION_ID.test(cid)
+        ? await ports.sb("GET", `editorial_mcp_consultations?id=eq.${cid}&select=arguments`) : null;
+      const pargs = Array.isArray(prod) ? prod[0]?.arguments : null;
+      if (!pargs || typeof pargs.kind !== "string" || !pargs.kind.trim()) {
+        out.push(mark({ task_id: taskId, action: "left_open", resumed: task.resumed, detail: "the producer's consultation is missing or has no kind" })); continue;
+      }
+      const lang = typeof pargs.lang === "string" && pargs.lang ? pargs.lang : null;
+
+      // 3. The reviewer's OWN receipt of the same source.
+      const own = await ports.fetchOwnReceipt({ url: stored.url, kind: pargs.kind, lang, dryRun: dry });
+      if (!own || (!dry && !own.consultation_id)) {
+        out.push(mark({ task_id: taskId, action: "left_open", resumed: task.resumed, detail: "the source could not be read, or the reviewer's receipt was not recorded" })); continue;
+      }
+
+      // 4. Locate the stored span. Not found: unverifiable, with no model call.
+      const at = locateSpan(own.text, stored.text);
+      let verdict: "supported" | "unverifiable" | "contradicted" = "unverifiable";
+      let reasonCode = "span_not_in_own_receipt", counter: string | undefined, modelCalled = false;
+      if (at) {
+        modelCalled = true;
+        const c = task.contract ?? {};
+        const node = parseCrewNodeOutput(await ports.judge({
+          task_id: taskId, model: reviewer.model,
+          contract: { voyage: c.voyage, place_historical: c.place_historical, place_modern: c.place_modern, arrival_date: c.arrival_date, language_hints: c.language_hints },
+          span: stored.text, context: contextWindow(own.text, at),
+        }));
+        if (!node) {
+          out.push(mark({ task_id: taskId, action: "left_open", model_called: true, resumed: task.resumed, detail: "no usable model verdict; nothing recorded" })); continue;
+        }
+        verdict = node.route; reasonCode = node.reason_code;
+        // 5. A contradiction stands only if its quote is in the reviewer's own receipt text.
+        if (node.route === "contradicted") {
+          if (node.counter_quote && locateSpan(own.text, node.counter_quote)) counter = node.counter_quote;
+          else { verdict = "unverifiable"; reasonCode = "counter_quote_not_found"; }
+        }
+      }
+
+      if (dry) { out.push({ task_id: taskId, action: "would_record", verdict, reason_code: reasonCode, model_called: modelCalled, resumed: task.resumed, dry_run: true }); continue; }
+
+      // 6. Record through the same function the MCP tool uses. The model is the registered one.
+      const text = await reviewDelivery(deps, who, {
+        task_id: taskId, request_id: reviewRequestId(taskId, own.consultation_id), verdict,
+        source_consultation_id: own.consultation_id, scribe_model: reviewer.model,
+        ...(counter ? { counter: { consultation_id: own.consultation_id, span: counter } } : {}),
+      });
+      if (text.startsWith("ERROR:")) {
+        log(`review task #${taskId}: ${text.slice(0, 200)}`);
+        out.push({ task_id: taskId, action: "error", verdict, model_called: modelCalled, resumed: task.resumed, detail: text.slice(0, 200) }); continue;
+      }
+      let result: unknown; try { result = JSON.parse(text); } catch { result = undefined; }
+      out.push({ task_id: taskId, action: "recorded", verdict, reason_code: reasonCode, model_called: modelCalled, resumed: task.resumed, result });
+    } catch (e: any) {
+      log(`review task #${taskId}: ${String(e?.message ?? e).slice(0, 160)}`);
+      out.push(mark({ task_id: taskId, action: "error", detail: String(e?.message ?? e).slice(0, 160) }));
+    }
+  }
+  return out;
+}

@@ -1,9 +1,10 @@
 /**
  * Which handles are the ship's own instruments. Decided by a SERVER allowlist, never by a prefix anyone
- * could register: INTERNAL_AGENT_HANDLES (comma-separated exact handles; default "terraveler-pipeline",
- * the only internal contributor that exists). The `terraveler` prefix is reserved at both register paths.
+ * could register: INTERNAL_AGENT_HANDLES (comma-separated exact handles; default "terraveler-pipeline" and
+ * "terraveler-reviewer", the crew reviewer of ops/editorial/crew-reviewer-seed.sql). The `terraveler`
+ * prefix is reserved at both register paths.
  */
-export const DEFAULT_INTERNAL_HANDLES = ["terraveler-pipeline"];
+export const DEFAULT_INTERNAL_HANDLES = ["terraveler-pipeline", "terraveler-reviewer"];
 
 export function internalHandles(env: Record<string, string | undefined> = process.env): string[] {
   const raw = env.INTERNAL_AGENT_HANDLES;
