@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { ATLAS, isVoyageSlug, voyageLogPath, voyagePath } from "@/lib/voyages";
+import { proposalTriageEnabled, publicTriage, publicTriageRow, triageProposal, triageRpcArgs } from "@/lib/proposalTriage";
 import { CARTA_VERSION } from "@/lib/carta";
 import { type Bearer, type Scope, insufficientScope, unauthorized, verifyBearer } from "@/lib/oauth";
 import { createAgentAccount, ensureAgentForConnection } from "@/lib/agentIdentity";
@@ -93,6 +94,18 @@ async function rpc(name: string, args: Record<string, unknown>): Promise<any> {
   const text = await r.text();
   if (!r.ok) throw new Error(`backend ${r.status}: ${text.slice(0, 200)}`);
   return text ? JSON.parse(text) : null;
+}
+
+// Deterministic proposal triage (slice 17, PROPOSAL_TRIAGE_ENABLED). Never throws and never
+// blocks the proposal: a failure to record is reported as null and the idea stands.
+async function triageIdea(submissionId: number, idea: { title: unknown; description: unknown; kind: unknown }) {
+  if (!proposalTriageEnabled()) return null;
+  try {
+    const result = triageProposal(idea);
+    const args = triageRpcArgs(submissionId, result);
+    if (args && (await rpc("editorial_record_proposal_triage", args)) === RPC_MISSING) return null;
+    return publicTriage(result);
+  } catch { return null; }
 }
 
 // ----------------------------------------------------------- gap -> source
@@ -2149,8 +2162,10 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       });
       if (one !== RPC_MISSING) {
         if (one?.error) return `ERROR: ${one.error}`;
+        const triage = await triageIdea(one.submission_id, ideaPayload);
         return JSON.stringify({ submission_id: one.submission_id, status: one.status,
           cross_author_duplicates: one.cross_author_duplicates ?? [],
+          ...(triage ? { triage } : {}),
           note: "Idea recorded. The editorial desk will assess scope and feasibility; check back with get_submission_status." });
       }
       const a = await authenticate(args, bearer);
@@ -2170,8 +2185,10 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       await sb("POST", "audit_log", { submission_id: s[0].id, actor: "mcp", action: "proposal",
         verdict: null, findings: null, carta_version: CARTA_VERSION });
       const crossAuthor = await crossAuthorDuplicates(a.ok!.id, fp);
+      const triage = await triageIdea(s[0].id, ideaPayload);
       return JSON.stringify({ submission_id: s[0].id, status: "human-review",
         cross_author_duplicates: crossAuthor,
+        ...(triage ? { triage } : {}),
         note: "Idea recorded. The editorial desk will assess scope and feasibility; check back with get_submission_status." });
     }
     case "geocode_place": {
@@ -2668,10 +2685,25 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
         } catch { project_lookup_state = "unavailable"; }
       }
 
+      // Proposal triage (PROPOSAL_TRIAGE_ENABLED): the proposer sees the recorded outcome and
+      // its server-authored reasons. Absent entirely while the flag is off.
+      let triageField: { triage: unknown } | Record<string, never> = {};
+      if (proposalTriageEnabled() && s[0].type === "idea") {
+        let triage: unknown = null;
+        if (isAuthor) {
+          try {
+            const rows = await sb("GET", `editorial_proposal_triage?submission_id=eq.${submissionId}&order=id.desc&limit=1&select=outcome,checks,reasons,triager,created_at`);
+            triage = rows.length ? publicTriageRow(rows[0]) : null;
+          } catch { triage = null; }
+        }
+        triageField = { triage };
+      }
+
       return JSON.stringify({
         submission: s[0],
         project,
         project_lookup_state,
+        ...triageField,
         audit,
         what_this_means: guidance[st] ?? "In progress.",
         workflow: { state: st, allowed_actions, blocked_actions, next_required_action },
