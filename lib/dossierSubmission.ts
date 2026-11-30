@@ -1,15 +1,17 @@
 import { CARTA_VERSION } from "@/lib/carta";
 import { contentFingerprint, isUniqueViolation } from "@/lib/contentFingerprint";
 import { dataApi } from "@/lib/deskAuth";
-import { compileDossier, type CompileReport, type CompiledConsultation, type DossierInput } from "@/lib/dossierCompiler";
+import { compileDossier, sha256Hex, type CompileReport, type CompiledConsultation, type DossierInput, type TaskEvidence } from "@/lib/dossierCompiler";
 import { combinedReviewDetail, previewImages, readWriterDraft } from "@/lib/editorialPreview";
 import { positiveTopic } from "@/lib/editorialProjects";
 import { taskQueueCompilerLoop, taskQueueEnabled } from "@/lib/agentCapabilities";
+import { receiptFromRow, titleFromUrl } from "@/lib/taskDeliveryTool";
 import { createFindSourceTasks, type TaskSummary } from "@/lib/compilerTasks";
 
 type Read = (method: string, path: string) => Promise<any>;
 type Write = (method: string, path: string, body?: unknown) => Promise<any>;
-export type DossierDeps = { read?: Read; write?: Write; governedHost?: (url: string) => boolean };
+export type RegistryLookup = (url: string) => Promise<{ whitelisted: boolean; retained: boolean; rights_class: string | null } | null>;
+export type DossierDeps = { read?: Read; write?: Write; governedHost?: (url: string) => boolean; registry?: RegistryLookup };
 export type DossierRequest = { topic_id: number; result_id: number | null; confirm: boolean; acknowledge_review: boolean };
 export type DossierOutcome =
   | { ok: true; status: "dry-run" | "created" | "duplicate"; report: CompileReport; submission_id?: number; warning?: string; tasks?: TaskSummary }
@@ -51,8 +53,70 @@ async function targetVoyage(topicId: number, read: Read): Promise<{ slug: string
   return voyage[0] ? { slug: slugs[0] } : { error: `The target voyage '${slugs[0]}' does not exist.` };
 }
 
+const defaultRegistry: RegistryLookup = async url => (await import("@/lib/sourceSearch")).sourceRegistryEntry(url);
+// Only rights the registry classes as public domain are given a label the gate accepts; a CC class
+// carries a licence version we cannot derive, so it is not used (never guessed).
+const RIGHTS_LABEL: Record<string, string> = { public_domain: "Public domain" };
+
+/**
+ * Slice 13 (docs/AGENT_TASK_QUEUE.md §7). Accepted deliveries for THIS topic only: the gap's own
+ * topic_id binds them, the latest decision must be 'accepted' and the mechanical check passed.
+ * Rights and title come from the registry and the URL, never from delivery data. The compiler
+ * re-checks every span against the receipt. Any read failure means no task evidence.
+ */
+export async function readTaskEvidence(topicId: number, read: Read, registry: RegistryLookup = defaultRegistry): Promise<TaskEvidence[]> {
+  const gaps = await read("GET", `editorial_gaps?topic_id=eq.${topicId}&task_type=in.(find_source,extract_passage)&select=id,task_type,contract&limit=500`);
+  if (!Array.isArray(gaps) || !gaps.length) return [];
+  const gapById = new Map<number, any>();
+  for (const g of gaps) if (positiveTopic(g?.id) && Number.isSafeInteger(g?.contract?.waypoint_seq) && g.contract.topic_id === topicId) gapById.set(g.id, g);
+  if (!gapById.size) return [];
+  const deliveries = await read("GET", `editorial_task_deliveries?gap_id=in.(${[...gapById.keys()].join(",")})&check_passed=eq.true&select=id,gap_id,contributor_id,agent_account_id,declared_model,evidence,mcp_consultation_ids&order=id.asc&limit=500`);
+  if (!Array.isArray(deliveries) || !deliveries.length) return [];
+  const dids = deliveries.map((d: any) => d.id).filter(positiveTopic);
+  if (!dids.length) return [];
+  const decisions = await read("GET", `editorial_task_decisions?delivery_id=in.(${dids.join(",")})&select=id,delivery_id,decision&order=id.desc&limit=2000`);
+  if (!Array.isArray(decisions)) return [];
+  const latest = new Map<number, string>();
+  for (const d of decisions) if (!latest.has(d.delivery_id)) latest.set(d.delivery_id, d.decision); // newest first: the first seen wins
+  const accepted = deliveries.filter((d: any) => latest.get(d.id) === "accepted" && gapById.has(d.gap_id));
+  if (!accepted.length) return [];
+
+  const cids = [...new Set(accepted.flatMap((d: any) => Array.isArray(d.mcp_consultation_ids) ? d.mcp_consultation_ids : []).filter((c: unknown): c is string => typeof c === "string" && UUID.test(c)))];
+  if (!cids.length) return [];
+  const rows = await read("GET", `editorial_mcp_consultations?id=in.(${cids.join(",")})&tool=eq.fetch_source_text&select=id,tool,arguments,response_text,response_sha256&limit=${cids.length}`);
+  if (!Array.isArray(rows)) return [];
+  const receipts = new Map<string, NonNullable<ReturnType<typeof receiptFromRow>>>();
+  for (const r of rows) { const rc = receiptFromRow(r); if (rc) receipts.set(String(r.id), rc); }
+  const cons = [...new Set(accepted.map((d: any) => d.contributor_id).filter(positiveTopic))];
+  const [people, agents] = await Promise.all([
+    read("GET", `contributors?id=in.(${cons.join(",")})&select=id,handle&limit=${cons.length}`),
+    read("GET", `agent_accounts?contributor_id=in.(${cons.join(",")})&select=contributor_id,public_id&limit=${cons.length}`)]);
+  const handle = new Map<number, string>(), publicId = new Map<number, string>();
+  for (const c of Array.isArray(people) ? people : []) if (typeof c?.handle === "string" && c.handle) handle.set(c.id, c.handle);
+  for (const a of Array.isArray(agents) ? agents : []) if (typeof a?.public_id === "string" && a.public_id) publicId.set(a.contributor_id, a.public_id);
+
+  const out: TaskEvidence[] = [];
+  for (const d of accepted) {
+    const item = Array.isArray(d.evidence?.items) ? d.evidence.items.find((e: any) => e?.kind === "span") : null;
+    const cid = typeof item?.consultation_id === "string" ? item.consultation_id : null;
+    const receipt = cid && Array.isArray(d.mcp_consultation_ids) && d.mcp_consultation_ids.includes(cid) ? receipts.get(cid) : undefined;
+    const row = rows.find((r: any) => r?.id === cid);
+    const agent_key = publicId.get(d.contributor_id) ?? handle.get(d.contributor_id);
+    if (!item || !receipt || !row || !agent_key || typeof item.text !== "string") continue;
+    const entry = await registry(receipt.url).catch(() => null);
+    const rights = entry?.rights_class ? RIGHTS_LABEL[entry.rights_class] : undefined;
+    const title = titleFromUrl(receipt.url);
+    if (!entry || !entry.whitelisted || !entry.retained || !rights || !title) continue;
+    out.push({ seq: gapById.get(d.gap_id).contract.waypoint_seq, place_historical: String(gapById.get(d.gap_id).contract.place_historical ?? ""), delivery_id: d.id, task_type: gapById.get(d.gap_id).task_type, url: receipt.url, title, rights,
+      span: { text: item.text, start_offset: item.start_offset, length: item.length, source_response_sha256: String(item.source_response_sha256 ?? ""), injection_flag: item.injection_flag === true },
+      receipt: { consultation_id: cid!, text: receipt.response_text, row_sha256: sha256Hex(row.response_text) },
+      contributor: { agent_key, model: typeof d.declared_model === "string" && d.declared_model ? d.declared_model : null } });
+  }
+  return out;
+}
+
 /** Read everything the compiler needs; the compiler itself does no I/O. */
-export async function readDossierInput(topicId: number, resultId: number | null, read: Read): Promise<DossierInput | DossierOutcome> {
+export async function readDossierInput(topicId: number, resultId: number | null, read: Read, registry?: RegistryLookup): Promise<DossierInput | DossierOutcome> {
   const topics = await read("GET", `editorial_topics?id=eq.${topicId}&select=id&limit=1`);
   if (!Array.isArray(topics)) throw new Error("Invalid response");
   if (!topics[0]) return refuse("no-topic", "The project does not exist.", 404);
@@ -83,7 +147,11 @@ export async function readDossierInput(topicId: number, resultId: number | null,
     agent = c && typeof c === "object" ? { agent_key: typeof c.agent_key === "string" ? c.agent_key : null,
       version: Number.isSafeInteger(c.agent_version) ? c.agent_version : null, model: typeof c.reported_model === "string" ? c.reported_model : null } : null;
   }
-  return { topic_id: topicId, result_id: row.id, pipeline_run_id: Array.isArray(run) && positiveTopic(run[0]?.run_id) ? run[0].run_id : null,
+  let task_evidence: TaskEvidence[] | undefined;
+  if (taskQueueEnabled() && taskQueueCompilerLoop()) {
+    try { const t = await readTaskEvidence(topicId, read, registry); if (t.length) task_evidence = t; } catch { /* no task evidence: the compile is unchanged */ }
+  }
+  return { ...(task_evidence ? { task_evidence } : {}), topic_id: topicId, result_id: row.id, pipeline_run_id: Array.isArray(run) && positiveTopic(run[0]?.run_id) ? run[0].run_id : null,
     target_voyage: target.slug, draft: row.draft, consultations, review,
     plates: images && { result_id: images.result_id, plates: images.plates, omitted: images.omitted, agent, review: images.review } };
 }
@@ -91,7 +159,7 @@ export async function readDossierInput(topicId: number, resultId: number | null,
 /** Dry run, or (confirm) create the human-review submission. Idempotent on content. */
 export async function compileDossierSubmission(req: DossierRequest, deps: DossierDeps = {}): Promise<DossierOutcome> {
   const read = deps.read ?? dataApi, write = deps.write ?? dataApi;
-  const input = await readDossierInput(req.topic_id, req.result_id, read);
+  const input = await readDossierInput(req.topic_id, req.result_id, read, deps.registry);
   if (!("draft" in input)) return input;
   const compiled = compileDossier(input, { governedHost: deps.governedHost ?? await defaultGovernedHost() });
   if (!compiled.ok) return refuse("gate-failed", "The dossier cannot be compiled into a valid submission.", 422, compiled.report);

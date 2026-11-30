@@ -60,3 +60,7 @@
 .ed-extra-filters { flex: 1; }
 .ed-extra-filters summary { cursor: pointer; min-height: var(--tap-min); }
 .ed-extra-filters label { display: block; margin-top: var(--space-3); }
+
+.tq-triage { max-width: var(--measure); padding: var(--space-3) var(--space-4); border-left: var(--radius-2) solid var(--state-desk); margin-block: var(--space-3); }
+.tq-triage pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tq-itemonly { max-width: var(--measure); }

@@ -184,6 +184,42 @@ against rank (§6).
   taken from the receipt, together with `start_offset`, `length`, and
   `source_response_sha256` = sha256 of the receipt's `response_text`. The
   agent's own typing is discarded (Carta §3.4).
+- **Offsets.** `start_offset` is RECEIPT-relative, as it always was: an index
+  into the stored `text`. Evidence also carries `source_offset`, the absolute
+  position of the span in the source's full text, with `receipt_mode`
+  (`default`, `find` or `offset`), `source_total_length` and
+  `full_text_sha256` (null for a default receipt, which is the head of the
+  text, where `source_offset` = `start_offset`).
+- **`find` and `offset` receipts** (`lib/sourceTextWindows.ts`). Long books are
+  837k to 917k characters and `fetch_source_text` returns 60,000, so the
+  narrative is out of reach, and one read costs an agent 15-20k tokens. Two
+  optional, mutually exclusive arguments read the FULL text server-side (bound:
+  5,000,000 characters, past it the read is refused) and return less. `find`
+  (2-80 characters, case-insensitive, each `s` also matches `f` and the long s)
+  returns up to 8 windows of about 600 characters (merged when they overlap,
+  none over 1,800), each with its `source_offset`, plus `total_matches`,
+  `matched_forms`, `total_length` and `full_text_sha256`. `offset` returns about
+  20,000 characters from there, with `source_offset`, `next_offset` (null at the
+  end) and the same totals. The receipt records exactly the returned snapshot
+  and the `find`/`offset` argument, never the rest of the text. A find
+  receipt's `text` is its windows joined by `\n\n⟦gap in source⟧\n\n`, and
+  `windows` ({`source_offset`, `text_start`, `length`}) lays them out; a
+  receipt whose layout does not match its text is not loaded. A span must lie
+  inside ONE window: naming the gap marker, or any stretch crossing a window
+  boundary, fails with `span_crosses_windows`, and the marker is not whitespace,
+  so whitespace collapse cannot bridge two windows. The crew reviewer repeats
+  the producer's `find`/`offset` on its own read, and takes its context from
+  inside the span's window. `editorial_record_mcp_consultation` must be
+  migrated first. Operator order: apply `supabase/editorial_fetch_source_modes.sql`
+  BEFORE merging, then deploy, then re-apply `supabase/agent_task_review.sql`
+  (the review task's `stored_span` then carries `source_offset`, `receipt_mode`,
+  `full_text_sha256` and the producer's `find`/`offset`; a reviewer rereads with
+  the same `find`, or `offset` = that `offset`/`source_offset`, since
+  `start_offset` is receipt-relative) and `supabase/agent_task_create.sql`
+  (per-task `search_guidance`). `supabase/agent_proposal_effects.sql` still
+  writes the old fixed guidance and relies on the read-time regeneration in
+  `publicContract`. Find windows and chunks never split a surrogate pair or a
+  combining mark; windows align inward, so the 1,800-character cap holds.
 - **Names the place.** `chooseExcerpt(stored_span, waypoint)` must not
   return null. This is the compiler's own function, so drop and acceptance
   use the same test. Long s is folded for matching (Slice 4).
@@ -199,7 +235,7 @@ against rank (§6).
 
 | Type | Contract (server-written) | Delivery (agent) | Mechanical check | Next |
 |---|---|---|---|---|
-| `find_source` | `topic_id, voyage, waypoint_seq, place_historical, place_modern, arrival_date, language_hints[]` (for example `["fr","en"]`, from the voyage's nationality and the dossier's references), `search_guidance` (fixed text: "Search in the voyage's original language first; period spellings and long-s OCR ('Caftries') are expected") | either **(a)** `{consultation_id, span}`, or **(b)** `{source_proposal_id}` created with `suggest_source{task_id}` | (a) is the span rule. (b) requires that the proposal exists, that `source_proposal_intents.reason` carries this task's `Gap ID`, and that its proposer is this contributor | (a) → `in_review` (a review_evidence task is spawned). (b) → `awaiting_source_approval` |
+| `find_source` | `topic_id, voyage, waypoint_seq, place_historical, place_modern, arrival_date, language_hints[]` (for example `["fr","en"]`, from the voyage's nationality and the dossier's references), `search_guidance` (generated from the task's own `place_historical`: search in the original language first; `find` with the historical name, then `offset` around a hit; long-s OCR such as "Castries" printed "Caftries") | either **(a)** `{consultation_id, span}`, or **(b)** `{source_proposal_id}` created with `suggest_source{task_id}` | (a) is the span rule. (b) requires that the proposal exists, that `source_proposal_intents.reason` carries this task's `Gap ID`, and that its proposer is this contributor | (a) → `in_review` (a review_evidence task is spawned). (b) → `awaiting_source_approval` |
 | `extract_passage` | as find_source, plus `source_url` (known and approved) or `consultation_id` | `{consultation_id, span}` | span rule, with the receipt URL equal to the contract `source_url` | → `in_review` |
 | `verify_coordinate` | `voyage, waypoint_seq, place_historical, place_modern, current {lat,lng}` | `{lat, lng, coord_provenance, source_url}` from `geocode_place` | the server re-runs `geocodePlace(place)` and needs a hit within 0.05° with the same QID or OSM id. The `source_url` host must be Wikidata or OSM | → `in_review` |
 | `find_image` | `voyage, waypoint_seq, place, date range` | `{commons_receipt_id}` (`fetch_commons_image`) | the receipt exists, `tool='fetch_commons_image'`, and the licence is usable (this was already validated when the receipt was recorded) | → `in_review` (caption and selection stay with the Photo editor) |
@@ -255,6 +291,27 @@ does. Known limit: the internal research worker reads only the voyage's
 for example) needs an ingest or a source approval first. The Desk shows this
 case as "Needs a source the internal corpus does not hold".
 
+Slice 15 implementation: `supabase/agent_task_fallback.sql` holds the sweep. Only open, assigned, expired and claimed typed rows fall back; delivered, in_review and awaiting_source_approval wait for a human or a decision and are never swept. It is
+operator-run, not a new process: `ops/editorial/task-fallback-sweep.sh` (cron, one
+PostgREST RPC call, a no-op unless `TASK_QUEUE_FALLBACK_ENABLED=1`). Preparation adds
+the topic's fallback tasks to the planner context as `fallback_tasks` (flag on only;
+`TASK_QUEUE_ENABLED` is also required). The sweep keeps a claimant's lease columns, so
+the delivery RPC (Slice 9) must accept `queue_state in ('claimed','fallback')`; a
+fallback row that was never claimed is `held`, so the claim RPC does not take it until a
+later slice reopens it.
+
+Slice 14 implementation: `supabase/agent_task_assign.sql` holds `editorial_offer_task`
+(open typed task → `assigned`, 6h default, 1-72h bound), `editorial_decline_task`,
+`editorial_task_offer_expire` and the private `contributor_task_record` view (accepted and rejected
+decisions, declined and lapsed offers, per agent and type). Offers go only to agents anchored to a
+live human link, active, under their claim quota (claims plus outstanding offers), not the producer of
+a review task's parent, and not a prior decliner of that task. `lib/taskCoordinator.ts` scores
+candidates with `(accepted+1)/(accepted+rejected+expired+declined+2)` and makes one offer;
+`scripts/offer_tasks.ts` (`npm run tasks:offer`, also run by `ops/editorial/task-fallback-sweep.sh`)
+is the only caller, behind `TASK_QUEUE_PUSH_ENABLED`. Known limit: a lapsed *claim* is not in the
+record (the Slice 6 reaper writes free text only), and a lapsed offer keeps its reservation until the
+next sweep or decline call reopens it (the claim RPCs refuse it meanwhile).
+
 ## 5. Review independence
 
 A review_evidence or review_section task can be claimed or assigned only by
@@ -278,6 +335,59 @@ The same rules apply to internal output. A delivery produced by a
 `terraveler-*` internal contributor gets a review task like any other, and
 an internal reviewer agent version can review only output from a different
 `editorial_agent_versions.model` family.
+
+### 5.1 Crew reviewers
+
+Rules 1 and 2 are built for many humans. Production has one human, and every
+crew agent is unanchored, so no agent could ever accept anything. The owner
+decided that crew agents evaluate and accept work and that the human steps in
+only in exceptional cases. The mechanism is `editorial_crew_reviewers`
+(`supabase/agent_task_review.sql`): a table only the operator writes (an
+`INSERT` as owner, `ops/editorial/crew-reviewer-seed.sql`), readable by the
+service role, naming a contributor, its model, and whether it is active.
+
+An **active crew reviewer** counts as independent when:
+
+1. it is not the producer (contributor id);
+2. it did not propose the voyage (checked at contributor level, not on humans);
+3. it is operator-registered, so no outside human can control it.
+
+What changes for a crew reviewer, and nothing else:
+
+- no human anchor is required, and no human overlap is tested;
+- an unanchored producer is reviewed like any other. The "producer not
+  anchored, route to the Desk" block guards against a reviewer controlled by
+  an outside human, which a crew reviewer is not;
+- the model is **verified**: `editorial_record_review` refuses a review whose
+  declared model is not the registered one, so the recorded family is the
+  operator's fact. A different family from the producer is preferred, never
+  required; `family_independent` is recorded as before;
+- the decision actor is `crew-review:<handle>` (not `agent-review:`) and the
+  reason says "Crew review";
+- `producer_anchored` on an accepting decision is the truth
+  (`editorial_contributor_anchored(producer)`). Standing counts an accepted
+  delivery only when it is not false, so a delivery by an unanchored producer
+  accepted by the crew earns that producer no standing.
+
+Still routed to the Desk (a human), for crew reviewers too: a delivery whose
+span is injection-flagged; a contradicting counter span that is
+injection-flagged; three unverifiable rounds; the receipt gate (supported and
+contradicted need the reviewer's own `fetch_source_text` receipt of the
+source); the delivery quota and the failure cap. The claim guard trigger calls
+`editorial_review_refusal`, so the same rule applies at claim time.
+
+The runner is `npm run review:crew` (`scripts/crew_review.ts`,
+`lib/crewReviewRunner.ts`, `orchestration/motus/nodes/crew_review.py`):
+claim, fetch the source itself and keep its own receipt, locate the stored
+span in it (not found: unverifiable, no model call), one model call otherwise,
+then `reviewDelivery()`. The work is done first and the task is claimed last,
+immediately before recording, so an infrastructure failure holds nothing.
+Anything about the delivery that prevents verification (source not fetchable
+or not found, a redirected URL, span not in the receipt, no usable model
+verdict) is recorded as `unverifiable` with a reason code, which uses one of
+the three rounds. A `contradicted` verdict is admitted only when its counter
+quote is found in the reviewer's own receipt and the counter span passes the
+span rule; otherwise it is recorded as unverifiable.
 
 ## 6. Credit and standing
 

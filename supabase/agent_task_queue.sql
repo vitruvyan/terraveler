@@ -104,8 +104,12 @@ create table if not exists public.editorial_task_decisions (
   actor text not null,
   review_delivery_id bigint references public.editorial_task_deliveries(id),
   reason text not null check (length(reason) between 1 and 2000),
-  created_at timestamptz not null default clock_timestamp()
+  created_at timestamptz not null default clock_timestamp(),
+  producer_anchored boolean
 );
+-- Existing databases: an agent review records producer_anchored=true on its accepting decision, and
+-- standing counts an accepted delivery only if that was not false (Desk decisions leave it null).
+alter table public.editorial_task_decisions add column if not exists producer_anchored boolean;
 create index if not exists editorial_task_decisions_delivery_idx
   on public.editorial_task_decisions(delivery_id, id);
 
@@ -163,7 +167,8 @@ do $$ declare r text; n text; begin
 end $$;
 
 -- 4. chartroom_waypoints: identical column list and order as
---    chartroom_release_offer.sql; the only change is 'held' -> 'taken'.
+--    chartroom_release_offer.sql; the changes are 'held' -> 'taken' and 'closed' for rejected typed
+--    tasks and finished review_evidence tasks (never shown as 'accepted').
 create or replace view chartroom_waypoints as
 select
   g.id,
@@ -179,11 +184,15 @@ select
     else 'claim'
   end) as type,
   g.priority,
-  case g.status
-    when 'open' then 'open'
-    when 'claimed' then 'taken'
-    when 'held' then 'taken'
-    when 'done' then 'accepted'
+  -- 'closed': a rejected typed task and a finished review_evidence task are not 'accepted' waypoints.
+  case
+    when g.queue_state = 'rejected' or (g.task_type = 'review_evidence' and g.status = 'done') then 'closed'
+    else case g.status
+      when 'open' then 'open'
+      when 'claimed' then 'taken'
+      when 'held' then 'taken'
+      when 'done' then 'accepted'
+    end
   end as status,
   coalesce(g.claimed_by_contributor_id, c.id) as taken_by_contributor_id,
   g.claimed_at as taken_at,

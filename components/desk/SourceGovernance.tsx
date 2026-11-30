@@ -157,6 +157,16 @@ const RIGHTS_CLASSES = [
   { value: "unknown", label: "unknown" },
 ];
 
+/* archive.org is cleared per item (Carta 3.1, source_proposal_item_guard.sql): one item being public
+ * domain says nothing about the next, so there is no host-level trust to grant. The same holds for
+ * any endpoint already active as item_verified, where the database refuses a wider approval. */
+export function isItemOnlyHost(targetUrl: string, ctx?: EndpointContext): boolean {
+  let h = "";
+  try { h = new URL(targetUrl).hostname.toLowerCase(); } catch { /* unparsable: judged by the endpoint alone */ }
+  return ctx?.trust_mode === "item_verified" || h === "archive.org" || h.endsWith(".archive.org");
+}
+const ITEM_ONLY_MODES = ["item_verified", "link_only"];
+
 function host(u: string): string {
   try { return new URL(u).host.replace(/^www\./, ""); } catch { return u; }
 }
@@ -258,6 +268,7 @@ export function PendingSourceProposals({
   busy,
   onResolve,
   endpointContext,
+  itemOnlyAffordance = false,
 }: {
   proposals: PendingProposal[];
   busy: boolean;
@@ -267,6 +278,8 @@ export function PendingSourceProposals({
    *  say about deduped endpoints (or the /specimen fixture) still renders
    *  exactly as it did before this existed. */
   endpointContext?: Record<string, EndpointContext>;
+  /** Slice 19: with the task queue on, an item-verified host offers item-level clearance only. */
+  itemOnlyAffordance?: boolean;
 }) {
   const [form, setForm] = useState<Record<number, { trustMode: string; rightsClass: string; reason: string }>>({});
 
@@ -285,12 +298,15 @@ export function PendingSourceProposals({
   return (
     <div className="src-pending">
       {proposals.map((p) => {
-        const d = defaultForm(p);
-        const f = form[p.id] ?? d;
         const multiIntent = (p.source_proposal_intents?.length ?? 0) > 1;
         const ctx = p.endpoint_id != null ? endpointContext?.[String(p.endpoint_id)] : undefined;
+        const itemOnly = itemOnlyAffordance && isItemOnlyHost(p.target_url, ctx);
+        const d0 = defaultForm(p);
+        const d = itemOnly && !ITEM_ONLY_MODES.includes(d0.trustMode) ? { ...d0, trustMode: "item_verified" } : d0;
+        const f = form[p.id] ?? d;
+        const modes = itemOnly ? TRUST_MODES.filter((t) => ITEM_ONLY_MODES.includes(t.value)) : TRUST_MODES;
         return (
-          <div key={p.id} className="src-card">
+          <div key={p.id} id={`source-proposal-${p.id}`} className="src-card">
             <div className="src-card-head">
               <strong className="src-card-title">#{p.id} · {host(p.target_url)}</strong>
               <a href={p.target_url} target="_blank" rel="noreferrer" className="dk-tab-link">
@@ -298,6 +314,12 @@ export function PendingSourceProposals({
               </a>
             </div>
             <ProposalBrief p={p} endpointContext={ctx} />
+            {itemOnly && (
+              <p className="sb-note tq-itemonly">
+                <span className="dk-id">{host(p.target_url)}</span> is cleared one item at a time. Approving
+                clears this item only; it does not trust the site, and the next item needs its own decision.
+              </p>
+            )}
 
             {multiIntent && (
               <p className="src-refusal">
@@ -316,7 +338,7 @@ export function PendingSourceProposals({
                   disabled={multiIntent}
                   onChange={(e) => set(p.id, { trustMode: e.target.value }, d)}
                 >
-                  {TRUST_MODES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                  {modes.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                 </select>
               </label>
               <label className="src-field">

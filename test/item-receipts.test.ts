@@ -59,6 +59,20 @@ test("itemRetentionAllowed: cleared PD/CC only; uncleared, held, revoked, other-
   assert.equal(await itemRetentionAllowed(TEXT_URL, ID, async () => { throw Error("db down"); }), false, "fails closed");
 });
 
+test("sourceRegistryEntry admits a cleared item's own OCR text for a delivery, and only that", async () => {
+  const { sourceRegistryEntry } = await setup();
+  const on = { ITEM_RECEIPTS_ENABLED: "1" };
+  const cleared = await sourceRegistryEntry(TEXT_URL, on, async () => row());
+  assert.equal(cleared?.whitelisted, true); assert.equal(cleared?.retained, true); assert.equal(cleared?.rights_class, "public_domain");
+  for (const [label, entry] of [
+    ["flag off", await sourceRegistryEntry(TEXT_URL, {}, async () => row())],
+    ["uncleared", await sourceRegistryEntry(TEXT_URL, on, async () => null)],
+    ["held", await sourceRegistryEntry(TEXT_URL, on, async () => row({ verdict: "needs_human_review", rights_basis: null }))],
+    ["details page, not the text", await sourceRegistryEntry(`https://archive.org/details/${ID}`, on, async () => row())],
+    ["db down", await sourceRegistryEntry(TEXT_URL, on, async () => { throw Error("db down"); })],
+  ] as const) assert.ok(!(entry?.whitelisted && entry?.retained), label);
+});
+
 test("fetch_source_text records a receipt for a cleared archive.org item (details URL mapped), flag off is today's behaviour", async () => {
   const { fetchSourceText } = await setup();
   const { recordMCPConsultation } = await import("../lib/mcpConsultations");
@@ -88,6 +102,8 @@ test("fetch_source_text records a receipt for a cleared archive.org item (detail
     const env = { EDITORIAL_MCP_RECEIPTS_ENABLED: "1", ITEM_RECEIPTS_ENABLED: "1" };
     const rec = await recordMCPConsultation("fetch_source_text", { url: `https://archive.org/details/${ID}`, kind: "archive", lang: null }, snap, env, writeRpc);
     assert.equal(rec?.id, receiptId); assert.equal(recorded.p_tool, "fetch_source_text");
+    // The receipt RPC requires arguments.url === response url: the details page is recorded as the text file read.
+    assert.equal(recorded.p_arguments.url, TEXT_URL); assert.equal(JSON.parse(recorded.p_response_text).url, recorded.p_arguments.url);
     // Same snapshot, flag off at record time: refused.
     await assert.rejects(recordMCPConsultation("fetch_source_text", {}, snap, { EDITORIAL_MCP_RECEIPTS_ENABLED: "1" }, writeRpc), /not authorized for raw-text receipt storage/);
     // Revoked between fetch and record: refused.

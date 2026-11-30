@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
 import SubmissionBrief from "./SubmissionBrief";
+import TriageCard from "./TriageCard";
 import {
   appealReason,
   INTENT_TYPES,
@@ -152,6 +153,7 @@ export default function SubmissionQueue({
             <p>{appealReason(s)}</p>
           </section>
         )}
+        {s.triage && <TriageCard triage={s.triage} />}
         <SubmissionBrief type={s.type} payload={s.payload} stageNow={s.stage_now} />
         {Array.isArray(s.payload?.waypoints) && (
           <section>

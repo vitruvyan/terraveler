@@ -97,12 +97,37 @@ export const taskQueueEnabled = (env: Record<string, string | undefined> = proce
   (env.TASK_QUEUE_ENABLED ?? "").trim() === "1";
 
 /**
+ * Task delivery (slice 9): `deliver_task` is hidden and refused unless BOTH this and the queue
+ * flag are exactly "1". Off by default; enabling it needs supabase/agent_task_delivery.sql applied.
+ */
+export const taskDeliveryEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
+  taskQueueEnabled(env) && (env.TASK_QUEUE_DELIVERY_ENABLED ?? "").trim() === "1";
+
+/** Failed deliveries one claim may carry before it expires. MUST match editorial_task_failure_cap() in SQL. */
+export const TASK_DELIVERY_FAILURE_CAP = 3;
+
+/**
  * Closed loop (docs/AGENT_TASK_QUEUE.md §7): a confirmed dossier compile turns each waypoint
  * it dropped for want of a naming passage into a find_source task. Needs the Slice 5 and
  * Slice 12 migrations applied first. Off unless the operator sets it.
  */
 export const taskQueueCompilerLoop = (env: Record<string, string | undefined> = process.env): boolean =>
   (env.TASK_QUEUE_COMPILER_LOOP ?? "").trim() === "1";
+
+/**
+ * Fallback (docs/AGENT_TASK_QUEUE.md §4, Slice 15): plan preparation reads the topic's fallback
+ * tasks as inputs to the next plan version. Needs Slice 5 and TASK_QUEUE_ENABLED. Off unless set.
+ */
+export const taskQueueFallbackEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
+  taskQueueEnabled(env) && (env.TASK_QUEUE_FALLBACK_ENABLED ?? "").trim() === "1";
+
+/**
+ * Push assignment (docs/AGENT_TASK_QUEUE.md §4, Slice 14): `decline_task` is hidden and refused,
+ * and the coordinator does nothing, unless BOTH this and the queue flag are exactly "1". Needs
+ * supabase/agent_task_assign.sql applied. Off unless the operator sets it.
+ */
+export const taskPushEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
+  taskQueueEnabled(env) && (env.TASK_QUEUE_PUSH_ENABLED ?? "").trim() === "1";
 
 /** PostgREST filter for the app-side stale-claim reaper (reapStaleClaims). */
 export function staleClaimFilter(cutoffIso: string, queueEnabled: boolean): string {
@@ -149,6 +174,10 @@ export const TASK_QUOTA = Object.freeze({
   captain: { deliveries_per_day: 48, active_claims: 5 },
   admiral: { deliveries_per_day: 96, active_claims: 8 },
 } as const);
+
+/** {rank: deliveries_per_day}, the shape editorial_record_delivery takes (as the claim RPCs take their limits). */
+export const TASK_QUOTA_BY_RANK: Readonly<Record<string, number>> = Object.freeze(
+  Object.fromEntries(Object.entries(TASK_QUOTA).map(([r, q]) => [r, q.deliveries_per_day])));
 
 /**
  * For an agent with a live link to a human the daily COUNT of the rank ladder

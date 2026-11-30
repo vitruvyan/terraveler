@@ -77,7 +77,7 @@ begin
               'topic_id', p_topic_id, 'voyage', p_voyage, 'waypoint_seq', seq,
               'place_historical', hist, 'place_modern', modern, 'arrival_date', arrival,
               'language_hints', hints,
-              'search_guidance', 'Search in the voyage''s original language first; period spellings and long-s OCR (''Caftries'') are expected')),
+              'search_guidance', format('Search in the voyage''s original language first. Period spellings and long-s OCR are expected: 18th-century print shows s as f. On a long source, call fetch_source_text with find="%s" (case-insensitive; each s also matches f), then offset=<source_offset> to read around a hit.', left(hist, 80)))),
             'voyage_waypoint', p_voyage, seq, hist)
     on conflict (dedupe_key) where dedupe_key is not null do nothing
     returning id into new_id;

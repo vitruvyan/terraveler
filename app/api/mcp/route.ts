@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { ATLAS, isVoyageSlug, voyageLogPath, voyagePath } from "@/lib/voyages";
+import { proposalTriageEnabled, publicTriage, publicTriageRow, triageProposal, triageRpcArgs } from "@/lib/proposalTriage";
+import { draftAsProposal, draftProposalNote, isNewVoyageDraft, submitDraftAsProposalEnabled } from "@/lib/proposalTriageEffects";
+import { isInternalHandle, isReservedHandle, RESERVED_HANDLE_MESSAGE } from "@/lib/internalAgents";
 import { CARTA_VERSION } from "@/lib/carta";
 import { type Bearer, type Scope, insufficientScope, unauthorized, verifyBearer } from "@/lib/oauth";
 import { createAgentAccount, ensureAgentForConnection } from "@/lib/agentIdentity";
@@ -13,8 +16,9 @@ import { adaptEditorialGap, pickRecommendedWaypointId } from "@/lib/chartroom";
 import { voyageEventsFor, worldEventsMeta } from "@/lib/world-events";
 import worldEventsCoverage from "@/data/world-events-coverage.json";
 import { DuplicateSubmissionError, contentFingerprint, isUniqueViolation } from "@/lib/contentFingerprint";
-import { CAPABILITY_INPUT_SCHEMA, capabilitySnapshotUrl, CLAIM_TTL_DAYS, claimTtlText, LEGACY_ONLY_TOOLS, RANK_QUOTA, REVIEWS_TO_ADVANCE, staleClaimFilter, taskQueueEnabled, TOOL_SCOPE } from "@/lib/agentCapabilities";
-import { ensureRegistry, fetchSourceText, isGovernedHost, isMissingPageText, searchSources } from "@/lib/sourceSearch";
+import { CAPABILITY_INPUT_SCHEMA, capabilitySnapshotUrl, CLAIM_TTL_DAYS, claimTtlText, LEGACY_ONLY_TOOLS, RANK_QUOTA, REVIEWS_TO_ADVANCE, staleClaimFilter, taskDeliveryEnabled, taskPushEnabled, taskQueueEnabled, TOOL_SCOPE } from "@/lib/agentCapabilities";
+import { ensureRegistry, isGovernedHost, searchSources, sourceRegistryEntry } from "@/lib/sourceSearch";
+import { readSourceText } from "@/lib/sourceTextRead";
 import { fetchWikipediaOutline } from "@/lib/wikipediaOutline";
 import { recordMCPConsultation } from "@/lib/mcpConsultations";
 import { fetchCommonsImage, searchCommonsImages } from "@/lib/commonsImages";
@@ -25,6 +29,14 @@ import {
   TASK_QUEUE_DISABLED_MESSAGE, TASK_QUEUE_TOOLS, TASK_QUEUE_TOOL_NAMES, getTask, listTasks, parseTaskFilters,
   withTasks,
 } from "@/lib/taskQueue";
+import { contentMutationGuardReason, contentMutationsEnabled, requestSource, securityAudit } from "@/lib/externalBetaSecurity";
+import {
+  TASK_DELIVERY_DISABLED_MESSAGE, TASK_DELIVERY_TOOLS as DELIVERY_ONLY_TOOLS, TASK_DELIVERY_TOOL_NAMES as DELIVERY_ONLY_TOOL_NAMES, deliverTask,
+} from "@/lib/taskDeliveryTool";
+import { TASK_REVIEW_TOOLS, TASK_REVIEW_TOOL_NAMES, reviewDelivery, reviewIndependenceError } from "@/lib/taskReviewTool";
+const TASK_DELIVERY_TOOLS = [...DELIVERY_ONLY_TOOLS, ...TASK_REVIEW_TOOLS];
+const TASK_DELIVERY_TOOL_NAMES: ReadonlySet<string> = new Set([...DELIVERY_ONLY_TOOL_NAMES, ...TASK_REVIEW_TOOL_NAMES]);
+import { TASK_DECLINE_DISABLED_MESSAGE, TASK_DECLINE_TOOLS, TASK_DECLINE_TOOL_NAMES, declineTask } from "@/lib/taskDeclineTool";
 import { POSTGREST_URL as SB_URL, POSTGREST_SERVICE_KEY as SB_KEY } from "@/lib/backendConfig";
 
 /**
@@ -89,6 +101,60 @@ async function rpc(name: string, args: Record<string, unknown>): Promise<any> {
   const text = await r.text();
   if (!r.ok) throw new Error(`backend ${r.status}: ${text.slice(0, 200)}`);
   return text ? JSON.parse(text) : null;
+}
+
+// Deterministic proposal triage (slice 17, PROPOSAL_TRIAGE_ENABLED). Never throws and never
+// blocks the proposal: a failure to record is reported as null and the idea stands.
+async function triageIdea(submissionId: number, idea: { title: unknown; description: unknown; kind: unknown }) {
+  if (!proposalTriageEnabled()) return null;
+  try {
+    const result = triageProposal(idea);
+    const args = triageRpcArgs(submissionId, result);
+    if (args && (await rpc("editorial_record_proposal_triage", args)) === RPC_MISSING) return null;
+    return publicTriage(result);
+  } catch { return null; }
+}
+
+// submit_draft under SUBMIT_DRAFT_AS_PROPOSAL (slice 18): a new voyage from an external contributor may only
+// PROPOSE. The draft is recorded as an idea for triage, receipt-backed claims become credited deliveries
+// (lib/proposalTriageEffects.ts creditDraftClaims) and the rest is not kept. Called only when the flag is on.
+async function submitDraftAsProposal(args: any, bearer: Bearer | null | undefined, sub: any): Promise<string> {
+  const idea = draftAsProposal(sub);
+  if (!idea) return "ERROR: with SUBMIT_DRAFT_AS_PROPOSAL a new-voyage draft is recorded as a proposal, which needs a title: set voyage.title in the draft.";
+  const bad = badText(idea, ["title", "description"]);
+  if (bad) return `ERROR: ${bad}`;
+  const a = await authenticate(args, bearer);
+  if (a.err) return `ERROR: ${a.err}`;
+  const fp = contentFingerprint("idea", idea);
+  let submissionId: number, crossAuthor: unknown;
+  const one = await recordSubmission(args, {
+    type: "idea", payload: idea, contentFingerprint: fp, status: "human-review", actor: "mcp", action: "proposal",
+  });
+  if (one !== RPC_MISSING) {
+    if (one?.error) return `ERROR: ${one.error}`;
+    submissionId = one.submission_id; crossAuthor = one.cross_author_duplicates ?? [];
+  } else {
+    const over = await overDailyLimit(a.ok!);
+    if (over) return `ERROR: ${over}`;
+    let s: any;
+    try {
+      s = await insertSubmission({ contributor_id: a.ok!.id, type: "idea", target_voyage: null, payload: idea, status: "human-review", content_fingerprint: fp });
+    } catch (e) {
+      if (e instanceof DuplicateSubmissionError) return `ERROR: ${e.message}`;
+      throw e;
+    }
+    await sb("POST", "audit_log", { submission_id: s[0].id, actor: "mcp", action: "proposal", verdict: null, findings: null, carta_version: CARTA_VERSION });
+    submissionId = s[0].id; crossAuthor = await crossAuthorDuplicates(a.ok!.id, fp);
+  }
+  const triage = await triageIdea(submissionId, idea);
+  // Credit waits for acceptance (the triage runner); here the claims are only kept.
+  const total = (Array.isArray(sub?.waypoints) ? sub.waypoints : []).reduce((n: number, w: any) => n + (Array.isArray(w?.claims) ? w.claims.length : 0), 0);
+  const kept = idea.claims.length, discarded = Math.max(0, total - kept);
+  return JSON.stringify({
+    submission_id: submissionId, status: "human-review", recorded_as: "proposal", gate_failures: [],
+    cross_author_duplicates: crossAuthor, claims_kept: kept, discarded_claims: discarded,
+    ...(triage ? { triage } : {}), note: draftProposalNote(kept, discarded, discarded ? { no_receipt_or_over_limit: discarded } : {}),
+  }, null, 2);
 }
 
 // ----------------------------------------------------------- gap -> source
@@ -584,8 +650,7 @@ const reviewsPerDay = (rank: string) => quotaFor(rank).submissionsPerDay * 2;
  *  Recognised by handle prefix rather than a column so the fact is visible in
  *  every audit row and every public listing: an instrument of the ship should
  *  not be able to look like an ordinary contributor. */
-const INTERNAL_PREFIX = "terraveler-";
-const isInternal = (handle: string) => handle.startsWith(INTERNAL_PREFIX);
+const isInternal = (handle: string) => isInternalHandle(handle);
 
 function quotaFor(rank: string, handle?: string) {
   if (handle && isInternal(handle)) return QUOTA["navigator"];
@@ -1199,7 +1264,7 @@ const TOOL_DEFINITIONS = [
       openWorldHint: false,
     },
     securitySchemes: OAUTH("contribute"),
-    description: "Submit a structured draft (meta + waypoints with sourced claims, and plates where a stage has period imagery). Runs the instant Stage-0 gate; deep source verification follows. Returns findings and a submission id. Call geocode_place first for each waypoint's latitude/longitude rather than estimating them, and validate_draft first: it runs the identical gate with no submission created, so iterating there costs nothing.",
+    description: "Submit a structured draft (meta + waypoints with sourced claims, and plates where a stage has period imagery). Runs the instant Stage-0 gate; deep source verification follows. Returns findings and a submission id. Call geocode_place first for each waypoint's latitude/longitude rather than estimating them, and validate_draft first. A claim's evidence may also carry an optional consultation_id, the id of a fetch_source_text receipt you made yourself: where a new voyage is recorded as a proposal, claims with a receipt are kept for credit and the others are discarded. validate_draft runs the identical gate with no submission created, so iterating there costs nothing.",
     inputSchema: { type: "object", required: ["submission"],
       properties: { ...AUTH_PROPS,
         // "See how_it_works for the schema" is not a schema. An LLM connected
@@ -1431,7 +1496,8 @@ const TOOL_DEFINITIONS = [
       "the same Gutenberg/Wikisource/Wikipedia discovery the ingestion pipeline runs, reachable here for the first " +
       "time from outside it. Every candidate is already on-whitelist and carries its own adapter, licence and lang, " +
       "so you can cite it or pass its url/kind straight to fetch_source_text without guessing which field to use. " +
-      "Next: call fetch_source_text on the candidate you pick, then validate_draft, then submit_draft.",
+      "Next: call fetch_source_text on the candidate you pick (for a long book, with find=<place name>, then offset " +
+      "to read around a hit), then validate_draft, then submit_draft.",
     inputSchema: { type: "object", required: ["subject"],
       properties: {
         subject: { type: "string", description: "what to search for — a person, ship, place or event" },
@@ -1483,7 +1549,13 @@ const TOOL_DEFINITIONS = [
       "STEP 2, after search_sources: fetch the full text of ONE candidate so you can read it and pick your own " +
       "verbatim citations — pass the url, kind and lang exactly as search_sources returned them for that candidate. " +
       "Refuses any url whose host is not an active Terraveler source endpoint, before making any request. Long " +
-      "texts are truncated with truncated:true and total_length reported, never silently cut. This does not verify " +
+      "texts are truncated with truncated:true and total_length reported, never silently cut. For a LONG source " +
+      "(a book: the narrative is usually far past the first 60,000 characters) do not read from the top: pass find " +
+      "with a place name (2-80 characters, case-insensitive; each s also matches the long-s forms f and ſ, so " +
+      "\"Castries\" finds the OCR \"Caftries\") to get up to 8 short windows around the matches, each with its " +
+      "source_offset in the full text, then pass offset (a source_offset) to read about 20,000 characters from there; " +
+      "next_offset continues. find and offset are exclusive. Your receipt holds exactly the text returned, so a " +
+      "span you deliver must lie inside one returned window. This does not verify " +
       "your citations against the text — that stays the Curator's job when you call validate_draft, then " +
       "submit_draft.",
     inputSchema: { type: "object", required: ["url", "kind"],
@@ -1492,6 +1564,8 @@ const TOOL_DEFINITIONS = [
         kind: { type: "string", enum: ["gutenberg", "wikipedia", "wikisource", "archive", "pares"],
           description: "the candidate's kind, exactly as search_sources returned it — an unrecognized kind is refused, never silently fetched from a fallback source. \"pares\" (the Spanish state archives portal) takes a record URL, https://pares.cultura.gob.es/ParesBusquedas20/catalogo/description/<id>, and returns the archival DESCRIPTION — title, signatura, date, and the archivist's \"Alcance y Contenido\" in Spanish — not the document's text (those are images): cite the record (archive, signatura, date, PARES URL) and quote only the description's own words, verbatim." },
         lang: { type: "string", description: "the candidate's lang, exactly as search_sources returned it (wikipedia/wikisource only — cross-checked against the url's own host)" },
+        find: { type: "string", minLength: 2, maxLength: 80, description: "optional, exclusive with offset: search the FULL text for this string (case-insensitive; each s also matches f and ſ) and return up to 8 windows of about 600 characters around the matches, joined by a gap marker, with windows[].source_offset, total_matches, matched_forms (the spellings actually found), total_length and full_text_sha256. Cheaper than reading a long book from the top." },
+        offset: { type: "integer", minimum: 0, description: "optional, exclusive with find: return about 20,000 characters of the FULL text starting at this position, with source_offset, next_offset (null at the end), total_length and full_text_sha256. Use a windows[].source_offset from find to read around a hit." },
       } } },
 ];
 
@@ -1534,7 +1608,7 @@ const PUBLIC_TOOLS = TOOLS
     };
   });
 
-const PUBLIC_TOOL_BY_NAME = new Map([...PUBLIC_TOOLS, ...TASK_QUEUE_TOOLS].map((tool) => [tool.name, tool]));
+const PUBLIC_TOOL_BY_NAME = new Map([...PUBLIC_TOOLS, ...TASK_QUEUE_TOOLS, ...TASK_DELIVERY_TOOLS].map((tool) => [tool.name, tool]));
 
 function invalidPublicArguments(name: string, args: unknown): string | null {
   const tool = PUBLIC_TOOL_BY_NAME.get(name);
@@ -1584,6 +1658,8 @@ async function taskViewer(args: any, bearer?: Bearer | null) {
 
 async function callTool(name: string, args: any, bearer?: Bearer | null): Promise<string> {
   if (TASK_QUEUE_TOOL_NAMES.has(name) && !taskQueueEnabled()) return TASK_QUEUE_DISABLED_MESSAGE;
+  if (TASK_DELIVERY_TOOL_NAMES.has(name) && !taskDeliveryEnabled()) return TASK_DELIVERY_DISABLED_MESSAGE;
+  if (TASK_DECLINE_TOOL_NAMES.has(name) && !taskPushEnabled()) return TASK_DECLINE_DISABLED_MESSAGE;
   switch (name) {
     // ---------------------------------------------------------------- reading
     //
@@ -1841,6 +1917,7 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
         if (typeof handle !== "string" || !HANDLE_RE.test(handle))
           return "ERROR: Handle must be 3-32 characters — letters, digits, '-' or '_', " +
                  "starting alphanumeric.";
+        if (isReservedHandle(handle)) return RESERVED_HANDLE_MESSAGE;
         if (bearer.contributor_id)
           return `ERROR: this connection already writes as '${bearer.handle}'. One handle ` +
                  `per tandem; standing belongs to it.`;
@@ -1907,6 +1984,7 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       const handle = args?.handle;
       if (typeof handle !== "string" || !HANDLE_RE.test(handle))
         return "ERROR: Handle must be 3-32 characters — letters, digits, '-' or '_', starting alphanumeric.";
+      if (isReservedHandle(handle)) return RESERVED_HANDLE_MESSAGE;
       // Carta 10: every agent sails under a human flag. The Carta said so and
       // the protocol did not ask, so a cold-start agent could register with no
       // mandate from anyone and the trail would record a tandem that never
@@ -2087,6 +2165,26 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       const found = await getTask(sb, await taskViewer(args, bearer), taskId);
       return found ? JSON.stringify(found, null, 2) : "ERROR: task not found.";
     }
+    case "decline_task": {
+      const decliner = await authenticate(args, bearer);
+      if (decliner.err) return `ERROR: ${decliner.err}`;
+      return await declineTask({ rpc, carta: CARTA_VERSION }, decliner.ok!.id, args);
+    }
+    case "deliver_task": {
+      // The claimant is whoever authenticate() says; the agent's own text never names them.
+      const claimant = await authenticate(args, bearer);
+      if (claimant.err) return `ERROR: ${claimant.err}`;
+      return await deliverTask(
+        { sb, rpc, registry: sourceRegistryEntry, carta: CARTA_VERSION },
+        { id: claimant.ok!.id, handle: claimant.ok!.handle, rank: claimant.ok!.rank }, args);
+    }
+    case "review_delivery": {
+      const reviewer = await authenticate(args, bearer);
+      if (reviewer.err) return `ERROR: ${reviewer.err}`;
+      return await reviewDelivery(
+        { sb, rpc, registry: sourceRegistryEntry, carta: CARTA_VERSION },
+        { id: reviewer.ok!.id, handle: reviewer.ok!.handle, rank: reviewer.ok!.rank }, args);
+    }
     case "claim_gap": {
       const gapId = positiveInteger(args?.gap_id);
       if (gapId == null) return "ERROR: gap_id must be a positive integer.";
@@ -2136,8 +2234,10 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       });
       if (one !== RPC_MISSING) {
         if (one?.error) return `ERROR: ${one.error}`;
+        const triage = await triageIdea(one.submission_id, ideaPayload);
         return JSON.stringify({ submission_id: one.submission_id, status: one.status,
           cross_author_duplicates: one.cross_author_duplicates ?? [],
+          ...(triage ? { triage } : {}),
           note: "Idea recorded. The editorial desk will assess scope and feasibility; check back with get_submission_status." });
       }
       const a = await authenticate(args, bearer);
@@ -2157,8 +2257,10 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       await sb("POST", "audit_log", { submission_id: s[0].id, actor: "mcp", action: "proposal",
         verdict: null, findings: null, carta_version: CARTA_VERSION });
       const crossAuthor = await crossAuthorDuplicates(a.ok!.id, fp);
+      const triage = await triageIdea(s[0].id, ideaPayload);
       return JSON.stringify({ submission_id: s[0].id, status: "human-review",
         cross_author_duplicates: crossAuthor,
+        ...(triage ? { triage } : {}),
         note: "Idea recorded. The editorial desk will assess scope and feasibility; check back with get_submission_status." });
     }
     case "geocode_place": {
@@ -2206,6 +2308,8 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       const sub = args.submission;
       await ensureRegistry();
       const fails = stage0(sub, { governedHost: isGovernedHost });
+      if (!fails.length && submitDraftAsProposalEnabled() && isNewVoyageDraft(sub, isInternal(String(bearer?.handle ?? args?.handle ?? ""))))
+        return await submitDraftAsProposal(args, bearer, sub);
       const status = fails.length ? "curator-rejected" : "peer-review";
       const draftType = sub?.meta?.type ?? "draft";
       const fp = contentFingerprint(draftType, sub);
@@ -2655,10 +2759,25 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
         } catch { project_lookup_state = "unavailable"; }
       }
 
+      // Proposal triage (PROPOSAL_TRIAGE_ENABLED): the proposer sees the recorded outcome and
+      // its server-authored reasons. Absent entirely while the flag is off.
+      let triageField: { triage: unknown } | Record<string, never> = {};
+      if (proposalTriageEnabled() && s[0].type === "idea") {
+        let triage: unknown = null;
+        if (isAuthor) {
+          try {
+            const rows = await sb("GET", `editorial_proposal_triage?submission_id=eq.${submissionId}&order=id.desc&limit=1&select=outcome,checks,reasons,triager,created_at`);
+            triage = rows.length ? publicTriageRow(rows[0]) : null;
+          } catch { triage = null; }
+        }
+        triageField = { triage };
+      }
+
       return JSON.stringify({
         submission: s[0],
         project,
         project_lookup_state,
+        ...triageField,
         audit,
         what_this_means: guidance[st] ?? "In progress.",
         workflow: { state: st, allowed_actions, blocked_actions, next_required_action },
@@ -3071,29 +3190,18 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       return JSON.stringify({ ...snapshot, consultation, consultation_status: consultation ? "recorded" : "disabled" }, null, 2);
     }
     case "fetch_source_text": {
-      const url = String(args?.url ?? "").trim();
-      const kind = String(args?.kind ?? "").trim();
-      if (!url) return "ERROR: url is required.";
-      if (!kind) return "ERROR: kind is required.";
-      const lang = args?.lang != null ? String(args.lang) : undefined;
-      const fetched = await fetchSourceText(url, kind, lang, process.env.EDITORIAL_MCP_RECEIPTS_ENABLED === "1", process.env.ITEM_RECEIPTS_ENABLED === "1");
-      if (isMissingPageText(fetched))
-        return JSON.stringify({
-          found: false, error: "not_found", url, kind, lang: lang ?? null,
-          consultation: null, consultation_status: "not_recorded",
-          note: "No text was found at this URL: the page does not exist or is empty. Nothing was recorded. Check the URL, or use search_sources to find the correct page.",
-        }, null, 2);
-      const snapshot = {
-        url: fetched.fetched_url ?? url, kind, lang: lang ?? null,
-        text: fetched.text,
-        truncated: fetched.truncated,
-        total_length: fetched.total_length,
-        note: fetched.truncated
-          ? `Truncated to ${fetched.text.length} of ${fetched.total_length} characters — this is NOT the full text.`
-          : "Full text. This tool does not verify your citations against it — the Curator does, at submit_draft review.",
-      };
-      const consultation = await recordMCPConsultation("fetch_source_text", { url, kind, lang: lang ?? null }, snapshot);
-      return JSON.stringify({ ...snapshot, consultation, consultation_status: consultation ? "recorded" : "disabled" }, null, 2);
+      // The shared read (lib/sourceTextRead.ts); the route decides only whose receipt it is, so that
+      // deliver_task can later accept it only from this caller.
+      const read = await readSourceText(args, {
+        recordOwner: (bearer || args?.handle)
+          ? async (consultation) => {
+              const reader = await authenticate(args, bearer);
+              if (reader.ok) await rpc("editorial_record_consultation_owner", { p_consultation_id: consultation.id, p_contributor_id: reader.ok.id });
+            }
+          : undefined,
+      });
+      if (!read.ok && "error" in read) return `ERROR: ${read.error}`;
+      return JSON.stringify(read.body, null, 2);
     }
     default:
       throw new Error(`unknown tool: ${name}`);
@@ -3134,7 +3242,7 @@ export async function POST(req: Request) {
       // way to notice the contract underneath it had been replaced — and a
       // stale snapshot is exactly how an external Scribe spent a test session
       // calling tools that no longer existed in that shape.
-      serverInfo: { name: "Terraveler — an atlas of geo-history", version: "0.7.1" },
+      serverInfo: { name: "Terraveler — an atlas of geo-history", version: "0.7.2" },
       // The count is read from ATLAS, not written out. It was hardcoded as
       // "sixteen" while the atlas held fourteen — an overstatement in the first
       // sentence every new arrival reads, on a site whose whole claim is that it
@@ -3179,6 +3287,10 @@ export async function POST(req: Request) {
     return new NextResponse(null, { status: 202 });
   }
   if (method === "ping") return rpcResult(id, {});
+  if (method === "tools/list" && taskPushEnabled())
+    return rpcResult(id, { tools: [...PUBLIC_TOOLS, ...TASK_QUEUE_TOOLS, ...(taskDeliveryEnabled() ? TASK_DELIVERY_TOOLS : []), ...TASK_DECLINE_TOOLS] });
+  if (method === "tools/list" && taskDeliveryEnabled())
+    return rpcResult(id, { tools: [...PUBLIC_TOOLS, ...TASK_QUEUE_TOOLS, ...TASK_DELIVERY_TOOLS] });
   if (method === "tools/list")
     return rpcResult(id, { tools: taskQueueEnabled() ? [...PUBLIC_TOOLS, ...TASK_QUEUE_TOOLS] : PUBLIC_TOOLS });
   if (method === "tools/call") {
@@ -3219,7 +3331,10 @@ export async function POST(req: Request) {
       // see it would be the opposite of the point. Authorisation appears at
       // the first tool that writes, which is the moment it means something.
       const bearer = await verifyBearer(req);
-      const need = SCOPE_FOR[String(params?.name)];
+      // deliver_task is not in TOOL_SCOPE: that map also feeds the OAuth write lane, which has no delivery path.
+      const need = SCOPE_FOR[String(params?.name)] ?? (params?.name === "deliver_task" ? "contribute" : undefined)
+        ?? (params?.name === "review_delivery" ? "review" : undefined)
+        ?? (TASK_DECLINE_TOOL_NAMES.has(String(params?.name)) ? "contribute" : undefined);
       if (params?.name === "create_human_link_token") {
         // The same tool the envelope-aware lane serves (middleware.ts), for the
         // standard 2025-06-18 clients — ChatGPT among them — that never reach it.
@@ -3260,10 +3375,33 @@ export async function POST(req: Request) {
       }
       if (need && bearer && !bearer.scopes.includes(need))
         return insufficientScope(need, bearer.scopes);
+      // deliver_task is an external content mutation: it rides the same kill switch as the write lane.
+      if (params?.name === "deliver_task" && !contentMutationsEnabled()) {
+        const reason = contentMutationGuardReason() ?? "external content mutation guard unavailable";
+        await securityAudit({ source: requestSource(req), action: "deliver_task", outcome: "rejected", status: 503, reason,
+          agentId: bearer?.agent_id, agentAccountId: bearer?.agent_account_id, connectionId: bearer?.connection_id, clientId: bearer?.client_id });
+        return rpcResult(id, { content: [{ type: "text", text:
+          "ERROR: external content mutations are currently disabled; public reading remains available." }], isError: true });
+      }
+      // review_delivery rides the same kill switch.
+      if (params?.name === "review_delivery" && !contentMutationsEnabled()) {
+        const reason = contentMutationGuardReason() ?? "external content mutation guard unavailable";
+        await securityAudit({ source: requestSource(req), action: "review_delivery", outcome: "rejected", status: 503, reason,
+          agentId: bearer?.agent_id, agentAccountId: bearer?.agent_account_id, connectionId: bearer?.connection_id, clientId: bearer?.client_id });
+        return rpcResult(id, { content: [{ type: "text", text:
+          "ERROR: external content mutations are currently disabled; public reading remains available." }], isError: true });
+      }
+      if (TASK_DECLINE_TOOL_NAMES.has(String(params?.name)) && taskPushEnabled() && !contentMutationsEnabled()) {
+        const reason = contentMutationGuardReason() ?? "external content mutation guard unavailable";
+        await securityAudit({ source: requestSource(req), action: "decline_task", outcome: "rejected", status: 503, reason,
+          agentId: bearer?.agent_id, agentAccountId: bearer?.agent_account_id, connectionId: bearer?.connection_id, clientId: bearer?.client_id });
+        return rpcResult(id, { content: [{ type: "text", text:
+          "ERROR: external content mutations are currently disabled; public reading remains available." }], isError: true });
+      }
       const text = await callTool(params?.name, params?.arguments ?? {}, bearer);
       return rpcResult(id, resultFromText(text));
     } catch (e: any) {
-      return rpcResult(id, { content: [{ type: "text", text: `ERROR: ${String(e?.message || e)}` }], isError: true });
+      return rpcResult(id, { content: [{ type: "text", text: reviewIndependenceError(String(e?.message || e)) ?? `ERROR: ${String(e?.message || e)}` }], isError: true });
     }
   }
   return rpcError(id, -32601, `Method not found: ${method}`);

@@ -1,5 +1,6 @@
 import { dataApi, dataRpc } from "@/lib/deskAuth";
 import { parseEditorialStart } from "@/lib/editorialWorkflow";
+import { readHumanQueueCounts, readTopicTaskQueue } from "@/lib/deskTaskQueue";
 
 type Read = (method: string, path: string) => Promise<any>;
 export function editorialExecution(env: Record<string, string | undefined> = process.env) {
@@ -51,7 +52,9 @@ export async function readEditorialProjects(read: Read = dataApi) {
     rows(`editorial_tasks?select=${taskFields}&order=id.desc`, read),
     rows("editorial_pipeline_runs?select=id,topic_id,state,revision,current_task_id,attention_reason&order=id.desc", read),
   ]);
-  return topics.map(t => projectView(t, links, tasks, runs));
+  // Flag off: no read, and the project shape is unchanged.
+  const human = await readHumanQueueCounts(read);
+  return topics.map(t => ({ ...projectView(t, links, tasks, runs), ...(human ? { human_queue: human.get(t.id) ?? 0 } : {}) }));
 }
 export async function readEditorialProject(topicId: number, read: Read = dataApi) {
   if (!positiveTopic(topicId)) throw new Error("Invalid topic");
@@ -70,7 +73,9 @@ export async function readEditorialProject(topicId: number, read: Read = dataApi
     if (!Array.isArray(results)) throw new Error("Invalid project response");
     draft = results[0]?.result;
   }
-  return projectView(topics[0], links, tasks, runs, draft);
+  // Flag off: null, no read, and no new key on the project.
+  const task_queue = await readTopicTaskQueue(topicId, read);
+  return { ...projectView(topics[0], links, tasks, runs, draft), ...(task_queue ? { task_queue } : {}) };
 }
 export async function readEditorialMessages(topicId: number, read: Read = dataApi) {
   if (!positiveTopic(topicId)) throw new Error("Invalid topic");
