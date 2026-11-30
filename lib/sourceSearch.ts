@@ -298,7 +298,7 @@ export async function sourceTextRetentionAllowed(url: string): Promise<boolean> 
  * whitelisted = a domain_trusted host; retained = raw text may be stored; rights_class from the
  * active registry row (or its seed decision). Never anything an agent asserted.
  */
-export async function sourceRegistryEntry(url: string): Promise<{
+export async function sourceRegistryEntry(url: string, env: Record<string, string | undefined> = process.env, itemRpc?: ItemRpc): Promise<{
   whitelisted: boolean; retained: boolean; rights_class: string | null; decision_id: number | null; title: string | null;
 } | null> {
   await ensureRegistry();
@@ -308,6 +308,15 @@ export async function sourceRegistryEntry(url: string): Promise<{
   const row = registry?.rows.find(r => r.host_pattern === endpoint.host_pattern && r.match_type === endpoint.match_type);
   const seed = SEED_ENDPOINTS.find(e => e.host_pattern === endpoint.host_pattern && e.match_type === endpoint.match_type);
   const decision = seed && SEED_DECISIONS.find(d => d.endpoint_id === seed.id);
+  // Slice 3b at use: an archive.org item's own OCR text is admitted on THAT item's standing clearance,
+  // re-read now, and carries the clearance's verdict as its rights. The host stays item_verified.
+  const ref = env.ITEM_RECEIPTS_ENABLED === "1" ? archiveTextRef(url) : null;
+  if (ref && ref.text_url === url && endpoint.trust_mode === "item_verified") {
+    const rpc = itemRpc ?? (await import("@/lib/deskAuth")).dataRpc;
+    const cleared = await itemClearance(ref.identifier, rpc);
+    if (cleared) return { whitelisted: true, retained: true, rights_class: String(cleared.verdict),
+      decision_id: row ? (row.decision_id ?? null) : (decision?.id ?? null), title: null };
+  }
   return {
     whitelisted: isAllowedHost(url),
     retained: await sourceTextRetentionAllowed(url),

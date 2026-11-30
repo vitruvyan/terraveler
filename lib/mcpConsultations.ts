@@ -23,6 +23,11 @@ export async function recordMCPConsultation(
     const itemRef = tool === "fetch_source_text" && env.ITEM_RECEIPTS_ENABLED === "1" && response.kind === "archive" && typeof url === "string" ? archiveTextRef(url) : null;
     if (typeof url !== "string" || !(await mayRetain(url) || (itemRef !== null && url === itemRef.text_url && await itemRetentionAllowed(url, itemRef.identifier, rpc))))
       throw Error("This source is not authorized for raw-text receipt storage. Per-item verification or link-only handling is required.");
+    // The receipt RPC requires arguments.url to equal the snapshot url. An archive.org details page is read
+    // as that item's own OCR text file, so the receipt records the file actually read — only when the
+    // requested url names exactly that file of exactly that item.
+    if (itemRef !== null && url === itemRef.text_url && args.url !== url && archiveTextRef(String(args.url))?.text_url === url)
+      args = { ...args, url };
   }
   const responseText = JSON.stringify(response);
   if (Buffer.byteLength(responseText, "utf8") > 1048576) throw Error("MCP consultation snapshot exceeds the storage limit.");
