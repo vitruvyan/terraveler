@@ -222,7 +222,8 @@ function findingCodes(result: any): Array<{ level: string; code: string }> {
   const list = Array.isArray(result) ? result : Array.isArray(result?.findings) ? result.findings : [];
   const out: Array<{ level: string; code: string }> = [];
   for (const f of list.slice(0, 50)) {
-    const level = Array.isArray(f) ? f[0] : f?.level;
+    // The delivery check writes {code, severity, message}; `level` is the older spelling.
+    const level = Array.isArray(f) ? f[0] : (f?.severity ?? f?.level);
     const code = Array.isArray(f) ? f[1] : f?.code;
     if (typeof level === "string" && CODE.test(level) && typeof code === "string" && CODE.test(code)) out.push({ level, code });
   }

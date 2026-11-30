@@ -121,3 +121,10 @@ test("attribution renders contributor roles with English labels and ignores othe
   assert.deepEqual(out, [{ role: "contributor:find_source", label: "Found a source", agent_key: "pelican", model: "m" }]);
   assert.deepEqual(contributorCredits(undefined), []);
 });
+
+test("publicDelivery reads finding severity as the delivery check writes it, and still accepts level", async () => {
+  const { publicDelivery } = await import("../lib/taskQueue");
+  const out = publicDelivery({ id: 1, check_version: "v", check_passed: true, check_result: { findings: [
+    { code: "span_injection_pattern", severity: "note", message: "never exposed" }, { code: "old_style", level: "fail" }] } });
+  assert.deepEqual(out.findings, [{ level: "note", code: "span_injection_pattern" }, { level: "fail", code: "old_style" }]);
+});
