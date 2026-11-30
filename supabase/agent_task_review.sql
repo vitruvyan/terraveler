@@ -190,6 +190,22 @@ $$;
 revoke all on function public.editorial_open_review_task(bigint, text) from public;
 grant execute on function public.editorial_open_review_task(bigint, text) to terraveler_service;
 
+-- URL comparison for the receipt check: lowercase scheme and host, trailing slashes stripped, nothing
+-- else. MUST equal normUrl() in lib/taskReviewTool.ts. Null (not http/https, empty host) fails closed.
+create or replace function public.editorial_norm_url(p_url text)
+returns text language sql immutable
+set search_path = pg_catalog, public, pg_temp
+as $$
+  select case when m is null or m[2] = '' then null
+    else rtrim(lower(m[1]) || '://' || lower(m[2]) || m[3], '/') end
+  from (select regexp_match(p_url, '^(https?)://([^/?#]*)(.*)$', 'i') as m) x
+$$;
+revoke all on function public.editorial_norm_url(text) from public;
+grant execute on function public.editorial_norm_url(text) to terraveler_service;
+
+-- The 14-argument form (before p_source_consultation_id) had no receipt gate: never leave it callable.
+drop function if exists public.editorial_record_review(bigint, bigint, text, text, jsonb, boolean, jsonb, text, uuid[], text, text, text, jsonb, text);
+
 -- 3. The review itself.
 --   p_counter: {"items":[span evidence]} copied by the server from the receipt (contradicted only).
 --   p_producer_family / p_reviewer_family: derived by the server from declared_model via
@@ -269,13 +285,25 @@ begin
     return jsonb_build_object('error', 'The target delivery is flagged; only the Desk (a human) can accept it.');
   end if;
 
+  -- A producer with no human anchor cannot be independently reviewed (the overlap test would be vacuous:
+  -- one human could self-enrol an unlinked producer, review with a linked agent, link it later). A human decides.
+  if not public.editorial_contributor_anchored(t.contributor_id) then
+    update public.editorial_gaps set status = 'held', queue_state = 'delivered', claim_expires_at = null where id = tg.id;
+    update public.editorial_gaps set status = 'done', queue_state = 'accepted', claim_expires_at = null where id = g.id;
+    insert into public.audit_log (submission_id, actor, action, verdict, findings, carta_version)
+      values (null, 'review-queue', 'review-needs-desk', null,
+        jsonb_build_array(jsonb_build_array('INFO', 0, format('delivery #%s: its producer is not anchored to a human, so no agent review can accept or reject it; the Desk (a human) decides', t.id))), p_carta);
+    return jsonb_build_object('error', 'The producer of this delivery is not linked to a human; it has been routed to the Desk.', 'routed_to_desk', true);
+  end if;
+
   -- Nobody judges a span without having opened its source: supported and contradicted must cite the
   -- reviewer's OWN fetch_source_text receipt of the target's source URL (owner rows, slice 9).
   if p_verdict in ('supported', 'contradicted') and not exists (
        select 1 from public.editorial_consultation_owners o
          join public.editorial_mcp_consultations c on c.id = o.consultation_id
         where o.consultation_id = p_source_consultation_id and o.contributor_id = a.id and c.tool = 'fetch_source_text'
-          and c.arguments ->> 'url' = (select e ->> 'url' from jsonb_array_elements(t.evidence -> 'items') e where e ->> 'kind' = 'span' limit 1)) then
+          and public.editorial_norm_url(c.arguments ->> 'url') is not null
+          and public.editorial_norm_url(c.arguments ->> 'url') = public.editorial_norm_url((select e ->> 'url' from jsonb_array_elements(t.evidence -> 'items') e where e ->> 'kind' = 'span' limit 1))) then
     return jsonb_build_object('error', 'Fetch the delivery''s source with fetch_source_text while authenticated, and cite that consultation as source_consultation_id.');
   end if;
 
@@ -325,8 +353,8 @@ begin
   if p_verdict = 'supported' then
     decision := 'accepted';
     reason := format('Independent review supported the stored span (review delivery #%s, family_independent=%s).', d.id, fam_ok::text);
-    insert into public.editorial_task_decisions(delivery_id, decision, actor, review_delivery_id, reason)
-      values (t.id, 'accepted', 'agent-review:' || a.handle, d.id, reason);
+    insert into public.editorial_task_decisions(delivery_id, decision, actor, review_delivery_id, reason, producer_anchored)
+      values (t.id, 'accepted', 'agent-review:' || a.handle, d.id, reason, true); -- anchored: checked above under the same lock
     update public.editorial_gaps set status = 'done', queue_state = 'accepted', accepted_delivery_id = t.id, claim_expires_at = null where id = tg.id;
   elsif p_verdict = 'contradicted' and exists (select 1 from jsonb_array_elements(p_counter -> 'items') e where (e ->> 'injection_flag') = 'true') then
     -- A counter span that resembles an instruction never rejects another's delivery by itself: a human decides.

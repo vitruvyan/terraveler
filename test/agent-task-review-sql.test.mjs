@@ -314,3 +314,43 @@ test('only a lease holder may review; quota and failure cap apply', async () => 
   assert.equal((await gap(db, o.task_id)).queue_state, 'open'); // third failure ends the claim
  } finally { await db.close(); }
 });
+
+test('an unanchored producer cannot be agent-reviewed: routed to the Desk with an audit, nothing decided', async () => {
+ const db = await setup();
+ try {
+  await seed(db, { producer: 7 }); // gus: self-enrolled, no human link
+  const task = await claimed(db, 4);
+  const r = await rv(db, 4, task, 'supported');
+  assert.equal(r.routed_to_desk, true); assert.match(r.error, /not linked to a human/);
+  assert.deepEqual(await decisions(db), []);
+  assert.deepEqual(await gap(db, 1).then(g => [g.status, g.queue_state]), ['held', 'delivered']);
+  assert.equal(await scalar(db, "select count(*)::int from audit_log where action='review-needs-desk'"), 1);
+  // linking the producer later changes nothing already decided; an anchored producer is reviewable
+  const db2 = await setup(); await seed(db2, { producer: 1 });
+  assert.equal((await rv(db2, 4, await claimed(db2, 4), 'supported')).decision, 'accepted');
+  assert.equal(await scalar(db2, 'select producer_anchored from editorial_task_decisions'), true);
+  await db2.close();
+ } finally { await db.close(); }
+});
+
+test('re-applying drops a previously applied 14-argument overload', async () => {
+ const db = await setup();
+ try {
+  await db.exec(`create function public.editorial_record_review(bigint,bigint,text,text,jsonb,boolean,jsonb,text,uuid[],text,text,text,jsonb,text) returns jsonb language sql as $$ select '{}'::jsonb $$`);
+  await db.exec(review);
+  assert.equal(await scalar(db, "select count(*)::int from pg_proc where proname='editorial_record_review'"), 1);
+ } finally { await db.close(); }
+});
+
+test('URL comparison is normalised (case, trailing slash) and fails closed; the old 14-argument overload is gone', async () => {
+ const db = await setup();
+ try {
+  assert.equal(await scalar(db, "select editorial_norm_url('HTTPS://En.Wikisource.org/wiki/X/')"), 'https://en.wikisource.org/wiki/X');
+  for (const bad of ['ftp://x/y', 'not a url', 'https:///x', '']) assert.equal(await scalar(db, 'select editorial_norm_url($1)', [bad]), null);
+  await seed(db);
+  const task = await claimed(db, 4);
+  const id = await receipt(db, 4, 'HTTPS://en.wikisource.ORG/wiki/X/');
+  assert.equal((await rv(db, 4, task, 'supported', { src: id })).decision, 'accepted');
+  assert.equal(await scalar(db, "select count(*)::int from pg_proc where proname='editorial_record_review'"), 1);
+ } finally { await db.close(); }
+});

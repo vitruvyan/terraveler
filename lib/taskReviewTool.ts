@@ -55,6 +55,20 @@ export const TASK_REVIEW_TOOLS = [
 ];
 export const TASK_REVIEW_TOOL_NAMES: ReadonlySet<string> = new Set(TASK_REVIEW_TOOLS.map((t) => t.name));
 
+/** Same normalisation as editorial_norm_url() in SQL: lowercase scheme and host, trailing slashes stripped. Null fails closed. */
+export function normUrl(u: unknown): string | null {
+  if (typeof u !== "string") return null;
+  const m = /^(https?):\/\/([^/?#]*)(.*)$/i.exec(u);
+  if (!m || m[2] === "") return null;
+  return `${m[1].toLowerCase()}://${m[2].toLowerCase()}${m[3]}`.replace(/\/+$/, "");
+}
+
+/** The claim trigger's refusal (a raw backend 400) as a clean tool error, or null if it is not one. */
+export function reviewIndependenceError(message: string): string | null {
+  const m = /review claim refused: ([^"\\]+)/.exec(message);
+  return m ? `ERROR: review independence: ${m[1].trim()}` : null;
+}
+
 /** Family of a self-declared model name. No declaration is 'unknown'; no match is 'other'. Pure. */
 export function modelFamily(declared: string | null | undefined, families: Record<string, string[]> = FAMILIES.families): string {
   const m = (declared ?? "").trim().toLowerCase();
@@ -97,7 +111,8 @@ export async function reviewDelivery(
   if (verdict !== "unverifiable") {
     const stored = contract.stored_span ?? {};
     const own = await loadOwnReceipt(deps.sb, reviewer.id, args?.source_consultation_id);
-    if (!own || own.url !== stored.url)
+    const want = normUrl(stored.url);
+    if (!own || want === null || normUrl(own.url) !== want)
       return "ERROR: cite your own fetch_source_text consultation of the delivery's source URL as source_consultation_id (fetch it first).";
     if (verdict === "supported" && (typeof stored.text !== "string" || !locateSpan(own.response_text, stored.text)))
       return "ERROR: the stored span does not occur in the source you fetched; a supported verdict is not possible.";

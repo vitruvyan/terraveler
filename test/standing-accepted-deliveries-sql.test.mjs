@@ -16,7 +16,7 @@ create table reviews(id bigint generated always as identity primary key,reviewer
 insert into contributors(handle) values('anna'),('bot');`);
   if (withSlice5) await db.exec(`
 create table editorial_task_deliveries(id bigint generated always as identity primary key,contributor_id bigint not null,check_passed boolean not null);
-create table editorial_task_decisions(id bigint generated always as identity primary key,delivery_id bigint not null,decision text not null,actor text not null default 'x');`);
+create table editorial_task_decisions(id bigint generated always as identity primary key,delivery_id bigint not null,decision text not null,actor text not null default 'x',producer_anchored boolean);`);
   await db.exec(prev); // live baseline
   return db;
 }
@@ -73,4 +73,15 @@ test('divisor and unlinked rule live in rankPromotion: 5 deliveries to 1 approva
   assert.match(src, /Math\.floor\(\(signal\.acceptedDeliveries \?\? 0\) \/ DELIVERIES_PER_APPROVAL\)/);
   assert.match(src, /if \(!contributorIds\.length\) return null;/);
   assert.equal(JSON.parse(await readFile(new URL('../vocab/rank_thresholds.json', import.meta.url), 'utf8')).task_delivery.deliveries_per_approval, 5);
+});
+
+test('an agent-review acceptance whose producer was not anchored never counts; anchored and Desk (null) do', async () => {
+  const db = await setup();
+  await db.exec(view);
+  await deliver(db, 1, true, 'accepted'); // Desk decision: producer_anchored null
+  await deliver(db, 1, true, 'accepted');
+  await deliver(db, 1, true, 'accepted');
+  await db.query('update editorial_task_decisions set producer_anchored = true where id = 2');
+  await db.query('update editorial_task_decisions set producer_anchored = false where id = 3');
+  assert.equal(Number((await standing(db, 'anna')).accepted_deliveries), 2);
 });

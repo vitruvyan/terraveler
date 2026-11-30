@@ -104,8 +104,12 @@ create table if not exists public.editorial_task_decisions (
   actor text not null,
   review_delivery_id bigint references public.editorial_task_deliveries(id),
   reason text not null check (length(reason) between 1 and 2000),
-  created_at timestamptz not null default clock_timestamp()
+  created_at timestamptz not null default clock_timestamp(),
+  producer_anchored boolean
 );
+-- Existing databases: an agent review records producer_anchored=true on its accepting decision, and
+-- standing counts an accepted delivery only if that was not false (Desk decisions leave it null).
+alter table public.editorial_task_decisions add column if not exists producer_anchored boolean;
 create index if not exists editorial_task_decisions_delivery_idx
   on public.editorial_task_decisions(delivery_id, id);
 

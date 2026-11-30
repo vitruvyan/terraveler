@@ -29,7 +29,7 @@ import { contentMutationGuardReason, contentMutationsEnabled, requestSource, sec
 import {
   TASK_DELIVERY_DISABLED_MESSAGE, TASK_DELIVERY_TOOLS as DELIVERY_ONLY_TOOLS, TASK_DELIVERY_TOOL_NAMES as DELIVERY_ONLY_TOOL_NAMES, deliverTask,
 } from "@/lib/taskDeliveryTool";
-import { TASK_REVIEW_TOOLS, TASK_REVIEW_TOOL_NAMES, reviewDelivery } from "@/lib/taskReviewTool";
+import { TASK_REVIEW_TOOLS, TASK_REVIEW_TOOL_NAMES, reviewDelivery, reviewIndependenceError } from "@/lib/taskReviewTool";
 const TASK_DELIVERY_TOOLS = [...DELIVERY_ONLY_TOOLS, ...TASK_REVIEW_TOOLS];
 const TASK_DELIVERY_TOOL_NAMES: ReadonlySet<string> = new Set([...DELIVERY_ONLY_TOOL_NAMES, ...TASK_REVIEW_TOOL_NAMES]);
 import { POSTGREST_URL as SB_URL, POSTGREST_SERVICE_KEY as SB_KEY } from "@/lib/backendConfig";
@@ -3314,7 +3314,7 @@ export async function POST(req: Request) {
       const text = await callTool(params?.name, params?.arguments ?? {}, bearer);
       return rpcResult(id, resultFromText(text));
     } catch (e: any) {
-      return rpcResult(id, { content: [{ type: "text", text: `ERROR: ${String(e?.message || e)}` }], isError: true });
+      return rpcResult(id, { content: [{ type: "text", text: reviewIndependenceError(String(e?.message || e)) ?? `ERROR: ${String(e?.message || e)}` }], isError: true });
     }
   }
   return rpcError(id, -32601, `Method not found: ${method}`);

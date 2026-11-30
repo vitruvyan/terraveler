@@ -151,3 +151,18 @@ test("supported and contradicted refuse without the reviewer's own receipt of th
   const cited = fixture(); await call(cited, { verdict: "supported", source_consultation_id: CID });
   assert.equal(cited.rpcs[0].args.p_source_consultation_id, CID);
 });
+
+test("normUrl matches the SQL normaliser and fails closed; the claim trigger's 400 becomes a clean error", async () => {
+  const { normUrl, reviewIndependenceError } = await import("../lib/taskReviewTool");
+  assert.equal(normUrl("HTTPS://En.Wikisource.org/wiki/X/"), "https://en.wikisource.org/wiki/X");
+  for (const bad of ["ftp://x/y", "not a url", "https:///x", "", null, 5]) assert.equal(normUrl(bad), null);
+  assert.equal(
+    reviewIndependenceError('backend 400: {"code":"P0001","message":"review claim refused: You produced this delivery; an independent reviewer is required."}'),
+    "ERROR: review independence: You produced this delivery; an independent reviewer is required.");
+  assert.equal(reviewIndependenceError("backend 500: boom"), null);
+  assert.match(route, /reviewIndependenceError\(String\(e\?\.message \|\| e\)\)/);
+  // a differently cased/slashed receipt URL still passes the receipt gate
+  const fx = fixture();
+  await call(fx, { verdict: "supported", source_consultation_id: CID });
+  assert.equal(fx.rpcs[0].args.p_check_passed, true);
+});
