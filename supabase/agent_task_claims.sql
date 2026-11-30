@@ -20,6 +20,25 @@
 -- Re-runnable.
 begin;
 
+-- Preflight. PL/pgSQL bodies are not checked at create time, so applying this file before
+-- agent_task_queue.sql would succeed and then break EVERY claim call at run time
+-- ("column task_type does not exist"). Abort the whole transaction instead.
+do $$
+declare missing text;
+begin
+  select string_agg(c, ', ') into missing
+    from unnest(array['task_type','queue_state','claim_expires_at','offer_expires_at']) c
+   where not exists (select 1 from information_schema.columns
+                      where table_schema = 'public' and table_name = 'editorial_gaps' and column_name = c);
+  if missing is not null
+     or not exists (select 1 from pg_constraint
+                     where conname = 'editorial_gaps_typed_status_map'
+                       and conrelid = 'public.editorial_gaps'::regclass) then
+    raise exception 'agent_task_claims.sql requires agent_task_queue.sql (slice 5) to be applied first: editorial_gaps is missing %',
+      coalesce(missing, 'the editorial_gaps_typed_status_map constraint');
+  end if;
+end $$;
+
 -- Lease per task type, in hours. MUST match TASK_LEASE_HOURS in lib/agentCapabilities.ts
 -- (test/agent-task-claims-sql.test.mjs asserts the parity).
 create or replace function editorial_task_lease_hours(p_task_type text)
@@ -36,6 +55,7 @@ as $$
     else null
   end;
 $$;
+revoke all on function editorial_task_lease_hours(text) from public;
 grant execute on function editorial_task_lease_hours(text) to terraveler_service;
 
 -- Reaps stale claims and writes one 'claim-abandoned' audit row per reaped claim, in the
@@ -82,6 +102,7 @@ begin
   reaped as (
     update editorial_gaps eg
        set status = 'open', queue_state = 'open', claim_expires_at = null,
+           requested_agent_account_id = null,  -- a reservation here came from the offer that was accepted
            claimed_by = null, claimed_by_contributor_id = null, claimed_at = null
       from stale
      where eg.id = stale.id
@@ -91,12 +112,13 @@ begin
   select null, 'contributor:' || stale.claimed_by, 'claim-abandoned', null,
          jsonb_build_array(jsonb_build_array('INFO', 0,
            format('gap #%s ''%s'' expired unworked (%s-hour lease, %s) and reopened',
-                  stale.id, stale.title, editorial_task_lease_hours(stale.task_type), stale.task_type))),
+                  stale.id, stale.title, coalesce(editorial_task_lease_hours(stale.task_type), 24), stale.task_type))),
          p_carta
     from stale join reaped on reaped.id = stale.id
    where stale.claimed_by is not null;
 end;
 $$;
+revoke all on function editorial_reap_stale_claims(integer, text) from public;
 grant execute on function editorial_reap_stale_claims(integer, text) to terraveler_service;
 
 -- Legacy-handle claim.
@@ -241,5 +263,13 @@ begin
          else '{}'::jsonb end);
 end;
 $$;
+
+-- ACL. Live today: PUBLIC, the owner and terraveler_service may execute the claim RPCs. Their
+-- only callers are the app routes (app/api/mcp/route.ts, app/api/agent/write/route.ts), which
+-- use the service key (terraveler_service). Lock PUBLIC out; keep exactly those callers.
+revoke all on function public.mcp_claim_gap(text, text, bigint, jsonb, integer, text) from public;
+revoke all on function public.mcp_claim_gap_oauth(bigint, bigint, jsonb, integer, text) from public;
+grant execute on function public.mcp_claim_gap(text, text, bigint, jsonb, integer, text) to terraveler_service;
+grant execute on function public.mcp_claim_gap_oauth(bigint, bigint, jsonb, integer, text) to terraveler_service;
 
 commit;

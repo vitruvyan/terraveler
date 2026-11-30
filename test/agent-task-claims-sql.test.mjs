@@ -70,7 +70,7 @@ begin
 end;
 $f$;`;
 
-async function setup({ withClaims = true } = {}) {
+async function setup({ withClaims = true, withQueue = true } = {}) {
  const db = new PGlite();
  await db.exec(`create role terraveler_service;create role terraveler_anon;create role visitor;create role anon;create role authenticated;create role terraveler_editorial_worker;
  create table submissions(id bigint primary key,status text,payload jsonb);
@@ -98,7 +98,7 @@ async function setup({ withClaims = true } = {}) {
  await db.exec(workflow); await db.exec(plans); await db.exec(chartroom); await db.exec(offer);
  await db.exec(`insert into contributors(handle,api_key_hash) values('anna','ka'),('bot','kb'),('cy','kc');
   insert into agent_accounts(public_id,contributor_id,display_name) values('ag_1',2,'Bot');`);
- await db.exec(queue);
+ if (withQueue) await db.exec(queue);
  await db.exec(LIVE_CLAIM); // production baseline first
  if (withClaims) await db.exec(claims);
  return db;
@@ -267,4 +267,35 @@ test('migration is re-runnable', async () => {
  const db = await setup();
  try { await db.exec(claims); await db.exec(claims); assert.equal(await scalar(db, "select editorial_task_lease_hours('find_source')"), 24); }
  finally { await db.close(); }
+});
+
+test('preflight: without slice 5 the migration aborts and leaves the live functions unchanged', async () => {
+ const db = await setup({ withClaims: false, withQueue: false });
+ try {
+  const def = () => scalar(db, "select md5(string_agg(pg_get_functiondef(p.oid), '' order by proname)) from pg_proc p where proname in ('mcp_claim_gap_oauth')");
+  const before = await def();
+  await assert.rejects(db.exec(claims), /requires agent_task_queue\.sql \(slice 5\)/);
+  await db.exec('rollback'); // psql would end the aborted transaction on its own
+  assert.equal(await def(), before);
+  assert.equal(await scalar(db, "select count(*)::int from pg_proc where proname in ('editorial_reap_stale_claims','editorial_task_lease_hours')"), 0);
+  // legacy claims still work afterwards
+  await gap(db, 'g1');
+  assert.deepEqual(await claimO(db, 1, 1), { claimed: { id: 1, title: 'g1' } });
+ } finally { await db.close(); }
+});
+
+test('typed expiry clears a reservation left by an accepted offer; ACL excludes PUBLIC', async () => {
+ const db = await setup();
+ try {
+  await typedGap(db, 't1');
+  await db.exec("update editorial_gaps set queue_state='assigned', requested_agent_account_id=1, offer_expires_at=now()+interval '6 hours' where id=1");
+  assert.ok((await claimO(db, 2, 1)).claimed);
+  await db.exec("update editorial_gaps set claim_expires_at=now()-interval '1 minute' where id=1");
+  await claimO(db, 1, 1);   // anna's claim reaps it, then she may claim it: it must no longer be reserved to bot
+  assert.equal(await scalar(db, 'select claimed_by from editorial_gaps where id=1'), 'anna');
+  const acl = async fn => scalar(db, `select has_function_privilege('public', '${fn}'::regprocedure, 'execute')`);
+  for (const fn of ['mcp_claim_gap(text,text,bigint,jsonb,integer,text)', 'mcp_claim_gap_oauth(bigint,bigint,jsonb,integer,text)', 'editorial_reap_stale_claims(integer,text)', 'editorial_task_lease_hours(text)'])
+   assert.equal(await acl(fn), false, fn);
+  assert.equal(await scalar(db, "select has_function_privilege('terraveler_service','mcp_claim_gap_oauth(bigint,bigint,jsonb,integer,text)'::regprocedure,'execute')"), true);
+ } finally { await db.close(); }
 });
