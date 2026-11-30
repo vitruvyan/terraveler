@@ -63,6 +63,38 @@ test('domain_trusted and collection_trusted on an item_verified endpoint are ref
  }finally{await db.close();}
 });
 
+test('item_verified is sticky: the two-step narrow-then-widen sequence is refused at step one',async()=>{
+ const db=await database(true);try{
+  let id=await proposal(db,'https://archive.org/details/a',1);
+  assert.match((await resolve(db,id,'approve','link_only')).error,/cannot change its trust mode/);
+  assert.equal(await mode(db,'archive.org'),'item_verified');
+  id=await proposal(db,'https://archive.org/details/b',1);
+  assert.match((await resolve(db,id,'approve','domain_trusted')).error,/item_verified/);
+  assert.equal(await mode(db,'archive.org'),'item_verified');
+  assert.equal(await decisions(db),0);
+ }finally{await db.close();}
+});
+
+test('suffix rows with a leading dot are matched',async()=>{
+ const db=await database(true);try{
+  await db.exec("insert into source_endpoints(host_pattern,match_type,status,trust_mode) values('.sfx.org','suffix','active','item_verified')");
+  for(const url of ['https://x.sfx.org/a','https://sfx.org/a']){
+   const id=await proposal(db,url,null);
+   assert.match((await resolve(db,id,'approve','domain_trusted')).error,/item_verified/);
+  }
+ }finally{await db.close();}
+});
+
+test('hosts are normalised: trailing dot, userinfo, port, case',async()=>{
+ const db=await database(true);try{
+  for(const url of ['https://www.archive.org./a','https://u@archive.org/a','https://ARCHIVE.org:8443/a','archive.org/a']){
+   const id=await proposal(db,url,null);
+   assert.match((await resolve(db,id,'approve','domain_trusted')).error,/item_verified/,url);
+  }
+  assert.equal(await mode(db,'archive.org'),'item_verified');
+ }finally{await db.close();}
+});
+
 test('a new host-level endpoint cannot widen trust over an item_verified host',async()=>{
  const db=await database(true);try{
   for(const url of ['https://www.archive.org/details/x','https://ia800000.us.archive.org/x']){
@@ -79,10 +111,6 @@ test('ordinary approvals and rejections behave as before',async()=>{
   // item_verified stays allowed on an item_verified endpoint
   let id=await proposal(db,'https://archive.org/details/a',1);
   assert.equal((await resolve(db,id,'approve','item_verified')).status,'approved');
-  // narrowing is not widening
-  id=await proposal(db,'https://archive.org/details/b',1);
-  assert.equal((await resolve(db,id,'approve','link_only')).status,'approved');
-  assert.equal(await mode(db,'archive.org'),'link_only');
   // existing non item_verified endpoint
   id=await proposal(db,'https://gutenberg.org/ebooks/1',2);
   assert.equal((await resolve(db,id,'approve','domain_trusted')).status,'approved');

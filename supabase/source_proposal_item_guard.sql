@@ -35,6 +35,7 @@ declare
   v_final_status text;
   v_current_mode text;
   v_blocker record;
+  v_target_id bigint;
 begin
   if p_decision not in ('approve', 'reject') then
     return jsonb_build_object('error', 'decision must be approve or reject');
@@ -69,37 +70,50 @@ begin
       return jsonb_build_object('error', 'trust_mode is required to approve');
     end if;
 
-    v_host := lower(substring(v_proposal.target_url from '^(?:https?://)?([^:/]+)'));
+    -- Normalise the host before every check: authority only, no userinfo,
+    -- no port, no trailing dot, lowercase.
+    v_host := lower(substring(v_proposal.target_url from '^(?:[A-Za-z][A-Za-z0-9+.-]*://)?([^/?#]*)'));
+    v_host := regexp_replace(v_host, '^.*@', '');
+    v_host := regexp_replace(v_host, ':[0-9]*$', '');
+    v_host := regexp_replace(v_host, '\.+$', '');
 
     -- Item-level guard (docs/AGENT_TASK_QUEUE.md slice 3a). An approval acts
     -- on a HOST endpoint; trusting the whole host because one item was
-    -- approved would let every other item through unchecked. Widening an
-    -- item_verified host is therefore refused here, before any write.
-    if p_trust_mode in ('domain_trusted', 'collection_trusted') then
-      if v_proposal.endpoint_id is not null then
-        select trust_mode into v_current_mode
-        from source_endpoints where id = v_proposal.endpoint_id;
-        if v_current_mode = 'item_verified' then
-          return jsonb_build_object('error', format(
-            'endpoint #%s is item_verified: approving this proposal as %s would trust the whole host. Clear the item instead (source_item_verifications) and reject or leave this proposal.',
-            v_proposal.endpoint_id, p_trust_mode));
-        end if;
-      else
-        -- A new or reactivated host-level endpoint must not widen trust over
-        -- an item_verified host: the same host, a subdomain or parent of it,
-        -- or a suffix endpoint that covers it.
-        select id, host_pattern into v_blocker
-        from source_endpoints
-        where trust_mode = 'item_verified'
-          and (host_pattern = v_host
-               or v_host like '%.' || host_pattern
-               or host_pattern like '%.' || v_host)
-        order by id limit 1;
-        if found then
-          return jsonb_build_object('error', format(
-            'host %s overlaps endpoint #%s (%s), which is item_verified: approving as %s would widen trust over it. Clear the item instead (source_item_verifications) and reject or leave this proposal.',
-            v_host, v_blocker.id, v_blocker.host_pattern, p_trust_mode));
-        end if;
+    -- approved would let every other item through unchecked. item_verified is
+    -- sticky for proposal approvals: this function never changes the mode of
+    -- an item_verified endpoint (neither widening nor narrowing, so no
+    -- two-step bypass). Item-level decisions go through
+    -- source_item_verifications; changing an item_verified host's mode is an
+    -- operator action outside this function.
+    v_target_id := v_proposal.endpoint_id;
+    if v_target_id is null then
+      select id into v_target_id from source_endpoints where host_pattern = v_host limit 1;
+    end if;
+    if v_target_id is not null then
+      select trust_mode into v_current_mode from source_endpoints where id = v_target_id;
+      if v_current_mode = 'item_verified' and p_trust_mode is distinct from 'item_verified' then
+        return jsonb_build_object('error', format(
+          'endpoint #%s is item_verified: a proposal approval cannot change its trust mode (requested %s). Clear the item instead (source_item_verifications); changing the host mode is an operator action.',
+          v_target_id, p_trust_mode));
+      end if;
+    end if;
+
+    -- A new host-level endpoint must not widen trust over an item_verified
+    -- host: the same host, a subdomain or parent of it, or a suffix endpoint
+    -- (stored with a leading dot) that covers it.
+    if v_proposal.endpoint_id is null and v_target_id is null
+       and p_trust_mode in ('domain_trusted', 'collection_trusted') then
+      select id, host_pattern into v_blocker
+      from source_endpoints
+      where trust_mode = 'item_verified'
+        and (v_host = ltrim(host_pattern, '.')
+             or v_host like '%.' || ltrim(host_pattern, '.')
+             or ltrim(host_pattern, '.') like '%.' || v_host)
+      order by id limit 1;
+      if found then
+        return jsonb_build_object('error', format(
+          'host %s overlaps endpoint #%s (%s), which is item_verified: approving as %s would widen trust over it. Clear the item instead (source_item_verifications).',
+          v_host, v_blocker.id, v_blocker.host_pattern, p_trust_mode));
       end if;
     end if;
 
