@@ -1,5 +1,6 @@
 import { sb } from "@/lib/deskAuth";
 import { CARTA_VERSION } from "@/lib/carta";
+import { taskQueueEnabled } from "@/lib/agentCapabilities";
 import RANK_THRESHOLDS from "@/vocab/rank_thresholds.json";
 
 /**
@@ -109,10 +110,17 @@ async function linkedContributorIds(humanPrincipalId: number): Promise<number[]>
  * already reads for a contributor's own standing — no new counting query,
  * only a sum across the rows that view already knows how to produce.
  */
+export function standingSelect(env: Record<string, string | undefined> = process.env): string {
+  // accepted_deliveries exists only once supabase/standing_accepted_deliveries.sql
+  // is applied; ask for it only when the task queue is on, so code can deploy first.
+  const base = "id,approvals,rejections,reviews_given,abandoned_claims";
+  return taskQueueEnabled(env) ? `${base},accepted_deliveries` : base;
+}
+
 async function aggregateSignal(contributorIds: number[]): Promise<AggregateSignal> {
   const rows = await sb("GET",
     `contributor_standing?id=in.(${contributorIds.join(",")})` +
-    `&select=id,approvals,rejections,reviews_given,abandoned_claims,accepted_deliveries`);
+    `&select=${standingSelect()}`);
   const sum = (key: string) => rows.reduce((total: number, r: any) => total + Number(r[key] ?? 0), 0);
   return {
     accepted: sum("approvals"),

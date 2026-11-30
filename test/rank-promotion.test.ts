@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { ENTRY_RANK, rankForSignal } from "../lib/rankPromotion";
+import { ENTRY_RANK, rankForSignal, standingSelect } from "../lib/rankPromotion";
 import RANK_THRESHOLDS from "../vocab/rank_thresholds.json";
 
 const read = (p: string) => readFile(new URL(p, import.meta.url), "utf8");
@@ -197,6 +197,12 @@ test("deliveries never offset the negative signal", () => {
 
 test("aggregateSignal reads accepted_deliveries from contributor_standing, and unlinked agents are never evaluated", async () => {
   const src = await read("../lib/rankPromotion.ts");
-  assert.match(src, /select=id,approvals,rejections,reviews_given,abandoned_claims,accepted_deliveries/);
+  assert.match(src, /select=\$\{standingSelect\(\)\}/);
   assert.match(src, /if \(!contributorIds\.length\) return null;/);
+});
+
+test("flag off: the standing select is byte-identical to main's; flag on adds accepted_deliveries", () => {
+  assert.equal(standingSelect({}), "id,approvals,rejections,reviews_given,abandoned_claims");
+  assert.equal(standingSelect({ TASK_QUEUE_ENABLED: "0" }), "id,approvals,rejections,reviews_given,abandoned_claims");
+  assert.equal(standingSelect({ TASK_QUEUE_ENABLED: "1" }), "id,approvals,rejections,reviews_given,abandoned_claims,accepted_deliveries");
 });
