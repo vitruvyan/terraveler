@@ -3076,7 +3076,7 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       if (!url) return "ERROR: url is required.";
       if (!kind) return "ERROR: kind is required.";
       const lang = args?.lang != null ? String(args.lang) : undefined;
-      const fetched = await fetchSourceText(url, kind, lang, process.env.EDITORIAL_MCP_RECEIPTS_ENABLED === "1");
+      const fetched = await fetchSourceText(url, kind, lang, process.env.EDITORIAL_MCP_RECEIPTS_ENABLED === "1", process.env.ITEM_RECEIPTS_ENABLED === "1");
       if (isMissingPageText(fetched))
         return JSON.stringify({
           found: false, error: "not_found", url, kind, lang: lang ?? null,
@@ -3084,7 +3084,7 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
           note: "No text was found at this URL: the page does not exist or is empty. Nothing was recorded. Check the URL, or use search_sources to find the correct page.",
         }, null, 2);
       const snapshot = {
-        url, kind, lang: lang ?? null,
+        url: fetched.fetched_url ?? url, kind, lang: lang ?? null,
         text: fetched.text,
         truncated: fetched.truncated,
         total_length: fetched.total_length,
