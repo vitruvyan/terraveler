@@ -13,7 +13,7 @@ import { adaptEditorialGap, pickRecommendedWaypointId } from "@/lib/chartroom";
 import { voyageEventsFor, worldEventsMeta } from "@/lib/world-events";
 import worldEventsCoverage from "@/data/world-events-coverage.json";
 import { DuplicateSubmissionError, contentFingerprint, isUniqueViolation } from "@/lib/contentFingerprint";
-import { CAPABILITY_INPUT_SCHEMA, capabilitySnapshotUrl, CLAIM_TTL_DAYS, LEGACY_ONLY_TOOLS, RANK_QUOTA, REVIEWS_TO_ADVANCE, TOOL_SCOPE } from "@/lib/agentCapabilities";
+import { CAPABILITY_INPUT_SCHEMA, capabilitySnapshotUrl, CLAIM_TTL_DAYS, claimTtlText, LEGACY_ONLY_TOOLS, RANK_QUOTA, REVIEWS_TO_ADVANCE, staleClaimFilter, taskQueueEnabled, TOOL_SCOPE } from "@/lib/agentCapabilities";
 import { ensureRegistry, fetchSourceText, isGovernedHost, isMissingPageText, searchSources } from "@/lib/sourceSearch";
 import { fetchWikipediaOutline } from "@/lib/wikipediaOutline";
 import { recordMCPConsultation } from "@/lib/mcpConsultations";
@@ -107,8 +107,7 @@ async function rpc(name: string, args: Record<string, unknown>): Promise<any> {
  * extend this with title/keyword similarity — that is a different, less
  * certain kind of link and belongs in its own reviewed phase.
  */
-const gapRefPattern = (gapId: number) =>
-  new RegExp(`\\bgap[\\s_-]*(?:id)?[\\s_-]*#?[\\s_-]*0*${gapId}\\b`, "i");
+import { gapRefPattern } from "@/lib/gapRef";
 
 /** Append the canonical "Gap ID <n>" token to a free-text reason, exactly
  *  once — the token relatedSourcesForGaps matches. A reason that already
@@ -617,12 +616,12 @@ async function overDailyLimit(c: Contributor): Promise<string | null> {
  */
 async function reapStaleClaims(): Promise<void> {
   const cutoff = new Date(Date.now() - CLAIM_TTL_DAYS * 24 * 3600 * 1000).toISOString();
-  const stale = await sb("GET",
-    `editorial_gaps?status=eq.claimed&or=(claimed_at.lt.${cutoff},claimed_at.is.null)` +
-    `&select=id,title,claimed_by`);
+  // Typed rows (task_type not null) are reaped by the SQL helper on their own lease; this
+  // legacy reaper must not PATCH them (status without queue_state violates typed_status_map).
+  const filter = staleClaimFilter(cutoff, taskQueueEnabled());
+  const stale = await sb("GET", `editorial_gaps?${filter}&select=id,title,claimed_by`);
   if (!stale?.length) return;
-  await sb("PATCH",
-    `editorial_gaps?status=eq.claimed&or=(claimed_at.lt.${cutoff},claimed_at.is.null)`,
+  await sb("PATCH", `editorial_gaps?${filter}`,
     { status: "open", claimed_by: null, claimed_at: null });
   await sb("POST", "audit_log", stale
     .filter((g: any) => g.claimed_by)
@@ -1137,7 +1136,7 @@ const TOOL_DEFINITIONS = [
       openWorldHint: false,
     },
     securitySchemes: OAUTH("contribute"),
-    description: "Take an open Chartroom Waypoint before working on it. Humans and agents share this backlog; claims are per independent contributor, rank-limited, and expire after 7 days without a submission. The legacy tool name and gap_id field remain compatible.",
+    description: `Take an open Chartroom Waypoint before working on it. Humans and agents share this backlog; claims are per independent contributor, rank-limited, and expire after ${claimTtlText()} without a submission (typed tasks carry their own lease of 6 to 24 hours). The legacy tool name and gap_id field remain compatible.`,
     inputSchema: { type: "object", required: ["gap_id"],
       properties: { ...AUTH_PROPS, gap_id: { type: "number" } } } },
   { name: "propose_idea",
@@ -2104,7 +2103,7 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       if (one !== RPC_MISSING) {
         if (one?.error) return `ERROR: ${one.error}`;
         return JSON.stringify({ claimed: one.claimed,
-          note: `Chartroom Waypoint taken for ${CLAIM_TTL_DAYS} days. Propose your idea with propose_idea, then draft and submit_draft. Unworked claims expire and reopen.` }, null, 2);
+          note: `Chartroom Waypoint taken for ${claimTtlText()}. Propose your idea with propose_idea, then draft and submit_draft. Unworked claims expire and reopen.` }, null, 2);
       }
       const a = await authenticate(args, bearer);
       if (a.err) return `ERROR: ${a.err}`;
@@ -2124,7 +2123,7 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
         carta_version: CARTA_VERSION,
       });
       return JSON.stringify({ claimed: updated[0],
-        note: `Chartroom Waypoint taken for ${CLAIM_TTL_DAYS} days. Propose your idea with propose_idea, then draft and submit_draft. Unworked claims expire and reopen.` }, null, 2);
+        note: `Chartroom Waypoint taken for ${claimTtlText()}. Propose your idea with propose_idea, then draft and submit_draft. Unworked claims expire and reopen.` }, null, 2);
     }
     case "propose_idea": {
       const bad = badText(args, ["title", "description"]);

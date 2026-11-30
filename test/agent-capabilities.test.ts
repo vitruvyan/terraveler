@@ -88,3 +88,14 @@ test("get_capabilities makes the enrollment state transition directly testable",
   assert.match(authenticated, /content mutations are paused globally/,
     "a global write pause must not be misreported as stale enrollment state");
 });
+
+test("app-side claim reaper only names task_type when the task queue flag is on", async () => {
+  const { staleClaimFilter, taskQueueEnabled, claimTtlText } = await import("../lib/agentCapabilities");
+  const off = staleClaimFilter("2026-01-01T00:00:00.000Z", taskQueueEnabled({}));
+  const on = staleClaimFilter("2026-01-01T00:00:00.000Z", taskQueueEnabled({ TASK_QUEUE_ENABLED: "1" }));
+  assert.equal(off, "status=eq.claimed&or=(claimed_at.lt.2026-01-01T00:00:00.000Z,claimed_at.is.null)");
+  assert.equal(on, `${off}&task_type=is.null`);
+  assert.equal(taskQueueEnabled({ TASK_QUEUE_ENABLED: "0" }), false);
+  assert.equal(claimTtlText(1), "1 day");
+  assert.equal(claimTtlText(3), "3 days");
+});
