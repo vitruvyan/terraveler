@@ -88,12 +88,58 @@ export const REVIEWS_TO_ADVANCE: number = REVIEW_POLICY.reviews_to_advance;
  */
 export const CLAIM_TTL_DAYS = 1;
 
+/**
+ * Typed tasks (editorial_gaps.task_type) exist only after supabase/agent_task_queue.sql
+ * is applied AND the operator turns this flag on. While it is off, the app must not
+ * name a slice-5 column in any PostgREST filter (production would answer 400).
+ */
+export const taskQueueEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
+  env.TASK_QUEUE_ENABLED === "1";
+
+/** PostgREST filter for the app-side stale-claim reaper (reapStaleClaims). */
+export function staleClaimFilter(cutoffIso: string, queueEnabled: boolean): string {
+  return `status=eq.claimed&or=(claimed_at.lt.${cutoffIso},claimed_at.is.null)` +
+    (queueEnabled ? "&task_type=is.null" : "");
+}
+
+/** "1 day" / "2 days" text for claim_gap's description and notes. */
+export const claimTtlText = (days: number = CLAIM_TTL_DAYS): string =>
+  days === 1 ? "1 day" : `${days} days`;
+
 export const RANK_QUOTA = Object.freeze({
   "cabin-boy": { submissions_per_day: 3, active_claims: 1 },
   deckhand: { submissions_per_day: 6, active_claims: 2 },
   navigator: { submissions_per_day: 12, active_claims: 3 },
   captain: { submissions_per_day: 24, active_claims: 5 },
   admiral: { submissions_per_day: 48, active_claims: 8 },
+} as const);
+
+/**
+ * Claim lease per typed task, in HOURS (docs/AGENT_TASK_QUEUE.md §4). Typed
+ * rows (editorial_gaps.task_type not null) expire on claim_expires_at; legacy
+ * rows keep the global CLAIM_TTL_DAYS. Mirrored in SQL by
+ * editorial_task_lease_hours() (supabase/agent_task_claims.sql); a test keeps
+ * the two equal.
+ */
+export const TASK_LEASE_HOURS = Object.freeze({
+  find_source: 24,
+  extract_passage: 12,
+  verify_coordinate: 6,
+  find_image: 12,
+  review_evidence: 12,
+  review_section: 12,
+} as const);
+
+/**
+ * Per-rank task quota (§6): deliveries_per_day is twice the rank's
+ * submissions_per_day, shared across task types; active_claims is RANK_QUOTA's.
+ */
+export const TASK_QUOTA = Object.freeze({
+  "cabin-boy": { deliveries_per_day: 6, active_claims: 1 },
+  deckhand: { deliveries_per_day: 12, active_claims: 2 },
+  navigator: { deliveries_per_day: 24, active_claims: 3 },
+  captain: { deliveries_per_day: 48, active_claims: 5 },
+  admiral: { deliveries_per_day: 96, active_claims: 8 },
 } as const);
 
 /**
