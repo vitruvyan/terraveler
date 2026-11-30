@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { CARTA_VERSION } from "../lib/carta";
 process.env.EDITOR_EMAIL = "editor@example.com";
 process.env.POSTGREST_URL = "https://data.example.invalid";
 process.env.POSTGREST_SERVICE_KEY = "fixture";
@@ -126,7 +127,7 @@ test("editor actions use one atomic RPC with the caller's idempotency key, not a
       p_expected_version: 0,
       p_request_id: rename.request_id,
       p_agent_account_id: null,
-      p_carta: "0.7",
+      p_carta: CARTA_VERSION,
     },
   });
   assert.equal(result.title_version, 42);

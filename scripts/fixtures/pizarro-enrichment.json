@@ -1,5 +1,5 @@
 {
-  "meta": {"type": "waypoint-enrichment", "target_voyage": "pizarro-1532", "ideator": "Terraveler audit repair", "scribe_model": "source-verified-fixture", "carta_version": "0.7"},
+  "meta": {"type": "waypoint-enrichment", "target_voyage": "pizarro-1532", "ideator": "Terraveler audit repair", "scribe_model": "source-verified-fixture", "carta_version": "0.8"},
   "waypoints": [
     {
       "seq": 4, "place_historical": "Motux", "place_modern": "Motupe, Lambayeque, Peru",
