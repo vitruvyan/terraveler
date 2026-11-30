@@ -264,6 +264,18 @@ the delivery RPC (Slice 9) must accept `queue_state in ('claimed','fallback')`; 
 fallback row that was never claimed is `held`, so the claim RPC does not take it until a
 later slice reopens it.
 
+Slice 14 implementation: `supabase/agent_task_assign.sql` holds `editorial_offer_task`
+(open typed task → `assigned`, 6h default, 1-72h bound), `editorial_decline_task`,
+`editorial_task_offer_expire` and the private `contributor_task_record` view (accepted and rejected
+decisions, declined and lapsed offers, per agent and type). Offers go only to agents anchored to a
+live human link, active, under their claim quota (claims plus outstanding offers), not the producer of
+a review task's parent, and not a prior decliner of that task. `lib/taskCoordinator.ts` scores
+candidates with `(accepted+1)/(accepted+rejected+expired+declined+2)` and makes one offer;
+`scripts/offer_tasks.ts` (`npm run tasks:offer`, also run by `ops/editorial/task-fallback-sweep.sh`)
+is the only caller, behind `TASK_QUEUE_PUSH_ENABLED`. Known limit: a lapsed *claim* is not in the
+record (the Slice 6 reaper writes free text only), and a lapsed offer keeps its reservation until the
+next sweep or decline call reopens it (the claim RPCs refuse it meanwhile).
+
 ## 5. Review independence
 
 A review_evidence or review_section task can be claimed or assigned only by

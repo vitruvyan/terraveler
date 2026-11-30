@@ -121,6 +121,14 @@ export const taskQueueCompilerLoop = (env: Record<string, string | undefined> = 
 export const taskQueueFallbackEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
   taskQueueEnabled(env) && (env.TASK_QUEUE_FALLBACK_ENABLED ?? "").trim() === "1";
 
+/**
+ * Push assignment (docs/AGENT_TASK_QUEUE.md §4, Slice 14): `decline_task` is hidden and refused,
+ * and the coordinator does nothing, unless BOTH this and the queue flag are exactly "1". Needs
+ * supabase/agent_task_assign.sql applied. Off unless the operator sets it.
+ */
+export const taskPushEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
+  taskQueueEnabled(env) && (env.TASK_QUEUE_PUSH_ENABLED ?? "").trim() === "1";
+
 /** PostgREST filter for the app-side stale-claim reaper (reapStaleClaims). */
 export function staleClaimFilter(cutoffIso: string, queueEnabled: boolean): string {
   return `status=eq.claimed&or=(claimed_at.lt.${cutoffIso},claimed_at.is.null)` +

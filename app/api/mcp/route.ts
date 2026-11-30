@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { ATLAS, isVoyageSlug, voyageLogPath, voyagePath } from "@/lib/voyages";
+import { proposalTriageEnabled, publicTriage, publicTriageRow, triageProposal, triageRpcArgs } from "@/lib/proposalTriage";
 import { CARTA_VERSION } from "@/lib/carta";
 import { type Bearer, type Scope, insufficientScope, unauthorized, verifyBearer } from "@/lib/oauth";
 import { createAgentAccount, ensureAgentForConnection } from "@/lib/agentIdentity";
@@ -13,7 +14,7 @@ import { adaptEditorialGap, pickRecommendedWaypointId } from "@/lib/chartroom";
 import { voyageEventsFor, worldEventsMeta } from "@/lib/world-events";
 import worldEventsCoverage from "@/data/world-events-coverage.json";
 import { DuplicateSubmissionError, contentFingerprint, isUniqueViolation } from "@/lib/contentFingerprint";
-import { CAPABILITY_INPUT_SCHEMA, capabilitySnapshotUrl, CLAIM_TTL_DAYS, claimTtlText, LEGACY_ONLY_TOOLS, RANK_QUOTA, REVIEWS_TO_ADVANCE, staleClaimFilter, taskDeliveryEnabled, taskQueueEnabled, TOOL_SCOPE } from "@/lib/agentCapabilities";
+import { CAPABILITY_INPUT_SCHEMA, capabilitySnapshotUrl, CLAIM_TTL_DAYS, claimTtlText, LEGACY_ONLY_TOOLS, RANK_QUOTA, REVIEWS_TO_ADVANCE, staleClaimFilter, taskDeliveryEnabled, taskPushEnabled, taskQueueEnabled, TOOL_SCOPE } from "@/lib/agentCapabilities";
 import { ensureRegistry, fetchSourceText, isGovernedHost, isMissingPageText, searchSources, sourceRegistryEntry } from "@/lib/sourceSearch";
 import { fetchWikipediaOutline } from "@/lib/wikipediaOutline";
 import { recordMCPConsultation } from "@/lib/mcpConsultations";
@@ -32,6 +33,7 @@ import {
 import { TASK_REVIEW_TOOLS, TASK_REVIEW_TOOL_NAMES, reviewDelivery, reviewIndependenceError } from "@/lib/taskReviewTool";
 const TASK_DELIVERY_TOOLS = [...DELIVERY_ONLY_TOOLS, ...TASK_REVIEW_TOOLS];
 const TASK_DELIVERY_TOOL_NAMES: ReadonlySet<string> = new Set([...DELIVERY_ONLY_TOOL_NAMES, ...TASK_REVIEW_TOOL_NAMES]);
+import { TASK_DECLINE_DISABLED_MESSAGE, TASK_DECLINE_TOOLS, TASK_DECLINE_TOOL_NAMES, declineTask } from "@/lib/taskDeclineTool";
 import { POSTGREST_URL as SB_URL, POSTGREST_SERVICE_KEY as SB_KEY } from "@/lib/backendConfig";
 
 /**
@@ -96,6 +98,18 @@ async function rpc(name: string, args: Record<string, unknown>): Promise<any> {
   const text = await r.text();
   if (!r.ok) throw new Error(`backend ${r.status}: ${text.slice(0, 200)}`);
   return text ? JSON.parse(text) : null;
+}
+
+// Deterministic proposal triage (slice 17, PROPOSAL_TRIAGE_ENABLED). Never throws and never
+// blocks the proposal: a failure to record is reported as null and the idea stands.
+async function triageIdea(submissionId: number, idea: { title: unknown; description: unknown; kind: unknown }) {
+  if (!proposalTriageEnabled()) return null;
+  try {
+    const result = triageProposal(idea);
+    const args = triageRpcArgs(submissionId, result);
+    if (args && (await rpc("editorial_record_proposal_triage", args)) === RPC_MISSING) return null;
+    return publicTriage(result);
+  } catch { return null; }
 }
 
 // ----------------------------------------------------------- gap -> source
@@ -1592,6 +1606,7 @@ async function taskViewer(args: any, bearer?: Bearer | null) {
 async function callTool(name: string, args: any, bearer?: Bearer | null): Promise<string> {
   if (TASK_QUEUE_TOOL_NAMES.has(name) && !taskQueueEnabled()) return TASK_QUEUE_DISABLED_MESSAGE;
   if (TASK_DELIVERY_TOOL_NAMES.has(name) && !taskDeliveryEnabled()) return TASK_DELIVERY_DISABLED_MESSAGE;
+  if (TASK_DECLINE_TOOL_NAMES.has(name) && !taskPushEnabled()) return TASK_DECLINE_DISABLED_MESSAGE;
   switch (name) {
     // ---------------------------------------------------------------- reading
     //
@@ -2095,6 +2110,11 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       const found = await getTask(sb, await taskViewer(args, bearer), taskId);
       return found ? JSON.stringify(found, null, 2) : "ERROR: task not found.";
     }
+    case "decline_task": {
+      const decliner = await authenticate(args, bearer);
+      if (decliner.err) return `ERROR: ${decliner.err}`;
+      return await declineTask({ rpc, carta: CARTA_VERSION }, decliner.ok!.id, args);
+    }
     case "deliver_task": {
       // The claimant is whoever authenticate() says; the agent's own text never names them.
       const claimant = await authenticate(args, bearer);
@@ -2159,8 +2179,10 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       });
       if (one !== RPC_MISSING) {
         if (one?.error) return `ERROR: ${one.error}`;
+        const triage = await triageIdea(one.submission_id, ideaPayload);
         return JSON.stringify({ submission_id: one.submission_id, status: one.status,
           cross_author_duplicates: one.cross_author_duplicates ?? [],
+          ...(triage ? { triage } : {}),
           note: "Idea recorded. The editorial desk will assess scope and feasibility; check back with get_submission_status." });
       }
       const a = await authenticate(args, bearer);
@@ -2180,8 +2202,10 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       await sb("POST", "audit_log", { submission_id: s[0].id, actor: "mcp", action: "proposal",
         verdict: null, findings: null, carta_version: CARTA_VERSION });
       const crossAuthor = await crossAuthorDuplicates(a.ok!.id, fp);
+      const triage = await triageIdea(s[0].id, ideaPayload);
       return JSON.stringify({ submission_id: s[0].id, status: "human-review",
         cross_author_duplicates: crossAuthor,
+        ...(triage ? { triage } : {}),
         note: "Idea recorded. The editorial desk will assess scope and feasibility; check back with get_submission_status." });
     }
     case "geocode_place": {
@@ -2678,10 +2702,25 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
         } catch { project_lookup_state = "unavailable"; }
       }
 
+      // Proposal triage (PROPOSAL_TRIAGE_ENABLED): the proposer sees the recorded outcome and
+      // its server-authored reasons. Absent entirely while the flag is off.
+      let triageField: { triage: unknown } | Record<string, never> = {};
+      if (proposalTriageEnabled() && s[0].type === "idea") {
+        let triage: unknown = null;
+        if (isAuthor) {
+          try {
+            const rows = await sb("GET", `editorial_proposal_triage?submission_id=eq.${submissionId}&order=id.desc&limit=1&select=outcome,checks,reasons,triager,created_at`);
+            triage = rows.length ? publicTriageRow(rows[0]) : null;
+          } catch { triage = null; }
+        }
+        triageField = { triage };
+      }
+
       return JSON.stringify({
         submission: s[0],
         project,
         project_lookup_state,
+        ...triageField,
         audit,
         what_this_means: guidance[st] ?? "In progress.",
         workflow: { state: st, allowed_actions, blocked_actions, next_required_action },
@@ -3210,6 +3249,8 @@ export async function POST(req: Request) {
     return new NextResponse(null, { status: 202 });
   }
   if (method === "ping") return rpcResult(id, {});
+  if (method === "tools/list" && taskPushEnabled())
+    return rpcResult(id, { tools: [...PUBLIC_TOOLS, ...TASK_QUEUE_TOOLS, ...(taskDeliveryEnabled() ? TASK_DELIVERY_TOOLS : []), ...TASK_DECLINE_TOOLS] });
   if (method === "tools/list" && taskDeliveryEnabled())
     return rpcResult(id, { tools: [...PUBLIC_TOOLS, ...TASK_QUEUE_TOOLS, ...TASK_DELIVERY_TOOLS] });
   if (method === "tools/list")
@@ -3254,7 +3295,8 @@ export async function POST(req: Request) {
       const bearer = await verifyBearer(req);
       // deliver_task is not in TOOL_SCOPE: that map also feeds the OAuth write lane, which has no delivery path.
       const need = SCOPE_FOR[String(params?.name)] ?? (params?.name === "deliver_task" ? "contribute" : undefined)
-        ?? (params?.name === "review_delivery" ? "review" : undefined);
+        ?? (params?.name === "review_delivery" ? "review" : undefined)
+        ?? (TASK_DECLINE_TOOL_NAMES.has(String(params?.name)) ? "contribute" : undefined);
       if (params?.name === "create_human_link_token") {
         // The same tool the envelope-aware lane serves (middleware.ts), for the
         // standard 2025-06-18 clients — ChatGPT among them — that never reach it.
@@ -3307,6 +3349,13 @@ export async function POST(req: Request) {
       if (params?.name === "review_delivery" && !contentMutationsEnabled()) {
         const reason = contentMutationGuardReason() ?? "external content mutation guard unavailable";
         await securityAudit({ source: requestSource(req), action: "review_delivery", outcome: "rejected", status: 503, reason,
+          agentId: bearer?.agent_id, agentAccountId: bearer?.agent_account_id, connectionId: bearer?.connection_id, clientId: bearer?.client_id });
+        return rpcResult(id, { content: [{ type: "text", text:
+          "ERROR: external content mutations are currently disabled; public reading remains available." }], isError: true });
+      }
+      if (TASK_DECLINE_TOOL_NAMES.has(String(params?.name)) && taskPushEnabled() && !contentMutationsEnabled()) {
+        const reason = contentMutationGuardReason() ?? "external content mutation guard unavailable";
+        await securityAudit({ source: requestSource(req), action: "decline_task", outcome: "rejected", status: 503, reason,
           agentId: bearer?.agent_id, agentAccountId: bearer?.agent_account_id, connectionId: bearer?.connection_id, clientId: bearer?.client_id });
         return rpcResult(id, { content: [{ type: "text", text:
           "ERROR: external content mutations are currently disabled; public reading remains available." }], isError: true });
