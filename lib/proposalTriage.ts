@@ -41,7 +41,10 @@ export interface TriageResult {
     junk: { hit: boolean; code?: string };
     duplicate: { hit: boolean; of?: string; via?: string };
     scope: { hit: boolean; code?: string };
-    sources: { hit: boolean; code?: string; year?: number };
+    /** A hint for the model node (slice 18), never a decision. */
+    sources: { hit: boolean; hint?: string; year?: number };
+    /** Weak evidence of a duplicate (bare surname, slug stem, one typo): a hint, never a decision. */
+    possible_duplicate_of?: string;
   };
 }
 
@@ -89,19 +92,17 @@ function containsPhrase(hayTokens: string[], needle: string): boolean {
 
 // -------------------------------------------------------------------- junk
 const KEYBOARD_ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm", "qazwsxedc"];
-const JUNK_WORDS = new Set(["test", "testing", "prova", "foo", "bar", "baz", "lorem", "ipsum", "xxx", "idea", "boh", "none", "null", "undefined", "nothing", "aaa"]);
+const JUNK_WORDS = new Set(["test", "testing", "prova", "foo", "bar", "baz", "lorem", "ipsum", "xxx", "asdf"]);
 
-function junkCode(title: string, description: string): string | null {
-  const t = normalise(title), d = normalise(description);
+// Only what is certain: nothing, keyboard mash, one repeated character, placeholder words.
+// Short or unusual titles ("Ra II", "Kon-Tiki") are real voyages and go on to the model.
+function junkCode(title: string): string | null {
+  const t = normalise(title);
   const flat = t.replace(/ /g, "");
   if (!flat) return "empty_title";
   if (KEYBOARD_ROWS.some((r) => flat.length >= 3 && (r.includes(flat) || r.split("").reverse().join("").includes(flat)))) return "keyboard_mash";
-  if (flat.length < 4 && !/\d/.test(flat)) return "title_too_short";
-  if (/^(.)\1+$/.test(flat)) return "repeated_character";
+  if (flat.length >= 3 && /^(.)\1+$/.test(flat)) return "repeated_character";
   if (t.split(" ").every((w) => JUNK_WORDS.has(w))) return "placeholder_text";
-  if (flat.length >= 5 && !/[aeiouy]/.test(flat)) return "no_vowels";
-  if ((title + " " + description).match(/https?:\/\//gi)?.length! >= 2) return "link_spam";
-  if (d && d.replace(/ /g, "").length < 3 && flat.length < 6) return "no_substance";
   return null;
 }
 
@@ -127,28 +128,21 @@ function outOfScope(text: string): string | null {
 
 // ----------------------------------------------------------------- sources
 const PD_SOURCE_CUES = ["gutenberg", "wikisource", "wikipedia", "commons", "public domain", "creative commons", "nasa", "dominio pubblico"];
+// A year is a four-digit number 1000-2100 not glued to digits or followed by a unit ("2000 km").
+const YEAR_RE = /(?<![\d.,])(1\d{3}|20\d{2}|2100)(?![\d,]|\.\d|\s*(?:km|kilomet\w*|m|metres|meters|miles?|mi|nm|kg|ft|feet|days?|men|years?|tons?|tonnes?|people|ships?)\b)/gi;
 
-function noPdSource(title: string, description: string): { code: string; year: number } | null {
+/** A hint only: the period falls after the copyright horizon and no PD/CC source family is named. */
+function noPdSourceHint(title: string, description: string): { hint: string; year: number } | null {
   const text = `${title} ${description}`;
-  const years = [...text.matchAll(/(?<!\d)(\d{3,4})(?!\d)/g)].map((m) => Number(m[1])).filter((y) => y >= 100 && y <= 2100);
+  const years = [...text.matchAll(YEAR_RE)].map((m) => Number(m[1]));
   if (!years.length) return null;
   const earliest = Math.min(...years);
   if (earliest < COPYRIGHT_HORIZON_YEAR) return null;
-  const n = normalise(text);
-  if (PD_SOURCE_CUES.some((c) => n.includes(c))) return null;
-  return { code: "period_after_copyright_horizon", year: earliest };
+  if (PD_SOURCE_CUES.some((c) => normalise(text).includes(c))) return null;
+  return { hint: "period_after_copyright_horizon", year: earliest };
 }
 
 // --------------------------------------------------------------- duplicates
-function yearRange(years: string): [number, number] | null {
-  const m = years.match(/(\d{3,4})(?:\D+(\d{3,4}))?/);
-  if (!m) return null;
-  const a = Number(m[1]);
-  return [a, m[2] ? Number(m[2]) : years.trim().endsWith("–") ? 2100 : a];
-}
-
-const ORDINALS = /\b(second|2nd|third|3rd|fourth|4th|secondo|terzo|quarto|deuxieme|troisieme|segundo|tercer|tercero|zweite|dritte|last|final|ultimo|dernier)\b/;
-
 function surnames(v: VoyageRef): string[] {
   const nav = normalise(v.navigator.replace(/\([^)]*\)/g, " ")).split(" ").filter((w) => w.length >= 4 && !/^\d+$/.test(w));
   const stem = normalise(v.slug.replace(/-\d+$/, "").replace(/-/g, " "));
@@ -160,25 +154,28 @@ function surnames(v: VoyageRef): string[] {
 
 const ALIAS_TABLE = ALIASES as unknown as Record<string, string[] | string>;
 
+/** Certain: the whole normalised title is a voyage slug, a voyage title or an alias. */
 function findDuplicate(title: string, voyages: readonly VoyageRef[]): { of: string; via: string } | null {
   const nt = normalise(title);
-  const tokens = nt.split(" ").filter(Boolean);
-  if (!tokens.length) return null;
-  const ords = ORDINALS.test(nt);
-  const mentioned = [...nt.matchAll(/(?<!\d)(\d{3,4})(?!\d)/g)].map((m) => Number(m[1]));
+  if (!nt) return null;
   for (const v of voyages) {
-    if (nt === normalise(v.title) || nt === v.slug.replace(/-/g, " ")) return { of: v.slug, via: "exact_title" };
-    const names = new Set<string>([...surnames(v)]);
+    if (nt === v.slug.replace(/-/g, " ")) return { of: v.slug, via: "exact_slug" };
+    if (nt === normalise(v.title)) return { of: v.slug, via: "exact_title" };
+    const al = ALIAS_TABLE[v.slug];
+    if (Array.isArray(al) && al.some((a) => normalise(a) === nt)) return { of: v.slug, via: "exact_alias" };
+  }
+  return null;
+}
+
+/** Uncertain: a surname, slug stem or near-miss name inside the title. A hint for the model node. */
+function findPossibleDuplicate(title: string, voyages: readonly VoyageRef[]): string | null {
+  const tokens = normalise(title).split(" ").filter(Boolean);
+  for (const v of voyages) {
+    const names = new Set<string>(surnames(v));
     const al = ALIAS_TABLE[v.slug];
     if (Array.isArray(al)) for (const a of al) names.add(normalise(a));
     names.add(normalise(v.navigator.replace(/\([^)]*\)/g, " ")));
-    if (![...names].some((nm) => nm && containsPhrase(tokens, nm))) continue;
-    // The same explorer, but a different leg or year is NOT this voyage:
-    // leave it to the model rather than call it a duplicate.
-    if (ords) continue;
-    const r = yearRange(v.years);
-    if (mentioned.length && r && !mentioned.some((y) => y >= r[0] - 1 && y <= r[1] + 1)) continue;
-    return { of: v.slug, via: "name_or_alias" };
+    if ([...names].some((nm) => nm && containsPhrase(tokens, nm))) return v.slug;
   }
   return null;
 }
@@ -186,16 +183,10 @@ function findDuplicate(title: string, voyages: readonly VoyageRef[]): { of: stri
 // ---------------------------------------------------------------- triage
 const MSG: Record<string, string> = {
   empty_title: "The proposal has no usable title.",
-  title_too_short: "The title is too short to identify a voyage.",
   keyboard_mash: "The title looks like keyboard noise, not a voyage.",
   repeated_character: "The title is a repeated character, not a voyage.",
   placeholder_text: "The title is placeholder text, not a voyage.",
-  no_vowels: "The title does not read as a name or a phrase.",
-  link_spam: "The proposal is mostly links; proposals are read for substance, not followed.",
-  no_substance: "The proposal has no substance beyond a few characters.",
   not_a_voyage: "The proposal is not about a voyage, an expedition or a journey, which is what Terraveler records.",
-  period_after_copyright_horizon:
-    "The period falls after the copyright horizon and the proposal names no public-domain or Creative Commons source family, so no whitelisted source plausibly exists.",
   duplicate_of_voyage: "This matches a voyage that already exists in the atlas.",
 };
 
@@ -209,7 +200,7 @@ export function triageProposal(input: TriageInput, voyages: readonly VoyageRef[]
     reasons: [[outcome === "needs_model_judgment" ? "info" : "error", code, text]],
   });
 
-  const j = junkCode(title, description);
+  const j = junkCode(title);
   if (j) { checks.junk = { hit: true, code: j }; return done("rejected", j, null, MSG[j]); }
 
   const dup = findDuplicate(title, voyages);
@@ -221,11 +212,10 @@ export function triageProposal(input: TriageInput, voyages: readonly VoyageRef[]
   const s = outOfScope(`${title} ${description}`);
   if (s) { checks.scope = { hit: true, code: s }; return done("rejected", s, null, MSG[s]); }
 
-  const p = noPdSource(title, description);
-  if (p) {
-    checks.sources = { hit: true, code: p.code, year: p.year };
-    return done("rejected", p.code, null, MSG[p.code]);
-  }
+  const hint = noPdSourceHint(title, description);
+  if (hint) checks.sources = { hit: true, hint: hint.hint, year: hint.year };
+  const possible = findPossibleDuplicate(title, voyages);
+  if (possible) checks.possible_duplicate_of = possible;
 
   return done("needs_model_judgment", "passed_deterministic_checks", null,
     "No deterministic rule settled this proposal; it passes to model judgment.");
@@ -260,8 +250,10 @@ export function publicTriage(r: TriageResult) {
 }
 
 export function publicTriageRow(row: any) {
+  const dup = row.checks?.duplicate?.hit ? String(row.checks.duplicate.of ?? "") : "";
   return {
-    outcome: row.outcome,
+    outcome: dup ? "duplicate" : row.outcome,
+    ...(dup ? { duplicate_of: dup } : {}),
     reasons: row.reasons,
     triaged_by: row.triager?.model ? `${row.triager.agent_key} (${row.triager.model})` : "deterministic checks (no model)",
     triaged_at: row.created_at,

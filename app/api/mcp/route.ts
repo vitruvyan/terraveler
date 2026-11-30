@@ -103,7 +103,7 @@ async function triageIdea(submissionId: number, idea: { title: unknown; descript
   try {
     const result = triageProposal(idea);
     const args = triageRpcArgs(submissionId, result);
-    if (args) await rpc("editorial_record_proposal_triage", args);
+    if (args && (await rpc("editorial_record_proposal_triage", args)) === RPC_MISSING) return null;
     return publicTriage(result);
   } catch { return null; }
 }
@@ -2692,7 +2692,7 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
         let triage: unknown = null;
         if (isAuthor) {
           try {
-            const rows = await sb("GET", `editorial_proposal_triage?submission_id=eq.${submissionId}&order=id.desc&limit=1&select=outcome,reasons,triager,created_at`);
+            const rows = await sb("GET", `editorial_proposal_triage?submission_id=eq.${submissionId}&order=id.desc&limit=1&select=outcome,checks,reasons,triager,created_at`);
             triage = rows.length ? publicTriageRow(rows[0]) : null;
           } catch { triage = null; }
         }
