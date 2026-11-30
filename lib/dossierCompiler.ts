@@ -53,7 +53,11 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(walk(value));
 }
 
-const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ſ/g, "s").toLowerCase();
+/** Second reading for 18th-century OCR, where the long s prints as "f" ("Caftries", "ifland"):
+ * an "f" followed by a letter is read as "s". Long s never ends a word, so a final "f" stays.
+ * Used on the passage side only, as an alternative to the raw reading; place tokens are never folded. */
+const longSReading = (folded: string) => folded.replace(/f(?=[a-z])/g, "s");
 /** Words of four or more letters, accents folded, generic geography removed. */
 export function placeTokens(value: unknown): string[] {
   if (typeof value !== "string") return [];
@@ -96,7 +100,8 @@ export function chooseExcerpt(body: string, wp: Pick<EditorialPreviewWaypoint, "
   let best = -1, bestScore = 0;
   spans.forEach((s, i) => {
     const sentence = body.slice(s.start, s.end);
-    const words = new Set(fold(sentence).split(/[^a-z]+/));
+    const raw = fold(sentence);
+    const words = new Set([...raw.split(/[^a-z]+/), ...longSReading(raw).split(/[^a-z]+/)]);
     let place = 0, named = false;
     for (const t of all) if (words.has(t)) { place += primary.has(t) ? 2 : 1; named ||= primary.has(t); }
     // Region words ("Russia", "Australia") in the modern name never make a sentence
