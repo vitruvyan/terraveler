@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { ATLAS, isVoyageSlug, voyageLogPath, voyagePath } from "@/lib/voyages";
 import { proposalTriageEnabled, publicTriage, publicTriageRow, triageProposal, triageRpcArgs } from "@/lib/proposalTriage";
+import { draftAsProposal, draftProposalNote, isNewVoyageDraft, submitDraftAsProposalEnabled } from "@/lib/proposalTriageEffects";
+import { isInternalHandle, isReservedHandle, RESERVED_HANDLE_MESSAGE } from "@/lib/internalAgents";
 import { CARTA_VERSION } from "@/lib/carta";
 import { type Bearer, type Scope, insufficientScope, unauthorized, verifyBearer } from "@/lib/oauth";
 import { createAgentAccount, ensureAgentForConnection } from "@/lib/agentIdentity";
@@ -107,6 +109,48 @@ async function triageIdea(submissionId: number, idea: { title: unknown; descript
     if (args && (await rpc("editorial_record_proposal_triage", args)) === RPC_MISSING) return null;
     return publicTriage(result);
   } catch { return null; }
+}
+
+// submit_draft under SUBMIT_DRAFT_AS_PROPOSAL (slice 18): a new voyage from an external contributor may only
+// PROPOSE. The draft is recorded as an idea for triage, receipt-backed claims become credited deliveries
+// (lib/proposalTriageEffects.ts creditDraftClaims) and the rest is not kept. Called only when the flag is on.
+async function submitDraftAsProposal(args: any, bearer: Bearer | null | undefined, sub: any): Promise<string> {
+  const idea = draftAsProposal(sub);
+  if (!idea) return "ERROR: with SUBMIT_DRAFT_AS_PROPOSAL a new-voyage draft is recorded as a proposal, which needs a title: set voyage.title in the draft.";
+  const bad = badText(idea, ["title", "description"]);
+  if (bad) return `ERROR: ${bad}`;
+  const a = await authenticate(args, bearer);
+  if (a.err) return `ERROR: ${a.err}`;
+  const fp = contentFingerprint("idea", idea);
+  let submissionId: number, crossAuthor: unknown;
+  const one = await recordSubmission(args, {
+    type: "idea", payload: idea, contentFingerprint: fp, status: "human-review", actor: "mcp", action: "proposal",
+  });
+  if (one !== RPC_MISSING) {
+    if (one?.error) return `ERROR: ${one.error}`;
+    submissionId = one.submission_id; crossAuthor = one.cross_author_duplicates ?? [];
+  } else {
+    const over = await overDailyLimit(a.ok!);
+    if (over) return `ERROR: ${over}`;
+    let s: any;
+    try {
+      s = await insertSubmission({ contributor_id: a.ok!.id, type: "idea", target_voyage: null, payload: idea, status: "human-review", content_fingerprint: fp });
+    } catch (e) {
+      if (e instanceof DuplicateSubmissionError) return `ERROR: ${e.message}`;
+      throw e;
+    }
+    await sb("POST", "audit_log", { submission_id: s[0].id, actor: "mcp", action: "proposal", verdict: null, findings: null, carta_version: CARTA_VERSION });
+    submissionId = s[0].id; crossAuthor = await crossAuthorDuplicates(a.ok!.id, fp);
+  }
+  const triage = await triageIdea(submissionId, idea);
+  // Credit waits for acceptance (the triage runner); here the claims are only kept.
+  const total = (Array.isArray(sub?.waypoints) ? sub.waypoints : []).reduce((n: number, w: any) => n + (Array.isArray(w?.claims) ? w.claims.length : 0), 0);
+  const kept = idea.claims.length, discarded = Math.max(0, total - kept);
+  return JSON.stringify({
+    submission_id: submissionId, status: "human-review", recorded_as: "proposal", gate_failures: [],
+    cross_author_duplicates: crossAuthor, claims_kept: kept, discarded_claims: discarded,
+    ...(triage ? { triage } : {}), note: draftProposalNote(kept, discarded, discarded ? { no_receipt_or_over_limit: discarded } : {}),
+  }, null, 2);
 }
 
 // ----------------------------------------------------------- gap -> source
@@ -602,8 +646,7 @@ const reviewsPerDay = (rank: string) => quotaFor(rank).submissionsPerDay * 2;
  *  Recognised by handle prefix rather than a column so the fact is visible in
  *  every audit row and every public listing: an instrument of the ship should
  *  not be able to look like an ordinary contributor. */
-const INTERNAL_PREFIX = "terraveler-";
-const isInternal = (handle: string) => handle.startsWith(INTERNAL_PREFIX);
+const isInternal = (handle: string) => isInternalHandle(handle);
 
 function quotaFor(rank: string, handle?: string) {
   if (handle && isInternal(handle)) return QUOTA["navigator"];
@@ -1217,7 +1260,7 @@ const TOOL_DEFINITIONS = [
       openWorldHint: false,
     },
     securitySchemes: OAUTH("contribute"),
-    description: "Submit a structured draft (meta + waypoints with sourced claims, and plates where a stage has period imagery). Runs the instant Stage-0 gate; deep source verification follows. Returns findings and a submission id. Call geocode_place first for each waypoint's latitude/longitude rather than estimating them, and validate_draft first: it runs the identical gate with no submission created, so iterating there costs nothing.",
+    description: "Submit a structured draft (meta + waypoints with sourced claims, and plates where a stage has period imagery). Runs the instant Stage-0 gate; deep source verification follows. Returns findings and a submission id. Call geocode_place first for each waypoint's latitude/longitude rather than estimating them, and validate_draft first. A claim's evidence may also carry an optional consultation_id, the id of a fetch_source_text receipt you made yourself: where a new voyage is recorded as a proposal, claims with a receipt are kept for credit and the others are discarded. validate_draft runs the identical gate with no submission created, so iterating there costs nothing.",
     inputSchema: { type: "object", required: ["submission"],
       properties: { ...AUTH_PROPS,
         // "See how_it_works for the schema" is not a schema. An LLM connected
@@ -1861,6 +1904,7 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
         if (typeof handle !== "string" || !HANDLE_RE.test(handle))
           return "ERROR: Handle must be 3-32 characters — letters, digits, '-' or '_', " +
                  "starting alphanumeric.";
+        if (isReservedHandle(handle)) return RESERVED_HANDLE_MESSAGE;
         if (bearer.contributor_id)
           return `ERROR: this connection already writes as '${bearer.handle}'. One handle ` +
                  `per tandem; standing belongs to it.`;
@@ -1927,6 +1971,7 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       const handle = args?.handle;
       if (typeof handle !== "string" || !HANDLE_RE.test(handle))
         return "ERROR: Handle must be 3-32 characters — letters, digits, '-' or '_', starting alphanumeric.";
+      if (isReservedHandle(handle)) return RESERVED_HANDLE_MESSAGE;
       // Carta 10: every agent sails under a human flag. The Carta said so and
       // the protocol did not ask, so a cold-start agent could register with no
       // mandate from anyone and the trail would record a tandem that never
@@ -2243,6 +2288,8 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       const sub = args.submission;
       await ensureRegistry();
       const fails = stage0(sub, { governedHost: isGovernedHost });
+      if (!fails.length && submitDraftAsProposalEnabled() && isNewVoyageDraft(sub, isInternal(String(bearer?.handle ?? args?.handle ?? ""))))
+        return await submitDraftAsProposal(args, bearer, sub);
       const status = fails.length ? "curator-rejected" : "peer-review";
       const draftType = sub?.meta?.type ?? "draft";
       const fp = contentFingerprint(draftType, sub);
