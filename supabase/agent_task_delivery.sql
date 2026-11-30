@@ -153,7 +153,8 @@ begin
     from editorial_gaps where id = p_gap_id for update;
   if not found or g.task_type is null then return jsonb_build_object('error', 'task not found.'); end if;
   -- Only the current lease holder may deliver.
-  if g.status is distinct from 'claimed' or g.claimed_by_contributor_id is distinct from a.id then
+  -- 'fallback' keeps the claimant and the lease (an external delivery is still accepted after the sweep).
+  if g.queue_state not in ('claimed','fallback') or g.claimed_by_contributor_id is distinct from a.id then
     return jsonb_build_object('error', 'You do not hold the claim on this task.');
   end if;
   if coalesce(g.claim_expires_at, g.claimed_at + make_interval(hours => coalesce(public.editorial_task_lease_hours(g.task_type), 24)), '-infinity'::timestamptz) < now() then
@@ -199,7 +200,7 @@ begin
       return jsonb_build_object('delivery_id', d.id, 'check_passed', false, 'queue_state', 'open', 'replayed', false,
         'failures_remaining', 0, 'claim_ended', true);
     end if;
-    return jsonb_build_object('delivery_id', d.id, 'check_passed', false, 'queue_state', 'claimed', 'replayed', false,
+    return jsonb_build_object('delivery_id', d.id, 'check_passed', false, 'queue_state', g.queue_state, 'replayed', false,
       'failures_remaining', cap - failures);
   end if;
 

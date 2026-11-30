@@ -164,7 +164,8 @@ export async function deliverTask(
     // Server evidence only: copied from receipts by the check. Nothing the agent typed.
     p_evidence: { items: result.ok ? result.evidence : [] },
     p_check_passed: result.ok,
-    p_check_result: { findings: publicFindings(result), task_type: row.task_type },
+    // Codes and severities only: nothing derived from agent text enters the append-only record.
+    p_check_result: { findings: result.findings.map((f) => ({ code: f.code, severity: f.severity })), task_type: row.task_type },
     p_check_version: TASK_DELIVERY_CHECK_VERSION,
     p_mcp_consultation_ids: receipt ? [String(receipt.consultation_id)] : [],
     p_source_proposal_id: result.ok && proposal ? proposal.id : null,

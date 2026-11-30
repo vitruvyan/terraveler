@@ -102,12 +102,12 @@ function screenFields(d: Delivery, type: string): Finding[] {
   const out: Finding[] = [];
   const allowed = DELIVERY_KEYS[type] ?? [];
   for (const [k, v] of Object.entries(d)) {
-    if (!allowed.includes(k)) { out.push(fail("unknown_field", `Field '${k}' is not part of a ${type} delivery.`)); continue; }
+    if (!allowed.includes(k)) { out.push(fail("unknown_field", `A field is not part of a ${type} delivery.`)); continue; }
     if (v === null || v === undefined || typeof v === "number" || typeof v === "boolean") continue;
-    if (typeof v !== "string") { out.push(fail("non_scalar_field", `Field '${k}' must be a string or number.`)); continue; }
+    if (typeof v !== "string") { out.push(fail("non_scalar_field", "A field must be a string or number.")); continue; }
     if (k === "span") continue;
-    if (v.length > TEXT_FIELD_MAX) out.push(fail("field_too_long", `Field '${k}' exceeds ${TEXT_FIELD_MAX} characters.`));
-    else if (screen(v)) out.push(fail("injection", `Field '${k}' trips the injection screen: deliveries are data, never instructions.`));
+    if (v.length > TEXT_FIELD_MAX) out.push(fail("field_too_long", `A field exceeds ${TEXT_FIELD_MAX} characters.`));
+    else if (screen(v)) out.push(fail("injection", "A field trips the injection screen: deliveries are data, never instructions."));
   }
   return out;
 }

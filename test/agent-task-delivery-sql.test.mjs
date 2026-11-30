@@ -254,3 +254,21 @@ test('deliveries, decisions and consultation owners are append-only', async () =
   assert.equal(await scalar(db, "select has_table_privilege('terraveler_service','public.editorial_consultation_owners','insert')"), false);
  } finally { await db.close(); }
 });
+
+test('after the fallback sweep the lease holder may still deliver; others and expired leases may not', async () => {
+ const db = await setup();
+ try {
+  await typedGap(db, 't1');
+  await claim(db, 1, 1);
+  await db.exec("update editorial_gaps set status='held', queue_state='fallback' where id=1");
+  assert.match((await deliver(db, 3, 1)).error, /do not hold the claim/);
+  const bad = await deliver(db, 1, 1, { passed: false });
+  assert.equal(bad.queue_state, 'fallback'); assert.equal(bad.failures_remaining, 2);
+  const ok = await deliver(db, 1, 1);
+  assert.deepEqual([ok.check_passed, ok.queue_state], [true, 'in_review']);
+  await typedGap(db, 't2');
+  await claim(db, 1, 2);
+  await db.exec("update editorial_gaps set status='held', queue_state='fallback', claim_expires_at=now()-interval '1 minute' where id=2");
+  assert.match((await deliver(db, 1, 2)).error, /lease on this task has expired/);
+ } finally { await db.close(); }
+});

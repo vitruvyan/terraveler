@@ -185,6 +185,8 @@ export interface RegistryRow {
   trust_mode: TrustMode | null;
   /** rights_class of this endpoint's newest APPROVE decision; null if none. */
   rights_class: RightsClass | null;
+  /** source_policy_decisions.id of that approve decision; null if none. */
+  decision_id?: number | null;
 }
 
 // A host as a hostname, not as anything a URL parser could read differently:

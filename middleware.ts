@@ -54,6 +54,7 @@ const MODERN_NATIVE_WRITES = new Set([
 const LEGACY_MUTATIONS = new Set([
   "register",
   "rotate_key",
+  "deliver_task",
   "claim_gap",
   "propose_idea",
   "submit_draft",

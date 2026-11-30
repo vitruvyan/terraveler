@@ -106,6 +106,14 @@ export const taskDeliveryEnabled = (env: Record<string, string | undefined> = pr
 /** Failed deliveries one claim may carry before it expires. MUST match editorial_task_failure_cap() in SQL. */
 export const TASK_DELIVERY_FAILURE_CAP = 3;
 
+/**
+ * Closed loop (docs/AGENT_TASK_QUEUE.md §7): a confirmed dossier compile turns each waypoint
+ * it dropped for want of a naming passage into a find_source task. Needs the Slice 5 and
+ * Slice 12 migrations applied first. Off unless the operator sets it.
+ */
+export const taskQueueCompilerLoop = (env: Record<string, string | undefined> = process.env): boolean =>
+  (env.TASK_QUEUE_COMPILER_LOOP ?? "").trim() === "1";
+
 /** PostgREST filter for the app-side stale-claim reaper (reapStaleClaims). */
 export function staleClaimFilter(cutoffIso: string, queueEnabled: boolean): string {
   return `status=eq.claimed&or=(claimed_at.lt.${cutoffIso},claimed_at.is.null)` +

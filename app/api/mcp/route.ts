@@ -25,6 +25,7 @@ import {
   TASK_QUEUE_DISABLED_MESSAGE, TASK_QUEUE_TOOLS, TASK_QUEUE_TOOL_NAMES, getTask, listTasks, parseTaskFilters,
   withTasks,
 } from "@/lib/taskQueue";
+import { contentMutationGuardReason, contentMutationsEnabled, requestSource, securityAudit } from "@/lib/externalBetaSecurity";
 import {
   TASK_DELIVERY_DISABLED_MESSAGE, TASK_DELIVERY_TOOLS, TASK_DELIVERY_TOOL_NAMES, deliverTask,
 } from "@/lib/taskDeliveryTool";
@@ -3283,6 +3284,14 @@ export async function POST(req: Request) {
       }
       if (need && bearer && !bearer.scopes.includes(need))
         return insufficientScope(need, bearer.scopes);
+      // deliver_task is an external content mutation: it rides the same kill switch as the write lane.
+      if (params?.name === "deliver_task" && !contentMutationsEnabled()) {
+        const reason = contentMutationGuardReason() ?? "external content mutation guard unavailable";
+        await securityAudit({ source: requestSource(req), action: "deliver_task", outcome: "rejected", status: 503, reason,
+          agentId: bearer?.agent_id, agentAccountId: bearer?.agent_account_id, connectionId: bearer?.connection_id, clientId: bearer?.client_id });
+        return rpcResult(id, { content: [{ type: "text", text:
+          "ERROR: external content mutations are currently disabled; public reading remains available." }], isError: true });
+      }
       const text = await callTool(params?.name, params?.arguments ?? {}, bearer);
       return rpcResult(id, resultFromText(text));
     } catch (e: any) {

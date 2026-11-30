@@ -13,13 +13,14 @@ const fx = JSON.parse(readFileSync(new URL("./fixtures/dossier-topic14.json", im
 const sha = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 
-type Opts = { target?: string[]; voyage?: boolean; contributor?: boolean; existing?: number | null; draft?: any; consultations?: any[]; verdict?: string };
+type Opts = { nationality?: string; target?: string[]; voyage?: boolean; contributor?: boolean; existing?: number | null; draft?: any; consultations?: any[]; verdict?: string };
 function reader(o: Opts = {}) {
   const calls: string[] = [];
   const read = async (_m: string, path: string) => {
     calls.push(path);
     if (path.startsWith("editorial_topics?")) return [{ id: 14 }];
     if (path.startsWith("editorial_topic_submissions?")) return (o.target ?? ["boussole-1785"]).map(t => ({ snapshot: { target_voyage: t } }));
+    if (path.startsWith("voyages?") && path.includes("navigators")) return [{ navigators: { nationality: o.nationality ?? "French" } }];
     if (path.startsWith("voyages?")) return o.voyage === false ? [] : [{ id: 1 }];
     if (path.includes("role=eq.reviewer")) return fx.reviews.map((r: any, i: number) => ({ id: 900 - i, task_id: r.task_id,
       result: o.verdict ? { ...r.result, verdict: o.verdict, issues: o.verdict === "ready-for-editor" ? [] : r.result.issues } : r.result }));
@@ -298,4 +299,51 @@ test("long s: OCR 'f' and 'ſ' read as s for matching only; the excerpt stays ve
   for (const name of ["Nootka Sound", "King George Sound"])
     assert.equal(chooseExcerpt("We found the water good. The natives came aboard.", { place_historical: name, place_modern: null, arrival_date: "1787" }), null, name);
   assert.equal(chooseExcerpt("Nothing about Castro here, only a safe harbour.", castries), null);
+});
+
+test("closed loop: a confirmed compile files one find_source task per dropped waypoint, only with the flag on", async () => {
+  const { compileDossierSubmission } = await import("../lib/dossierSubmission");
+  const req = { topic_id: 14, result_id: 537, confirm: true, acknowledge_review: true };
+  const run = async (flag: boolean, o: Opts & { rpc?: () => any; confirm?: boolean; existing?: number | null } = {}) => {
+    const writes: any[] = [];
+    if (flag) { process.env.TASK_QUEUE_COMPILER_LOOP = " 1 "; process.env.TASK_QUEUE_ENABLED = "1"; } else { delete process.env.TASK_QUEUE_COMPILER_LOOP; process.env.TASK_QUEUE_ENABLED = "1"; }
+    try {
+      const out: any = await compileDossierSubmission({ ...req, confirm: o.confirm ?? true }, { read: reader(o).read, governedHost: () => false,
+        write: async (_m: string, path: string, body?: any) => {
+          writes.push({ path, body });
+          if (path.startsWith("rpc/")) return o.rpc ? o.rpc() : { created: 3, existing: 0, task_ids: [1, 2, 3] };
+          return path === "submissions" ? [{ id: 321 }] : [{}];
+        } });
+      return { out, rpc: writes.filter(w => w.path.startsWith("rpc/")) };
+    } finally { delete process.env.TASK_QUEUE_COMPILER_LOOP; delete process.env.TASK_QUEUE_ENABLED; }
+  };
+  const on = await run(true);
+  assert.equal(on.out.status, "created"); assert.deepEqual(on.out.tasks, { created: 3, existing: 0 });
+  assert.equal(on.rpc.length, 1); assert.equal(on.rpc[0].path, "rpc/editorial_create_find_source_tasks");
+  const b = on.rpc[0].body;
+  assert.equal(b.p_topic_id, 14); assert.equal(b.p_voyage, "boussole-1785");
+  assert.deepEqual(b.p_waypoints.map((w: any) => [w.seq, w.place_historical.split(/[ ,]/).slice(0, 3).join(" ")]),
+    [[13, "Baie de Castries"], [14, "Baie de Langle"], [16, "Maouna (Navigator Islands)"]]);
+  for (const w of b.p_waypoints) {
+    assert.deepEqual(w.language_hints, ["fr", "en"]);
+    assert.deepEqual(Object.keys(w).sort(), ["arrival_date", "language_hints", "place_historical", "place_modern", "seq"]); // public task data only: no event or dossier text
+  }
+  // a rerun (the submission already exists) asks again and the RPC reports nothing new
+  const rerun = await run(true, { existing: 77, rpc: () => ({ created: 0, existing: 3, task_ids: [] }) });
+  assert.equal(rerun.out.status, "duplicate"); assert.deepEqual(rerun.out.tasks, { created: 0, existing: 3 });
+  // flag off: no RPC call, no tasks field
+  const off = await run(false);
+  assert.equal(off.out.status, "created"); assert.equal(off.rpc.length, 0); assert.equal(off.out.tasks, undefined);
+  // loop flag without the queue flag: nothing is created
+  process.env.TASK_QUEUE_COMPILER_LOOP = "1";
+  try { const noq: any = await compileDossierSubmission(req, { read: reader().read, governedHost: () => false, write: async (_m: string, path: string) => { assert.ok(!path.startsWith("rpc/")); return path === "submissions" ? [{ id: 1 }] : [{}]; } }); assert.equal(noq.tasks, undefined); } finally { delete process.env.TASK_QUEUE_COMPILER_LOOP; }
+  // preview never creates tasks, even with the flag on
+  const dry = await run(true, { confirm: false });
+  assert.equal(dry.out.status, "dry-run"); assert.equal(dry.rpc.length, 0);
+  // a failing RPC is a warning, never a failed compile
+  const broken = await run(true, { rpc: () => { throw new Error("backend 404"); } });
+  assert.equal(broken.out.ok, true); assert.equal(broken.out.status, "created"); assert.match(broken.out.warning, /find_source tasks could not be created/);
+  // an English-language voyage gets English only
+  const en = await run(true, { nationality: "English" });
+  assert.deepEqual(en.rpc[0].body.p_waypoints[0].language_hints, ["en"]);
 });
