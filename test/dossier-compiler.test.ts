@@ -292,7 +292,7 @@ test("long s: OCR 'f' and 'ſ' read as s for matching only; the excerpt stays ve
   const ex = chooseExcerpt(body, castries)!;
   assert.ok(ex && ex.includes("Caftries") && !ex.includes("Castries"), "excerpt keeps the f");
   assert.ok(body.includes(ex), "excerpt is a verbatim slice");
-  assert.ok(chooseExcerpt("Anchored at Caſtries that night.".replace("ſt", "ſt"), castries), "long s glyph matches");
+  assert.ok(chooseExcerpt("Anchored at Caſtries that night.", castries), "long s glyph matches");
   const maouna = chooseExcerpt("We saw the ifland of Maouna at dawn.", { place_historical: "Maouna", place_modern: null, arrival_date: "1787-12" });
   assert.equal(maouna, "We saw the ifland of Maouna at dawn.");
   for (const name of ["Nootka Sound", "King George Sound"])
