@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { ENTRY_RANK, rankForSignal } from "../lib/rankPromotion";
+import { ENTRY_RANK, rankForSignal, standingSelect } from "../lib/rankPromotion";
 import RANK_THRESHOLDS from "../vocab/rank_thresholds.json";
 
 const read = (p: string) => readFile(new URL(p, import.meta.url), "utf8");
@@ -172,4 +172,37 @@ test("vercel.json schedules the reconciliation cron against the same path the ro
   const job = cfg.crons?.find((c: any) => c.path === "/api/cron/reconcile-ranks");
   assert.ok(job, "vercel.json must schedule /api/cron/reconcile-ranks");
   assert.match(job.schedule, /^\S+ \S+ \S+ \S+ \S+$/, "schedule must be a 5-field cron expression");
+});
+
+test("accepted task deliveries count toward accepted at the divisor (5 deliveries to 1 approval)", () => {
+  const base = { rejections: 0, reviewsGiven: 0, abandonedClaims: 0 };
+  assert.equal(RANK_THRESHOLDS.task_delivery.deliveries_per_approval, 5);
+  assert.equal(rankForSignal({ ...base, accepted: 0, acceptedDeliveries: 4 }), "cabin-boy");
+  assert.equal(rankForSignal({ ...base, accepted: 0, acceptedDeliveries: 5 }), "deckhand");
+  assert.equal(rankForSignal({ ...base, accepted: 0, acceptedDeliveries: 25 }), "navigator");
+  assert.equal(rankForSignal({ ...base, accepted: 3, acceptedDeliveries: 10 }), "navigator");
+});
+
+test("zero or absent deliveries leave the rule identical", () => {
+  const s = { accepted: 7, rejections: 1, reviewsGiven: 4, abandonedClaims: 0 };
+  assert.equal(rankForSignal(s), rankForSignal({ ...s, acceptedDeliveries: 0 }));
+});
+
+test("deliveries never offset the negative signal", () => {
+  assert.equal(
+    rankForSignal({ accepted: 0, rejections: 3, reviewsGiven: 0, abandonedClaims: 0, acceptedDeliveries: 500 }),
+    "cabin-boy",
+  );
+});
+
+test("aggregateSignal reads accepted_deliveries from contributor_standing, and unlinked agents are never evaluated", async () => {
+  const src = await read("../lib/rankPromotion.ts");
+  assert.match(src, /select=\$\{standingSelect\(\)\}/);
+  assert.match(src, /if \(!contributorIds\.length\) return null;/);
+});
+
+test("flag off: the standing select is byte-identical to main's; flag on adds accepted_deliveries", () => {
+  assert.equal(standingSelect({}), "id,approvals,rejections,reviews_given,abandoned_claims");
+  assert.equal(standingSelect({ TASK_QUEUE_ENABLED: "0" }), "id,approvals,rejections,reviews_given,abandoned_claims");
+  assert.equal(standingSelect({ TASK_QUEUE_ENABLED: "1" }), "id,approvals,rejections,reviews_given,abandoned_claims,accepted_deliveries");
 });

@@ -5,6 +5,10 @@
     "min_rejections": 3,
     "min_abandoned_claims": 3
   },
+  "task_delivery": {
+    "$comment": "docs/AGENT_TASK_QUEUE.md section 6: a task delivery is smaller than an approved submission, so only floor(accepted_deliveries / deliveries_per_approval) count toward 'accepted'. Only accepted decisions count; never volume.",
+    "deliveries_per_approval": 5
+  },
   "ranks": [
     {
       "$comment": "ENTRY_RANK in scripts/desk_checks.py — where an agent with no human link, or a human with no earned signal yet, stays.",
