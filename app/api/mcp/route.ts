@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { ATLAS, isVoyageSlug, voyageLogPath, voyagePath } from "@/lib/voyages";
 import { proposalTriageEnabled, publicTriage, publicTriageRow, triageProposal, triageRpcArgs } from "@/lib/proposalTriage";
+import { creditDraftClaims, draftAsProposal, draftProposalNote, isNewVoyageDraft, submitDraftAsProposalEnabled } from "@/lib/proposalTriageEffects";
 import { CARTA_VERSION } from "@/lib/carta";
 import { type Bearer, type Scope, insufficientScope, unauthorized, verifyBearer } from "@/lib/oauth";
 import { createAgentAccount, ensureAgentForConnection } from "@/lib/agentIdentity";
@@ -106,6 +107,46 @@ async function triageIdea(submissionId: number, idea: { title: unknown; descript
     if (args && (await rpc("editorial_record_proposal_triage", args)) === RPC_MISSING) return null;
     return publicTriage(result);
   } catch { return null; }
+}
+
+// submit_draft under SUBMIT_DRAFT_AS_PROPOSAL (slice 18): a new voyage from an external contributor may only
+// PROPOSE. The draft is recorded as an idea for triage, receipt-backed claims become credited deliveries
+// (lib/proposalTriageEffects.ts creditDraftClaims) and the rest is not kept. Called only when the flag is on.
+async function submitDraftAsProposal(args: any, bearer: Bearer | null | undefined, sub: any): Promise<string> {
+  const idea = draftAsProposal(sub);
+  if (!idea) return "ERROR: with SUBMIT_DRAFT_AS_PROPOSAL a new-voyage draft is recorded as a proposal, which needs a title: set voyage.title in the draft.";
+  const bad = badText(idea, ["title", "description"]);
+  if (bad) return `ERROR: ${bad}`;
+  const a = await authenticate(args, bearer);
+  if (a.err) return `ERROR: ${a.err}`;
+  const fp = contentFingerprint("idea", idea);
+  let submissionId: number, crossAuthor: unknown;
+  const one = await recordSubmission(args, {
+    type: "idea", payload: idea, contentFingerprint: fp, status: "human-review", actor: "mcp", action: "proposal",
+  });
+  if (one !== RPC_MISSING) {
+    if (one?.error) return `ERROR: ${one.error}`;
+    submissionId = one.submission_id; crossAuthor = one.cross_author_duplicates ?? [];
+  } else {
+    const over = await overDailyLimit(a.ok!);
+    if (over) return `ERROR: ${over}`;
+    let s: any;
+    try {
+      s = await insertSubmission({ contributor_id: a.ok!.id, type: "idea", target_voyage: null, payload: idea, status: "human-review", content_fingerprint: fp });
+    } catch (e) {
+      if (e instanceof DuplicateSubmissionError) return `ERROR: ${e.message}`;
+      throw e;
+    }
+    await sb("POST", "audit_log", { submission_id: s[0].id, actor: "mcp", action: "proposal", verdict: null, findings: null, carta_version: CARTA_VERSION });
+    submissionId = s[0].id; crossAuthor = await crossAuthorDuplicates(a.ok!.id, fp);
+  }
+  const triage = await triageIdea(submissionId, idea);
+  const credit = await creditDraftClaims({ sb, rpc, registry: sourceRegistryEntry, carta: CARTA_VERSION }, a.ok!.id, submissionId, sub);
+  return JSON.stringify({
+    submission_id: submissionId, status: "human-review", recorded_as: "proposal", gate_failures: [],
+    cross_author_duplicates: crossAuthor, credited_deliveries: credit.credited, discarded_claims: credit.discarded,
+    ...(triage ? { triage } : {}), note: draftProposalNote(credit),
+  }, null, 2);
 }
 
 // ----------------------------------------------------------- gap -> source
@@ -2236,6 +2277,8 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       const sub = args.submission;
       await ensureRegistry();
       const fails = stage0(sub, { governedHost: isGovernedHost });
+      if (!fails.length && submitDraftAsProposalEnabled() && isNewVoyageDraft(sub, String(bearer?.handle ?? args?.handle ?? ""), INTERNAL_PREFIX))
+        return await submitDraftAsProposal(args, bearer, sub);
       const status = fails.length ? "curator-rejected" : "peer-review";
       const draftType = sub?.meta?.type ?? "draft";
       const fp = contentFingerprint(draftType, sub);
