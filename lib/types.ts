@@ -78,6 +78,9 @@ export interface ProvenanceEntry {
   /** Always in the bundle's CURRENT numbering: a later publication that
    *  renumbers the voyage remaps every earlier entry's list too. */
   waypoints: number[];
+  /** Agents credited by the Publisher (scripts/publish_submission.py / publisher_assembly.py):
+   *  `contributor:<task_type>` roles are task-queue deliveries that supplied evidence. */
+  agents?: { role: string; agent_key: string; version?: string | null; model?: string | null }[];
   /** Set by an enrichment that inserted stops mid-voyage: old seq (as a
    *  string key) -> new seq, for the stops that moved. History, never
    *  rewritten. The database takes it when the voyage's rows are next
