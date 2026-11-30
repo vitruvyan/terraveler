@@ -6,9 +6,13 @@
 --
 -- Adds:
 --   1. editorial_review_refusal(reviewer, delivery): why this contributor may NOT review that
---      delivery, or null. Refused when the reviewer is (a) the producer, (b) an agent linked to the
---      same active human as the producer, (c) a proposer of a submission on the delivery's topic
---      ("the voyage proposer"). The claim and offer paths of a later slice reuse it.
+--      delivery, or null. Independence is judged on the HUMAN behind each side, not on contributor
+--      ids (sock puppets are free). Refused when the reviewer (a) is the producer, (b) is not anchored
+--      to a human at all (an active human_agent_links row, or contributors.human_principal_id): an
+--      unlinked self-enrolled agent may never review, whatever the verdict, because a contradicted
+--      verdict rejects someone else's delivery; (c) shares a human with the producer or with any
+--      proposer of a submission on the topic. Links revoked within the last 30 days still count
+--      (no revoke, review, relink). Enforced at claim time too (trigger) and again at review.
 --   2. editorial_open_review_task(delivery, carta): spawns one review_evidence task for a delivery
 --      in 'in_review'. The contract is copied by the server from the delivery's own evidence and
 --      task contract; no agent text. Idempotent while a review is outstanding; at most 3 rounds.
@@ -40,44 +44,98 @@ begin
      or to_regprocedure('public.editorial_task_lease_hours(text)') is null
      or to_regprocedure('public.editorial_task_failure_cap()') is null
      or to_regprocedure('public.mcp_contributor(bigint)') is null
-     or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'submissions' and column_name = 'contributor_id') then
+     or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'submissions' and column_name = 'contributor_id')
+     or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'contributors' and column_name = 'human_principal_id') then
     raise exception 'agent_task_review.sql requires agent_task_queue.sql (slice 5), agent_task_claims.sql (slice 6) and agent_task_delivery.sql (slice 9) to be applied first (missing: %)',
       coalesce(missing, 'a table, function or column');
   end if;
 end $$;
 
--- 1. Independence (§5 rules 1 and 2, plus the proposer). Null means independent.
+-- Humans behind a contributor: active links, links revoked in the last 30 days, and the legacy
+-- contributors.human_principal_id (a human's own contributor account).
+create or replace function public.editorial_contributor_humans(p_contributor_id bigint)
+returns bigint[]
+language sql stable security definer
+set search_path = pg_catalog, public, pg_temp
+as $$
+  select coalesce(array_agg(distinct h), '{}'::bigint[]) from (
+    select l.human_principal_id as h from public.agent_accounts a
+      join public.human_agent_links l on l.agent_account_id = a.id
+     where a.contributor_id = p_contributor_id and (l.revoked_at is null or l.revoked_at > now() - interval '30 days')
+    union
+    select c.human_principal_id from public.contributors c where c.id = p_contributor_id and c.human_principal_id is not null
+  ) s
+$$;
+revoke all on function public.editorial_contributor_humans(bigint) from public;
+grant execute on function public.editorial_contributor_humans(bigint) to terraveler_service;
+
+-- Anchored: an ACTIVE human link (or the legacy principal). Revoked links never anchor.
+create or replace function public.editorial_contributor_anchored(p_contributor_id bigint)
+returns boolean
+language sql stable security definer
+set search_path = pg_catalog, public, pg_temp
+as $$
+  select exists (select 1 from public.agent_accounts a join public.human_agent_links l on l.agent_account_id = a.id
+                  where a.contributor_id = p_contributor_id and l.revoked_at is null)
+      or exists (select 1 from public.contributors c where c.id = p_contributor_id and c.human_principal_id is not null)
+$$;
+revoke all on function public.editorial_contributor_anchored(bigint) from public;
+grant execute on function public.editorial_contributor_anchored(bigint) to terraveler_service;
+
+-- 1. Independence (§5 rules 1 and 2, plus the proposer), on humans. Null means independent.
 create or replace function public.editorial_review_refusal(p_reviewer_contributor_id bigint, p_target_delivery_id bigint)
 returns text
 language plpgsql stable security definer
 set search_path = pg_catalog, public, pg_temp
 as $$
-declare t public.editorial_task_deliveries; tg record; ra bigint; pa bigint;
+declare t public.editorial_task_deliveries; rh bigint[]; prod bigint[]; p record;
 begin
   select * into t from public.editorial_task_deliveries where id = p_target_delivery_id;
   if not found then return 'target delivery not found.'; end if;
   if t.contributor_id = p_reviewer_contributor_id then
     return 'You produced this delivery; an independent reviewer is required.';
   end if;
-  select id into ra from public.agent_accounts where contributor_id = p_reviewer_contributor_id;
-  select id into pa from public.agent_accounts where contributor_id = t.contributor_id;
-  if ra is not null and pa is not null and exists (
-       select 1 from public.human_agent_links a join public.human_agent_links b on b.human_principal_id = a.human_principal_id
-        where a.agent_account_id = ra and b.agent_account_id = pa and a.revoked_at is null and b.revoked_at is null) then
-    return 'You are linked to the same human as the producer of this delivery.';
+  if not public.editorial_contributor_anchored(p_reviewer_contributor_id) then
+    return 'Reviewing needs an agent linked to a human; link yours to a human account first.';
   end if;
-  select topic_id into tg from public.editorial_gaps where id = t.gap_id;
-  if exists (select 1 from public.editorial_gaps g
-              join public.editorial_topic_submissions ts on ts.topic_id = g.topic_id
-              join public.submissions s on s.id = ts.submission_id
-             where g.id = t.gap_id and g.topic_id is not null and s.contributor_id = p_reviewer_contributor_id) then
-    return 'You proposed this voyage; an independent reviewer is required.';
-  end if;
+  rh := public.editorial_contributor_humans(p_reviewer_contributor_id);
+  prod := public.editorial_contributor_humans(t.contributor_id);
+  if rh && prod then return 'You are linked to the same human as the producer of this delivery.'; end if;
+  for p in select distinct s.contributor_id from public.editorial_gaps g
+            join public.editorial_topic_submissions ts on ts.topic_id = g.topic_id
+            join public.submissions s on s.id = ts.submission_id
+           where g.id = t.gap_id and g.topic_id is not null and s.contributor_id is not null loop
+    if p.contributor_id = p_reviewer_contributor_id or rh && public.editorial_contributor_humans(p.contributor_id) then
+      return 'You (or a human you are linked to) proposed this voyage; an independent reviewer is required.';
+    end if;
+  end loop;
   return null;
 end;
 $$;
 revoke all on function public.editorial_review_refusal(bigint, bigint) from public;
 grant execute on function public.editorial_review_refusal(bigint, bigint) to terraveler_service;
+
+-- Claim time: a review_evidence task cannot be claimed by someone who could not review it.
+-- (The claim RPCs are untouched: this trigger refuses the UPDATE that would hand over the claim.)
+create or replace function public.editorial_review_claim_guard()
+returns trigger
+language plpgsql security definer
+set search_path = pg_catalog, public, pg_temp
+as $$
+declare refusal text;
+begin
+  if new.task_type = 'review_evidence' and new.queue_state = 'claimed' and old.queue_state is distinct from 'claimed'
+     and new.claimed_by_contributor_id is not null and (new.contract ->> 'target_delivery_id') ~ '^[0-9]+$' then
+    refusal := public.editorial_review_refusal(new.claimed_by_contributor_id, (new.contract ->> 'target_delivery_id')::bigint);
+    if refusal is not null then raise exception 'review claim refused: %', refusal; end if;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.editorial_review_claim_guard() from public;
+drop trigger if exists editorial_review_claim_guard on public.editorial_gaps;
+create trigger editorial_review_claim_guard before update on public.editorial_gaps
+  for each row execute function public.editorial_review_claim_guard();
 
 -- 2. Spawn a review_evidence task for a delivery waiting in 'in_review'.
 create or replace function public.editorial_open_review_task(p_target_delivery_id bigint, p_carta text)
@@ -140,7 +198,7 @@ create or replace function public.editorial_record_review(
   p_reviewer_contributor_id bigint, p_gap_id bigint, p_request_id text, p_verdict text,
   p_counter jsonb, p_check_passed boolean, p_check_result jsonb, p_check_version text,
   p_mcp_consultation_ids uuid[], p_declared_model text, p_reviewer_family text, p_producer_family text,
-  p_quota jsonb, p_carta text
+  p_source_consultation_id uuid, p_quota jsonb, p_carta text
 ) returns jsonb
 language plpgsql security definer
 set search_path = pg_catalog, public, pg_temp
@@ -159,6 +217,10 @@ begin
      or p_check_passed is null or p_check_result is null or coalesce(p_check_version, '') = ''
      or coalesce(p_reviewer_family, '') !~ '^[a-z]{2,20}$' or coalesce(p_producer_family, '') !~ '^[a-z]{2,20}$' then
     return jsonb_build_object('error', 'invalid review record.');
+  end if;
+  -- Same pattern as lib/taskReviewTool.ts (MODEL): the model name is a label, never free text.
+  if p_declared_model is not null and p_declared_model <> '' and p_declared_model !~ '^[A-Za-z0-9][A-Za-z0-9 ._:/@+-]{0,79}$' then
+    return jsonb_build_object('error', 'declared model must be a short model name.');
   end if;
   select * into a from mcp_contributor(p_reviewer_contributor_id);
   if a.err is not null then return jsonb_build_object('error', a.err); end if;
@@ -205,6 +267,16 @@ begin
   end if;
   if exists (select 1 from jsonb_array_elements(t.evidence -> 'items') e where (e ->> 'injection_flag') = 'true') then
     return jsonb_build_object('error', 'The target delivery is flagged; only the Desk (a human) can accept it.');
+  end if;
+
+  -- Nobody judges a span without having opened its source: supported and contradicted must cite the
+  -- reviewer's OWN fetch_source_text receipt of the target's source URL (owner rows, slice 9).
+  if p_verdict in ('supported', 'contradicted') and not exists (
+       select 1 from public.editorial_consultation_owners o
+         join public.editorial_mcp_consultations c on c.id = o.consultation_id
+        where o.consultation_id = p_source_consultation_id and o.contributor_id = a.id and c.tool = 'fetch_source_text'
+          and c.arguments ->> 'url' = (select e ->> 'url' from jsonb_array_elements(t.evidence -> 'items') e where e ->> 'kind' = 'span' limit 1)) then
+    return jsonb_build_object('error', 'Fetch the delivery''s source with fetch_source_text while authenticated, and cite that consultation as source_consultation_id.');
   end if;
 
   select count(*) into failures from public.editorial_task_deliveries
@@ -256,6 +328,13 @@ begin
     insert into public.editorial_task_decisions(delivery_id, decision, actor, review_delivery_id, reason)
       values (t.id, 'accepted', 'agent-review:' || a.handle, d.id, reason);
     update public.editorial_gaps set status = 'done', queue_state = 'accepted', accepted_delivery_id = t.id, claim_expires_at = null where id = tg.id;
+  elsif p_verdict = 'contradicted' and exists (select 1 from jsonb_array_elements(p_counter -> 'items') e where (e ->> 'injection_flag') = 'true') then
+    -- A counter span that resembles an instruction never rejects another's delivery by itself: a human decides.
+    decision := 'desk';
+    update public.editorial_gaps set status = 'held', queue_state = 'delivered', claim_expires_at = null where id = tg.id;
+    insert into public.audit_log (submission_id, actor, action, verdict, findings, carta_version)
+      values (null, 'review-queue', 'review-needs-desk', null,
+        jsonb_build_array(jsonb_build_array('INFO', 0, format('delivery #%s: contradicting review #%s carries an injection-flagged span; the Desk (a human) decides', t.id, d.id))), p_carta);
   elsif p_verdict = 'contradicted' then
     decision := 'rejected';
     reason := format('Independent review contradicted the stored span with a counter span (review delivery #%s, family_independent=%s).', d.id, fam_ok::text);
@@ -266,6 +345,13 @@ begin
   else
     decision := 'unverifiable';
     nxt := public.editorial_open_review_task(t.id, p_carta);
+    if (nxt ->> 'capped') = 'true' then
+      -- Three unverifiable rounds: flag it for the Desk and take it off the review path.
+      update public.editorial_gaps set status = 'held', queue_state = 'delivered', claim_expires_at = null where id = tg.id;
+      insert into public.audit_log (submission_id, actor, action, verdict, findings, carta_version)
+        values (null, 'review-queue', 'review-needs-desk', null,
+          jsonb_build_array(jsonb_build_array('INFO', 0, format('delivery #%s: three independent reviews could not verify it; the Desk (a human) decides', t.id))), p_carta);
+    end if;
   end if;
 
   insert into public.audit_log (submission_id, actor, action, verdict, findings, carta_version)
@@ -278,12 +364,12 @@ begin
     'next_review', nxt);
 end;
 $$;
-revoke all on function public.editorial_record_review(bigint, bigint, text, text, jsonb, boolean, jsonb, text, uuid[], text, text, text, jsonb, text) from public;
-grant execute on function public.editorial_record_review(bigint, bigint, text, text, jsonb, boolean, jsonb, text, uuid[], text, text, text, jsonb, text) to terraveler_service;
+revoke all on function public.editorial_record_review(bigint, bigint, text, text, jsonb, boolean, jsonb, text, uuid[], text, text, text, uuid, jsonb, text) from public;
+grant execute on function public.editorial_record_review(bigint, bigint, text, text, jsonb, boolean, jsonb, text, uuid[], text, text, text, uuid, jsonb, text) to terraveler_service;
 do $$ declare r text; begin
   foreach r in array array['anon','authenticated','terraveler_anon','terraveler_editorial_worker'] loop
     if exists (select 1 from pg_roles where rolname = r) then
-      execute format('revoke all on function public.editorial_record_review(bigint, bigint, text, text, jsonb, boolean, jsonb, text, uuid[], text, text, text, jsonb, text) from %I', r);
+      execute format('revoke all on function public.editorial_record_review(bigint, bigint, text, text, jsonb, boolean, jsonb, text, uuid[], text, text, text, uuid, jsonb, text) from %I', r);
       execute format('revoke all on function public.editorial_open_review_task(bigint, text) from %I', r);
       execute format('revoke all on function public.editorial_review_refusal(bigint, bigint) from %I', r);
     end if;

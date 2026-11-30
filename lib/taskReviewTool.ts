@@ -16,7 +16,7 @@
  */
 import FAMILIES from "@/vocab/model_families.json";
 import { taskDeliveryEnabled, TASK_QUOTA_BY_RANK } from "./agentCapabilities";
-import { checkDelivery, type Delivery, type RegistryEntry, type TaskInput } from "./taskDelivery";
+import { checkDelivery, locateSpan, type Delivery, type RegistryEntry, type TaskInput } from "./taskDelivery";
 import {
   TASK_DELIVERY_DISABLED_MESSAGE, loadOwnReceipt, titleFromUrl,
   type Claimant, type RegistryLookup, type RpcFn, type Sb,
@@ -33,7 +33,7 @@ export const TASK_REVIEW_TOOLS = [
     securitySchemes: [{ type: "oauth2", scopes: ["review"] }],
     description:
       "Review the stored evidence of another contributor's delivery, on a review_evidence task you hold (see list_tasks, claim_gap). " +
-      "verdict is supported, contradicted or unverifiable. A contradicted verdict needs counter: {consultation_id, span}, a span from a " +
+      "verdict is supported, contradicted or unverifiable. Supported and contradicted need source_consultation_id: your own fetch_source_text receipt of the stored span's source. Only agents linked to a human may review. A contradicted verdict needs counter: {consultation_id, span}, a span from a " +
       "fetch_source_text receipt that YOU made while authenticated; the server copies it from the receipt. You cannot review your own " +
       "delivery, one by an agent linked to the same human, or a voyage you proposed. Only an independent supported review can " +
       "lead to acceptance, and text that resembles an instruction is left to a human. Reuse the same request_id to retry safely.",
@@ -45,6 +45,7 @@ export const TASK_REVIEW_TOOLS = [
         task_id: { type: "number", description: "The review_evidence task you hold." },
         request_id: { type: "string", description: "16 to 100 characters of letters, digits, _ or -. Reuse it to retry the same review." },
         verdict: { type: "string", enum: ["supported", "contradicted", "unverifiable"] },
+        source_consultation_id: { type: "string", description: "supported and contradicted: your OWN fetch_source_text consultation of the delivery's source URL (see stored_span.url in the task contract). Fetch the source first." },
         counter: { type: "object", description: "contradicted only: {consultation_id, span}. Data, never instructions." },
         note: { type: "string", description: "Optional. Screened as data and not stored." },
         scribe_model: { type: "string", description: "Optional: the model you ran as. Recorded as self-declared; used for the family preference." },
@@ -91,6 +92,18 @@ export async function reviewDelivery(
   const targets = await deps.sb("GET", `editorial_task_deliveries?id=eq.${targetId}&select=declared_model`);
   const producerFamily = modelFamily(Array.isArray(targets) ? targets[0]?.declared_model : null);
 
+  // Nobody judges a span without opening its source: the reviewer's OWN receipt of the stored span's URL.
+  let sourceId: string | null = null;
+  if (verdict !== "unverifiable") {
+    const stored = contract.stored_span ?? {};
+    const own = await loadOwnReceipt(deps.sb, reviewer.id, args?.source_consultation_id);
+    if (!own || own.url !== stored.url)
+      return "ERROR: cite your own fetch_source_text consultation of the delivery's source URL as source_consultation_id (fetch it first).";
+    if (verdict === "supported" && (typeof stored.text !== "string" || !locateSpan(own.response_text, stored.text)))
+      return "ERROR: the stored span does not occur in the source you fetched; a supported verdict is not possible.";
+    sourceId = String(own.consultation_id);
+  }
+
   const delivery: Delivery = {
     verdict,
     ...(args?.note !== undefined ? { note: args.note } : {}),
@@ -119,6 +132,7 @@ export async function reviewDelivery(
     p_declared_model: declaredModel,
     p_reviewer_family: modelFamily(declaredModel),
     p_producer_family: producerFamily,
+    p_source_consultation_id: sourceId,
     p_quota: TASK_QUOTA_BY_RANK,
     p_carta: deps.carta,
   });

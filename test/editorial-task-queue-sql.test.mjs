@@ -136,5 +136,11 @@ test('chartroom_waypoints maps held to taken and keeps its columns', async () =>
   await addTyped(db, 'done', 'accepted'); await addTyped(db, 'open', 'expired');
   const map = Object.fromEntries((await db.query('select legacy_status, status from chartroom_waypoints order by id')).rows.map(r => [r.legacy_status, r.status]));
   assert.deepEqual(map, { open: 'open', claimed: 'taken', done: 'accepted', held: 'taken' });
+  // rejected typed tasks and finished review tasks are 'closed', never 'accepted'
+  await addTyped(db, 'done', 'rejected');
+  await db.exec(`insert into editorial_gaps(title,kind,status,task_type,contract,queue_state,origin) values('r','waypoint','done','review_evidence','{"a":1}','accepted','review')`);
+  const rows = (await db.query('select status, legacy_status from chartroom_waypoints order by id')).rows;
+  assert.deepEqual(rows.slice(-2).map(r => r.status), ['closed', 'closed']);
+  assert.equal(rows.filter(r => r.status === 'accepted').length, 2); // the legacy done row and the accepted find_source
  } finally { await db.close(); }
 });

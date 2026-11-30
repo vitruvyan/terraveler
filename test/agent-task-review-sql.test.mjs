@@ -16,7 +16,7 @@ const COUNTER = { items: [{ ...item(), url: 'https://en.wikisource.org/wiki/Y', 
 async function setup({ apply = true, prereq = true } = {}) {
  const db = new PGlite();
  await db.exec(`create role terraveler_service;create role terraveler_anon;create role visitor;create role anon;create role authenticated;create role terraveler_editorial_worker;
- create table contributors(id bigint generated always as identity primary key,handle text unique not null,rank text default 'cabin-boy',status text default 'active',api_key_hash text);
+ create table contributors(id bigint generated always as identity primary key,handle text unique not null,rank text default 'cabin-boy',status text default 'active',api_key_hash text,human_principal_id bigint);
  create table submissions(id bigint primary key,status text,payload jsonb,contributor_id bigint);
  create table agent_accounts(id bigint generated always as identity primary key,public_id text unique not null,contributor_id bigint unique not null references contributors(id),display_name text);
  create table human_agent_links(human_principal_id bigint,agent_account_id bigint,relation text,revoked_at timestamptz);
@@ -33,9 +33,10 @@ async function setup({ apply = true, prereq = true } = {}) {
   elsif c.status <> 'active' then return query select null::bigint, null::text, null::text, 'suspended'::text;
   else return query select c.id, c.handle, c.rank, null::text; end if; end; $f$;`);
  await db.exec(workflow); await db.exec(plans); await db.exec(chartroom); await db.exec(offer);
- await db.exec(`insert into contributors(handle,api_key_hash) values('anna','a'),('bot','b'),('cy','c'),('dee','d'),('eve','e'),('fay','f');
-  insert into agent_accounts(public_id,contributor_id) values('ag_1',1),('ag_2',2),('ag_3',3),('ag_4',4),('ag_5',5),('ag_6',6);
-  insert into human_agent_links values (10,1,'associated',null),(10,2,'associated',null),(10,3,'associated',null);`);
+ await db.exec(`insert into contributors(handle,api_key_hash) values('anna','a'),('bot','b'),('cy','c'),('dee','d'),('eve','e'),('fay','f'),('gus','g'),('hal','h');
+  insert into agent_accounts(public_id,contributor_id) values('ag_1',1),('ag_2',2),('ag_3',3),('ag_4',4),('ag_5',5),('ag_6',6),('ag_7',7);
+  insert into human_agent_links values (10,1,'associated',null),(10,2,'associated',null),(10,3,'associated',null),(11,4,'associated',null),(12,6,'associated',null),(13,5,'associated',null);
+  update contributors set human_principal_id = 14 where handle = 'hal';`);
  if (prereq) { await db.exec(queue); await db.exec(claims); await db.exec(delivery); }
  if (apply) await db.exec(review);
  return db;
@@ -54,9 +55,18 @@ const open = (db, id = 1) => db.query('select editorial_open_review_task($1,$2) 
 const claim = (db, who, gap) => db.query('select mcp_claim_gap_oauth($1,$2,$3::jsonb,$4,$5) as r', [who, gap, LIMITS, 7, CARTA]).then(r => r.rows[0].r);
 let n = 0;
 const rid = () => `rev_${String(++n).padStart(16, '0')}`;
-const rv = (db, who, gap, verdict, { counter = null, passed = true, request = rid(), rf = 'anthropic', pf = 'openai' } = {}) =>
- db.query('select editorial_record_review($1,$2,$3,$4,$5::jsonb,$6,$7::jsonb,$8,$9::uuid[],$10,$11,$12,$13::jsonb,$14) as r',
-  [who, gap, request, verdict, counter && JSON.stringify(counter), passed, JSON.stringify({ findings: [] }), 'taskReview/1', [], 'claude-x', rf, pf, JSON.stringify(QUOTA), CARTA]).then(r => r.rows[0].r);
+const SRC = 'https://en.wikisource.org/wiki/X';
+const receipt = async (db, owner, url = SRC) => {
+ const id = await scalar(db, `insert into editorial_mcp_consultations(tool,arguments,arguments_sha256,response_text,response,response_sha256)
+  values('fetch_source_text',$1::jsonb,repeat('a',64),'{}','{}'::jsonb,repeat('b',64)) returning id`, [JSON.stringify({ url })]);
+ await db.query('insert into editorial_consultation_owners(consultation_id,contributor_id) values($1,$2)', [id, owner]);
+ return id;
+};
+const rv = async (db, who, gap, verdict, { counter = null, passed = true, request = rid(), rf = 'anthropic', pf = 'openai', src = 'auto', model = 'claude-x' } = {}) => {
+ const source = src === 'auto' ? (verdict === 'unverifiable' ? null : await receipt(db, who)) : src;
+ return db.query('select editorial_record_review($1,$2,$3,$4,$5::jsonb,$6,$7::jsonb,$8,$9::uuid[],$10,$11,$12,$13::uuid,$14::jsonb,$15) as r',
+  [who, gap, request, verdict, counter && JSON.stringify(counter), passed, JSON.stringify({ findings: [] }), 'taskReview/1', [], model, rf, pf, source, JSON.stringify(QUOTA), CARTA]).then(r => r.rows[0].r);
+};
 const gap = async (db, id) => (await db.query('select status,queue_state,accepted_delivery_id,claimed_by_contributor_id from editorial_gaps where id=$1', [id])).rows[0];
 const decisions = db => db.query('select delivery_id,decision,actor,review_delivery_id from editorial_task_decisions order by id').then(r => r.rows);
 // open the review task and have `who` claim it
@@ -67,7 +77,7 @@ test('preflight: refuses before slices 5, 6 and 9 exist', async () => {
  try {
   await assert.rejects(db.exec(review), /requires agent_task_queue\.sql/);
   await db.exec('rollback');
-  assert.equal(await scalar(db, "select to_regprocedure('public.editorial_record_review(bigint,bigint,text,text,jsonb,boolean,jsonb,text,uuid[],text,text,text,jsonb,text)') is null"), true);
+  assert.equal(await scalar(db, "select to_regprocedure('public.editorial_record_review(bigint,bigint,text,text,jsonb,boolean,jsonb,text,uuid[],text,text,text,uuid,jsonb,text)') is null"), true);
  } finally { await db.close(); }
 });
 
@@ -77,8 +87,8 @@ test('functions are definer with a pinned search_path; PUBLIC cannot execute, th
   await db.exec(review);
   const rows = (await db.query(`select proname, prosecdef, proconfig::text as cfg,
     has_function_privilege('visitor', oid, 'execute') as pub, has_function_privilege('terraveler_service', oid, 'execute') as svc
-    from pg_proc where proname in ('editorial_record_review','editorial_open_review_task','editorial_review_refusal')`)).rows;
-  assert.equal(rows.length, 3);
+    from pg_proc where proname in ('editorial_record_review','editorial_open_review_task','editorial_review_refusal','editorial_contributor_humans','editorial_contributor_anchored')`)).rows;
+  assert.equal(rows.length, 5);
   for (const r of rows) { assert.equal(r.prosecdef, true); assert.match(r.cfg, /search_path=pg_catalog, public, pg_temp/); assert.equal(r.pub, false); assert.equal(r.svc, true); }
  } finally { await db.close(); }
 });
@@ -102,11 +112,18 @@ test('opening a review task copies the stored span from the delivery; idempotent
 });
 
 test('refused as reviewer: the producer, an agent linked to the same human, the voyage proposer', async () => {
- for (const [who, re] of [[1, /produced this delivery/], [2, /same human/], [5, /proposed this voyage/]]) {
+ for (const [who, re] of [[1, /produced this delivery/], [2, /same human/], [5, /proposed this voyage/], [7, /linked to a human/]]) {
   const db = await setup();
   try {
    await seed(db);
-   const task = await claimed(db, who);
+   // refused at CLAIM time (trigger); and, were a claim to exist anyway, again at review time
+   const o = await open(db);
+   await assert.rejects(claim(db, who, o.task_id), /review claim refused/);
+   assert.equal((await gap(db, o.task_id)).queue_state, 'open');
+   const task = o.task_id;
+   await db.exec('alter table editorial_gaps disable trigger editorial_review_claim_guard');
+   assert.ok((await claim(db, who, task)).claimed);
+   await db.exec('alter table editorial_gaps enable trigger editorial_review_claim_guard');
    const r = await rv(db, who, task, 'supported');
    assert.match(String(r.error), re, JSON.stringify(r)); assert.equal(r.refused, true);
    assert.deepEqual(await decisions(db), []);
@@ -118,13 +135,83 @@ test('refused as reviewer: the producer, an agent linked to the same human, the 
  }
 });
 
-test('a revoked human link does not count; an unlinked reviewer is independent', async () => {
+test('anchoring: a revoked-only link, or no link, never reviews; an unrelated linked agent or a human principal does', async () => {
  const db = await setup();
  try {
   await seed(db);
-  await db.exec('update human_agent_links set revoked_at = now() where agent_account_id = 2');
-  const task = await claimed(db, 2);
-  assert.equal((await rv(db, 2, task, 'supported')).decision, 'accepted');
+  await db.exec('update human_agent_links set revoked_at = now() where agent_account_id = 4'); // dee loses her only link
+  const o = await open(db);
+  await assert.rejects(claim(db, 4, o.task_id), /linked to a human/);
+  await assert.rejects(claim(db, 7, o.task_id), /linked to a human/);
+  assert.ok((await claim(db, 6, o.task_id)).claimed); // fay: her own, different human
+  assert.equal((await rv(db, 6, o.task_id, 'supported')).decision, 'accepted');
+ } finally { await db.close(); }
+ const db2 = await setup(); // a human's own contributor account (legacy human_principal_id)
+ try {
+  await seed(db2);
+  const task = await claimed(db2, 8);
+  assert.equal((await rv(db2, 8, task, 'supported')).decision, 'accepted');
+ } finally { await db2.close(); }
+});
+
+test('humans, not contributor ids: revoke-and-relink, the proposer\'s human and a producer\'s principal are all refused', async () => {
+ // bot (human 10 = producer\'s) revokes yesterday and relinks to a new human 15: the old link still counts for 30 days
+ let db = await setup();
+ try {
+  await seed(db);
+  await db.exec("update human_agent_links set revoked_at = now() - interval '1 day' where agent_account_id = 2; insert into human_agent_links values (15,2,'associated',null)");
+  await assert.rejects(claim(db, 2, (await open(db)).task_id), /same human as the producer/);
+ } finally { await db.close(); }
+ // ... but a link revoked long ago does not
+ db = await setup();
+ try {
+  await seed(db);
+  await db.exec("update human_agent_links set revoked_at = now() - interval '40 days' where agent_account_id = 2; insert into human_agent_links values (15,2,'associated',null)");
+  const o = await open(db); assert.ok((await claim(db, 2, o.task_id)).claimed);
+ } finally { await db.close(); }
+ // dee links to eve\'s human (the proposer\'s): refused though she is neither
+ db = await setup();
+ try {
+  await seed(db);
+  await db.exec('insert into human_agent_links values (13,4,\'associated\',null)');
+  await assert.rejects(claim(db, 4, (await open(db)).task_id), /proposed this voyage/);
+ } finally { await db.close(); }
+ // the producer is a human\'s contributor account: a reviewer with the same principal is refused
+ db = await setup();
+ try {
+  await seed(db);
+  await db.exec("update contributors set human_principal_id = 14 where handle in ('anna')");
+  await assert.rejects(claim(db, 8, (await open(db)).task_id), /same human as the producer/);
+ } finally { await db.close(); }
+});
+
+test('supported and contradicted need the reviewer\'s OWN receipt of the target\'s source URL', async () => {
+ const db = await setup();
+ try {
+  await seed(db);
+  const task = await claimed(db, 4);
+  for (const src of [null, await receipt(db, 6), await receipt(db, 4, 'https://en.wikisource.org/wiki/Other')]) {
+   assert.match((await rv(db, 4, task, 'supported', { src })).error, /Fetch the delivery's source/);
+   assert.match((await rv(db, 4, task, 'contradicted', { src, counter: COUNTER })).error, /Fetch the delivery's source/);
+  }
+  assert.equal(await scalar(db, 'select count(*)::int from editorial_task_deliveries'), 1);
+  assert.deepEqual(await decisions(db), []);
+  assert.equal((await rv(db, 4, task, 'unverifiable', { src: null })).decision, 'unverifiable'); // not needed to say "cannot verify"
+ } finally { await db.close(); }
+});
+
+test('an injection-flagged counter span never rejects: the target goes to the Desk; a bad model name is refused', async () => {
+ const db = await setup();
+ try {
+  await seed(db);
+  const task = await claimed(db, 4);
+  assert.match((await rv(db, 4, task, 'supported', { model: 'x; drop table' })).error, /short model name/);
+  const flaggedCounter = { items: [{ ...COUNTER.items[0], injection_flag: true }] };
+  const r = await rv(db, 4, task, 'contradicted', { counter: flaggedCounter });
+  assert.equal(r.decision, 'desk');
+  assert.deepEqual(await decisions(db), []);
+  assert.deepEqual(await gap(db, 1).then(g => [g.status, g.queue_state]), ['held', 'delivered']);
+  assert.equal(await scalar(db, "select count(*)::int from audit_log where action='review-needs-desk'"), 1);
  } finally { await db.close(); }
 });
 
@@ -204,11 +291,13 @@ test('unverifiable leaves the target in review and opens a further review, at mo
   const reviewers = [4, 6, 4];
   for (let round = 0; round < 3; round++) {
    const r = await rv(db, reviewers[round], task, 'unverifiable');
-   assert.equal(r.decision, 'unverifiable'); assert.equal((await gap(db, 1)).queue_state, 'in_review');
-   if (round < 2) { assert.equal(r.next_review.created, true); task = r.next_review.task_id; assert.ok((await claim(db, reviewers[round + 1], task)).claimed); }
+   assert.equal(r.decision, 'unverifiable');
+   if (round < 2) { assert.equal(r.next_review.created, true); task = r.next_review.task_id; assert.ok((await claim(db, reviewers[round + 1], task)).claimed); assert.equal((await gap(db, 1)).queue_state, 'in_review'); }
    else assert.equal(r.next_review.capped, true);
   }
   assert.deepEqual(await decisions(db), []);
+  assert.equal((await gap(db, 1)).queue_state, 'delivered'); // flagged for the Desk after three unverifiable rounds
+  assert.equal(await scalar(db, "select count(*)::int from audit_log where action='review-needs-desk'"), 1);
  } finally { await db.close(); }
 });
 
@@ -220,7 +309,7 @@ test('only a lease holder may review; quota and failure cap apply', async () => 
   assert.match((await rv(db, 4, o.task_id, 'supported')).error, /do not hold the claim/);
   assert.ok((await claim(db, 4, o.task_id)).claimed);
   assert.match((await rv(db, 6, o.task_id, 'supported')).error, /do not hold the claim/);
-  assert.match((await db.query("select editorial_record_review(4,$1,'bad','nope',null,true,'{}','v',null,null,'anthropic','openai','{}','t') as r", [o.task_id])).rows[0].r.error, /request_id/);
+  assert.match((await db.query("select editorial_record_review(4,$1,'bad','nope',null,true,'{}','v',null,null,'anthropic','openai',null,'{}','t') as r", [o.task_id])).rows[0].r.error, /request_id/);
   for (let i = 0; i < 3; i++) await rv(db, 4, o.task_id, 'contradicted', { passed: false });
   assert.equal((await gap(db, o.task_id)).queue_state, 'open'); // third failure ends the claim
  } finally { await db.close(); }
