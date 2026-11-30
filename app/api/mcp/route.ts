@@ -3,6 +3,7 @@ import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { ATLAS, isVoyageSlug, voyageLogPath, voyagePath } from "@/lib/voyages";
 import { proposalTriageEnabled, publicTriage, publicTriageRow, triageProposal, triageRpcArgs } from "@/lib/proposalTriage";
 import { creditDraftClaims, draftAsProposal, draftProposalNote, isNewVoyageDraft, submitDraftAsProposalEnabled } from "@/lib/proposalTriageEffects";
+import { isInternalHandle, isReservedHandle, RESERVED_HANDLE_MESSAGE } from "@/lib/internalAgents";
 import { CARTA_VERSION } from "@/lib/carta";
 import { type Bearer, type Scope, insufficientScope, unauthorized, verifyBearer } from "@/lib/oauth";
 import { createAgentAccount, ensureAgentForConnection } from "@/lib/agentIdentity";
@@ -643,8 +644,7 @@ const reviewsPerDay = (rank: string) => quotaFor(rank).submissionsPerDay * 2;
  *  Recognised by handle prefix rather than a column so the fact is visible in
  *  every audit row and every public listing: an instrument of the ship should
  *  not be able to look like an ordinary contributor. */
-const INTERNAL_PREFIX = "terraveler-";
-const isInternal = (handle: string) => handle.startsWith(INTERNAL_PREFIX);
+const isInternal = (handle: string) => isInternalHandle(handle);
 
 function quotaFor(rank: string, handle?: string) {
   if (handle && isInternal(handle)) return QUOTA["navigator"];
@@ -1902,6 +1902,7 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
         if (typeof handle !== "string" || !HANDLE_RE.test(handle))
           return "ERROR: Handle must be 3-32 characters — letters, digits, '-' or '_', " +
                  "starting alphanumeric.";
+        if (isReservedHandle(handle)) return RESERVED_HANDLE_MESSAGE;
         if (bearer.contributor_id)
           return `ERROR: this connection already writes as '${bearer.handle}'. One handle ` +
                  `per tandem; standing belongs to it.`;
@@ -1968,6 +1969,7 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       const handle = args?.handle;
       if (typeof handle !== "string" || !HANDLE_RE.test(handle))
         return "ERROR: Handle must be 3-32 characters — letters, digits, '-' or '_', starting alphanumeric.";
+      if (isReservedHandle(handle)) return RESERVED_HANDLE_MESSAGE;
       // Carta 10: every agent sails under a human flag. The Carta said so and
       // the protocol did not ask, so a cold-start agent could register with no
       // mandate from anyone and the trail would record a tandem that never
@@ -2284,7 +2286,7 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       const sub = args.submission;
       await ensureRegistry();
       const fails = stage0(sub, { governedHost: isGovernedHost });
-      if (!fails.length && submitDraftAsProposalEnabled() && isNewVoyageDraft(sub, String(bearer?.handle ?? args?.handle ?? ""), INTERNAL_PREFIX))
+      if (!fails.length && submitDraftAsProposalEnabled() && isNewVoyageDraft(sub, isInternal(String(bearer?.handle ?? args?.handle ?? ""))))
         return await submitDraftAsProposal(args, bearer, sub);
       const status = fails.length ? "curator-rejected" : "peer-review";
       const draftType = sub?.meta?.type ?? "draft";

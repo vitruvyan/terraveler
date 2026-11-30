@@ -151,9 +151,9 @@ export const MAX_CREDITED_CLAIMS = 10;
 const CHECK_VERSION = "taskDelivery/1";
 
 /** A new-voyage draft by an external contributor: the only kind submit_draft may not send to review under the flag. */
-export function isNewVoyageDraft(sub: any, handle: string, internalPrefix: string): boolean {
+export function isNewVoyageDraft(sub: any, internal: boolean): boolean {
   const type = sub?.meta?.type;
-  return typeof type === "string" && !VOYAGELESS_TYPES.has(type) && !handle.startsWith(internalPrefix);
+  return typeof type === "string" && !VOYAGELESS_TYPES.has(type) && !internal;
 }
 
 /** The proposal a draft stands for: title and description from its own voyage block. Null when it names no voyage. */

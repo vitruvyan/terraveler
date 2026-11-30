@@ -159,9 +159,9 @@ const claim = (evidence: any) => ({ text: "t", evidence: { excerpt: "e", source_
 test("a draft stands for a proposal; internal handles and non-voyage types are not affected", () => {
   assert.equal(draftAsProposal(draft([]))?.title, "La Perouse in the North Pacific");
   assert.equal(draftAsProposal({ meta: {}, voyage: {} }), null);
-  assert.equal(isNewVoyageDraft(draft([]), "agent-x", "terraveler-"), true);
-  assert.equal(isNewVoyageDraft(draft([]), "terraveler-curator", "terraveler-"), false);
-  assert.equal(isNewVoyageDraft(draft([], "waypoint-enrichment"), "agent-x", "terraveler-"), false);
+  assert.equal(isNewVoyageDraft(draft([]), false), true);
+  assert.equal(isNewVoyageDraft(draft([]), true), false);
+  assert.equal(isNewVoyageDraft(draft([], "waypoint-enrichment"), false), false);
   assert.equal(receiptClaims(draft([claim({ consultation_id: CID, quote: SPAN }), claim({})])).length, 1);
 });
 
@@ -244,7 +244,7 @@ test("submit_draft: flag on records an idea for triage and says so; internal han
   assert.deepEqual(Object.keys(on.rec[0].p_payload).sort(), ["description", "kind", "origin", "title"]); // the rest of the draft is not kept
   const out = JSON.parse(on.text);
   assert.equal(out.recorded_as, "proposal"); assert.equal(out.discarded_claims, 1); assert.match(out.note, /recorded as a PROPOSAL/);
-  const internal = await submit("1", "terraveler-curator");
+  const internal = await submit("1", "terraveler-pipeline");
   assert.equal(internal.rec[0].p_status, "peer-review");
 });
 
