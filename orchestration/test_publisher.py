@@ -1239,6 +1239,8 @@ class MergeWhenCurrent(unittest.TestCase):
                 err = errors.pop(0)
                 if err:
                     raise RuntimeError(f"gh pr merge failed: {err}")
+            if a[:2] == ("pr", "update-branch") and getattr(self, "fail_update", False):
+                raise RuntimeError("gh pr update-branch failed: merge conflict")
             if a[:2] == ("pr", "view"):
                 return "newhead"
             return ""
@@ -1266,6 +1268,13 @@ class MergeWhenCurrent(unittest.TestCase):
         with self.assertRaises(RuntimeError) as ctx:
             self._run(["merge conflict between base and head"])
         self.assertIn("nothing merged", str(ctx.exception))
+
+    def test_a_conflict_while_catching_up_merges_nothing(self):
+        self.fail_update = True
+        with self.assertRaises(RuntimeError) as ctx:
+            self._run(["head branch is not up to date"])
+        self.assertIn("nothing merged into main", str(ctx.exception))
+        self.assertIn("could not bring", str(ctx.exception))
 
     def test_gives_up_after_the_attempt_limit(self):
         with self.assertRaises(RuntimeError):

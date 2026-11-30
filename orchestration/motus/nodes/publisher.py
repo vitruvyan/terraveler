@@ -344,7 +344,9 @@ def _merge_when_current(repo_root: Path, pr: str, pr_url: str, sha: str) -> None
     The branch is then brought up to date (a merge of main into it — the
     content commit and its trailers are untouched), its required checks are
     waited for again, and the merge retried against the new head. A conflict
-    raises: nothing reaches main and the database is untouched."""
+    or a failed check raises and nothing reaches main. (In enrich mode the
+    database is projected only after this node; in create mode update_atlas
+    has already run.)"""
     head = sha
     for attempt in range(MERGE_ATTEMPTS):
         try:
@@ -352,18 +354,22 @@ def _merge_when_current(repo_root: Path, pr: str, pr_url: str, sha: str) -> None
             return
         except RuntimeError as exc:
             if attempt == MERGE_ATTEMPTS - 1 or not any(m in str(exc).lower() for m in BEHIND_MARKERS):
-                raise RuntimeError(f"merge of {pr_url} failed — nothing merged, the database is "
-                                   f"untouched; close that PR before a rerun. {exc}") from exc
-        _run_gh(repo_root, "pr", "update-branch", pr)
-        head = _run_gh(repo_root, "pr", "view", pr, "--json", "headRefOid", "-q", ".headRefOid")
+                raise RuntimeError(f"merge of {pr_url} failed — nothing merged into main; close "
+                                   f"that PR before a rerun. {exc}") from exc
+        try:
+            _run_gh(repo_root, "pr", "update-branch", pr)
+            head = _run_gh(repo_root, "pr", "view", pr, "--json", "headRefOid", "-q", ".headRefOid")
+        except RuntimeError as exc:
+            raise RuntimeError(f"could not bring {pr_url} up to date with main (a conflict?) — "
+                               f"nothing merged into main; close that PR before a rerun. {exc}") from exc
         try:
             _wait_for_required_checks(repo_root, pr)
             _run_gh(repo_root, "pr", "checks", pr, "--watch", "--required", "--fail-fast", "-i", "20",
                     timeout=CHECKS_TIMEOUT_SECONDS)
         except RuntimeError as exc:
             raise RuntimeError(f"required checks did not pass on {pr_url} after catching up with "
-                               f"main — nothing merged, the database is untouched; close that PR "
-                               f"before a rerun. {exc}") from exc
+                               f"main — nothing merged into main; close that PR before a rerun. "
+                               f"{exc}") from exc
 
 
 def _refused(state: State, now, decision: str, what: str, reason: str, evidence: dict) -> State:
