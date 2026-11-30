@@ -74,10 +74,10 @@ export async function readTaskEvidence(topicId: number, read: Read, registry: Re
   if (!Array.isArray(deliveries) || !deliveries.length) return [];
   const dids = deliveries.map((d: any) => d.id).filter(positiveTopic);
   if (!dids.length) return [];
-  const decisions = await read("GET", `editorial_task_decisions?delivery_id=in.(${dids.join(",")})&select=id,delivery_id,decision&order=id.asc&limit=2000`);
+  const decisions = await read("GET", `editorial_task_decisions?delivery_id=in.(${dids.join(",")})&select=id,delivery_id,decision&order=id.desc&limit=2000`);
   if (!Array.isArray(decisions)) return [];
   const latest = new Map<number, string>();
-  for (const d of decisions) latest.set(d.delivery_id, d.decision);
+  for (const d of decisions) if (!latest.has(d.delivery_id)) latest.set(d.delivery_id, d.decision); // newest first: the first seen wins
   const accepted = deliveries.filter((d: any) => latest.get(d.id) === "accepted" && gapById.has(d.gap_id));
   if (!accepted.length) return [];
 
@@ -107,7 +107,7 @@ export async function readTaskEvidence(topicId: number, read: Read, registry: Re
     const rights = entry?.rights_class ? RIGHTS_LABEL[entry.rights_class] : undefined;
     const title = titleFromUrl(receipt.url);
     if (!entry || !entry.whitelisted || !entry.retained || !rights || !title) continue;
-    out.push({ seq: gapById.get(d.gap_id).contract.waypoint_seq, delivery_id: d.id, task_type: gapById.get(d.gap_id).task_type, url: receipt.url, title, rights,
+    out.push({ seq: gapById.get(d.gap_id).contract.waypoint_seq, place_historical: String(gapById.get(d.gap_id).contract.place_historical ?? ""), delivery_id: d.id, task_type: gapById.get(d.gap_id).task_type, url: receipt.url, title, rights,
       span: { text: item.text, start_offset: item.start_offset, length: item.length, source_response_sha256: String(item.source_response_sha256 ?? ""), injection_flag: item.injection_flag === true },
       receipt: { consultation_id: cid!, text: receipt.response_text, row_sha256: sha256Hex(row.response_text) },
       contributor: { agent_key, model: typeof d.declared_model === "string" && d.declared_model ? d.declared_model : null } });

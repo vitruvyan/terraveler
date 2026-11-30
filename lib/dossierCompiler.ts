@@ -23,7 +23,7 @@ export type DossierReviewInput = { verdict: string; issues: string[];
  * URL, the receipt from editorial_mcp_consultations, the contributor from the identity tables.
  * The stored span is only a claim; the compiler re-checks it against `receipt.text`. */
 export type TaskEvidence = {
-  seq: number; delivery_id: number; task_type: "find_source" | "extract_passage"; url: string; title: string; rights: string;
+  seq: number; /** the task contract's place (server-written); must equal the waypoint's */ place_historical: string; delivery_id: number; task_type: "find_source" | "extract_passage"; url: string; title: string; rights: string;
   span: { text: string; start_offset: number; length: number; source_response_sha256: string; injection_flag: boolean };
   receipt: { consultation_id: string; text: string; row_sha256: string };
   contributor: { agent_key: string; model: string | null };
@@ -187,7 +187,7 @@ function checkTaskEvidence(t: TaskEvidence, w: EditorialPreviewWaypoint): { exce
   if (typeof t.receipt?.text !== "string" || !t.receipt.text || typeof t.span?.text !== "string") return null;
   if (sha256Of(t.receipt.text) !== String(t.span.source_response_sha256 ?? "").toLowerCase()) return null;
   if (!SHA.test(t.receipt.row_sha256) || !UUID.test(t.receipt.consultation_id)) return null;
-  if (!domainOk(t.url) || !licenceUsable(t.rights) || LICENSE_CLOSED.test(t.rights) || !text(t.title, 300) || !REF_ID.test(`task-${t.delivery_id}`)) return null;
+  if (!domainOk(t.url) || !licenceUsable(t.rights) || LICENSE_CLOSED.test(t.rights) || !text(t.title, 300) || !REF_ID.test(`task-delivery-${t.delivery_id}`)) return null;
   const at = locateSpan(t.receipt.text, t.span.text);
   if (!at || at.start !== t.span.start_offset) return null;
   const sliced = t.receipt.text.slice(at.start, at.end);
@@ -256,12 +256,13 @@ export function compileDossier(input: DossierInput, opts: { governedHost?: (url:
       // Slice 13: an accepted task delivery for THIS waypoint (same topic, bound by the loader), re-checked here.
       let rescued: { t: TaskEvidence; excerpt: string } | null = null;
       for (const t of input.task_evidence ?? []) {
-        if (t.seq !== w.sequence) continue;
+        if (t.seq !== w.sequence || fold(String(t.place_historical ?? "")).replace(/\s+/g, " ").trim() !== fold(w.place_historical ?? "").replace(/\s+/g, " ").trim()) continue;
         const ok = checkTaskEvidence(t, w);
         if (ok) { rescued = { t, excerpt: ok.excerpt }; break; }
       }
       if (!rescued) { dropped.push({ kind: "waypoint", id, reason }); continue; }
-      const t = rescued.t, refId = `task-${t.delivery_id}`;
+      const t = rescued.t, refId = `task-delivery-${t.delivery_id}`;
+      if (knownIds.has(refId)) { dropped.push({ kind: "waypoint", id, reason }); continue; }
       taskRefs.set(refId, { id: refId, title: t.title, url: t.url, rights: t.rights,
         receipt: { source_receipt_id: t.receipt.consultation_id, mcp_snapshot_sha256: t.receipt.row_sha256.toLowerCase(), source_response_sha256: sha256Of(t.receipt.text) } });
       credits.push({ role: `contributor:${t.task_type}`, agent_key: t.contributor.agent_key, model: t.contributor.model });

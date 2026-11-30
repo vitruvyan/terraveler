@@ -18,7 +18,7 @@ const TEXT = `Chapter XI.\n\n${PASSAGE}   The natives came aboard.\nNothing else
 const ROW_TEXT = JSON.stringify({ url: URL_, text: TEXT, truncated: false });
 const STORED = TEXT.slice(TEXT.indexOf("We anchored"), TEXT.indexOf("natives") - 5 + 0);
 
-type O = { gapTopic?: number; decision?: string; checkPassed?: boolean; flagged?: boolean; storedText?: string; receiptText?: string; extra?: any[]; rights?: string | null; many?: number };
+type O = { gapTopic?: number; decision?: string; checkPassed?: boolean; flagged?: boolean; storedText?: string; receiptText?: string; extra?: any[]; rights?: string | null; many?: number; place?: string };
 function evidenceItem(o: O) {
   const text = o.storedText ?? TEXT.slice(TEXT.indexOf("We anchored"), TEXT.indexOf("on the 12 July.") + "on the 12 July.".length);
   return { kind: "span", consultation_id: CID, url: URL_, text, start_offset: TEXT.indexOf("We anchored"), length: text.length, source_response_sha256: sha(TEXT),
@@ -43,7 +43,7 @@ function reader(o: O = {}) {
     if (path.startsWith("editorial_gaps?")) {
       assert.match(path, /topic_id=eq\.14&/); // the topic binding is in the query itself
       if (o.gapTopic && o.gapTopic !== 14) return [];
-      return [{ id: 70, task_type: "find_source", contract: { topic_id: 14, waypoint_seq: 13, voyage: "boussole-1785" } }];
+      return [{ id: 70, task_type: "find_source", contract: { topic_id: 14, waypoint_seq: 13, place_historical: o.place ?? "Baie de Castries", voyage: "boussole-1785" } }];
     }
     if (path.startsWith("editorial_task_deliveries?")) {
       assert.match(path, /check_passed=eq\.true/);
@@ -52,10 +52,11 @@ function reader(o: O = {}) {
       return [base, ...(o.extra ?? [])];
     }
     if (path.startsWith("editorial_task_decisions?")) {
+      assert.match(path, /order=id\.desc/);
       const rows = [{ id: 1, delivery_id: 500, decision: "accepted" }];
       if (o.decision) rows.push({ id: 2, delivery_id: 500, decision: o.decision });
       for (const e of o.extra ?? []) rows.push({ id: 10 + e.id, delivery_id: e.id, decision: "accepted" });
-      return rows;
+      return rows.sort((a, b) => b.id - a.id); // as the server returns it: newest first
     }
     if (path.startsWith("editorial_mcp_consultations?")) return [{ id: CID, tool: "fetch_source_text", arguments: { url: URL_ }, response_text: rowText, response_sha256: sha(rowText) }];
     if (path.startsWith("contributors?id=in")) return [{ id: 31, handle: "vespuccibus" }, ...(o.extra ?? []).map((e: any) => ({ id: e.contributor_id, handle: `h${e.contributor_id}` }))];
@@ -93,7 +94,7 @@ test("an accepted delivery rescues the dropped Castries waypoint with a verbatim
   assert.equal(w.claims[0].evidence.source_title, "bim eighteenth-century a-voyage-round-the-world la-prouse-jean-franoi 1799 3", "title is server-derived, not the agent's");
   assert.equal(w.claims[0].evidence.license, "Public domain");
   assert.ok(!allKeys(result.payload).some(k => /quote/i.test(k)), "no quote fields");
-  const ref = result.payload.references.find((r: any) => r.id === "task-500");
+  const ref = result.payload.references.find((r: any) => r.id === "task-delivery-500");
   assert.ok(ref); assert.equal(ref.receipt.source_receipt_id, CID); assert.equal(ref.receipt.source_response_sha256, sha(TEXT));
   assert.ok(!result.report.dropped.some(d => d.id === "seq 13"));
   assert.match(result.report.task_supported![0].reason, /supported by accepted task delivery #500/);
@@ -108,7 +109,7 @@ const allKeys = (v: any, out: string[] = []): string[] => {
 
 test("deliveries that must be ignored: other topic, not accepted, failed check, flagged, tampered, unclassed rights", async () => {
   for (const [label, o] of [
-    ["other topic", { gapTopic: 99 }], ["superseded later", { decision: "superseded" }], ["rejected later", { decision: "rejected" }],
+    ["other topic", { gapTopic: 99 }], ["superseded later", { decision: "superseded" }], ["rejected later", { decision: "rejected" }], ["delivery accepted for another place", { place: "Baie de Langle" }],
     ["failed check", { checkPassed: false }], ["injection flagged", { flagged: true }],
     ["tampered span", { storedText: "We anchored at Baie de Castries, upon the Coast of Tartary, on the 12 July." }],
     ["receipt changed under the span", { receiptText: "Nothing here names it. Baie de Caftries is absent." }],
@@ -171,4 +172,12 @@ test("a read failure while loading task evidence leaves the compile unchanged", 
   const r = reader(); const read = async (m: string, p: string) => { if (p.startsWith("editorial_gaps?")) throw new Error("down"); return r.read(m, p); };
   on();
   try { const input: any = await readDossierInput(14, 537, read, registry({})); assert.equal(input.task_evidence, undefined); } finally { off(); }
+});
+
+test("a rescued reference id never collides with a writer reference id", async () => {
+  const { compileDossier } = await import("../lib/dossierCompiler");
+  const { input } = await run();
+  const c = JSON.parse(JSON.stringify(input));
+  c.draft.references.push({ id: "task-delivery-500", title: "x", rights: "Public domain", url: "https://en.wikipedia.org/wiki/X" });
+  assert.equal(castries(compileDossier(c)), undefined);
 });
