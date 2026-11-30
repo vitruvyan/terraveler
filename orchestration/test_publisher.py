@@ -148,7 +148,8 @@ class CommitPushTargetsMainExplicitly(unittest.TestCase):
         # main is protected: the push names its own branch, and main is only
         # ever reached by merging the PR.
         self.assertIn('_run_git(root, "push", "origin", f"HEAD:refs/heads/{branch}")', source)
-        self.assertIn('"pr", "merge", pr, "--merge", "--match-head-commit", sha', source)
+        self.assertIn('"pr", "merge", pr, "--merge", "--match-head-commit", head', source)
+        self.assertIn("_merge_when_current(root, pr, pr_url, sha)", source)
         self.assertNotIn('"--force"', source)
         self.assertNotRegex(source, r'_run_git\(root,\s*"push"\)\s*$',
                             "a bare `git push` with no explicit refspec must never reappear")
@@ -1220,6 +1221,55 @@ class WaitForRequiredChecks(unittest.TestCase):
     def test_a_check_that_never_registers_fails(self):
         with self.assertRaises(RuntimeError):
             self._run(["no required checks reported on the 'b' branch"] * 100, limit=60)
+
+
+class MergeWhenCurrent(unittest.TestCase):
+    """main requires up-to-date branches: a PR merged while the Publisher
+    waited makes its merge refuse as behind. It must catch up and retry,
+    never give up with the publication half done."""
+
+    def _run(self, merge_errors):
+        calls = []
+        errors = list(merge_errors)
+        real, real_wait = P._run_gh, P._wait_for_required_checks
+
+        def gh(root, *a, **kw):
+            calls.append(a)
+            if a[:2] == ("pr", "merge") and errors:
+                err = errors.pop(0)
+                if err:
+                    raise RuntimeError(f"gh pr merge failed: {err}")
+            if a[:2] == ("pr", "view"):
+                return "newhead"
+            return ""
+        P._run_gh, P._wait_for_required_checks = gh, lambda *a, **kw: None
+        try:
+            P._merge_when_current(Path("/tmp/x"), "7", "https://x/pull/7", "content")
+        finally:
+            P._run_gh, P._wait_for_required_checks = real, real_wait
+        return calls
+
+    def test_merges_directly_when_current(self):
+        calls = self._run([None])
+        self.assertEqual([c[:2] for c in calls], [("pr", "merge")])
+        self.assertIn("content", calls[0])
+
+    def test_catches_up_and_merges_the_new_head(self):
+        calls = self._run(["Pull request is not mergeable: the head branch is not up to date "
+                           "with the base branch", None])
+        self.assertEqual([c[:2] for c in calls],
+                         [("pr", "merge"), ("pr", "update-branch"), ("pr", "view"),
+                          ("pr", "checks"), ("pr", "merge")])
+        self.assertIn("newhead", calls[-1])
+
+    def test_other_merge_errors_are_not_retried(self):
+        with self.assertRaises(RuntimeError) as ctx:
+            self._run(["merge conflict between base and head"])
+        self.assertIn("nothing merged", str(ctx.exception))
+
+    def test_gives_up_after_the_attempt_limit(self):
+        with self.assertRaises(RuntimeError):
+            self._run(["head branch is not up to date"] * P.MERGE_ATTEMPTS)
 
 
 if __name__ == "__main__":
