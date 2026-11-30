@@ -16,9 +16,10 @@
 
 export type Sb = (method: string, path: string, body?: unknown) => Promise<any>;
 
-export function taskQueueEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  return (env.TASK_QUEUE_ENABLED ?? "").trim() === "1";
-}
+// One flag, one definition: the claim reaper (agentCapabilities) and these
+// read tools must never disagree about whether the queue is on.
+import { taskQueueEnabled } from "./agentCapabilities";
+export { taskQueueEnabled };
 
 export const TASK_TYPES = [
   "find_source", "extract_passage", "verify_coordinate", "find_image", "review_evidence", "review_section",

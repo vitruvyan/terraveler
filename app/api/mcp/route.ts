@@ -23,7 +23,7 @@ import { editorialMcpCorpus } from "@/lib/editorialMcpCorpus";
 import { maybeRecalcRankForContributor } from "@/lib/rankPromotion";
 import {
   TASK_QUEUE_DISABLED_MESSAGE, TASK_QUEUE_TOOLS, TASK_QUEUE_TOOL_NAMES, getTask, listTasks, parseTaskFilters,
-  taskQueueEnabled, withTasks,
+  withTasks,
 } from "@/lib/taskQueue";
 import { POSTGREST_URL as SB_URL, POSTGREST_SERVICE_KEY as SB_KEY } from "@/lib/backendConfig";
 
