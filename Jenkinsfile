@@ -74,6 +74,7 @@ pipeline {
                                 'agent-task-delivery': 'node --test --test-concurrency=1 test/agent-task-delivery-sql.test.mjs',
                                 'agent-task-create': 'node --test --test-concurrency=1 test/agent-task-create-sql.test.mjs',
                                 'agent-task-fallback': 'node --test --test-concurrency=1 test/agent-task-fallback-sql.test.mjs',
+                                'agent-proposal-triage': 'node --test --test-concurrency=1 test/agent-proposal-triage-sql.test.mjs',
                                 'agent-task-source-wait': 'node --test --test-concurrency=1 test/agent-task-source-wait-sql.test.mjs',
                                 'standing-accepted-deliveries': 'node --test --test-concurrency=1 test/standing-accepted-deliveries-sql.test.mjs',
                                 'archive-item-verification': 'python3 -m unittest discover -s ingest -p test_archive_item_verification.py',
