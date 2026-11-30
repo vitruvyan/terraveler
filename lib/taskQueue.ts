@@ -127,6 +127,10 @@ export function taskEligibility(
     return { eligible: false, reason: `task is ${state}, not open`, offered_to_you: false };
   if (reservedFor != null && reservedFor !== viewer.agentAccountId)
     return { eligible: false, reason: "reserved for a specific Voyager", offered_to_you: false };
+  // The claim RPC refuses any typed row whose offer has lapsed, whatever its
+  // state (`offer_expires_at is null or > now()`), so the read must too.
+  if (typeof row.offer_expires_at === "string" && Date.parse(row.offer_expires_at) <= now)
+    return { eligible: false, reason: "offer expired", offered_to_you: false };
   if (viewer.heldClaims >= viewer.limit)
     return {
       eligible: false, offered_to_you: offeredToYou,
@@ -196,11 +200,48 @@ export async function listTasks(
   // 'claimed' is fetched only so an expired lease can be shown as the open
   // task it has become; live claims are dropped below.
   const rows: any[] = await sb("GET",
-    `editorial_gaps?task_type=not.is.null&queue_state=in.(open,assigned,claimed,expired)${filterQuery(filters)}` +
+    `editorial_gaps?task_type=not.is.null` +
+    // claimable rows only, so the limit below cannot be eaten by live claims:
+    // open/assigned/expired, plus claims whose lease has lapsed (the RPC reaps them to open)
+    `&or=(queue_state.in.(open,assigned,expired),and(queue_state.eq.claimed,claim_expires_at.lt.${encodeURIComponent(new Date(now).toISOString())}))` +
+    `${filterQuery(filters)}` +
     `&order=priority.asc,id.asc&limit=200&select=${TASK_COLUMNS}`);
   return rows
     .filter((r) => ["open", "assigned"].includes(effectiveState(r, now)))
     .map((r) => shapeTask(r, viewer, now));
+}
+
+/**
+ * Agent-typed text can echo into check results and decision reasons, so only
+ * codes and enums leave here: finding level+code (never the message), and the
+ * decision with the kind of actor (never a handle or a free-text reason).
+ */
+const CODE = /^[A-Za-z0-9_.:-]{1,60}$/;
+function findingCodes(result: any): Array<{ level: string; code: string }> {
+  const list = Array.isArray(result) ? result : Array.isArray(result?.findings) ? result.findings : [];
+  const out: Array<{ level: string; code: string }> = [];
+  for (const f of list.slice(0, 50)) {
+    const level = Array.isArray(f) ? f[0] : f?.level;
+    const code = Array.isArray(f) ? f[1] : f?.code;
+    if (typeof level === "string" && CODE.test(level) && typeof code === "string" && CODE.test(code)) out.push({ level, code });
+  }
+  return out;
+}
+export function publicDelivery(d: any) {
+  return {
+    id: d.id, created_at: d.created_at, model_family: d.model_family ?? null,
+    source_proposal_id: d.source_proposal_id ?? null, check_version: d.check_version,
+    check_passed: d.check_passed === true, findings: findingCodes(d.check_result),
+  };
+}
+export function publicDecision(d: any) {
+  const actor = String(d.actor ?? "");
+  const kind = actor === "mechanical-check" || actor === "editor-in-chief" ? actor
+    : actor.startsWith("contributor:") ? "contributor" : "other";
+  return {
+    id: d.id, delivery_id: d.delivery_id, decision: d.decision, actor_kind: kind,
+    review_delivery_id: d.review_delivery_id ?? null, created_at: d.created_at,
+  };
 }
 
 /** One typed task with its deliveries (check results) and decisions. */
@@ -211,14 +252,18 @@ export async function getTask(sb: Sb, viewer: TaskViewer | null, id: number, now
   if (!rows?.length) return null;
   const deliveries: any[] = await sb("GET",
     `editorial_task_deliveries?gap_id=eq.${id}&order=id.asc` +
-    `&select=id,created_at,model_family,declared_model,source_proposal_id,check_version,check_passed,check_result`);
+    `&select=id,created_at,model_family,source_proposal_id,check_version,check_passed,check_result`);
   const ids = deliveries.map((d) => d.id);
   const decisions: any[] = ids.length
     ? await sb("GET",
       `editorial_task_decisions?delivery_id=in.(${ids.join(",")})&order=id.asc` +
-      `&select=id,delivery_id,decision,actor,review_delivery_id,reason,created_at`)
+      `&select=id,delivery_id,decision,actor,review_delivery_id,created_at`)
     : [];
-  return { task: shapeTask(rows[0], viewer, now), deliveries, decisions };
+  return {
+    task: shapeTask(rows[0], viewer, now),
+    deliveries: deliveries.map(publicDelivery),
+    decisions: decisions.map(publicDecision),
+  };
 }
 
 /**

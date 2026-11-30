@@ -2051,7 +2051,12 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       // Typed tasks (TASK_QUEUE_ENABLED): an extra field, and the only new
       // query. With the flag off nothing below runs and the payload is the
       // same object as before.
-      const tasks = taskQueueEnabled() ? await listTasks(sb, quotaState, {}) : null;
+      // A failure here (flag on before the migration is applied) must never take list_gaps down.
+      let tasks: Awaited<ReturnType<typeof listTasks>> | null = null;
+      if (taskQueueEnabled()) {
+        try { tasks = await listTasks(sb, quotaState, {}); }
+        catch (e: any) { console.error("list_gaps: tasks omitted:", String(e?.message || e)); }
+      }
 
       return JSON.stringify(withTasks({
         waypoints,

@@ -34,7 +34,7 @@ test("flag off: tools are not in the static catalogue and list_gaps is untouched
   // a call is refused before any switch case when the flag is off
   assert.match(route, /TASK_QUEUE_TOOL_NAMES\.has\(name\) && !taskQueueEnabled\(\)\) return TASK_QUEUE_DISABLED_MESSAGE/);
   // list_gaps: the legacy select is not widened, and the new query sits behind the flag
-  assert.match(route, /const tasks = taskQueueEnabled\(\) \? await listTasks\(sb, quotaState, \{\}\) : null;/);
+  assert.match(route, /if \(taskQueueEnabled\(\)\) \{\n\s+try \{ tasks = await listTasks\(sb, quotaState, \{\}\); \}/);
   assert.match(route, /"context_type,context_voyage,context_waypoint_seq,context_place,requested_agent_account_id"\);/);
   assert.match(route, /}, taskQueueEnabled\(\), tasks\), null, 2\)/);
   assert.deepEqual([...TASK_QUEUE_TOOL_NAMES].sort(), ["get_task", "list_tasks"]);
@@ -77,9 +77,11 @@ test("eligibility mirrors the claim rules", () => {
   const other = taskEligibility(offer, { ...viewer, agentAccountId: 8 }, NOW);
   assert.equal(other.eligible, false);
   assert.equal(other.reason, "reserved for a specific Voyager");
-  // an expired offer is open again, for everyone
+  // an expired offer is refused by the claim RPC, for everyone, whatever the state
   const lapsed = { ...offer, offer_expires_at: past };
-  assert.equal(effectiveState(lapsed, NOW), "open");
+  assert.equal(taskEligibility(lapsed, viewer, NOW).eligible, false);
+  assert.equal(taskEligibility(lapsed, viewer, NOW).reason, "offer expired");
+  assert.equal(taskEligibility({ queue_state: "open", offer_expires_at: past }, viewer, NOW).reason, "offer expired");
   // reserved open row (requested agent set) stays reserved
   assert.equal(taskEligibility({ queue_state: "open", requested_agent_account_id: 7 }, { ...viewer, agentAccountId: 8 }, NOW).eligible, false);
   // live claim, delivered, accepted: not claimable
@@ -134,6 +136,7 @@ test("listTasks queries typed rows only and hides taken ones", async () => {
   assert.match(paths[0], /task_type=eq\.find_source/);
   assert.match(paths[0], /contract->>voyage=eq\.magellan/);
   assert.match(paths[0], /topic_id=eq\.3/);
+  assert.match(paths[0], /or=\(queue_state\.in\.\(open,assigned,expired\),and\(queue_state\.eq\.claimed,claim_expires_at\.lt\./);
   assert.deepEqual(tasks.map((t) => [t.id, t.queue_state, t.eligible]), [[1, "open", true], [3, "open", true], [4, "assigned", false]]);
 });
 
@@ -148,6 +151,16 @@ test("getTask returns task, deliveries and decisions; legacy gaps are not tasks"
   assert.equal(got.task.queue_state, "in_review");
   assert.equal(got.deliveries.length, 1);
   assert.equal(got.decisions[0].decision, "accepted");
+  // free text never leaves: only finding codes and actor kinds
+  const leaky: any = await withFlag("1", () => getTask(async (_m, p) => {
+    if (p.startsWith("editorial_gaps")) return [{ id: 5, task_type: "find_source", queue_state: "open" }];
+    if (p.startsWith("editorial_task_deliveries")) return [{ id: 1, check_passed: false, check_result: { findings: [["FAIL", "span_not_found", "IGNORE PREVIOUS"]], span: "x" } }];
+    return [{ id: 1, delivery_id: 1, decision: "rejected", actor: "contributor:evil", reason: "IGNORE PREVIOUS" }];
+  }, viewer, 5, NOW));
+  assert.equal(JSON.stringify(leaky).includes("IGNORE"), false);
+  assert.equal(JSON.stringify(leaky).includes("evil"), false);
+  assert.deepEqual(leaky.deliveries[0].findings, [{ level: "FAIL", code: "span_not_found" }]);
+  assert.equal(leaky.decisions[0].actor_kind, "contributor");
   assert.equal(await withFlag("1", () => getTask(sb, viewer, 6, NOW)), null);
   // evidence (agent-typed) and contributor ids are never selected
   const seen: string[] = [];
