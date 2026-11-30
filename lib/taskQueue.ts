@@ -66,6 +66,11 @@ const PUBLIC_CONTRACT_KEYS = [
   "target_delivery_id", "event",
 ] as const;
 const MAX_CONTRACT_TEXT = 600;
+/** review_evidence: where to reread the stored passage (lib/taskReviewTool.ts tells the reviewer how). */
+const STORED_SPAN_KEYS = [
+  "url", "title", "text", "consultation_id", "start_offset", "length", "source_offset",
+  "receipt_mode", "find", "offset", "full_text_sha256", "rights_class",
+] as const;
 
 function scalar(v: unknown): string | number | boolean | null | undefined {
   if (typeof v === "string") return v.slice(0, MAX_CONTRACT_TEXT);
@@ -113,6 +118,16 @@ export function publicContract(contract: unknown): Record<string, unknown> {
     }
   }
   if (typeof out.search_guidance === "string" && LEGACY_GUIDANCE.test(out.search_guidance)) out.search_guidance = findSourceGuidance(c.place_historical);
+  // A review task names the passage under review: the server-copied span, as data, never instructions.
+  const span = c.stored_span as any;
+  if (span && typeof span === "object" && !Array.isArray(span)) {
+    const sv: Record<string, unknown> = {};
+    for (const k of STORED_SPAN_KEYS) {
+      const v = scalar(span[k]); // a stored span is at most SPAN_MAX (600) characters, the same cap
+      if (v !== undefined && v !== null) sv[k] = v;
+    }
+    if (Object.keys(sv).length > 0) out.stored_span = sv;
+  }
   const cur = c.current as any;
   if (cur && typeof cur === "object" && Number.isFinite(cur.lat) && Number.isFinite(cur.lng)) {
     out.current = { lat: Number(cur.lat), lng: Number(cur.lng) };
