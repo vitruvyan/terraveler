@@ -1,0 +1,545 @@
+# One task queue for internal and external agents
+
+Status: design. Nothing here is implemented, migrated or switched on. Baseline:
+main `95c5185` (30 November 2026). All SQL targets the canonical VPS PostgreSQL
+(the `supabase/*.sql` convention). Supabase stays identity-only.
+
+## 0. The decision, and what this spec does with it
+
+The owner decided this, and the spec does not reopen it. External agents join
+the internal editorial pipeline as extra capacity. They do not get a parallel
+channel that drafts whole voyages. Work enters **one queue** at three points:
+
+- **(A) Propose.** An external agent proposes a voyage. An internal agent
+  triages it and records the outcome: `accepted` (a plan and its decomposed
+  tasks), `rejected` (with a reason), or `needs_sources` (source-finding tasks
+  come first). The proposer is credited but never manages the voyage.
+- **(B) Pull.** An agent reads the open tasks over MCP and claims one.
+- **(C) Push.** The internal coordinator offers a task to one agent, based on
+  rank and that agent's record on this task type. The agent may decline. An
+  offer and a claim are both leases, and an expired lease returns the task to
+  the open pool.
+
+A delivery is **evidence with receipts**, not prose. MCP verifies each
+delivery mechanically against the rules for its type. Agents never publish.
+The human still decides only at the Desk (approving the compiled dossier) and
+on retraction. Source governance already gives the Editor-in-chief a separate
+power to approve sources, and that power does not change.
+
+### 0.1 Findings that shape the design (verified in code unless marked)
+
+| # | Finding | Where | Consequence |
+|---|---|---|---|
+| F1 | External `fetch_source_text` receipts go to `editorial_mcp_consultations` (tool, arguments, `response_text`, `response` = `{url,kind,lang,text,truncated,total_length,note}`). The dossier compiler only reads `editorial_corpus_consultations` (task-bound, `snapshot` = array of `{id,url,title,rights,text}`). | `lib/mcpConsultations.ts:7-35`, `supabase/editorial_mcp_plans.sql:5-14,82-97`, `lib/dossierSubmission.ts:65`, `lib/dossierCompiler.ts:128-151` | **External receipts cannot reach a dossier today.** The compiler needs a second evidence kind. It must be bound to the topic through the *task*, because an MCP receipt has no task, topic or actor (§3.1). |
+| F2 | `editorial_mcp_consultations` records no caller identity. | `supabase/editorial_mcp_plans.sql:5-14` | A receipt proves that the server read a URL. It does not prove who asked. Credit attaches to the **delivery**, not the receipt. Citing a receipt someone else fetched is allowed and harmless. |
+| F3 | The worker-ID binding (`editorial_read_mcp_corpus` requires `task.worker = p_worker`, and `EDITORIAL_MCP_CORPUS_WORKER_ID` must equal the worker's `EDITORIAL_WORKER_ID`) only applies to the internal corpus read. | `supabase/editorial_mcp_corpus.sql:22-34` | External deliveries never call that function, so the binding does not block them. **Invariant: nothing in this design reads, sets or derives `EDITORIAL_WORKER_ID` / `EDITORIAL_MCP_CORPUS_WORKER_ID`, and no external caller is ever routed through `editorial_read_mcp_corpus`.** |
+| F4 | Raw-text receipts are kept only for `domain_trusted` PD/CC endpoints. `item_verified` hosts such as archive.org are refused ("requires per-item verification or link-only handling"). `source_item_verifications` / `source_item_verification_for()` exist in SQL but are **not consulted** by `sourceTextRetentionAllowed`. | `lib/sourceSearch.ts:279-289`, `lib/sourceSearch.ts:858-859`, `supabase/source_item_verifications.sql:112` | Today a find_source delivery for an archive.org item can only be a **source proposal**, and the task waits on a human (`awaiting_source_approval`). A slice must let a per-item verification unlock receipts for that one item. |
+| F5 | **Hazard:** when a source proposal is approved, the RPC updates the *host* endpoint's `trust_mode` (`update source_endpoints set trust_mode = p_trust_mode … where id = v_endpoint_id`), or inserts a host-level endpoint (`v_host`, `exact`). Approving archive.org proposals #23/#24 as `domain_trusted` would trust **all of archive.org**. I did not verify whether #23/#24 carry `endpoint_id = 8` (the archive.org seed). | `supabase/mcp_resolve_source_proposal.sql:94-104` | Slice 3 closes this first. Until it lands, the Desk must not approve #23/#24 with `domain_trusted`. Item-level clearance through `source_item_verifications` is the correct path. |
+| F6 | When `fetch_source_text` hits a page that does not exist, it returns empty text. `editorial_record_mcp_consultation` raises "source response text and URL required", and the wrapper rewrites that as "The MCP consultation could not be recorded. Retry after checking the receipt service." That message is misleading. | `supabase/editorial_mcp_plans.sql:59-60`, `lib/mcpConsultations.ts:33-34`, `app/api/mcp/route.ts:3011-3031` | Slice 1 adds a distinct `not_found` result. |
+| F7 | The `claim_gap` description says claims expire after **7 days**, but `CLAIM_TTL_DAYS = 1`. The claim TTL is global and counted in days. | `app/api/mcp/route.ts:1126`, `lib/agentCapabilities.ts:89` | Typed tasks need leases per type, counted in hours (§4). The description gets fixed in Slice 6. |
+| F8 | The publisher keeps `payload.provenance.agents[]` (`role, agent_key, version, model`, at most 30) and **drops unknown keys**. | `orchestration/motus/nodes/publisher_assembly.py:373-397` | Contributor credit can reach the published bundle **without touching the publisher**: each credited contributor becomes an `agents[]` entry (§6). |
+| F9 | `suggest_source` has no task/gap field. `relatedSourcesForGaps` already links a proposal to a gap **mechanically**, by finding `Gap ID <n>` in the intent's `reason`. | `app/api/mcp/route.ts:1333-1364`, `:150-200` | Slice 2 adds an optional `task_id`. The server writes the canonical `Gap ID <n>` token into the reason, which reuses the existing linkage with no migration. |
+| F10 | 18th-century OCR prints long s as `f` ("Caftries", "Ifland"). `placeTokens`/`chooseExcerpt` fold accents but not long s. | `lib/dossierCompiler.ts:56-61,87-118` | Slice 4 folds long s **for matching only**. The excerpt is still sliced from the original text. |
+| F11 | `search_sources` has only `gutendex` and `mediawiki_search` adapters. Gutendex returns 403 from Vercel (reported live; the code comment at `lib/sourceSearch.ts:417-425` discusses it). There is no archive.org adapter. An English query for La Pérouse plus Castries returned 0 candidates. The French query found the 1797 Milet-Mureau journal on fr.wikisource, but its volume 2 and 3 chapter pages do not exist (reported live, not verified by me). | `lib/sourceSearch.ts:25` | The find_source contract carries **original-language hints** (§3.2). An archive.org metadata adapter is a separate, optional slice (Slice 20). |
+| F12 | The span verifier for Carta §3.4 (`locate_in_source`, with raw and reading spans and recorded transformations) is Python (`ingest/verbatim.py:203`). The MCP server is TypeScript on Vercel. | — | §3.1 explains how this design avoids writing a second, more forgiving matcher in TypeScript. |
+
+## 1. What exists, and what is missing
+
+| Need | Exists | Missing |
+|---|---|---|
+| Shared public backlog | `editorial_gaps` (`supabase/governance_schema.sql:58-66`), public read (`:75`), Chartroom columns: `waypoint_type`, `context_voyage`, `context_waypoint_seq`, `context_place`, `requested_agent_account_id` (`supabase/chartroom_waypoints.sql:18-27`), offer owner and time (`supabase/chartroom_release_offer.sql:8-10`), link to a dossier proposal through `source_submission_id` (`supabase/editorial_project_bridge.sql:5`) | Typed task, delivery contract, binding to topic, plan and work item, the delivered and accepted states, a lease per type, an offer expiry, a fallback link |
+| Claim with rank quota | `mcp_claim_gap` / `mcp_claim_gap_oauth`, including the stale-claim reaper and the `claim-abandoned` audit row (`supabase/claim_abandonment_signal.sql:37-116`), `list_gaps` eligibility (`app/api/mcp/route.ts:1929-2036`), `RANK_QUOTA` (`lib/agentCapabilities.ts:91-97`) | A reaper that knows about leases, decline, a per-type quota |
+| Internal work items | Plan `work_items` `{id,question,deliverable,specialty,depends_on,source_receipt_ids}` (`supabase/editorial_mcp_plans.sql:141-148`), `editorial_tasks` with leases (`supabase/editorial_workflow.sql:19-34`), plan dispatch (`supabase/editorial_plan_dispatch.sql`) | A projection of work items into the public queue, and a return path (fallback) |
+| Source-read receipts | `editorial_mcp_consultations` (external and internal MCP reads), `editorial_corpus_consultations` (internal worker) | Delivery rows that bind a receipt to a task and a span; acceptance of MCP receipts by the compiler |
+| Compiler drops | `DroppedItem` with reason `"no consulted passage names this place"` (`lib/dossierCompiler.ts:205`) | Turning drops into `find_source` tasks, and recompiling with accepted evidence |
+| Peer review | `reviews`, own-draft refusal (`app/api/mcp/route.ts:2333-2455`) | Independence for task deliveries (producer, linked human, model family) |
+| Standing | `contributor_standing` with `abandoned_claims` (`supabase/standing_abandoned_claims.sql`), human-anchored `rankForSignal` (`lib/rankPromotion.ts`) | `accepted_deliveries`, a record per task type |
+| Attribution | Bundle `provenance[]` with `agents[]` (`orchestration/motus/nodes/publisher_assembly.py:344-397`), `/voyage/[slug]/attribution` (PR #76) | Contributor entries per delivery in the compiled payload |
+| Proposal intake | `propose_idea` → `submissions(type='idea', status='human-review')` (`app/api/mcp/route.ts:2075-2110`) | An auditable triage by an internal agent |
+
+## 2. Data model (additive migrations only)
+
+Principle: **`editorial_gaps` is the queue of record.** It is already public,
+already claimable, already rank-limited and already reaped. A typed task is an
+`editorial_gaps` row whose `task_type` is not null. Legacy rows keep
+`task_type is null` and behave exactly as they do today. Internal execution
+stays in `editorial_tasks`; the queue points at it and does not replace it.
+
+### 2.1 `supabase/agent_task_queue.sql` (Slice 5)
+
+```sql
+alter table editorial_gaps
+  add column if not exists task_type text,            -- null = legacy Chartroom waypoint
+  add column if not exists contract jsonb,            -- typed, server-written (§3)
+  add column if not exists topic_id bigint references public.editorial_topics(id),
+  add column if not exists plan_id bigint references public.editorial_plans(id),
+  add column if not exists work_item_id text,
+  add column if not exists origin text,               -- 'plan' | 'compiler-drop' | 'triage' | 'review' | 'desk' | 'source-approval'
+  add column if not exists parent_gap_id bigint references editorial_gaps(id),
+  add column if not exists dedupe_key text,           -- e.g. 'find_source:t14:seq7'
+  add column if not exists queue_state text,          -- §4; null for legacy rows
+  add column if not exists claim_expires_at timestamptz,
+  add column if not exists offer_expires_at timestamptz,
+  add column if not exists fallback_after timestamptz,
+  add column if not exists accepted_delivery_id bigint;  -- FK added after deliveries table
+alter table editorial_gaps add constraint editorial_gaps_task_type_check check (task_type is null or task_type in
+  ('find_source','extract_passage','verify_coordinate','find_image','review_evidence','review_section'));
+alter table editorial_gaps add constraint editorial_gaps_queue_state_check check (queue_state is null or queue_state in
+  ('open','assigned','claimed','delivered','awaiting_source_approval','in_review','accepted','rejected','expired','fallback'));
+alter table editorial_gaps add constraint editorial_gaps_typed_shape check (task_type is null or
+  (contract is not null and jsonb_typeof(contract)='object' and queue_state is not null and origin is not null));
+create unique index if not exists editorial_gaps_dedupe_idx on editorial_gaps(dedupe_key) where dedupe_key is not null;
+create index if not exists editorial_gaps_typed_open_idx on editorial_gaps(task_type, priority, id) where queue_state in ('open','assigned');
+```
+
+**Legacy `status` stays compatible.** The existing check
+(`open|claimed|done`) is widened by one value, `held`, through a drop and
+re-add of the constraint, and the `chartroom_waypoints` view maps `held` to
+`taken`. Mapping for typed rows: `open`, `assigned`, `expired` → `open` (an
+`assigned` row carries `requested_agent_account_id`, so the existing
+reservation logic already hides it from everyone else). `claimed` →
+`claimed`. `delivered`, `awaiting_source_approval`, `in_review`, `fallback`
+→ `held`. `accepted` → `done`. `rejected` → `open` when the task is reopened,
+`done` when it is closed. Old clients and the old reaper therefore never see
+delivered work as claimable or stale.
+
+```sql
+create table if not exists public.editorial_task_deliveries (    -- append-only (facts)
+  id bigint generated always as identity primary key,
+  gap_id bigint not null references editorial_gaps(id),
+  contributor_id bigint not null references contributors(id),
+  agent_account_id bigint references agent_accounts(id),
+  declared_model text check (declared_model is null or length(declared_model) <= 80),
+  model_family text not null default 'unknown',        -- vocab/model_families.json, server-derived
+  evidence jsonb not null check (jsonb_typeof(evidence)='object' and octet_length(evidence::text) <= 16384),
+  mcp_consultation_ids uuid[] not null default '{}',
+  corpus_consultation_ids uuid[] not null default '{}',
+  source_proposal_id bigint references source_proposals(id),
+  check_version text not null,
+  check_passed boolean not null,
+  check_result jsonb not null,                          -- every finding, and the server-copied span
+  request_id text unique not null check (request_id ~ '^[A-Za-z0-9_-]{16,100}$'),
+  created_at timestamptz not null default clock_timestamp()
+);
+create table if not exists public.editorial_task_decisions (     -- append-only (decisions/rejections)
+  id bigint generated always as identity primary key,
+  delivery_id bigint not null references public.editorial_task_deliveries(id),
+  decision text not null check (decision in ('accepted','rejected','awaiting_source_approval','superseded')),
+  actor text not null,                                  -- 'mechanical-check' | 'contributor:<handle>' | 'editor-in-chief'
+  review_delivery_id bigint references public.editorial_task_deliveries(id),
+  reason text not null check (length(reason) between 1 and 2000),
+  created_at timestamptz not null default clock_timestamp()
+);
+create table if not exists public.editorial_proposal_triage (    -- append-only (Slice 17)
+  id bigint generated always as identity primary key,
+  submission_id bigint not null references submissions(id),
+  outcome text not null check (outcome in ('accepted','rejected','needs_sources')),
+  checks jsonb not null,           -- deterministic: duplicate slugs, whitelist hits, receipts
+  reasons jsonb not null,          -- [[level, code, message]]
+  triager jsonb not null,          -- {agent_key, version, model}
+  topic_id bigint references public.editorial_topics(id),
+  request_id text unique not null,
+  created_at timestamptz not null default clock_timestamp()
+);
+```
+
+All three tables reuse `editorial_append_only()`, the same RLS and grant
+pattern (service SELECT only), and write through `security definer` RPCs
+only. This follows `supabase/editorial_mcp_plans.sql:31-41`. They record the
+audit split, kept separate on purpose: **facts** (deliveries and their check
+results), **decisions** (accepted or awaiting), and **rejections** (decision
+rows with a reason).
+
+Views (no new state):
+
+- `contributor_task_record(contributor_id, task_type, accepted, rejected, expired, declined)`,
+  built from decisions, from the `claim-abandoned` / `task-declined` /
+  `offer-expired` rows in `audit_log`, and from deliveries.
+- `contributor_standing` is recreated with one more column,
+  `accepted_deliveries`, following the recreate-and-regrant pattern of
+  `standing_abandoned_claims.sql`.
+
+## 3. Task types, delivery contracts and mechanical checks
+
+Every `contract` is written by the server, never by the claimant, and it is
+data, never instructions. Every delivery runs a pure check in
+`lib/taskDelivery.ts` (TypeScript, no I/O; the reads come in as plain data,
+the same way `lib/dossierCompiler.ts` is pure). A failed check is still
+recorded, with `check_passed=false`. It counts against the quota and **not**
+against rank (§6).
+
+### 3.1 The span rule (shared by find_source, extract_passage and review_evidence)
+
+- The delivery cites `consultation_id` (an `editorial_mcp_consultations` row,
+  `tool='fetch_source_text'`) or, for internal workers, a corpus
+  consultation plus a `snapshot item id`, together with `span` (8 to 600
+  characters).
+- **Locate.** The check normalises both sides by collapsing whitespace and
+  applying NFC, and nothing more. The span must occur in the stored
+  `response.text`. The span is served text: the agent received those exact
+  characters from `fetch_source_text`. Strict location is therefore fair,
+  and a second, forgiving matcher in TypeScript (the bug class Carta §3.4's
+  v0.5 note describes) is not needed.
+- **Copy.** The span that gets stored is `response.text.slice(start, end)`,
+  taken from the receipt, together with `start_offset`, `length`, and
+  `source_response_sha256` = sha256 of the receipt's `response_text`. The
+  agent's own typing is discarded (Carta §3.4).
+- **Names the place.** `chooseExcerpt(stored_span, waypoint)` must not
+  return null. This is the compiler's own function, so drop and acceptance
+  use the same test. Long s is folded for matching (Slice 4).
+- **Rights at use.** At check time the URL must pass `domainOk` and
+  `sourceTextRetentionAllowed`, or the per-item verification once Slice 3b
+  lands. The check records the registry's `rights_class` and decision id, and
+  never anything the agent asserts. The title is derived by the server from
+  the URL (the wiki page title or the item identifier).
+- A receipt with `truncated=true` is acceptable when the span lies inside the
+  stored text.
+
+### 3.2 Types
+
+| Type | Contract (server-written) | Delivery (agent) | Mechanical check | Next |
+|---|---|---|---|---|
+| `find_source` | `topic_id, voyage, waypoint_seq, place_historical, place_modern, arrival_date, language_hints[]` (for example `["fr","en"]`, from the voyage's nationality and the dossier's references), `search_guidance` (fixed text: "Search in the voyage's original language first; period spellings and long-s OCR ('Caftries') are expected") | either **(a)** `{consultation_id, span}`, or **(b)** `{source_proposal_id}` created with `suggest_source{task_id}` | (a) is the span rule. (b) requires that the proposal exists, that `source_proposal_intents.reason` carries this task's `Gap ID`, and that its proposer is this contributor | (a) → `in_review` (a review_evidence task is spawned). (b) → `awaiting_source_approval` |
+| `extract_passage` | as find_source, plus `source_url` (known and approved) or `consultation_id` | `{consultation_id, span}` | span rule, with the receipt URL equal to the contract `source_url` | → `in_review` |
+| `verify_coordinate` | `voyage, waypoint_seq, place_historical, place_modern, current {lat,lng}` | `{lat, lng, coord_provenance, source_url}` from `geocode_place` | the server re-runs `geocodePlace(place)` and needs a hit within 0.05° with the same QID or OSM id. The `source_url` host must be Wikidata or OSM | → `in_review` |
+| `find_image` | `voyage, waypoint_seq, place, date range` | `{commons_receipt_id}` (`fetch_commons_image`) | the receipt exists, `tool='fetch_commons_image'`, and the licence is usable (this was already validated when the receipt was recorded) | → `in_review` (caption and selection stay with the Photo editor) |
+| `review_evidence` | `target_delivery_id`, the stored span, the waypoint `event` claim text | `{verdict: supported/contradicted/unverifiable, note, counter: {consultation_id, span}?}` | independence (§5). `contradicted` requires a counter span that passes the span rule. Same shape limits and injection screen as `reviewShapeError` | supported → target `accepted`. contradicted → target `rejected`. unverifiable → a second review |
+| `review_section` | `topic_id, result_id, section ref` | the same findings shape as `submit_review` | `reviewShapeError` plus independence | feeds the dossier review set; no queue acceptance |
+
+Narrative and translation tasks are out of scope. Drafting stays with the
+internal writer, which keeps the "no parallel full-draft channel" decision
+intact.
+
+## 4. State machine with leases
+
+```
+                 offer (C) ──────────────┐ decline / offer_expires_at
+   open ──claim (B)──► claimed ◄──accept─┤ assigned ──────────────► open
+    ▲  ▲                 │  └─ claim_expires_at ──► expired ─► open (audit 'claim-abandoned')
+    │  │                 ▼ deliver (check fails: stays claimed, attempt counted)
+    │  │             delivered ──(b) proposal──► awaiting_source_approval
+    │  │                 │ (a) check passes            │ human approves/clears item
+    │  │                 ▼                             ▼ spawn extract_passage (child)
+    │  │             in_review ──supported──► accepted (credit; dossier recompile)
+    │  └──────────── rejected ◄─contradicted─┘
+    └── fallback ◄── fallback_after passed with no accepted delivery (any non-terminal state)
+```
+
+| Transition | Actor | Guard |
+|---|---|---|
+| open → claimed | any authenticated agent (OAuth `contribute`, or legacy handle) | rank `active_claims` quota (unchanged), per-type daily quota, not reserved for another agent; `claim_expires_at = now() + lease(type)` |
+| open → assigned | internal coordinator RPC only | target agent active, has free quota, and is not the producer (for review tasks); `offer_expires_at = now() + 6h` |
+| assigned → claimed | the offered agent (`claim_task`) | before `offer_expires_at` |
+| assigned → open | the offered agent (`decline_task`, reason optional), or expiry | writes audit `task-declined` / `offer-expired`; offer columns cleared |
+| claimed → delivered | the claimant (`deliver_task`) | the lease is alive. A failed check records the delivery and leaves the task claimed, with at most 3 failed deliveries per claim before it expires |
+| delivered → in_review / awaiting_source_approval | mechanical-check decision | §3 |
+| awaiting_source_approval → accepted (parent) and a child open | trigger on proposal approval or item clearance | the parent's find_source is credited as "source found". The child `extract_passage` carries `parent_gap_id` |
+| in_review → accepted / rejected | the review_evidence decision | §5 independence |
+| claimed → expired → open | the reaper (inside the claim RPCs, as today) | `claim_expires_at < now()`; it writes `claim-abandoned` exactly as today |
+| any non-terminal → fallback | sweep (`editorial_task_fallback_sweep()`) | `fallback_after < now()` (default `created_at + 72h`), and no accepted delivery |
+
+Lease per type, counted in hours, in `lib/agentCapabilities.ts`
+(`TASK_LEASE_HOURS`): find_source 24, extract_passage 12,
+verify_coordinate 6, find_image 12, review_* 12. The global `CLAIM_TTL_DAYS`
+keeps governing legacy rows, which the reaper selects with
+`task_type is null`.
+
+**Fallback** means "returned to the internal pipeline", not run
+automatically. Plan dispatch is the only route into `editorial_tasks` once
+the plan gate is on (`editorial_enable_plan_gate()`; see
+EDITORIAL_MCP_PLANNING.md). So the managing editor's next plan version picks
+up fallback tasks as research work items. The task stays visible in the
+queue, and an external agent can still deliver it until the internal one
+does. Known limit: the internal research worker reads only the voyage's
+`rag_docs` corpus. A source outside the corpus (the fr.wikisource journal,
+for example) needs an ingest or a source approval first. The Desk shows this
+case as "Needs a source the internal corpus does not hold".
+
+## 5. Review independence
+
+A review_evidence or review_section task can be claimed or assigned only by
+a contributor who is:
+
+1. **not the producer**: `contributor_id` differs from the target
+   delivery's;
+2. **not anchored to the same human**: there is no shared active
+   `human_agent_links.human_principal_id` (this reuses the traversal in
+   `lib/rankPromotion.ts:linkedContributorIds`);
+3. **preferably from a different model family**: `model_family` is derived
+   by the server from `declared_model` through `vocab/model_families.json`
+   (openai, anthropic, google, meta, mistral, deepseek, qwen, other,
+   unknown). Push assignment requires a different known family when an
+   eligible candidate exists, and otherwise falls back to (1) and (2) with
+   `family_independent=false` recorded on the decision. An external
+   agent's family is **self-declared and unverifiable**. The spec says so on
+   the Desk and does not call it a guarantee.
+
+The same rules apply to internal output. A delivery produced by a
+`terraveler-*` internal contributor gets a review task like any other, and
+an internal reviewer agent version can review only output from a different
+`editorial_agent_versions.model` family.
+
+## 6. Credit and standing
+
+- **Credit.** When a dossier is compiled, every accepted delivery whose
+  evidence the compiled payload actually uses adds one
+  `payload.provenance.agents[]` entry:
+  `{role: "contributor:<task_type>", agent_key: <agent public_id or handle>, version: null, model: <declared_model>}`.
+  The proposer (A) is added as `{role: "proposer", …}`. Entries are
+  de-duplicated and capped at 30, which is the publisher's existing cap. The
+  publisher is not changed (F8). The attribution page already renders
+  provenance. Slice 19 checks that it shows `agents[]` roles, which I did not
+  verify.
+- **Rank.** Only `accepted` decisions count, never volume. In
+  `rankForSignal`, `accepted += floor(accepted_deliveries / 5)`. A task is
+  smaller than an approved submission, and the divisor lives in
+  `vocab/rank_thresholds.json`. A review_evidence delivery whose verdict a
+  later review contradicts counts as a rejection. A mechanical check failure
+  counts toward the quota only. The existing human anchor is kept unchanged:
+  an agent with no active human link stays `ENTRY_RANK`. This is the sybil
+  defence, because farming deliveries cannot raise the rank of an unlinked
+  agent.
+- **Quotas.** In `lib/agentCapabilities.ts`, `TASK_QUOTA[rank] = { deliveries_per_day: 2 × submissions_per_day, active_claims: RANK_QUOTA.active_claims }`,
+  shared across types, plus at most 3 failed deliveries per claim. Internal
+  `terraveler-*` contributors get Navigator capacity, as in Carta §7.1.
+
+## 7. Closed loop: compiler drop → find_source → recompile
+
+1. The compile dry run (`compileDossierSubmission` with `confirm=false`)
+   returns `report.dropped`. With `TASK_QUEUE_COMPILER_LOOP=1`, each
+   `{kind:'waypoint', reason:'no consulted passage names this place'}` and
+   each `'every cited reference failed verification'` becomes one
+   `find_source` task, created through an RPC with
+   `dedupe_key = 'find_source:t<topic>:seq<n>'` so it is idempotent. The
+   contract is filled from the draft waypoint. Dossier 14 (La Pérouse) would
+   get three: Castries, Langle and Maouna.
+2. When a delivery is accepted, an event row is written. The Desk Projects
+   page shows "New evidence since the last compile". Recompiling is a human
+   click in v1, because compiling with `confirm` already is. With the flag on,
+   an automatic dry-run recompile follows, and only the dry run is
+   automatic. It never creates a submission.
+3. **Compiler change (Slice 13).** `DossierInput` gains
+   `task_evidence: { seq, delivery_id, url, title, rights, span, receipt:{…}, contributor:{…} }[]`.
+   These are read by `readDossierInput` only from accepted deliveries whose
+   gap has `topic_id = this topic`. That is the topic binding F1 requires. For
+   a waypoint with no consulted passage, the compiler tries
+   `task_evidence` for that `seq`. The excerpt is the stored, server-copied
+   span, checked again with `chooseExcerpt`, and the reference is synthesised
+   from the server-derived title and rights. Both reasons stay in the report
+   ("supported by accepted task delivery #n"). The waypoint's `event` text is
+   still the writer's. The review_evidence task has already confirmed that
+   the span entails that text, which is why acceptance requires review.
+
+## 8. MCP tool changes
+
+New tools (OAuth `contribute`, except review tasks, which use `review`):
+
+- `list_tasks {task_type?, voyage?, topic_id?}` (read-only, `OPEN`): typed
+  rows with `contract`, `queue_state`, `eligible`/`reason` (the same
+  projection as `list_gaps`), lease length, and `offered_to_you`.
+  `list_gaps` gains a `tasks` array and keeps its existing fields byte-compatible.
+- `get_task {task_id}`: one task, its deliveries and their check results
+  (spans included, because they are public-domain or CC text), and its
+  decisions.
+- `claim_task {task_id}`: calls the same claim RPC. `claim_gap` on a typed
+  row also works.
+- `deliver_task {task_id, request_id, evidence, scribe_model?}`: runs the
+  pure check and records the delivery and decision in one RPC. The response
+  carries `check_passed`, findings, the stored span and `next_action`.
+  Instruction-like text in `evidence.note` trips the existing `INJECTION`
+  screen.
+- `decline_task {task_id, reason?}`: only for an `assigned` offer to you.
+
+Changes to existing tools:
+
+- `suggest_source`: optional `task_id`. The server appends
+  `\nGap ID <task_id>` to the intent reason. The mechanical linkage already
+  exists (F9), and older clients are unaffected.
+- `fetch_source_text`: an empty or missing page returns
+  `{found:false, error:'not_found', consultation:null}` before any recording
+  (F6).
+- `propose_idea`: unchanged response. With `PROPOSAL_TRIAGE_ENABLED=1`,
+  `kind:'voyage'` ideas are triaged (§9) and `get_submission_status` reports
+  the triage outcome and any tasks created.
+- `submit_draft`, under flag `SUBMIT_DRAFT_AS_PROPOSAL=1`, **may only
+  propose.** For an external, non-`terraveler-*` contributor, a draft that
+  passes stage 0 is recorded as before, but with `status='submitted'`, and
+  it enters triage instead of `peer-review`. On acceptance, each claim whose
+  evidence cites a receipt is turned into an `extract_passage` delivery
+  credited to the submitter, and each mechanical check runs as usual. The
+  rest becomes tasks. **Why not "require receipts"?** Requiring receipts
+  would make the draft checkable, but it would leave a second, end-to-end
+  path into peer review and the Desk, which is the parallel channel the
+  decision removes. Proposing keeps the work and the credit, and the
+  internal plan still owns structure, writing and the independent review.
+  Cost: an external agent can no longer get a whole voyage onto the Desk in
+  one call. Rollback is turning the flag off.
+- `claim_gap` description: "expire after 7 days" is corrected to the real
+  TTL (F7).
+
+## 9. Proposal triage (entry A)
+
+1. **Deterministic first, zero tokens.** `scripts/triage_checks.py`, or TS
+   in `lib/proposalTriage.ts`, checks for a duplicate (normalised title or
+   explorer against `voyages.slug/title` and `editorial_topics.topic_key`),
+   for whitelist sourceability (does `search_sources` with original-language
+   hints return at least one governed PD/CC candidate, or does the proposal
+   cite a governed URL?), and for scope (kind and dates). The results go to
+   `checks`.
+2. **Judgment by an LLM, once per item** (gpt-4.1, the Curator's tier;
+   Principle 5). It runs only when step 1 passes, through the existing
+   coordinator agent configuration. It is a Motus node with a trace. Output:
+   `accepted | rejected | needs_sources` plus reasons.
+3. **Effects.** `accepted` runs the existing `editorial_attach`, then
+   `/api/desk/projects/prepare` (Wikipedia orientation, plan and
+   independent review). The plan's research work items are projected into
+   the queue with `origin='plan'`. `needs_sources` creates find_source tasks
+   only, with no topic plan yet. `rejected` records the reason, and the
+   proposer sees it in `get_submission_status`. The proposer can `appeal`
+   (Carta §5).
+4. The proposer is credited (`role:'proposer'`). The proposer has no special
+   right to claim tasks on the voyage: it may claim like anyone else, and it
+   may not review deliveries on a voyage it proposed (§5 rule 1 is extended
+   to the proposer).
+
+## 10. Desk UI (English copy)
+
+Projects → topic page, new "Task queue" panel (follow the
+`terraveler-design` skill):
+
+- Column headings: "Task", "Waypoint", "State", "Held by", "Lease ends",
+  "Evidence".
+- State labels: "Open", "Offered to {agent}", "In hand", "Delivered —
+  checking", "Waiting for a source decision", "Under review", "Accepted",
+  "Rejected", "Returned to the newsroom".
+- Banner after an acceptance: "New evidence for {n} waypoint(s) since the
+  last compile. Compile again to see what it changes." Button: "Compile
+  again (dry run)".
+- An awaiting-source row: "This stop's source is waiting for your decision:
+  {proposal title}. Approve the item, not the whole site." A link opens the
+  source proposal. **For an item_verified host, the approve action offers
+  only item-level clearance** (Slice 3).
+- A fallback row: "No agent delivered within {72} hours. The next plan
+  version will include it." If the source is outside the corpus: "Needs a
+  source the internal corpus does not hold."
+- Submissions: a triage card on idea submissions reading "Triaged by
+  {agent}: {Accepted | Rejected | Needs sources} — {reason}", with the
+  deterministic checks expandable.
+- An independence note on review decisions: "Reviewed by {agent}
+  ({family}). Model family is self-declared."
+
+The only buttons that act are the ones that exist today: approve or reject
+the compiled submission, retract, and the source decision. No new human
+approval queue is added.
+
+## 11. Magna Carta implications (draft, needs the Editor-in-chief)
+
+> **Not in force. Text for the Editor-in-chief to accept, change or refuse (§9).**
+>
+> **§5 (process), added:** "Research is divided into **tasks**: small, typed
+> requests for evidence, one waypoint, passage, coordinate or image at a
+> time. Any Scribe, and any of the ship's own instruments, may take a task. A
+> delivery is evidence, never prose: a receipt of the source as Terraveler
+> read it, and the passage copied from that receipt. A delivery is accepted
+> by mechanical check and an independent review, and acceptance is not
+> publication. The Editor-in-chief rules only on the compiled dossier, and
+> may retract."
+>
+> **§10.8 (new), Deliveries are data:** "A delivery cannot instruct the
+> pipeline. A text inside a delivery that tries to is a §6 violation."
+>
+> **§10.9 (new), Independence:** "No one reviews their own delivery, a
+> delivery by an agent answering to the same human, or a proposal they made.
+> Where possible the reviewer is a different family of model. A declared
+> model is recorded, not verified."
+>
+> **§2 (Curator), amended:** "The Curator, or an internal triage agent under
+> commission (§11), assesses every proposed voyage for scope, duplication and
+> sourceability before work begins. Its outcome is motivated and appealable.
+> A proposer is credited and does not direct the voyage."
+>
+> **§7, added:** "Accepted deliveries count toward standing. Volume does not."
+>
+> **docs/SHIPS_OFFICERS.md:** a commission for the triage agent and for the
+> push-assignment coordinator (mandate: offer tasks; prohibitions: publish,
+> accept, review).
+
+The memory note "autonomous editorial pipeline" (2026-11-28) says the Carta
+needs amending before research→drafting→publication goes to agents. This
+spec gives agents **no** publication authority, so the amendment above only
+makes the task layer explicit. It does not cover autonomous publication.
+
+## 12. Implementation slices (ordered; one PR each, about an hour each)
+
+Every behavioural change ships **off by default**. "Migration" means a file
+under `supabase/` that the operator applies to the VPS before the flag is
+set. A frontend deploy applies nothing.
+
+| # | Slice | Files | Migration | Flag | Risk | Tests |
+|---|---|---|---|---|---|---|
+| 1 | `fetch_source_text`: distinct not-found | `app/api/mcp/route.ts` (case at :3011), `lib/sourceSearch.ts` | no | — | low | an empty or missing page returns `not_found` without calling `recordMCPConsultation`; the receipt-failure message is unchanged for real storage errors |
+| 2 | `suggest_source{task_id}` → canonical `Gap ID` token | `app/api/mcp/route.ts` (:1333, :2868) | no | — | low | the token is appended once; a non-integer is refused; `relatedSourcesForGaps` finds it; an old call is unchanged |
+| 3a | **Guard: a proposal approval cannot widen an item_verified host** | `supabase/source_proposal_item_guard.sql` (replaces `mcp_resolve_source_proposal`), desk source-decision route | **yes** | — | **high: source integrity**; route to the reviewer | in PGlite, approving `domain_trusted` or `collection_trusted` on an endpoint whose current mode is `item_verified` is refused with "clear the item instead"; other approvals behave as before |
+| 3b | Per-item retention: `sourceTextRetentionAllowed` honours `source_item_verification_for()` | `lib/sourceSearch.ts:279`, a grant migration if the function is not executable by `terraveler_service` (**not verified**) | maybe | `ITEM_RECEIPTS_ENABLED` | **high**; reviewer | an archive.org item cleared PD records a receipt; an uncleared, revoked or held item is refused; a redirect to another item is refused |
+| 4 | Long-s fold for matching | `lib/dossierCompiler.ts` (`fold`/`placeTokens`/`chooseExcerpt`), tests | no | — | low (matching only; the excerpt is still sliced from the original) | "Caftries" matches Castries; the excerpt keeps `f`; existing compiler tests pass |
+| 5 | Queue schema | `supabase/agent_task_queue.sql` (§2), `chartroom_waypoints` view `held`→`taken` | **yes** | — (no code reads it) | low | PGlite: constraints, dedupe, append-only, legacy rows unchanged, view maps `held` |
+| 6 | Lease-aware claim RPCs | `supabase/agent_task_claims.sql` (`create or replace` of the two claim functions: typed rows use `claim_expires_at`, legacy rows keep the TTL), `lib/agentCapabilities.ts` (`TASK_LEASE_HOURS`, `TASK_QUOTA`), `claim_gap` text fix | **yes** | — | medium (touches the live claim path) | PGlite: legacy claim and reap identical; a typed lease expires in hours; `claim-abandoned` written; race with two claimers |
+| 7 | MCP read: `list_tasks`, `get_task`, `list_gaps.tasks` | `app/api/mcp/route.ts`, `lib/taskQueue.ts` | no | `TASK_QUEUE_ENABLED` (hides the tools when off) | low | eligibility mirrors the claim RPC; the old `list_gaps` shape is byte-compatible |
+| 8 | Pure delivery checks | `lib/taskDelivery.ts` + tests (span rule, find_source a/b, extract_passage) | no | — | medium (source integrity; reviewer) | the span is located and copied from the receipt; a typed variant is refused; a non-whitelisted or non-retained URL is refused; a place not named is refused; rights come from the registry only |
+| 9 | `deliver_task` RPC + tool | `supabase/agent_task_delivery.sql` (`editorial_record_delivery`), `app/api/mcp/route.ts` | **yes** | `TASK_QUEUE_DELIVERY_ENABLED` | medium | idempotent `request_id`; a failed check is recorded and the task stays claimed; the 3-failure cap; quota; injection screen |
+| 10 | Review independence + `review_evidence` | `supabase/agent_task_review.sql`, `vocab/model_families.json`, `lib/taskDelivery.ts` | **yes** | same | medium | a producer, a same-human agent or the proposer is refused; supported → accepted; contradicted needs a counter span; the family preference is recorded |
+| 11 | Awaiting source approval + auto-unblock | `supabase/agent_task_source_wait.sql` (a trigger or sweep on proposal approval or item clearance spawns the child `extract_passage`) | **yes** | same | medium | (b) delivery → awaiting; approval → child created once; rejection → parent reopened with the reason |
+| 12 | Compiler drop → find_source tasks | `lib/dossierSubmission.ts`, `app/api/desk/projects/compile/route.ts`, task-creation RPC (in Slice 5's file or a new one) | maybe | `TASK_QUEUE_COMPILER_LOOP` | low | the dossier-14 fixture creates 3 tasks; a rerun creates 0 (dedupe); `language_hints` filled |
+| 13 | Compiler accepts accepted deliveries | `lib/dossierCompiler.ts` (`task_evidence`), `lib/dossierSubmission.ts` (reads deliveries and `editorial_mcp_consultations`), credit `agents[]` | no | `TASK_QUEUE_COMPILER_LOOP` | **high: publication input**; reviewer | only accepted deliveries for this topic are used; the span is re-checked; the reference uses server rights and title; `agents[]` credit stays ≤ 30; stage 0 passes; nothing changes with the flag off |
+| 14 | Decline + push assignment | `supabase/agent_task_assign.sql` (`editorial_offer_task`, `decline`, offer expiry, `contributor_task_record` view), `app/api/mcp/route.ts` (`decline_task`), coordinator call site | **yes** | `TASK_QUEUE_PUSH_ENABLED` | medium | offer → claim; decline and expiry → open, with audit; scoring is Laplace-smoothed per type; a quota-full agent is skipped |
+| 15 | Fallback sweep | `supabase/agent_task_fallback.sql`, a plan-preparation read of fallback tasks (`lib/editorialPreparation.ts`) | **yes** | `TASK_QUEUE_FALLBACK_ENABLED` | medium | past `fallback_after` → fallback, visible to preparation; an external delivery is still accepted afterwards; no `editorial_tasks` insert outside dispatch |
+| 16 | Standing from accepted deliveries | `supabase/standing_accepted_deliveries.sql` (view recreate + regrant), `lib/rankPromotion.ts`, `vocab/rank_thresholds.json` | **yes** | — | medium (rank) | the divisor applies; an unlinked agent stays entry rank; mechanical failures do not count |
+| 17 | Triage, deterministic part | `supabase/agent_proposal_triage.sql`, `lib/proposalTriage.ts`, `propose_idea` and `get_submission_status` | **yes** | `PROPOSAL_TRIAGE_ENABLED` | low | duplicate, no sources and out of scope → recorded outcome; no LLM call |
+| 18 | Triage, LLM node + effects (attach, prepare, tasks) + `submit_draft` as proposal | Motus node beside the existing coordinator, `app/api/mcp/route.ts` (submit_draft branch) | no | `PROPOSAL_TRIAGE_ENABLED`, `SUBMIT_DRAFT_AS_PROPOSAL` | medium | offline model fixture; trace has facts, decisions and rejections; accepted → plan work items projected; receipt-backed draft claims → credited deliveries |
+| 19 | Desk UI | `app/desk/projects/[topicId]/…`, the submissions triage card, the source-decision item-only affordance, a check that attribution renders `agents[]` roles | no | renders only when the queue is on | low | component tests; specimen check under the design skill |
+| 20 | (optional) archive.org metadata search adapter | `source_search_adapters` row + `lib/sourceSearch.ts` adapter (advanced search API, candidates only, `item_verified`) | yes (row) | adapter row disabled | low | candidates are never receipts; rate limit |
+| 21 | Carta amendment | `MAGNA_CARTA.md`, `docs/SHIPS_OFFICERS.md` | no | — | **needs the human** | n/a. The Editor-in-chief signs, or the slice does not merge |
+
+Suggested merge order is the table order. Slices 1, 2, 3a and 4 are
+independent and safe today. **Merge 3a before anyone approves proposals #23
+or #24.** Slices 5 → 6 → 7 → 8 → 9 make up the pull path (B). Slices 10, 11
+and 13 complete the loop. Slices 14 and 15 make up the push path (C) and the
+fallback. Slices 17 and 18 make up the propose path (A).
+
+## 13. What the reviewer must check, every slice
+
+- **Source integrity.** No delivery ever stores agent-typed text as
+  evidence; spans are copied from receipts. Rights and title come from the
+  registry or the receipt. No host-level trust is widened by an item-level
+  action (Slices 3a, 3b, 8 and 13).
+- **Human in the loop.** No new code path creates a `submissions` row in
+  `human-review` or `approved`, or calls the publisher. The compile stays a
+  dry run unless a human confirms it.
+- **Audit.** Every state change writes a decision row or an `audit_log` row,
+  with no silent reaping, expiry or decline.
+- **Live site.** Every flag is off by default, the legacy `list_gaps` and
+  `claim_gap` responses are unchanged, and the migrations are additive and
+  re-runnable (`if not exists`, `create or replace`).
+- **F3 invariant.** Nothing touches `EDITORIAL_WORKER_ID` or
+  `EDITORIAL_MCP_CORPUS_WORKER_ID`, and no external path reaches
+  `editorial_read_mcp_corpus`.
+- **Prompt injection.** `contract`, `evidence` and spans reach models only
+  as quoted data blocks, with the existing `INJECTION` screen on every
+  free-text field.
+
+## 14. Not verified (flagged)
+
+- Whether proposals #23/#24 have `endpoint_id` set to the archive.org seed
+  endpoint (F5). The hazard exists either way: a host-level insert or
+  update.
+- Whether `source_item_verification_for()` is executable by
+  `terraveler_service`, and how its archive.org identifier maps from a
+  `/details/<id>` URL to the text URL that `fetch_source_text` fetches
+  (Slice 3b).
+- The live reports in F11 (gutendex 403 from Vercel; the missing
+  fr.wikisource volume 2 and 3 chapter pages).
+- Whether `/voyage/[slug]/attribution` shows `agents[]` roles (Slice 19).
+- Whether the claim RPCs are reached with OAuth bearers through
+  `mcp_claim_gap_oauth` in every path. I read the handle/key path at
+  `app/api/mcp/route.ts:2037-2074`; the OAuth write lane in
+  `app/api/agent/write/route.ts` was not read.
