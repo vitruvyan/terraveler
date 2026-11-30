@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { CARTA_VERSION } from "@/lib/carta";
-import { domainOk, licenceUsable, LICENSE_CLOSED, stage0 } from "@/lib/gate";
+import { domainOk, INJECTION, licenceUsable, LICENSE_CLOSED, stage0 } from "@/lib/gate";
+import { locateSpan } from "@/lib/taskDelivery";
 import { previewWaypoints, text, type EditorialPreviewPlate, type EditorialPreviewWaypoint } from "@/lib/editorialPreview";
 
 /**
@@ -17,6 +18,16 @@ import { previewWaypoints, text, type EditorialPreviewPlate, type EditorialPrevi
 export type CompiledConsultation = { topic_id: number | null; snapshot: unknown; snapshot_sha256: string } | null;
 export type DossierReviewInput = { verdict: string; issues: string[];
   reviews: { task_id: number; agent_key: string | null; version: number | null; model: string | null; verdict: string }[] } | null;
+/** One accepted task delivery for THIS topic (docs/AGENT_TASK_QUEUE.md §7). Everything here is read
+ * server-side by lib/dossierSubmission.ts: rights and title come from the source registry and the
+ * URL, the receipt from editorial_mcp_consultations, the contributor from the identity tables.
+ * The stored span is only a claim; the compiler re-checks it against `receipt.text`. */
+export type TaskEvidence = {
+  seq: number; /** the task contract's place (server-written); must equal the waypoint's */ place_historical: string; delivery_id: number; task_type: "find_source" | "extract_passage"; url: string; title: string; rights: string;
+  span: { text: string; start_offset: number; length: number; source_response_sha256: string; injection_flag: boolean };
+  receipt: { consultation_id: string; text: string; row_sha256: string };
+  contributor: { agent_key: string; model: string | null };
+};
 export type DossierInput = {
   topic_id: number; result_id: number; pipeline_run_id: number | null;
   target_voyage: string;
@@ -26,6 +37,8 @@ export type DossierInput = {
   review: DossierReviewInput;
   plates: { result_id: number; plates: EditorialPreviewPlate[]; omitted: number; agent: { agent_key: string | null; version: number | null; model: string | null } | null;
     review: { verdict: string; issues: string[] } | null } | null;
+  /** Present only when the task-queue compiler loop is on. */
+  task_evidence?: TaskEvidence[];
 };
 export type DroppedItem = { kind: "reference" | "waypoint" | "paragraph" | "plate"; id: string; reason: string };
 export type CompileReport = {
@@ -34,6 +47,8 @@ export type CompileReport = {
   included: { waypoints: number; paragraphs: number; references: number; plates: number };
   stops: { seq: number; place: string; arrival_date: string; source: string }[];
   dropped: DroppedItem[]; gate_failures: string[];
+  /** Only present when an accepted task delivery rescued a waypoint. */
+  task_supported?: { seq: number; delivery_id: number; reason: string }[];
 };
 export type CompileResult = { ok: boolean; payload?: any; report: CompileReport };
 export const COMPILER = { name: "dossier-compiler", version: "1" } as const;
@@ -162,6 +177,26 @@ function verifyReference(ref: any, topicId: number, consultations: DossierInput[
     receipt: { source_receipt_id: cid, mcp_snapshot_sha256: row.snapshot_sha256.toLowerCase(), source_response_sha256: sha256Hex(item.text) } };
 }
 
+const MAX_AGENTS = 30;
+const sha256Of = (s: string) => sha256Hex(s);
+
+/** Re-check one accepted delivery against its receipt: the stored row is never trusted by itself.
+ * The excerpt is sliced from the receipt, and must still name the waypoint's place. */
+function checkTaskEvidence(t: TaskEvidence, w: EditorialPreviewWaypoint): { excerpt: string } | null {
+  if (t.span.injection_flag) return null;
+  if (typeof t.receipt?.text !== "string" || !t.receipt.text || typeof t.span?.text !== "string") return null;
+  if (sha256Of(t.receipt.text) !== String(t.span.source_response_sha256 ?? "").toLowerCase()) return null;
+  if (!SHA.test(t.receipt.row_sha256) || !UUID.test(t.receipt.consultation_id)) return null;
+  if (!domainOk(t.url) || !licenceUsable(t.rights) || LICENSE_CLOSED.test(t.rights) || !text(t.title, 300) || !REF_ID.test(`task-delivery-${t.delivery_id}`)) return null;
+  const at = locateSpan(t.receipt.text, t.span.text);
+  if (!at || at.start !== t.span.start_offset) return null;
+  const sliced = t.receipt.text.slice(at.start, at.end);
+  if (sliced !== t.span.text || sliced.length !== t.span.length || sliced.length > EXCERPT_CAP * 2) return null;
+  if (INJECTION.some(p => p.test(sliced))) return null;
+  const excerpt = chooseExcerpt(sliced, w);
+  return excerpt ? { excerpt } : null;
+}
+
 function compilePlate(p: EditorialPreviewPlate): { plate?: any; reason?: string } {
   const credit = (p.credit ?? p.artist ?? "").trim();
   if (!p.date_original || !p.date_original.trim()) return { reason: "no date_original recorded (the date the image was made is required)" };
@@ -204,18 +239,40 @@ export function compileDossier(input: DossierInput, opts: { governedHost?: (url:
   if (route.omitted) dropped.push({ kind: "waypoint", id: "malformed", reason: `${route.omitted} malformed waypoint record(s) were not readable` });
   const used = new Set<string>();
   const waypoints: any[] = [];
+  const taskRefs = new Map<string, any>();
+  const credits: { role: string; agent_key: string; model: string | null }[] = [];
   for (const w of route.values) {
     const id = `seq ${w.sequence}`;
     if (hasQuotation(w.event)) { dropped.push({ kind: "waypoint", id, reason: "its event text contains a quotation (text in quotation marks); only a verified span may be printed as quoted" }); continue; }
     if (!w.arrival_date) { dropped.push({ kind: "waypoint", id, reason: "no arrival_date" }); continue; }
     const live = w.source_ids.filter(s => verified.has(s));
-    if (!live.length) { dropped.push({ kind: "waypoint", id, reason: "every cited reference failed verification" }); continue; }
     let chosen: { ref: VerifiedRef; excerpt: string } | null = null;
     for (const sid of live) {
       const ref = verified.get(sid)!, excerpt = chooseExcerpt(ref.text, w);
       if (excerpt) { chosen = { ref, excerpt }; break; }
     }
-    if (!chosen) { dropped.push({ kind: "waypoint", id, reason: "no consulted passage names this place" }); continue; }
+    if (!chosen) {
+      const reason = live.length ? "no consulted passage names this place" : "every cited reference failed verification";
+      // Slice 13: an accepted task delivery for THIS waypoint (same topic, bound by the loader), re-checked here.
+      let rescued: { t: TaskEvidence; excerpt: string } | null = null;
+      for (const t of input.task_evidence ?? []) {
+        if (t.seq !== w.sequence || fold(String(t.place_historical ?? "")).replace(/\s+/g, " ").trim() !== fold(w.place_historical ?? "").replace(/\s+/g, " ").trim()) continue;
+        const ok = checkTaskEvidence(t, w);
+        if (ok) { rescued = { t, excerpt: ok.excerpt }; break; }
+      }
+      if (!rescued) { dropped.push({ kind: "waypoint", id, reason }); continue; }
+      const t = rescued.t, refId = `task-delivery-${t.delivery_id}`;
+      if (knownIds.has(refId)) { dropped.push({ kind: "waypoint", id, reason }); continue; }
+      taskRefs.set(refId, { id: refId, title: t.title, url: t.url, rights: t.rights,
+        receipt: { source_receipt_id: t.receipt.consultation_id, mcp_snapshot_sha256: t.receipt.row_sha256.toLowerCase(), source_response_sha256: sha256Of(t.receipt.text) } });
+      credits.push({ role: `contributor:${t.task_type}`, agent_key: t.contributor.agent_key, model: t.contributor.model });
+      (report.task_supported ??= []).push({ seq: w.sequence, delivery_id: t.delivery_id, reason: `${reason}; supported by accepted task delivery #${t.delivery_id}` });
+      waypoints.push({ seq: w.sequence, place_historical: w.place_historical, place_modern: w.place_modern, latitude: w.latitude, longitude: w.longitude,
+        arrival_date: w.arrival_date, departure_date: w.departure_date, date_note: w.date_note, confidence: w.confidence,
+        claims: [{ text: w.event, evidence: { source_url: t.url, source_title: t.title, license: t.rights, excerpt: rescued.excerpt } }] });
+      report.stops.push({ seq: w.sequence, place: w.place_historical, arrival_date: w.arrival_date, source: refId });
+      continue;
+    }
     used.add(chosen.ref.id);
     waypoints.push({ seq: w.sequence, place_historical: w.place_historical, place_modern: w.place_modern, latitude: w.latitude, longitude: w.longitude,
       arrival_date: w.arrival_date, departure_date: w.departure_date, date_note: w.date_note, confidence: w.confidence,
@@ -242,7 +299,7 @@ export function compileDossier(input: DossierInput, opts: { governedHost?: (url:
   });
 
   // 4. references: only those actually cited, never with text.
-  const references = [...verified.values()].filter(r => used.has(r.id)).map(({ text: _t, ...r }) => r);
+  const references = [...[...verified.values()].filter(r => used.has(r.id)).map(({ text: _t, ...r }) => r), ...taskRefs.values()];
   for (const r of verified.values()) if (!used.has(r.id)) dropped.push({ kind: "reference", id: r.id, reason: "not cited by any included waypoint or paragraph" });
 
   // 5. plates.
@@ -264,6 +321,14 @@ export function compileDossier(input: DossierInput, opts: { governedHost?: (url:
   const agents: any[] = [{ role: "writer", agent_key: cand.agent_key ?? null, version: cand.agent_version ?? null, model: cand.reported_model ?? null }];
   if (plates.length && input.plates?.agent) agents.push({ role: "photo-editor", ...input.plates.agent });
   for (const r of review?.reviews ?? []) agents.push({ role: "reviewer", agent_key: r.agent_key, version: r.version, model: r.model });
+  // Credit (§6): only contributors whose evidence the payload uses, one entry per role and agent,
+  // after the existing entries, and never past the publisher's cap of 30.
+  const base = agents.filter((a, i) => agents.findIndex(b => b.role === a.role && b.agent_key === a.agent_key && b.version === a.version) === i);
+  for (const c of credits) {
+    if (base.length >= MAX_AGENTS) break;
+    if (base.some(a => a.role === c.role && a.agent_key === c.agent_key)) continue;
+    base.push({ role: c.role, agent_key: c.agent_key, version: null, model: c.model });
+  }
   const payload: any = {
     meta: { type: "waypoint-enrichment", target_voyage: input.target_voyage, ideator: "terraveler-newsroom",
       scribe_model: typeof cand.reported_model === "string" && cand.reported_model ? cand.reported_model : "editorial-writer", carta_version: CARTA_VERSION },
@@ -271,7 +336,7 @@ export function compileDossier(input: DossierInput, opts: { governedHost?: (url:
     provenance: { dossier: { topic_id: input.topic_id, pipeline_run_id: input.pipeline_run_id,
         result_ids: [input.result_id, ...(plates.length && input.plates ? [input.plates.result_id] : [])],
         content_sha256: sha256Hex(canonicalJson({ waypoints, editorial: editorial ?? null, references })) },
-      agents: agents.filter((a, i) => agents.findIndex(b => b.role === a.role && b.agent_key === a.agent_key && b.version === a.version) === i),
+      agents: base,
       reviews: (review?.reviews ?? []).map(r => ({ task_id: r.task_id, agent_key: r.agent_key, verdict: r.verdict })),
       compiler: { ...COMPILER } },
   };
