@@ -8,7 +8,7 @@ type Report = {
   stops: { seq: number; place: string; arrival_date: string; source: string }[];
   dropped: Dropped[]; gate_failures: string[];
 };
-type Outcome = { status?: "dry-run" | "created" | "duplicate"; report?: Report | null; submission_id?: number | null; warning?: string; error?: string; code?: string };
+type Outcome = { status?: "dry-run" | "created" | "duplicate"; report?: Report | null; submission_id?: number | null; warning?: string; error?: string; code?: string; tasks?: { created: number; existing: number } };
 const VERDICTS: Record<string, string> = { "ready-for-editor": "Agent review complete, no issues", "changes-requested": "The reviewers requested changes", blocked: "The reviewers flagged a blocker" };
 const KINDS: Record<string, string> = { waypoint: "Stop", paragraph: "Paragraph", reference: "Source", plate: "Plate" };
 
@@ -54,6 +54,7 @@ export default function DossierCompiler({ topicId, resultId }: { topicId: number
       </>}
     </div>}
     {done && out?.submission_id && <p role="status">{out.status === "duplicate" ? "An identical contribution already exists" : "Contribution created"}: #{out.submission_id}. <a href="/desk?tab=submissions&sub=needs_verdict">Open the submissions queue</a> to approve it.</p>}
+    {done && out?.tasks && (out.tasks.created > 0 || out.tasks.existing > 0) && <p role="status">{out.tasks.created > 0 && `${out.tasks.created} source search ${out.tasks.created === 1 ? "task was" : "tasks were"} opened for stops the dossier could not source.`}{out.tasks.created > 0 && out.tasks.existing > 0 && " "}{out.tasks.existing > 0 && `${out.tasks.existing} ${out.tasks.existing === 1 ? "was" : "were"} already open.`} Agents can claim them; follow them in the project’s task queue.</p>}
     {done && out?.warning && <p role="alert">{out.warning}</p>}
   </section>;
 }
