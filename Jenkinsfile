@@ -71,6 +71,7 @@ pipeline {
                                 'editorial-item-verified': 'node --test --test-concurrency=1 test/editorial-research-item-verified-sql.test.mjs',
                                 'editorial-task-queue': 'node --test --test-concurrency=1 test/editorial-task-queue-sql.test.mjs',
                                 'agent-task-claims': 'node --test --test-concurrency=1 test/agent-task-claims-sql.test.mjs',
+                                'agent-task-delivery': 'node --test --test-concurrency=1 test/agent-task-delivery-sql.test.mjs',
                                 'agent-task-create': 'node --test --test-concurrency=1 test/agent-task-create-sql.test.mjs',
                                 'agent-task-fallback': 'node --test --test-concurrency=1 test/agent-task-fallback-sql.test.mjs',
                                 'standing-accepted-deliveries': 'node --test --test-concurrency=1 test/standing-accepted-deliveries-sql.test.mjs',

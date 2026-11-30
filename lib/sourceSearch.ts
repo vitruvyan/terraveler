@@ -214,15 +214,15 @@ export async function loadRegistryRows(
   // nullslast: Postgres sorts NULL first on DESC, which would make a row with
   // no timestamp read as the newest decision.
   const decisions: any[] = await fetchJson(
-    "source_policy_decisions?endpoint_id=not.is.null&select=endpoint_id,decision_outcome,rights_class" +
+    "source_policy_decisions?endpoint_id=not.is.null&select=id,endpoint_id,decision_outcome,rights_class" +
     "&order=timestamp.desc.nullslast,id.desc&limit=5000");
   if (!Array.isArray(endpoints) || !Array.isArray(decisions))
     throw new Error("source registry backend returned an error object instead of rows");
 
-  const newest = new Map<number, { outcome: string; rights: RightsClass }>();
+  const newest = new Map<number, { outcome: string; rights: RightsClass; id: number | null }>();
   for (const d of decisions) {
     const id = Number(d.endpoint_id);
-    if (!newest.has(id)) newest.set(id, { outcome: String(d.decision_outcome), rights: d.rights_class });
+    if (!newest.has(id)) newest.set(id, { outcome: String(d.decision_outcome), rights: d.rights_class, id: d.id == null ? null : Number(d.id) });
   }
   return endpoints.map((e: any) => {
     const latest = newest.get(Number(e.id));
@@ -236,6 +236,7 @@ export async function loadRegistryRows(
       // Only an approval carries rights the registry may act on: an
       // endpoint whose newest decision is anything else has none.
       rights_class: latest && latest.outcome === "approve" ? latest.rights : null,
+      decision_id: latest && latest.outcome === "approve" ? latest.id : null,
     };
   });
 }
@@ -290,6 +291,30 @@ export async function sourceTextRetentionAllowed(url: string): Promise<boolean> 
   const seed = SEED_ENDPOINTS.find(e => e.host_pattern === endpoint.host_pattern && e.match_type === endpoint.match_type);
   const decision = seed && SEED_DECISIONS.find(d => d.endpoint_id === seed.id);
   return !!decision && ["public_domain", "creative_commons"].includes(decision.rights_class);
+}
+
+/**
+ * What the registry says about a URL, for a delivery check (lib/taskDelivery.ts RegistryEntry):
+ * whitelisted = a domain_trusted host; retained = raw text may be stored; rights_class from the
+ * active registry row (or its seed decision). Never anything an agent asserted.
+ */
+export async function sourceRegistryEntry(url: string): Promise<{
+  whitelisted: boolean; retained: boolean; rights_class: string | null; decision_id: number | null; title: string | null;
+} | null> {
+  await ensureRegistry();
+  const resolved = resolveTrust(url, currentEndpoints());
+  if (!resolved) return null;
+  const endpoint = resolved.endpoint;
+  const row = registry?.rows.find(r => r.host_pattern === endpoint.host_pattern && r.match_type === endpoint.match_type);
+  const seed = SEED_ENDPOINTS.find(e => e.host_pattern === endpoint.host_pattern && e.match_type === endpoint.match_type);
+  const decision = seed && SEED_DECISIONS.find(d => d.endpoint_id === seed.id);
+  return {
+    whitelisted: isAllowedHost(url),
+    retained: await sourceTextRetentionAllowed(url),
+    rights_class: row ? (row.rights_class ?? null) : (decision?.rights_class ?? null),
+    decision_id: row ? (row.decision_id ?? null) : (decision?.id ?? null),
+    title: null,
+  };
 }
 
 // ------------------------------------------------------------------ per-item retention (Slice 3b)

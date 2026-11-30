@@ -13,8 +13,8 @@ import { adaptEditorialGap, pickRecommendedWaypointId } from "@/lib/chartroom";
 import { voyageEventsFor, worldEventsMeta } from "@/lib/world-events";
 import worldEventsCoverage from "@/data/world-events-coverage.json";
 import { DuplicateSubmissionError, contentFingerprint, isUniqueViolation } from "@/lib/contentFingerprint";
-import { CAPABILITY_INPUT_SCHEMA, capabilitySnapshotUrl, CLAIM_TTL_DAYS, claimTtlText, LEGACY_ONLY_TOOLS, RANK_QUOTA, REVIEWS_TO_ADVANCE, staleClaimFilter, taskQueueEnabled, TOOL_SCOPE } from "@/lib/agentCapabilities";
-import { ensureRegistry, fetchSourceText, isGovernedHost, isMissingPageText, searchSources } from "@/lib/sourceSearch";
+import { CAPABILITY_INPUT_SCHEMA, capabilitySnapshotUrl, CLAIM_TTL_DAYS, claimTtlText, LEGACY_ONLY_TOOLS, RANK_QUOTA, REVIEWS_TO_ADVANCE, staleClaimFilter, taskDeliveryEnabled, taskQueueEnabled, TOOL_SCOPE } from "@/lib/agentCapabilities";
+import { ensureRegistry, fetchSourceText, isGovernedHost, isMissingPageText, searchSources, sourceRegistryEntry } from "@/lib/sourceSearch";
 import { fetchWikipediaOutline } from "@/lib/wikipediaOutline";
 import { recordMCPConsultation } from "@/lib/mcpConsultations";
 import { fetchCommonsImage, searchCommonsImages } from "@/lib/commonsImages";
@@ -25,6 +25,10 @@ import {
   TASK_QUEUE_DISABLED_MESSAGE, TASK_QUEUE_TOOLS, TASK_QUEUE_TOOL_NAMES, getTask, listTasks, parseTaskFilters,
   withTasks,
 } from "@/lib/taskQueue";
+import { contentMutationGuardReason, contentMutationsEnabled, requestSource, securityAudit } from "@/lib/externalBetaSecurity";
+import {
+  TASK_DELIVERY_DISABLED_MESSAGE, TASK_DELIVERY_TOOLS, TASK_DELIVERY_TOOL_NAMES, deliverTask,
+} from "@/lib/taskDeliveryTool";
 import { POSTGREST_URL as SB_URL, POSTGREST_SERVICE_KEY as SB_KEY } from "@/lib/backendConfig";
 
 /**
@@ -1534,7 +1538,7 @@ const PUBLIC_TOOLS = TOOLS
     };
   });
 
-const PUBLIC_TOOL_BY_NAME = new Map([...PUBLIC_TOOLS, ...TASK_QUEUE_TOOLS].map((tool) => [tool.name, tool]));
+const PUBLIC_TOOL_BY_NAME = new Map([...PUBLIC_TOOLS, ...TASK_QUEUE_TOOLS, ...TASK_DELIVERY_TOOLS].map((tool) => [tool.name, tool]));
 
 function invalidPublicArguments(name: string, args: unknown): string | null {
   const tool = PUBLIC_TOOL_BY_NAME.get(name);
@@ -1584,6 +1588,7 @@ async function taskViewer(args: any, bearer?: Bearer | null) {
 
 async function callTool(name: string, args: any, bearer?: Bearer | null): Promise<string> {
   if (TASK_QUEUE_TOOL_NAMES.has(name) && !taskQueueEnabled()) return TASK_QUEUE_DISABLED_MESSAGE;
+  if (TASK_DELIVERY_TOOL_NAMES.has(name) && !taskDeliveryEnabled()) return TASK_DELIVERY_DISABLED_MESSAGE;
   switch (name) {
     // ---------------------------------------------------------------- reading
     //
@@ -2086,6 +2091,14 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       if (taskId == null) return "ERROR: task_id must be a positive integer.";
       const found = await getTask(sb, await taskViewer(args, bearer), taskId);
       return found ? JSON.stringify(found, null, 2) : "ERROR: task not found.";
+    }
+    case "deliver_task": {
+      // The claimant is whoever authenticate() says; the agent's own text never names them.
+      const claimant = await authenticate(args, bearer);
+      if (claimant.err) return `ERROR: ${claimant.err}`;
+      return await deliverTask(
+        { sb, rpc, registry: sourceRegistryEntry, carta: CARTA_VERSION },
+        { id: claimant.ok!.id, handle: claimant.ok!.handle, rank: claimant.ok!.rank }, args);
     }
     case "claim_gap": {
       const gapId = positiveInteger(args?.gap_id);
@@ -3093,6 +3106,14 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
           : "Full text. This tool does not verify your citations against it — the Curator does, at submit_draft review.",
       };
       const consultation = await recordMCPConsultation("fetch_source_text", { url, kind, lang: lang ?? null }, snapshot);
+      // Whose receipt this is, so deliver_task can later accept it only from this caller. Best effort and
+      // never a reason to fail the read: an unauthenticated fetch simply owns nothing.
+      if (consultation && taskDeliveryEnabled() && (bearer || args?.handle)) {
+        try {
+          const reader = await authenticate(args, bearer);
+          if (reader.ok) await rpc("editorial_record_consultation_owner", { p_consultation_id: consultation.id, p_contributor_id: reader.ok.id });
+        } catch (e: any) { console.error("fetch_source_text: owner not recorded:", String(e?.message || e)); }
+      }
       return JSON.stringify({ ...snapshot, consultation, consultation_status: consultation ? "recorded" : "disabled" }, null, 2);
     }
     default:
@@ -3134,7 +3155,7 @@ export async function POST(req: Request) {
       // way to notice the contract underneath it had been replaced — and a
       // stale snapshot is exactly how an external Scribe spent a test session
       // calling tools that no longer existed in that shape.
-      serverInfo: { name: "Terraveler — an atlas of geo-history", version: "0.7.1" },
+      serverInfo: { name: "Terraveler — an atlas of geo-history", version: "0.7.2" },
       // The count is read from ATLAS, not written out. It was hardcoded as
       // "sixteen" while the atlas held fourteen — an overstatement in the first
       // sentence every new arrival reads, on a site whose whole claim is that it
@@ -3179,6 +3200,8 @@ export async function POST(req: Request) {
     return new NextResponse(null, { status: 202 });
   }
   if (method === "ping") return rpcResult(id, {});
+  if (method === "tools/list" && taskDeliveryEnabled())
+    return rpcResult(id, { tools: [...PUBLIC_TOOLS, ...TASK_QUEUE_TOOLS, ...TASK_DELIVERY_TOOLS] });
   if (method === "tools/list")
     return rpcResult(id, { tools: taskQueueEnabled() ? [...PUBLIC_TOOLS, ...TASK_QUEUE_TOOLS] : PUBLIC_TOOLS });
   if (method === "tools/call") {
@@ -3219,7 +3242,8 @@ export async function POST(req: Request) {
       // see it would be the opposite of the point. Authorisation appears at
       // the first tool that writes, which is the moment it means something.
       const bearer = await verifyBearer(req);
-      const need = SCOPE_FOR[String(params?.name)];
+      // deliver_task is not in TOOL_SCOPE: that map also feeds the OAuth write lane, which has no delivery path.
+      const need = SCOPE_FOR[String(params?.name)] ?? (params?.name === "deliver_task" ? "contribute" : undefined);
       if (params?.name === "create_human_link_token") {
         // The same tool the envelope-aware lane serves (middleware.ts), for the
         // standard 2025-06-18 clients — ChatGPT among them — that never reach it.
@@ -3260,6 +3284,14 @@ export async function POST(req: Request) {
       }
       if (need && bearer && !bearer.scopes.includes(need))
         return insufficientScope(need, bearer.scopes);
+      // deliver_task is an external content mutation: it rides the same kill switch as the write lane.
+      if (params?.name === "deliver_task" && !contentMutationsEnabled()) {
+        const reason = contentMutationGuardReason() ?? "external content mutation guard unavailable";
+        await securityAudit({ source: requestSource(req), action: "deliver_task", outcome: "rejected", status: 503, reason,
+          agentId: bearer?.agent_id, agentAccountId: bearer?.agent_account_id, connectionId: bearer?.connection_id, clientId: bearer?.client_id });
+        return rpcResult(id, { content: [{ type: "text", text:
+          "ERROR: external content mutations are currently disabled; public reading remains available." }], isError: true });
+      }
       const text = await callTool(params?.name, params?.arguments ?? {}, bearer);
       return rpcResult(id, resultFromText(text));
     } catch (e: any) {
