@@ -74,6 +74,29 @@ function scalar(v: unknown): string | number | boolean | null | undefined {
   return undefined;
 }
 
+/** The OCR spelling a period text may print for one word: its first inner `s` as the long s, read as `f`. */
+function longSSpelling(word: string): string | null {
+  for (let i = 1; i < word.length - 1; i++) if (word[i] === "s" || word[i] === "S") return word.slice(0, i) + "f" + word.slice(i + 1);
+  return null;
+}
+
+/**
+ * How to look for THIS task's place in a long source: find with the historical place name, then offset to read
+ * around a hit. Generated from the task's own place, never one fixed example for every task. Pure.
+ */
+export function findSourceGuidance(placeHistorical: unknown): string {
+  const place = typeof placeHistorical === "string" ? placeHistorical.trim().replace(/\s+/g, " ").slice(0, 80) : "";
+  const word = place.split(" ").find((w) => /^\p{L}{4,}$/u.test(w) && longSSpelling(w)) ?? null;
+  const ocr = word ? ` (the OCR may print "${word}" as "${longSSpelling(word)}")` : "";
+  const how = place
+    ? `On a long source call fetch_source_text with find="${place}" (case-insensitive; each s also matches the long-s f), then offset=<source_offset> of a window to read around it.`
+    : "On a long source call fetch_source_text with find=<the historical place name>, then offset=<source_offset> of a window to read around it.";
+  return `Search in the voyage's original language first. Period spellings and long-s OCR are expected${ocr}. ${how}`;
+}
+
+/** Rows made before the guidance was per-task carry one fixed example ("Caftries") for every place. */
+const LEGACY_GUIDANCE = /Caftries/;
+
 export function publicContract(contract: unknown): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   if (!contract || typeof contract !== "object" || Array.isArray(contract)) return out;
@@ -89,6 +112,7 @@ export function publicContract(contract: unknown): Record<string, unknown> {
       if (s !== undefined) out[key] = s;
     }
   }
+  if (typeof out.search_guidance === "string" && LEGACY_GUIDANCE.test(out.search_guidance)) out.search_guidance = findSourceGuidance(c.place_historical);
   const cur = c.current as any;
   if (cur && typeof cur === "object" && Number.isFinite(cur.lat) && Number.isFinite(cur.lng)) {
     out.current = { lat: Number(cur.lat), lng: Number(cur.lng) };

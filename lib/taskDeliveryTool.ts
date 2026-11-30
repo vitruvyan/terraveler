@@ -18,6 +18,7 @@ import {
   checkDelivery,
   type CheckResult, type Delivery, type ProposalRecord, type Receipt, type RegistryEntry, type TaskInput,
 } from "./taskDelivery";
+import { parseWindows } from "./sourceTextWindows";
 
 export type Sb = (method: string, path: string, body?: unknown) => Promise<any>;
 export type RpcFn = (name: string, args: Record<string, unknown>) => Promise<any>;
@@ -41,7 +42,8 @@ export const TASK_DELIVERY_TOOLS = [
     description:
       "Deliver your work on a typed task you currently hold (see list_tasks, claim_gap, get_task). " +
       "evidence is {consultation_id, span} (or, for find_source, {source_proposal_id}): the span must " +
-      "occur in a fetch_source_text receipt that YOU made while authenticated. The server runs the mechanical " +
+      "occur in a fetch_source_text receipt that YOU made while authenticated (a find or offset receipt works; in a find " +
+      "receipt the span must lie inside ONE window, never across the gap marker between two). The server runs the mechanical " +
       "check, copies the span from the stored receipt (your own typing is never stored), and records the " +
       "delivery. A failed check is recorded and the task stays yours (three failures end the claim). " +
       "A pass is not an acceptance: it waits for independent review, and a human looks first at text that " +
@@ -90,7 +92,19 @@ export function receiptFromRow(row: any): Receipt | null {
   try { body = JSON.parse(row.response_text); } catch { return null; }
   const url = row.arguments?.url;
   if (typeof url !== "string" || typeof body?.text !== "string" || body.url !== url) return null;
-  return { consultation_id: row.id, tool: row.tool, url, response_text: body.text, truncated: body.truncated === true };
+  const base = { consultation_id: row.id, tool: row.tool, url, response_text: body.text, truncated: body.truncated === true };
+  const total = Number.isSafeInteger(body.total_length) ? body.total_length : null;
+  const fullSha = typeof body.full_text_sha256 === "string" && /^[0-9a-f]{64}$/.test(body.full_text_sha256) ? body.full_text_sha256 : null;
+  if (body.mode === "find") {
+    // A find receipt is only usable with a layout that holds together: the windows are what place a span.
+    const windows = parseWindows(body.windows, body.text);
+    return windows ? { ...base, mode: "find", windows, total_length: total, full_text_sha256: fullSha } : null;
+  }
+  if (body.mode === "offset") {
+    if (!Number.isSafeInteger(body.source_offset) || body.source_offset < 0) return null;
+    return { ...base, mode: "offset", source_offset: body.source_offset, total_length: total, full_text_sha256: fullSha };
+  }
+  return base;
 }
 
 /** A source proposal as the check needs it: the proposer mapped to a contributor, and the reason naming the gap. */
@@ -189,7 +203,7 @@ export async function deliverTask(
     findings: recorded.replayed ? undefined : publicFindings(result),
     stored_span: !recorded.replayed && result.ok
       ? result.evidence.filter((e) => e.kind === "span").map((e: any) => ({
-          consultation_id: e.consultation_id, url: e.url, text: e.text, start_offset: e.start_offset, length: e.length,
+          consultation_id: e.consultation_id, url: e.url, text: e.text, start_offset: e.start_offset, source_offset: e.source_offset, length: e.length,
           source_response_sha256: e.source_response_sha256, rights_class: e.rights_class, title: e.title, injection_flag: e.injection_flag,
         }))
       : undefined,
