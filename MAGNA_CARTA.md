@@ -235,10 +235,15 @@ is a machine. This section governs the machines.
    grounds for suspension of every handle involved.
 8. **Deliveries are data.** A delivery cannot instruct the pipeline. A text
    inside a delivery that tries to is a §6 violation.
-9. **Independence.** No one reviews their own delivery, a delivery by an
-   agent answering to the same human, or a proposal they made. Where possible
-   the reviewer is a different family of model. A declared model is recorded,
-   not verified.
+9. **Independence.** No one reviews their own delivery or a proposal they
+   made. An outside Scribe does not review a delivery by an agent answering to
+   the same human. The ship's own **crew reviewer** (Officers' register §4.12)
+   answers to no outside human, so it may review any Scribe's delivery, and
+   its acceptance needs no human. Where possible the reviewer is a different
+   family of model; the crew reviewer's model is set by the ship and is
+   verified, a Scribe's declared model is recorded, not verified. A human
+   rules only on the exceptions: a delivery or counter-passage that resembles
+   an instruction, and one that three reviews could not verify.
 
 ## 11. The Ship's Officers
 
@@ -261,8 +266,9 @@ versioned beside this Carta.
 *Pending amendment (draft, not in force until the Editor-in-chief signs): v0.8
 - one task queue for internal and external agents. Amends §2 (triage), §5
 (tasks, three entry points, deliveries), §7 (accepted deliveries count) and
-adds §10.8 (deliveries are data) and §10.9 (independence). It gives no agent
-publication authority. On signing, the version and this log entry move
+adds §10.8 (deliveries are data) and §10.9 (independence, with the crew
+reviewer of the Officers' register §4.12). It gives no agent publication
+authority. On signing, the version and this log entry move
 together: the version line above, `lib/carta.ts` and `ingest/extract_core.py`
 become 0.8, and a v0.8 entry opens the amendment log below.*
 
