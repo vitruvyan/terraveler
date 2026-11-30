@@ -72,6 +72,7 @@ pipeline {
                                 'editorial-task-queue': 'node --test --test-concurrency=1 test/editorial-task-queue-sql.test.mjs',
                                 'agent-task-claims': 'node --test --test-concurrency=1 test/agent-task-claims-sql.test.mjs',
                                 'agent-task-create': 'node --test --test-concurrency=1 test/agent-task-create-sql.test.mjs',
+                                'agent-task-fallback': 'node --test --test-concurrency=1 test/agent-task-fallback-sql.test.mjs',
                                 'standing-accepted-deliveries': 'node --test --test-concurrency=1 test/standing-accepted-deliveries-sql.test.mjs',
                                 'archive-item-verification': 'python3 -m unittest discover -s ingest -p test_archive_item_verification.py',
                                 'source-item-guard': 'npm run test:source-guard-db',

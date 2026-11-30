@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { dataApi, dataRpc } from "@/lib/deskAuth";
 import { localAIConfig } from "@/lib/editorLocalAI";
 import { editorialModelKey } from "@/lib/editorialLimenRoutes";
+import { taskQueueFallbackEnabled } from "@/lib/agentCapabilities";
 import { parseEditorialPlanRequest, type EditorialPlan } from "@/lib/editorialPlans";
 type Read = typeof dataApi;
 type Rpc = typeof dataRpc;
@@ -13,7 +14,7 @@ const object = (v: unknown): v is Record<string, any> => !!v && typeof v==="obje
 export type PreparationRequest = { topic_id: number; expected_version: number; request_id: string; wikipedia_url: string | null };
 type Agent = { id: number; agent_key: string; version: number; role: "coordinator" | "reviewer"; model: string; instructions: string };
 export type PlanReview = { verdict: "adequate-for-next-stage" | "changes-requested" | "blocked"; issues: string[] };
-export type PreparationStage = "preflight" | "history" | "topic" | "version" | "previous-review" | "agents" | "orientation-discovery" | "orientation-read" | "receipt" | "planner" | "plan-validation" | "reviewer" | "review-validation" | "persist";
+export type PreparationStage = "preflight" | "history" | "topic" | "version" | "previous-review" | "fallback-tasks" | "agents" | "orientation-discovery" | "orientation-read" | "receipt" | "planner" | "plan-validation" | "reviewer" | "review-validation" | "persist";
 export type PreparationEvent = {
   event: "editorial-preparation"; correlation_id: string; request_id: string; topic_id: number;
   stage: PreparationStage; status: "started" | "completed" | "failed" | "model-response";
@@ -271,6 +272,13 @@ export async function prepareEditorialPlan(input:PreparationRequest,ports:Ports=
       try{review=parsePlanReview(row.review);}catch{throw new PreparationError("preparation-unavailable");}
       return {version:plan.version,plan:plan.plan,review};
     });
+    // Typed tasks nobody delivered in time come back here (docs/AGENT_TASK_QUEUE.md §4). Read-only:
+    // plan dispatch remains the only route into editorial_tasks. Flag off: no read, identical context.
+    const fallbackTasks=taskQueueFallbackEnabled(env)?await step("fallback-tasks",async()=>{
+      const rows=await read("GET",`editorial_gaps?topic_id=eq.${input.topic_id}&queue_state=eq.fallback&task_type=not.is.null&select=id,task_type,title,contract&order=id&limit=50`);
+      if(!Array.isArray(rows))throw new PreparationError("preparation-unavailable");
+      return rows.filter(r=>object(r)&&positive(r.id)).map(r=>({task_id:r.id,task_type:r.task_type,title:r.title,contract:r.contract}));
+    }):[];
     const {planner,reviewer}=await step("agents",async()=>{
       const agents=await read("GET","editorial_agents_current?role=in.(coordinator,reviewer)&enabled=eq.true&select=id,agent_key,version,role,model,instructions,enabled&order=agent_key&limit=101");
       const planner=chooseAgent(agents,"coordinator",env.EDITORIAL_PLANNER_AGENT_KEY), reviewer=chooseAgent(agents,"reviewer",env.EDITORIAL_PLAN_REVIEWER_AGENT_KEY);
@@ -303,6 +311,7 @@ export async function prepareEditorialPlan(input:PreparationRequest,ports:Ports=
     });
     const id=response.consultation.id;
     const context={topic:{id:input.topic_id,title:topic.title,objective:topic.objective},orientation,
+      ...(fallbackTasks.length?{fallback_tasks:fallbackTasks}:{}),
       ...(previous?{previous_plan_version:previous.version,previous_plan:previous.plan,previous_review:previous.review}:{})};
     const output=await step("planner",()=>generate(planner,"plan",context));
     const parsed=await step("plan-validation",async()=>{
