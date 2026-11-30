@@ -43,7 +43,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHA = /^[0-9a-f]{64}$/i;
 const REF_ID = /^[A-Za-z0-9_.:-]{1,80}$/;
 const MAX_PARAGRAPHS = 60, MAX_PARAGRAPH_CHARS = 4000, MAX_PLATES = 60, EXCERPT_CAP = 600, EXCERPT_JOIN_BELOW = 80;
-const GENERIC = new Set(["island", "islands", "isle", "isles", "bay", "baie", "cape", "port", "sea", "point", "pointe", "gulf", "strait", "coast", "river", "saint", "sainte", "mount"]);
+const GENERIC = new Set(["island", "islands", "isle", "isles", "bay", "baie", "cape", "port", "sea", "point", "pointe", "gulf", "strait", "straits", "coast", "sound", "sounds", "channel", "harbour", "harbor", "lake", "reef", "reefs", "cove", "head", "land", "road", "roads", "inlet", "archipelago", "river", "saint", "sainte", "mount"]);
 
 export const sha256Hex = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
 /** Sorted-key JSON with no whitespace: the same value always hashes the same. */
@@ -53,11 +53,23 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(walk(value));
 }
 
-const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ſ/g, "s").toLowerCase();
+/** Second reading for 18th-century OCR, where the long s prints as "f" ("Caftries", "ifland"):
+ * an "f" followed by a letter is read as "s". Long s never ends a word, so a final "f" stays.
+ * Used on the passage side only, as an alternative to the raw reading; place tokens are never folded. */
+const NOT_LONG_S = new Set(["found", "fail", "fame", "fell", "fold", "feat", "fun", "fit", "fits", "fine", "fight", "fault", "fall", "fair", "fast", "fort"]);
+// Ordinary prose words whose s-reading collides with a place word ("found" -> "sound", "fell" -> "sell"):
+// they are never given the long-s reading, so they cannot name a place by accident.
+const longSReading = (folded: string) => folded.replace(/[a-z]+/g, w => NOT_LONG_S.has(w) ? w : w.replace(/f(?=[a-z])/g, "s"));
 /** Words of four or more letters, accents folded, generic geography removed. */
 export function placeTokens(value: unknown): string[] {
   if (typeof value !== "string") return [];
-  return [...new Set(fold(value).split(/[^a-z]+/).filter(w => w.length >= 4 && !GENERIC.has(w)))];
+  const words = fold(value).split(/[^a-z]+/).filter(w => w.length >= 4);
+  const specific = words.filter(w => !GENERIC.has(w));
+  // A name made only of generics and short words ("Low's Harbour") keeps its
+  // generics rather than naming nothing at all — the behaviour before the
+  // generic list grew.
+  return [...new Set(specific.length ? specific : words)];
 }
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 
@@ -96,7 +108,8 @@ export function chooseExcerpt(body: string, wp: Pick<EditorialPreviewWaypoint, "
   let best = -1, bestScore = 0;
   spans.forEach((s, i) => {
     const sentence = body.slice(s.start, s.end);
-    const words = new Set(fold(sentence).split(/[^a-z]+/));
+    const raw = fold(sentence);
+    const words = new Set([...raw.split(/[^a-z]+/), ...longSReading(raw).split(/[^a-z]+/)]);
     let place = 0, named = false;
     for (const t of all) if (words.has(t)) { place += primary.has(t) ? 2 : 1; named ||= primary.has(t); }
     // Region words ("Russia", "Australia") in the modern name never make a sentence

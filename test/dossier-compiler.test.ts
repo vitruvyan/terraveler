@@ -284,3 +284,18 @@ test("text in quotation marks never reaches print: such paragraphs and stops are
   assert.ok(result.report.dropped.some((d: any) => d.kind === "paragraph" && /quotation/.test(d.reason)));
   assert.ok(result.report.dropped.some((d: any) => d.kind === "waypoint" && d.id === "seq 19" && /quotation/.test(d.reason)));
 });
+
+test("long s: OCR 'f' and 'ſ' read as s for matching only; the excerpt stays verbatim", async () => {
+  const { chooseExcerpt } = await import("../lib/dossierCompiler");
+  const castries = { place_historical: "Baie de Castries", place_modern: null, arrival_date: "1787-07" };
+  const body = "Arrival at Baie de Caftries, upon the Coaft of Tartary. Nothing else here.";
+  const ex = chooseExcerpt(body, castries)!;
+  assert.ok(ex && ex.includes("Caftries") && !ex.includes("Castries"), "excerpt keeps the f");
+  assert.ok(body.includes(ex), "excerpt is a verbatim slice");
+  assert.ok(chooseExcerpt("Anchored at Caſtries that night.", castries), "long s glyph matches");
+  const maouna = chooseExcerpt("We saw the ifland of Maouna at dawn.", { place_historical: "Maouna", place_modern: null, arrival_date: "1787-12" });
+  assert.equal(maouna, "We saw the ifland of Maouna at dawn.");
+  for (const name of ["Nootka Sound", "King George Sound"])
+    assert.equal(chooseExcerpt("We found the water good. The natives came aboard.", { place_historical: name, place_modern: null, arrival_date: "1787" }), null, name);
+  assert.equal(chooseExcerpt("Nothing about Castro here, only a safe harbour.", castries), null);
+});
