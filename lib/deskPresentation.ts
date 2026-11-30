@@ -9,6 +9,8 @@ export type DeskSubmission = {
   escalated: boolean;
   /** A suggestion's stage in today's numbering (lib/waypointRenumbering.ts). */
   stage_now?: import("./waypointRenumbering").StageNow | null;
+  /** Slice 19: the idea's triage verdict. Present only when the task queue is on. */
+  triage?: { outcome: "accepted" | "rejected" | "needs_sources"; reasons: [string, string, string][]; checks: Record<string, unknown>; triager: string; created_at: string | null } | null;
 };
 export const INTENT_TYPES = new Set(['idea', 'content-suggestion', 'feature-suggestion']);
 export function submissionTitle(s: Pick<DeskSubmission, 'id'|'payload'|'target_voyage'|'type'|'editorial_title'>): string {

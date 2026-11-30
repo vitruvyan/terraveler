@@ -6,6 +6,7 @@ import SiteFooter from "@/components/SiteFooter";
 import { getVoyageBundle, getVoyageLocalWaypoints, getVoyageProvenance, knownVoyages } from "@/lib/data";
 import { voyagePath, voyageLogPath } from "@/lib/voyages";
 import type { SpaceWaypoint, Waypoint } from "@/lib/types";
+import { contributorCredits } from "@/lib/attributionCredits";
 
 /** Carta §3.5's provenance chain, made visible: who asked for this voyage,
  *  what drafted it and every waypoint-enrichment after it, in order — the
@@ -140,6 +141,16 @@ export default async function VoyageAttribution({
                 <div className="tv-attribution-waypoints">
                   {describeWaypoints(entry.waypoints ?? [], provenanceWps)}
                 </div>
+                {contributorCredits(entry.agents).length > 0 && (
+                  <dl className="tv-attribution-facts">
+                    {contributorCredits(entry.agents).map((c, j) => (
+                      <div key={`${c.role}-${c.agent_key}-${j}`}>
+                        <dt>{c.label}</dt>
+                        <dd>{c.agent_key}{c.model ? ` (${c.model})` : ""}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
               </li>
             ))}
           </ol>
