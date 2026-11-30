@@ -20,7 +20,7 @@ test("fetch_source_text on a missing page returns not_found and never records a 
     if (url.pathname.endsWith("/source_endpoints")) return Response.json([{ id: 1, institution_id: 1, host_pattern: "fr.wikisource.org", match_type: "exact", status: "active", trust_mode: "domain_trusted" }]);
     if (url.pathname.endsWith("/source_policy_decisions")) return Response.json([{ id: 1, endpoint_id: 1, decision_outcome: "approve", rights_class: "public_domain" }]);
     if (url.hostname === "fr.wikisource.org")
-      return Response.json(page === "missing" ? { error: { code: "missingtitle", info: "The page you specified doesn't exist." } }
+      return Response.json(page === "maxlag" ? { error: { code: "maxlag", info: "Waiting for a database server" } } : page === "missing" ? { error: { code: "missingtitle", info: "The page you specified doesn't exist." } }
         : { parse: { title: "T", text: { "*": "<p>Texte reel du chapitre.</p>" } } });
     if (url.pathname.endsWith("/rpc/editorial_record_mcp_consultation")) {
       writes++;
@@ -37,6 +37,14 @@ test("fetch_source_text on a missing page returns not_found and never records a 
     assert.equal(sc.found, false); assert.equal(sc.error, "not_found"); assert.equal(sc.consultation, null);
     assert.doesNotMatch(JSON.stringify(missing), /could not be recorded/);
     assert.equal(writes, 0, "recordMCPConsultation must not be called for a missing page");
+
+    // a transient API error on an existing page is an error, never not_found
+    page = "maxlag"; writes = 0;
+    const lagged = await (await POST(call("fetch_source_text", args))).json();
+    assert.equal(lagged.result.isError, true);
+    assert.doesNotMatch(JSON.stringify(lagged), /not_found|does not exist/);
+    assert.match(JSON.stringify(lagged), /maxlag/);
+    assert.equal(writes, 0);
 
     // a real page still records
     page = "present";

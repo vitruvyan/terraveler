@@ -3092,7 +3092,7 @@ export async function POST(req: Request) {
       // way to notice the contract underneath it had been replaced — and a
       // stale snapshot is exactly how an external Scribe spent a test session
       // calling tools that no longer existed in that shape.
-      serverInfo: { name: "Terraveler — an atlas of geo-history", version: "0.7.0" },
+      serverInfo: { name: "Terraveler — an atlas of geo-history", version: "0.7.1" },
       // The count is read from ATLAS, not written out. It was hardcoded as
       // "sixteen" while the atlas held fourteen — an overstatement in the first
       // sentence every new arrival reads, on a site whose whole claim is that it
