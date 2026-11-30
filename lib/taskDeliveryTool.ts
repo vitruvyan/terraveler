@@ -78,7 +78,11 @@ export async function loadOwnReceipt(sb: Sb, claimantId: number, consultationId:
   if (!Array.isArray(owned) || owned.length !== 1) return null;
   const rows = await sb("GET",
     `editorial_mcp_consultations?id=eq.${consultationId}&tool=eq.fetch_source_text&select=id,tool,arguments,response_text,response_sha256`);
-  const row = Array.isArray(rows) ? rows[0] : null;
+  return receiptFromRow(Array.isArray(rows) ? rows[0] : null);
+}
+
+/** A stored fetch_source_text row as a Receipt, or null when it does not hold together. Pure. */
+export function receiptFromRow(row: any): Receipt | null {
   if (!row || typeof row.response_text !== "string") return null;
   // The stored snapshot must still hash to its recorded digest before any of it is trusted.
   if (createHash("sha256").update(row.response_text, "utf8").digest("hex") !== String(row.response_sha256 ?? "").toLowerCase()) return null;
