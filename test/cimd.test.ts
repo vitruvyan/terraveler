@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { isPublicIp, validateCimdClientId } from "../lib/cimd";
+import { isPublicIp, pinnedLookup, validateCimdClientId } from "../lib/cimd";
+import http from "node:http";
 
 const read = (p: string) => readFile(new URL(p, import.meta.url), "utf8");
 
@@ -32,7 +33,7 @@ test("CIMD fetch is pinned and bounded rather than a generic server-side fetch",
   const cimd = await read("../lib/cimd.ts");
   assert.match(cimd, /lookup\(url\.hostname, \{ all: true, verbatim: true \}\)/);
   assert.match(cimd, /records\.some\(\(r\) => !isPublicIp\(r\.address\)\)/);
-  assert.match(cimd, /lookup: .*pinned\.address/s);
+  assert.match(cimd, /lookup: pinnedLookup\(pinned\)/);
   assert.match(cimd, /CIMD redirects are not followed/);
   assert.match(cimd, /MAX_BYTES = 64 \* 1024/);
   assert.match(cimd, /TIMEOUT_MS = 3000/);
@@ -48,4 +49,29 @@ test("authorization metadata prefers CIMD while DCR remains as fallback", async 
   const approve = await read("../app/api/oauth/approve/route.ts");
   assert.match(page, /resolveOAuthClient\(client_id\)/);
   assert.match(approve, /resolveOAuthClient\(String\(client_id\)\)/);
+});
+
+test("the pinned lookup answers both the single and the all:true (happy-eyeballs) form", () => {
+  const lk = pinnedLookup({ address: "160.79.104.10", family: 4 });
+  lk("x", { all: true }, (err: unknown, addrs: unknown) => {
+    assert.equal(err, null);
+    assert.deepEqual(addrs, [{ address: "160.79.104.10", family: 4 }]);
+  });
+  lk("x", {}, (err: unknown, addr: unknown, fam: unknown) => {
+    assert.equal(err, null); assert.equal(addr, "160.79.104.10"); assert.equal(fam, 4);
+  });
+});
+
+test("a real Node socket connects through the pinned lookup (no 'Invalid IP address')", async () => {
+  const server = http.createServer((_q, r) => { r.setHeader("content-type", "application/json"); r.end("{}"); });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", () => ok()));
+  const port = (server.address() as { port: number }).port;
+  try {
+    const status = await new Promise<number>((ok, ko) => {
+      const req = http.request({ host: "pinned.invalid", port, path: "/", lookup: pinnedLookup({ address: "127.0.0.1", family: 4 }) as never },
+        (res) => { res.resume(); ok(res.statusCode ?? 0); });
+      req.on("error", ko); req.end();
+    });
+    assert.equal(status, 200);
+  } finally { server.close(); }
 });
