@@ -349,3 +349,23 @@ test("a review whose verdict contradicts its issues is sent back once with the r
  await assert.rejects(prepareEditorialPlan(request,{...ports2,env:{...ports2.env,...env},fetcher:again}),(e:any)=>e.code==="plan-review-invalid");
  assert.equal(n,3);
 });
+
+test("fallback tasks reach the next plan context only behind TASK_QUEUE_FALLBACK_ENABLED",async()=>{
+ const {prepareEditorialPlan}=await mod;
+ const task={id:7,task_type:"find_source",title:"Find a source naming Maouna",contract:{place_historical:"Maouna"}};
+ const run=async(env:Record<string,string>)=>{
+  const f=fixture();const reads:string[]=[];let seen:any=null;
+  const read=async(m:string,path:string)=>{reads.push(path);return path.startsWith("editorial_gaps?")?[task]:(f.ports.read as any)(m,path);};
+  const generate=async(a:any,stage:string,material:any)=>{if(stage==="plan")seen=material;return (f.ports.generate as any)(a,stage,material);};
+  await prepareEditorialPlan(request,{...f.ports,env:{...f.ports.env,...env},read:read as any,generate:generate as any});
+  return {reads,seen,calls:f.calls};
+ };
+ const off=await run({});
+ assert.equal(off.reads.some(p=>p.startsWith("editorial_gaps?")),false);assert.equal("fallback_tasks" in off.seen,false);
+ const halfOn=await run({TASK_QUEUE_FALLBACK_ENABLED:"1"});
+ assert.equal(halfOn.reads.some(p=>p.startsWith("editorial_gaps?")),false);
+ const on=await run({TASK_QUEUE_ENABLED:"1",TASK_QUEUE_FALLBACK_ENABLED:"1"});
+ assert.ok(on.reads.some(p=>p.startsWith("editorial_gaps?topic_id=eq.1&queue_state=eq.fallback&task_type=not.is.null")));
+ assert.deepEqual(on.seen.fallback_tasks,[{task_id:7,task_type:"find_source",title:task.title,contract:task.contract}]);
+ assert.deepEqual(on.calls,off.calls);
+});

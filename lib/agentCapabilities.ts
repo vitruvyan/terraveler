@@ -114,6 +114,13 @@ export const TASK_DELIVERY_FAILURE_CAP = 3;
 export const taskQueueCompilerLoop = (env: Record<string, string | undefined> = process.env): boolean =>
   (env.TASK_QUEUE_COMPILER_LOOP ?? "").trim() === "1";
 
+/**
+ * Fallback (docs/AGENT_TASK_QUEUE.md §4, Slice 15): plan preparation reads the topic's fallback
+ * tasks as inputs to the next plan version. Needs Slice 5 and TASK_QUEUE_ENABLED. Off unless set.
+ */
+export const taskQueueFallbackEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
+  taskQueueEnabled(env) && (env.TASK_QUEUE_FALLBACK_ENABLED ?? "").trim() === "1";
+
 /** PostgREST filter for the app-side stale-claim reaper (reapStaleClaims). */
 export function staleClaimFilter(cutoffIso: string, queueEnabled: boolean): string {
   return `status=eq.claimed&or=(claimed_at.lt.${cutoffIso},claimed_at.is.null)` +

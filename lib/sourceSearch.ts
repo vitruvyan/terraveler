@@ -74,6 +74,9 @@ async function getJson(url: string, retentionRequired = false): Promise<any> {
 
 const MAX_REDIRECTS = 5;
 
+/** A per-URL retention decision; every hop of a redirect chain is put to it. */
+export type RetentionCheck = (url: string) => Promise<boolean>;
+
 function isArchiveFamily(host: string): boolean {
   return host === "archive.org" || host.endsWith(".archive.org");
 }
@@ -107,10 +110,11 @@ export function redirectStaysGoverned(asked: string, answered: string): boolean 
  * GET a governed source's text, following redirects by hand so every hop is
  * re-checked. `fetchImpl` is a seam for tests.
  */
-export async function getGovernedText(startUrl: string, fetchImpl: typeof fetch = fetch, retentionRequired = false): Promise<string> {
+export async function getGovernedText(startUrl: string, fetchImpl: typeof fetch = fetch, retentionRequired: boolean | RetentionCheck = false): Promise<string> {
   let url = startUrl;
+  const mayRetain = typeof retentionRequired === "function" ? retentionRequired : sourceTextRetentionAllowed;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    if (retentionRequired && !await sourceTextRetentionAllowed(url))
+    if (retentionRequired && !await mayRetain(url))
       throw new Error("Source redirect or endpoint is not authorized for raw-text retention.");
     const r = await fetchImpl(url, {
       headers: { "User-Agent": UA },
@@ -311,6 +315,85 @@ export async function sourceRegistryEntry(url: string): Promise<{
     decision_id: row ? (row.decision_id ?? null) : (decision?.id ?? null),
     title: null,
   };
+}
+
+// ------------------------------------------------------------------ per-item retention (Slice 3b)
+// archive.org is `item_verified`: the host proves nothing, each item must. A
+// receipt of one item's OCR text is allowed only when source_item_verifications
+// holds a standing clearance for THAT identifier. It never changes what the
+// host is trusted for, and nothing here runs unless ITEM_RECEIPTS_ENABLED=1.
+export type ItemRpc = (name: string, args: Record<string, unknown>) => Promise<any>;
+const ARCHIVE_ID = "[A-Za-z0-9][A-Za-z0-9._-]{0,199}";
+const ARCHIVE_APEX_RE = new RegExp(`^/(details|download|stream)/(${ARCHIVE_ID})(?:/(.*))?$`);
+const ARCHIVE_CDN_RE = new RegExp(`^/(?:\\d{1,4}/items|download)/(${ARCHIVE_ID})/(.*)$`);
+
+export interface ArchiveTextRef {
+  /** The item the URL names. */
+  identifier: string;
+  /** The one text file of that item whose bytes a receipt may hold. */
+  text_url: string;
+}
+
+/**
+ * The item and OCR text file an archive.org URL names, or null when it names
+ * neither. `/details/<id>` (the page `search_sources` cites) maps to
+ * `/download/<id>/<id>_djvu.txt`; download/stream URLs must already BE that
+ * file. On archive.org's per-item CDN nodes (where a download redirects:
+ * `/<n>/items/<id>/<id>_djvu.txt`) only that file qualifies. Query strings,
+ * fragments, credentials, ports and plain http never do. The apex form agrees
+ * with public.source_item_identifier (test/fixtures/archive-identifier-cases.json).
+ */
+export function archiveTextRef(rawUrl: string): ArchiveTextRef | null {
+  let u: URL;
+  try { u = new URL(rawUrl); } catch { return null; }
+  if (u.protocol !== "https:" || u.username || u.password || u.port || u.search || u.hash) return null;
+  const host = u.hostname.toLowerCase();
+  if (host === "archive.org" || host === "www.archive.org") {
+    const m = ARCHIVE_APEX_RE.exec(u.pathname);
+    if (!m) return null;
+    const id = m[2];
+    if (m[1] === "details") {
+      if (m[3] && !/^page(?:\/.*)?$/.test(m[3])) return null;
+    } else if (m[3] !== `${id}_djvu.txt`) return null;
+    return { identifier: id, text_url: `https://archive.org/download/${id}/${id}_djvu.txt` };
+  }
+  if (host.endsWith(".archive.org")) {
+    const m = ARCHIVE_CDN_RE.exec(u.pathname);
+    if (!m || m[2] !== `${m[1]}_djvu.txt`) return null;
+    return { identifier: m[1], text_url: u.toString() };
+  }
+  return null;
+}
+
+/** The standing clearance for the item, or null. Fails closed on every doubt. */
+async function itemClearance(identifier: string, rpc: ItemRpc) {
+  let row: any;
+  try { row = await rpc("source_item_verification_for", { p_strategy: "archive_org_metadata", p_identifier: identifier }); }
+  catch { return null; }
+  if (Array.isArray(row)) row = row.length === 1 ? row[0] : null;
+  if (!row || typeof row !== "object") return null;
+  if (row.verification_strategy !== "archive_org_metadata" || row.item_identifier !== identifier) return null;
+  // Only a public-domain or Creative Commons verdict retains; a hold or a
+  // refusal never does, even if the function were to hand one back.
+  if (!["public_domain", "creative_commons"].includes(row.verdict) || !row.rights_basis) return null;
+  return row;
+}
+
+/**
+ * Whether raw text at `url` may be retained because item `identifier` is
+ * cleared. Every hop of a fetch is put to this: the URL must be that item's own
+ * OCR text (a redirect to another item, or to anything else, is refused), the
+ * archive.org endpoint must still be active as `item_verified`, and the
+ * verification must stand NOW. Nothing is cached, so a revocation takes effect
+ * at the next hop and again when the receipt is recorded.
+ */
+export async function itemRetentionAllowed(url: string, identifier: string, rpc: ItemRpc): Promise<boolean> {
+  const ref = archiveTextRef(url);
+  if (!ref || ref.identifier !== identifier) return false;
+  await ensureRegistry();
+  const resolved = resolveTrust("https://archive.org/", currentEndpoints());
+  if (!resolved || resolved.endpoint.trust_mode !== "item_verified") return false;
+  return (await itemClearance(identifier, rpc)) !== null;
 }
 
 /** Test seam: drop any cached view so the next ensureRegistry() reloads. */
@@ -780,7 +863,7 @@ async function fetchMediawikiExtract(host: string, title: string, retentionRequi
  *  markers to strip. Licence is NOT established here; per-item PD
  *  verification (`whitelist.verify_archive_item`) stays the Curator's job at
  *  review time — this tool only fetches the text to read. */
-async function fetchArchiveText(url: string, retentionRequired = false): Promise<string> {
+async function fetchArchiveText(url: string, retentionRequired: boolean | RetentionCheck = false): Promise<string> {
   return (await getGovernedText(url, fetch, retentionRequired)).trim();
 }
 
@@ -849,6 +932,8 @@ export interface FetchedText {
   text: string;
   truncated: boolean;
   total_length: number;
+  /** Set only when an item clearance mapped the asked URL to its OCR text file: the URL actually read. */
+  fetched_url?: string;
 }
 
 // Chosen so a genuine excerpt (a chapter, a log entry, an OCR page range) is
@@ -874,7 +959,10 @@ export function isMissingPageText(fetched: FetchedText): boolean {
  * exists in Python; the same fix is preserved here, not re-broken in the
  * port).
  */
-export async function fetchSourceText(rawUrl: string, kind: string, lang?: string, retentionRequired = false): Promise<FetchedText> {
+export async function fetchSourceText(
+  rawUrl: string, kind: string, lang?: string, retentionRequired = false,
+  itemReceipts = false, itemRpc?: ItemRpc,
+): Promise<FetchedText> {
   let url: URL;
   try {
     url = new URL(rawUrl);
@@ -896,7 +984,21 @@ export async function fetchSourceText(rawUrl: string, kind: string, lang?: strin
       `fetch_source_text: ${JSON.stringify(url.host)} is not an active Terraveler source endpoint — refusing to fetch.`,
     );
 
-  if (retentionRequired && !await sourceTextRetentionAllowed(rawUrl))
+  // Slice 3b: an archive.org item with a standing clearance may be retained as
+  // that ONE item. Off by default; with it off this is exactly the check it replaced.
+  let retention: boolean | RetentionCheck = retentionRequired;
+  let readUrl = rawUrl;
+  let mapped = false;
+  if (retentionRequired && itemReceipts && kind === "archive") {
+    const ref = archiveTextRef(rawUrl);
+    if (ref) {
+      const rpc = itemRpc ?? (await import("@/lib/deskAuth")).dataRpc;
+      const check: RetentionCheck = async (u) => await sourceTextRetentionAllowed(u) || await itemRetentionAllowed(u, ref.identifier, rpc);
+      retention = check;
+      if (ref.text_url !== rawUrl && await check(ref.text_url)) { readUrl = ref.text_url; mapped = true; }
+    }
+  }
+  if (retentionRequired && !await (typeof retention === "function" ? retention(readUrl) : sourceTextRetentionAllowed(readUrl)))
     throw new Error("This source requires per-item verification or link-only handling before raw-text receipt storage.");
   const host = url.hostname.toLowerCase();
   let text: string;
@@ -933,7 +1035,7 @@ export async function fetchSourceText(rawUrl: string, kind: string, lang?: strin
     case "archive":
       if (host !== "archive.org" && host !== "www.archive.org")
         throw new Error(`fetch_source_text: kind="archive" but ${JSON.stringify(host)} is not an archive.org host.`);
-      text = await fetchArchiveText(rawUrl, retentionRequired);
+      text = await fetchArchiveText(readUrl, retention);
       break;
     default:
       throw new Error(`fetch_source_text: no fetcher registered for kind=${JSON.stringify(kind)} (known kinds: gutenberg, wikipedia, wikisource, archive, pares).`);
@@ -941,6 +1043,6 @@ export async function fetchSourceText(rawUrl: string, kind: string, lang?: strin
 
   const totalLength = text.length;
   if (totalLength > MAX_FETCHED_TEXT_CHARS)
-    return { text: text.slice(0, MAX_FETCHED_TEXT_CHARS), truncated: true, total_length: totalLength };
-  return { text, truncated: false, total_length: totalLength };
+    return { text: text.slice(0, MAX_FETCHED_TEXT_CHARS), truncated: true, total_length: totalLength, ...(mapped ? { fetched_url: readUrl } : {}) };
+  return { text, truncated: false, total_length: totalLength, ...(mapped ? { fetched_url: readUrl } : {}) };
 }
