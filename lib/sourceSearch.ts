@@ -1,5 +1,6 @@
 import { POSTGREST_SERVICE_KEY, POSTGREST_URL } from "@/lib/backendConfig";
 import { getWithExtraCa } from "@/lib/tlsFetch";
+import { MAX_FULL_TEXT_CHARS } from "@/lib/sourceTextWindows";
 import PARES_SHAPE from "@/vocab/pares.json";
 import {
   effectiveEndpoints, resolveTrust, SEED_ENDPOINTS, SEED_DECISIONS,
@@ -1064,7 +1065,7 @@ export function isMissingPageText(fetched: FetchedText): boolean {
  */
 export async function fetchSourceText(
   rawUrl: string, kind: string, lang?: string, retentionRequired = false,
-  itemReceipts = false, itemRpc?: ItemRpc,
+  itemReceipts = false, itemRpc?: ItemRpc, opts: { full?: boolean } = {},
 ): Promise<FetchedText> {
   let url: URL;
   try {
@@ -1145,6 +1146,13 @@ export async function fetchSourceText(
   }
 
   const totalLength = text.length;
+  // `find` / `offset` read from the FULL text (lib/sourceTextWindows.ts), up to a sane bound. Past it the read
+  // is refused: a text silently cut here would make "total_length" and its sha256 describe something else.
+  if (opts.full) {
+    if (totalLength > MAX_FULL_TEXT_CHARS)
+      throw new Error(`fetch_source_text: this text is ${totalLength} characters, beyond the ${MAX_FULL_TEXT_CHARS} that find/offset will search.`);
+    return { text, truncated: false, total_length: totalLength, ...(mapped ? { fetched_url: readUrl } : {}) };
+  }
   if (totalLength > MAX_FETCHED_TEXT_CHARS)
     return { text: text.slice(0, MAX_FETCHED_TEXT_CHARS), truncated: true, total_length: totalLength, ...(mapped ? { fetched_url: readUrl } : {}) };
   return { text, truncated: false, total_length: totalLength, ...(mapped ? { fetched_url: readUrl } : {}) };

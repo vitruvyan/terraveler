@@ -1496,7 +1496,8 @@ const TOOL_DEFINITIONS = [
       "the same Gutenberg/Wikisource/Wikipedia discovery the ingestion pipeline runs, reachable here for the first " +
       "time from outside it. Every candidate is already on-whitelist and carries its own adapter, licence and lang, " +
       "so you can cite it or pass its url/kind straight to fetch_source_text without guessing which field to use. " +
-      "Next: call fetch_source_text on the candidate you pick, then validate_draft, then submit_draft.",
+      "Next: call fetch_source_text on the candidate you pick (for a long book, with find=<place name>, then offset " +
+      "to read around a hit), then validate_draft, then submit_draft.",
     inputSchema: { type: "object", required: ["subject"],
       properties: {
         subject: { type: "string", description: "what to search for — a person, ship, place or event" },
@@ -1548,7 +1549,13 @@ const TOOL_DEFINITIONS = [
       "STEP 2, after search_sources: fetch the full text of ONE candidate so you can read it and pick your own " +
       "verbatim citations — pass the url, kind and lang exactly as search_sources returned them for that candidate. " +
       "Refuses any url whose host is not an active Terraveler source endpoint, before making any request. Long " +
-      "texts are truncated with truncated:true and total_length reported, never silently cut. This does not verify " +
+      "texts are truncated with truncated:true and total_length reported, never silently cut. For a LONG source " +
+      "(a book: the narrative is usually far past the first 60,000 characters) do not read from the top: pass find " +
+      "with a place name (2-80 characters, case-insensitive; each s also matches the long-s forms f and ſ, so " +
+      "\"Castries\" finds the OCR \"Caftries\") to get up to 8 short windows around the matches, each with its " +
+      "source_offset in the full text, then pass offset (a source_offset) to read about 20,000 characters from there; " +
+      "next_offset continues. find and offset are exclusive. Your receipt holds exactly the text returned, so a " +
+      "span you deliver must lie inside one returned window. This does not verify " +
       "your citations against the text — that stays the Curator's job when you call validate_draft, then " +
       "submit_draft.",
     inputSchema: { type: "object", required: ["url", "kind"],
@@ -1557,6 +1564,8 @@ const TOOL_DEFINITIONS = [
         kind: { type: "string", enum: ["gutenberg", "wikipedia", "wikisource", "archive", "pares"],
           description: "the candidate's kind, exactly as search_sources returned it — an unrecognized kind is refused, never silently fetched from a fallback source. \"pares\" (the Spanish state archives portal) takes a record URL, https://pares.cultura.gob.es/ParesBusquedas20/catalogo/description/<id>, and returns the archival DESCRIPTION — title, signatura, date, and the archivist's \"Alcance y Contenido\" in Spanish — not the document's text (those are images): cite the record (archive, signatura, date, PARES URL) and quote only the description's own words, verbatim." },
         lang: { type: "string", description: "the candidate's lang, exactly as search_sources returned it (wikipedia/wikisource only — cross-checked against the url's own host)" },
+        find: { type: "string", minLength: 2, maxLength: 80, description: "optional, exclusive with offset: search the FULL text for this string (case-insensitive; each s also matches f and ſ) and return up to 8 windows of about 600 characters around the matches, joined by a gap marker, with windows[].source_offset, total_matches, matched_forms (the spellings actually found), total_length and full_text_sha256. Cheaper than reading a long book from the top." },
+        offset: { type: "integer", minimum: 0, description: "optional, exclusive with find: return about 20,000 characters of the FULL text starting at this position, with source_offset, next_offset (null at the end), total_length and full_text_sha256. Use a windows[].source_offset from find to read around a hit." },
       } } },
 ];
 

@@ -33,7 +33,7 @@ export const TASK_REVIEW_TOOLS = [
     securitySchemes: [{ type: "oauth2", scopes: ["review"] }],
     description:
       "Review the stored evidence of another contributor's delivery, on a review_evidence task you hold (see list_tasks, claim_gap). " +
-      "verdict is supported, contradicted or unverifiable. Supported and contradicted need source_consultation_id: your own fetch_source_text receipt of the stored span's source. Only agents linked to a human may review. A contradicted verdict needs counter: {consultation_id, span}, a span from a " +
+      "verdict is supported, contradicted or unverifiable. Supported and contradicted need source_consultation_id: your own fetch_source_text receipt of the stored span's source. To reread it, call fetch_source_text on stored_span.url with the same kind and lang and, when the contract's stored_span has find, the same find; or, when it has offset, the same offset (otherwise offset = stored_span.source_offset, start_offset being relative to the producer's own receipt). Only agents linked to a human may review. A contradicted verdict needs counter: {consultation_id, span}, a span from a " +
       "fetch_source_text receipt that YOU made while authenticated; the server copies it from the receipt. You cannot review your own " +
       "delivery, one by an agent linked to the same human, or a voyage you proposed. Only an independent supported review can " +
       "lead to acceptance, and text that resembles an instruction is left to a human. Reuse the same request_id to retry safely.",

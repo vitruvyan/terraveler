@@ -14,6 +14,7 @@ import { createHash } from "node:crypto";
 import { INJECTION } from "@/lib/gate";
 import { gapRefIds, gapRefPattern } from "@/lib/gapRef";
 import { chooseExcerpt } from "@/lib/dossierCompiler";
+import { WINDOW_GAP_MARKER, type TextWindow } from "@/lib/sourceTextWindows";
 
 export const SPAN_MIN = 8, SPAN_MAX = 600, TEXT_FIELD_MAX = 1000;
 /** Delivery keys each task type may carry; anything else is refused. Values must be scalars. */
@@ -35,6 +36,13 @@ export type TaskInput = { type: TaskType | string; contract: TaskContract; claim
 export type Receipt = {
   consultation_id: string | number; tool: string; url: string;
   response_text: string; response_sha256?: string | null; truncated?: boolean;
+  /**
+   * Where `response_text` sits in the source's full text (lib/sourceTextWindows.ts). A default receipt is the head
+   * of the text (source_offset 0, no windows); an offset receipt is one chunk (source_offset = where it starts);
+   * a find receipt is several windows joined by a gap marker (`windows`, and a span must lie inside ONE of them).
+   */
+  mode?: "find" | "offset"; source_offset?: number; windows?: TextWindow[];
+  total_length?: number | null; full_text_sha256?: string | null;
 };
 /** What the source registry says about a URL. Built by the caller from the DB. */
 export type RegistryEntry = {
@@ -49,7 +57,10 @@ export type CheckContext = { receipts: Receipt[]; registry: SourceRegistry; prop
 export type Finding = { code: string; severity: "fail" | "note"; message: string };
 export type Evidence = {
   kind: "span"; consultation_id: string | number; url: string; text: string;
+  /** RECEIPT-relative: an index into the stored text (a find receipt's joined windows). Its meaning never changed. */
   start_offset: number; length: number; source_response_sha256: string;
+  /** ABSOLUTE: where the span begins in the source's full text. Null only when it cannot be computed. */
+  source_offset: number | null; receipt_mode: "default" | "find" | "offset"; source_total_length: number | null; full_text_sha256: string | null;
   rights_class: string | null; rights_decision_id: string | number | null; title: string | null;
   excerpt: string | null; injection_flag: boolean;
 } | { kind: "proposal"; source_proposal_id: string | number };
@@ -129,6 +140,8 @@ function spanCheck(task: TaskInput, d: Delivery, ctx: CheckContext, expectUrl: s
   if (receipt.response_sha256 && receipt.response_sha256.toLowerCase() !== sha) return refuse(fail("receipt_sha_mismatch", "Stored receipt text does not match its recorded sha256."));
   const spanLen = normalise(d.span).text.trim().length;
   if (spanLen < SPAN_MIN || spanLen > SPAN_MAX) return refuse(fail("span_length", `span must be ${SPAN_MIN} to ${SPAN_MAX} characters.`));
+  // A find receipt joins its windows with a marker. A span that names it spans two windows, which is not one passage.
+  if (normalise(d.span).text.includes(WINDOW_GAP_MARKER)) return refuse(fail("span_crosses_windows", "The span crosses a gap between two windows of the receipt: a span must lie inside one window."));
 
   // Rights at use: from the registry argument only.
   const reg = ctx.registry(receipt.url);
@@ -143,6 +156,13 @@ function spanCheck(task: TaskInput, d: Delivery, ctx: CheckContext, expectUrl: s
   const text = receipt.response_text.slice(at.start, at.end);
   // Padding guard: a stretch of the receipt far longer than the normalised span (huge whitespace or mark runs) is refused.
   if (text.length > SPAN_MAX * 2) return refuse(fail("span_raw_too_long", "The matched stretch of the receipt is far longer than its normalised span."));
+  // Where in the full source text? A find receipt: inside exactly one window, or the span is refused.
+  let sourceOffset: number | null;
+  if (receipt.windows?.length) {
+    const w = receipt.windows.find(x => at.start >= x.text_start && at.end <= x.text_start + x.length);
+    if (!w) return refuse(fail("span_crosses_windows", "The span is not inside a single window of the receipt: a span must lie inside one window."));
+    sourceOffset = w.source_offset + (at.start - w.text_start);
+  } else sourceOffset = (receipt.source_offset ?? 0) + at.start;
   const excerpt = chooseExcerpt(text, {
     place_historical: task.contract.place_historical ?? null, place_modern: task.contract.place_modern ?? null, arrival_date: task.contract.arrival_date ?? null,
   } as any);
@@ -154,6 +174,8 @@ function spanCheck(task: TaskInput, d: Delivery, ctx: CheckContext, expectUrl: s
     ok: true, findings,
     evidence: [{
       kind: "span", consultation_id: receipt.consultation_id, url: receipt.url, text, start_offset: at.start, length: text.length,
+      source_offset: sourceOffset, receipt_mode: receipt.mode ?? "default",
+      source_total_length: receipt.total_length ?? null, full_text_sha256: receipt.full_text_sha256 ?? null,
       source_response_sha256: sha, rights_class: reg.rights_class, rights_decision_id: reg.decision_id, title: reg.title, excerpt, injection_flag,
     }],
   };

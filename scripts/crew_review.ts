@@ -71,12 +71,12 @@ async function main() {
 
   const items = await runCrewReview({
     sb: dataApi, rpc: dataRpc, registry: sourceRegistryEntry, judge, carta: CARTA_VERSION, log: (l) => console.error(l),
-    fetchOwnReceipt: async ({ url, kind, lang, dryRun }) => {
-      const read = await readSourceText({ url, kind, lang }, {
+    fetchOwnReceipt: async ({ url, kind, lang, find, offset, dryRun }) => {
+      const read = await readSourceText({ url, kind, lang, find, offset }, {
         record: !dryRun,
         recordOwner: async (c) => { await dataRpc("editorial_record_consultation_owner", { p_consultation_id: c.id, p_contributor_id: reviewer.contributor_id }); },
       });
-      if (read.ok) return { consultation_id: read.consultation?.id ?? null, text: read.snapshot.text, url: read.snapshot.url };
+      if (read.ok) return { consultation_id: read.consultation?.id ?? null, text: read.snapshot.text, url: read.snapshot.url, windows: read.snapshot.windows };
       if ("missing" in read) return null;      // not_found: the delivery cannot be verified
       throw new Error(read.error);              // a bad request: logged by the runner as a failed fetch
     },

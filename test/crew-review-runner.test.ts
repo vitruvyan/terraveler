@@ -23,7 +23,7 @@ const contract = (over: Record<string, unknown> = {}) => ({
 const REVIEWER: CrewReviewer = { contributor_id: 70, handle: "terraveler-reviewer", rank: "navigator", model: "gpt-5.5", agent_account_id: 12 };
 const SUPPORTED = { route: "supported", verdict: { verdict: "supported", reason_code: "toc_entry_names_arrival", reason: "The table of contents names the arrival." } };
 
-function world(over: { open?: any[]; held?: any[]; text?: string; claim?: (n: number) => any; judge?: (r: any) => unknown; ownReceipt?: boolean; producerArgs?: any; recordError?: string; fetchedUrl?: string; fetch?: "throw" | "null"; refusal?: string } = {}) {
+function world(over: { open?: any[]; held?: any[]; text?: string; claim?: (n: number) => any; judge?: (r: any) => unknown; ownReceipt?: boolean; producerArgs?: any; recordError?: string; fetchedUrl?: string; windows?: any[]; fetch?: "throw" | "null"; refusal?: string } = {}) {
   const open = over.open ?? [{ id: 8, contract: contract() }], held = over.held ?? [];
   const rpcs: Array<{ name: string; args: any }> = [], judged: any[] = [], fetched: any[] = [], reads: string[] = [], logs: string[] = [];
   const snap = over.text === undefined ? SNAP : JSON.stringify({ url: URL_OK, kind: "archive_item", lang: "fr", text: over.text, truncated: false, total_length: over.text.length });
@@ -55,7 +55,7 @@ function world(over: { open?: any[]; held?: any[]; text?: string; claim?: (n: nu
       fetched.push(req);
       if (over.fetch === "throw") throw new Error("HTTP 503");
       if (over.fetch === "null") return null;
-      return { consultation_id: req.dryRun ? null : OWN, text: JSON.parse(snap).text, url: over.fetchedUrl ?? URL_OK };
+      return { consultation_id: req.dryRun ? null : OWN, text: JSON.parse(snap).text, url: over.fetchedUrl ?? URL_OK, ...(over.windows ? { windows: over.windows } : {}) };
     },
     judge: async (req) => { judged.push(req); return (over.judge ?? (() => SUPPORTED))(req); },
   };
@@ -291,4 +291,19 @@ test("wiring: the script reads the model only from the registry, gates on the fl
   assert.match(sh, /CREW_REVIEW_ENABLED/); assert.match(sh, /terraveler-data\.env/);
   assert.ok(DEFAULT_INTERNAL_HANDLES.includes("terraveler-reviewer"));
   assert.match(readFileSync(join(__dirname, "../package.json"), "utf8"), /"review:crew": "tsx scripts\/crew_review\.ts"/);
+});
+
+test("the producer's find argument is reused for the reviewer's own read, and context stays inside the span's window", async () => {
+  const w1 = "A".repeat(700) + SPAN + "B".repeat(700), w2 = "NEIGHBOUR-WINDOW " + "C".repeat(900);
+  const text = w1 + "\n\n\u27e6gap in source\u27e7\n\n" + w2;
+  const windows = [{ source_offset: 9000, text_start: 0, length: w1.length }, { source_offset: 50000, text_start: w1.length + "\n\n\u27e6gap in source\u27e7\n\n".length, length: w2.length }];
+  const w = world({ text, windows, producerArgs: { url: URL_OK, kind: "archive_item", lang: "fr", find: "Castries" } });
+  const [i] = await run(w);
+  assert.equal(i.action, "recorded");
+  assert.deepEqual(w.fetched, [{ url: URL_OK, kind: "archive_item", lang: "fr", find: "Castries", dryRun: false }]);
+  assert.ok(w.judged[0].context.includes(SPAN)); assert.ok(!w.judged[0].context.includes("NEIGHBOUR-WINDOW"));
+  // offset is reused the same way; with neither, nothing extra is asked for.
+  const o = world({ producerArgs: { url: URL_OK, kind: "archive_item", lang: "fr", offset: 4200 } });
+  await run(o);
+  assert.deepEqual(o.fetched, [{ url: URL_OK, kind: "archive_item", lang: "fr", offset: 4200, dryRun: false }]);
 });

@@ -107,6 +107,14 @@ test("contract is an allowlist of public task data", () => {
   });
   assert.equal(JSON.stringify(out).includes("INTERNAL"), false);
   assert.deepEqual(publicContract(null), {});
+  // review_evidence: the passage under review reaches the reviewer, allowlisted and flat.
+  const rv = publicContract({ target_delivery_id: 1, stored_span: {
+    url: "https://archive.org/x", text: "Arrival at Baie de Caftries", start_offset: 700, source_offset: 412000,
+    find: "Castries", receipt_mode: "find", source_response_sha256: "INTERNAL", nested: { a: "INTERNAL" } } });
+  assert.deepEqual(rv.stored_span, { url: "https://archive.org/x", text: "Arrival at Baie de Caftries",
+    start_offset: 700, source_offset: 412000, receipt_mode: "find", find: "Castries" });
+  assert.equal(JSON.stringify(rv).includes("INTERNAL"), false);
+  assert.equal(publicContract({ stored_span: "x" }).stored_span, undefined);
   assert.equal((publicContract({ event: "x".repeat(5000) }).event as string).length, 600);
 });
 

@@ -16,12 +16,16 @@
 import { CLAIM_TTL_DAYS, RANK_QUOTA } from "./agentCapabilities";
 import { checkDelivery, locateSpan, type RegistryEntry } from "./taskDelivery";
 import { normUrl, reviewDelivery } from "./taskReviewTool";
+import type { TextWindow } from "./sourceTextWindows";
 import { titleFromUrl, type Claimant, type RegistryLookup, type RpcFn, type Sb } from "./taskDeliveryTool";
 
 /** The model node's closed vocabulary (orchestration/motus/nodes/crew_review.py). */
 const ROUTES = new Set(["supported", "unverifiable", "contradicted"]);
 const CONTEXT_CHARS = 1500;
 const CONSULTATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The reviewer's own read. `windows` is set for a find read (lib/sourceTextWindows.ts): the text is then those windows, joined. */
+export type OwnReceipt = { consultation_id: string | null; text: string; url: string; windows?: TextWindow[] };
 
 export type CrewPorts = {
   sb: Sb;
@@ -32,7 +36,7 @@ export type CrewPorts = {
    * row, through the code path fetch_source_text uses. Owner rows need no claim. Null when the page does not
    * exist or is empty; a throw means the fetch failed. `url` is the URL actually fetched.
    */
-  fetchOwnReceipt: (req: { url: string; kind: string; lang: string | null; dryRun: boolean }) => Promise<{ consultation_id: string | null; text: string; url: string } | null>;
+  fetchOwnReceipt: (req: { url: string; kind: string; lang: string | null; find?: string; offset?: number; dryRun: boolean }) => Promise<OwnReceipt | null>;
   /** Runs the Motus graph for one review and returns its parsed JSON, or throws. */
   judge: (req: Record<string, unknown>) => Promise<unknown>;
   carta: string;
@@ -80,9 +84,12 @@ export async function reviewTasks(sb: Sb, who: CrewReviewer, limit: number, now:
 }
 
 /** About CONTEXT_CHARS of the receipt centred on the located span. Pure. */
-export function contextWindow(text: string, at: { start: number; end: number }, size = CONTEXT_CHARS): string {
+export function contextWindow(text: string, at: { start: number; end: number }, size = CONTEXT_CHARS, windows?: TextWindow[]): string {
   const pad = Math.max(0, Math.floor((size - (at.end - at.start)) / 2));
-  return text.slice(Math.max(0, at.start - pad), Math.min(text.length, at.end + pad));
+  // In a find receipt the neighbours in `text` are other, unrelated windows: context stays inside the span's own.
+  const w = windows?.find((x) => at.start >= x.text_start && at.end <= x.text_start + x.length);
+  const lo = w ? w.text_start : 0, hi = w ? w.text_start + w.length : text.length;
+  return text.slice(Math.max(lo, at.start - pad), Math.min(hi, at.end + pad));
 }
 
 export type NodeVerdict = { route: "supported" | "unverifiable" | "contradicted"; reason_code: string; counter_quote?: string };
@@ -146,11 +153,14 @@ export async function runCrewReview(
       const prod = typeof cid === "string" && CONSULTATION_ID.test(cid)
         ? await ports.sb("GET", `editorial_mcp_consultations?id=eq.${cid}&select=arguments`) : null;
       const pargs = Array.isArray(prod) ? prod[0]?.arguments : null;
-      let own: { consultation_id: string | null; text: string; url: string } | null = null;
+      let own: OwnReceipt | null = null;
       if (!pargs || typeof pargs.kind !== "string" || !pargs.kind.trim()) reasonCode = "producer_consultation_missing";
       else {
         const lang = typeof pargs.lang === "string" && pargs.lang ? pargs.lang : null;
-        try { own = await ports.fetchOwnReceipt({ url: stored.url, kind: pargs.kind, lang, dryRun: dry }); }
+        // The producer read a region with find or offset: read the same region, so the span is in the reviewer's receipt too.
+        const find = typeof pargs.find === "string" && pargs.find ? pargs.find : undefined;
+        const offset = Number.isSafeInteger(pargs.offset) && pargs.offset >= 0 ? pargs.offset : undefined;
+        try { own = await ports.fetchOwnReceipt({ url: stored.url, kind: pargs.kind, lang, ...(find !== undefined ? { find } : {}), ...(offset !== undefined && find === undefined ? { offset } : {}), dryRun: dry }); }
         catch (e: any) { log(`review task #${taskId}: source fetch failed: ${String(e?.message ?? e).slice(0, 120)}`); reasonCode = "source_fetch_failed"; }
         if (!own && !reasonCode) reasonCode = "source_not_found";
       }
@@ -174,7 +184,7 @@ export async function runCrewReview(
         const raw = await ports.judge({
           task_id: taskId, model: reviewer.model,
           contract: { voyage: c.voyage, place_historical: c.place_historical, place_modern: c.place_modern, arrival_date: c.arrival_date, language_hints: c.language_hints },
-          span: stored.text, context: contextWindow(own.text, at),
+          span: stored.text, context: contextWindow(own.text, at, CONTEXT_CHARS, own.windows),
         });
         const node = parseCrewNodeOutput(raw);
         if (nodeInfraFailure(raw)) {
@@ -195,7 +205,7 @@ export async function runCrewReview(
               const check = checkDelivery(
                 { type: "review_evidence", contract: { ...c, gap_id: taskId }, claimant_contributor_id: String(reviewer.contributor_id) },
                 { verdict: "contradicted", counter: { consultation_id: receiptId ?? "dry", span: quote } },
-                { receipts: [{ consultation_id: receiptId ?? "dry", tool: "fetch_source_text", url: own.url, response_text: own.text, truncated: false }], registry: () => entry });
+                { receipts: [{ consultation_id: receiptId ?? "dry", tool: "fetch_source_text", url: own.url, response_text: own.text, truncated: false, ...(own.windows ? { windows: own.windows } : {}) }], registry: () => entry });
               if (check.ok) counter = quote; else { verdict = "unverifiable"; reasonCode = "counter_span_rejected"; }
             }
           }

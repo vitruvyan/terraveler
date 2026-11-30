@@ -119,6 +119,9 @@ Enable one, verify, move on. Between steps, watch the Desk and the MCP route log
 9. `INTERNAL_AGENT_HANDLES`: only set it when a second internal contributor exists. The
    default already covers `terraveler-pipeline` and the crew reviewer `terraveler-reviewer`.
    If it is set explicitly on Vercel, the default no longer applies: add the reviewer to it.
+9b. `find` / `offset` for fetch_source_text (PR #189): apply `supabase/editorial_fetch_source_modes.sql`
+    BEFORE merging, deploy, then re-apply `supabase/agent_task_review.sql` and `supabase/agent_task_create.sql`.
+    `supabase/agent_proposal_effects.sql` keeps the old fixed guidance; read-time regeneration covers it.
 10. Crew reviewer (docs/AGENT_TASK_QUEUE.md section 5): re-apply `supabase/agent_task_review.sql`, run
     `ops/editorial/crew-reviewer-seed.sql`, set `CREW_REVIEW_ENABLED=1` on the VPS (plus
     `OPENAI_API_KEY`, `EDITORIAL_MCP_RECEIPTS_ENABLED=1`, `ITEM_RECEIPTS_ENABLED=1`, optional
