@@ -177,6 +177,21 @@ test('archive.org: approval alone waits; a verified item spawns the child with t
  } finally { await db.close(); }
 });
 
+test('archive.org: a rejection after the item was verified reopens the parent and never spawns (trigger and sweep)', async () => {
+ const db = await setup();
+ try {
+  await verif(db, 'verifiedbook');
+  const { gap, pid } = await awaiting(db, { url: 'https://archive.org/details/verifiedbook' });
+  await decide(db, pid, 'reject');
+  assert.equal((await parent(db, gap)).queue_state, 'open');
+  assert.equal((await children(db, gap)).length, 0);
+  const b = await awaiting(db, { url: 'https://archive.org/details/verifiedbook' });
+  await q(db, 'update source_proposals set status=$2 where id=$1', [b.pid, 'rejected']);
+  assert.deepEqual(await scalar(db, 'select editorial_source_wait_sweep($1)', [CARTA]), { spawned: 0, reopened: 1, waiting: 0 });
+  assert.equal((await children(db, b.gap)).length, 0);
+ } finally { await db.close(); }
+});
+
 test('archive.org: a human clearance of a held item spawns the child; a held verification alone does not', async () => {
  const db = await setup();
  try {
@@ -208,7 +223,7 @@ test('unrelated proposals and tasks are ignored; a failing trigger body never ab
   await decide(db, p2, 'approve');
   assert.equal((await parent(db, g2)).queue_state, 'awaiting_source_approval');
   // break the advance function: the decision still lands, an error row is audited
-  await db.exec('alter function editorial_source_wait_advance(bigint,text,text) rename to broken_advance');
+  await db.exec('alter function editorial_source_wait_advance(bigint,text,text,boolean) rename to broken_advance');
   const { pid } = await awaiting(db, { url: 'https://en.wikisource.org/wiki/J3' });
   await decide(db, pid, 'approve');
   assert.equal(await scalar(db, `select count(*)::int from source_policy_decisions where proposal_id is null and evidence_snapshot->>'proposal_id'=$1`, [String(pid)]), 1);

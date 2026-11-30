@@ -87,9 +87,13 @@ returns text language sql stable set search_path = pg_catalog, public, pg_temp a
 $$;
 revoke all on function public.editorial_source_wait_outcome(bigint) from public;
 
--- Advance one waiting parent. p_outcome is the ruling the caller just saw (null: derive it).
+-- Advance one waiting parent. The ruling is ALWAYS re-derived for the proposal this parent's delivery
+-- carries (p_outcome is only the caller's hint and is never trusted). A 'reject' wins over everything:
+-- it reopens the parent and never spawns, whatever verification rows exist.
+-- p_skip_locked: the trigger path must never wait on a lock inside a human's governance write.
 -- Returns {gap_id, action: ignored|waiting|spawned|reopened, child_id?}.
-create or replace function public.editorial_source_wait_advance(p_gap_id bigint, p_outcome text, p_carta text)
+drop function if exists public.editorial_source_wait_advance(bigint, text, text);
+create or replace function public.editorial_source_wait_advance(p_gap_id bigint, p_outcome text, p_carta text, p_skip_locked boolean default false)
 returns jsonb
 language plpgsql security definer
 set search_path = pg_catalog, public, pg_temp
@@ -99,7 +103,11 @@ declare
   ident text; text_url text; outcome text; spawn boolean := false; via text;
   child_id bigint; c jsonb; hist text; carta text := coalesce(nullif(p_carta, ''), 'source-wait');
 begin
-  select * into g from public.editorial_gaps where id = p_gap_id for update;
+  if p_skip_locked then
+    select * into g from public.editorial_gaps where id = p_gap_id for update skip locked;
+  else
+    select * into g from public.editorial_gaps where id = p_gap_id for update;
+  end if;
   if not found or g.task_type is distinct from 'find_source' or g.queue_state is distinct from 'awaiting_source_approval' then
     return jsonb_build_object('gap_id', p_gap_id, 'action', 'ignored');
   end if;
@@ -111,15 +119,17 @@ begin
     return jsonb_build_object('gap_id', g.id, 'action', 'ignored');
   end if;
 
-  outcome := coalesce(p_outcome, public.editorial_source_wait_outcome(pr.id));
-  ident := public.source_item_identifier('archive_org_metadata', pr.target_url);
-  if ident is not null then
-    text_url := format('https://archive.org/download/%s/%s_djvu.txt', ident, ident);
-    if public.source_item_verification_for('archive_org_metadata', ident) is not null then
-      spawn := true; via := 'item-clearance';
+  outcome := public.editorial_source_wait_outcome(pr.id);
+  if outcome is distinct from 'reject' then
+    ident := public.source_item_identifier('archive_org_metadata', pr.target_url);
+    if ident is not null then
+      text_url := format('https://archive.org/download/%s/%s_djvu.txt', ident, ident);
+      if public.source_item_verification_for('archive_org_metadata', ident) is not null then
+        spawn := true; via := 'item-clearance';
+      end if;
+    elsif outcome = 'approve' then
+      spawn := true; via := 'proposal-approval';
     end if;
-  elsif outcome = 'approve' then
-    spawn := true; via := 'proposal-approval';
   end if;
 
   if spawn then
@@ -174,7 +184,7 @@ begin
 
   return jsonb_build_object('gap_id', g.id, 'action', 'waiting');
 end $$;
-revoke all on function public.editorial_source_wait_advance(bigint, text, text) from public;
+revoke all on function public.editorial_source_wait_advance(bigint, text, text, boolean) from public;
 
 -- Sweep: every waiting parent, re-derived from the append-only rulings. Returns {spawned, reopened, waiting}.
 create or replace function public.editorial_source_wait_sweep(p_carta text)
@@ -209,7 +219,7 @@ begin
       if pid is not null then
         for r in select distinct gap_id from public.editorial_task_deliveries
                   where source_proposal_id = pid and check_passed loop
-          perform public.editorial_source_wait_advance(r.gap_id, new.decision_outcome, new.carta_version);
+          perform public.editorial_source_wait_advance(r.gap_id, new.decision_outcome, new.carta_version, true);
         end loop;
       end if;
     end if;
@@ -235,7 +245,7 @@ begin
                  join public.source_proposals p on p.id = dl.source_proposal_id
                 where dl.check_passed
                   and public.source_item_identifier('archive_org_metadata', p.target_url) = new.item_identifier loop
-        perform public.editorial_source_wait_advance(r.gap_id, null, 'source-wait');
+        perform public.editorial_source_wait_advance(r.gap_id, null, 'source-wait', true);
       end loop;
     end if;
   exception when others then
