@@ -73,6 +73,7 @@ pipeline {
                                 'agent-task-claims': 'node --test --test-concurrency=1 test/agent-task-claims-sql.test.mjs',
                                 'agent-task-delivery': 'node --test --test-concurrency=1 test/agent-task-delivery-sql.test.mjs',
                                 'agent-task-create': 'node --test --test-concurrency=1 test/agent-task-create-sql.test.mjs',
+                                'agent-task-assign': 'node --test --test-concurrency=1 test/agent-task-assign-sql.test.mjs',
                                 'agent-task-fallback': 'node --test --test-concurrency=1 test/agent-task-fallback-sql.test.mjs',
                                 'agent-task-source-wait': 'node --test --test-concurrency=1 test/agent-task-source-wait-sql.test.mjs',
                                 'standing-accepted-deliveries': 'node --test --test-concurrency=1 test/standing-accepted-deliveries-sql.test.mjs',

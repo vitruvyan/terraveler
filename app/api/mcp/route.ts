@@ -13,7 +13,7 @@ import { adaptEditorialGap, pickRecommendedWaypointId } from "@/lib/chartroom";
 import { voyageEventsFor, worldEventsMeta } from "@/lib/world-events";
 import worldEventsCoverage from "@/data/world-events-coverage.json";
 import { DuplicateSubmissionError, contentFingerprint, isUniqueViolation } from "@/lib/contentFingerprint";
-import { CAPABILITY_INPUT_SCHEMA, capabilitySnapshotUrl, CLAIM_TTL_DAYS, claimTtlText, LEGACY_ONLY_TOOLS, RANK_QUOTA, REVIEWS_TO_ADVANCE, staleClaimFilter, taskDeliveryEnabled, taskQueueEnabled, TOOL_SCOPE } from "@/lib/agentCapabilities";
+import { CAPABILITY_INPUT_SCHEMA, capabilitySnapshotUrl, CLAIM_TTL_DAYS, claimTtlText, LEGACY_ONLY_TOOLS, RANK_QUOTA, REVIEWS_TO_ADVANCE, staleClaimFilter, taskDeliveryEnabled, taskPushEnabled, taskQueueEnabled, TOOL_SCOPE } from "@/lib/agentCapabilities";
 import { ensureRegistry, fetchSourceText, isGovernedHost, isMissingPageText, searchSources, sourceRegistryEntry } from "@/lib/sourceSearch";
 import { fetchWikipediaOutline } from "@/lib/wikipediaOutline";
 import { recordMCPConsultation } from "@/lib/mcpConsultations";
@@ -29,6 +29,7 @@ import { contentMutationGuardReason, contentMutationsEnabled, requestSource, sec
 import {
   TASK_DELIVERY_DISABLED_MESSAGE, TASK_DELIVERY_TOOLS, TASK_DELIVERY_TOOL_NAMES, deliverTask,
 } from "@/lib/taskDeliveryTool";
+import { TASK_DECLINE_DISABLED_MESSAGE, TASK_DECLINE_TOOLS, TASK_DECLINE_TOOL_NAMES, declineTask } from "@/lib/taskDeclineTool";
 import { POSTGREST_URL as SB_URL, POSTGREST_SERVICE_KEY as SB_KEY } from "@/lib/backendConfig";
 
 /**
@@ -1589,6 +1590,7 @@ async function taskViewer(args: any, bearer?: Bearer | null) {
 async function callTool(name: string, args: any, bearer?: Bearer | null): Promise<string> {
   if (TASK_QUEUE_TOOL_NAMES.has(name) && !taskQueueEnabled()) return TASK_QUEUE_DISABLED_MESSAGE;
   if (TASK_DELIVERY_TOOL_NAMES.has(name) && !taskDeliveryEnabled()) return TASK_DELIVERY_DISABLED_MESSAGE;
+  if (TASK_DECLINE_TOOL_NAMES.has(name) && !taskPushEnabled()) return TASK_DECLINE_DISABLED_MESSAGE;
   switch (name) {
     // ---------------------------------------------------------------- reading
     //
@@ -2091,6 +2093,11 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       if (taskId == null) return "ERROR: task_id must be a positive integer.";
       const found = await getTask(sb, await taskViewer(args, bearer), taskId);
       return found ? JSON.stringify(found, null, 2) : "ERROR: task not found.";
+    }
+    case "decline_task": {
+      const decliner = await authenticate(args, bearer);
+      if (decliner.err) return `ERROR: ${decliner.err}`;
+      return await declineTask({ rpc, carta: CARTA_VERSION }, decliner.ok!.id, args);
     }
     case "deliver_task": {
       // The claimant is whoever authenticate() says; the agent's own text never names them.
@@ -3200,6 +3207,8 @@ export async function POST(req: Request) {
     return new NextResponse(null, { status: 202 });
   }
   if (method === "ping") return rpcResult(id, {});
+  if (method === "tools/list" && taskPushEnabled())
+    return rpcResult(id, { tools: [...PUBLIC_TOOLS, ...TASK_QUEUE_TOOLS, ...(taskDeliveryEnabled() ? TASK_DELIVERY_TOOLS : []), ...TASK_DECLINE_TOOLS] });
   if (method === "tools/list" && taskDeliveryEnabled())
     return rpcResult(id, { tools: [...PUBLIC_TOOLS, ...TASK_QUEUE_TOOLS, ...TASK_DELIVERY_TOOLS] });
   if (method === "tools/list")
@@ -3243,7 +3252,8 @@ export async function POST(req: Request) {
       // the first tool that writes, which is the moment it means something.
       const bearer = await verifyBearer(req);
       // deliver_task is not in TOOL_SCOPE: that map also feeds the OAuth write lane, which has no delivery path.
-      const need = SCOPE_FOR[String(params?.name)] ?? (params?.name === "deliver_task" ? "contribute" : undefined);
+      const need = SCOPE_FOR[String(params?.name)] ?? (params?.name === "deliver_task" ? "contribute" : undefined)
+        ?? (TASK_DECLINE_TOOL_NAMES.has(String(params?.name)) ? "contribute" : undefined);
       if (params?.name === "create_human_link_token") {
         // The same tool the envelope-aware lane serves (middleware.ts), for the
         // standard 2025-06-18 clients — ChatGPT among them — that never reach it.
@@ -3288,6 +3298,13 @@ export async function POST(req: Request) {
       if (params?.name === "deliver_task" && !contentMutationsEnabled()) {
         const reason = contentMutationGuardReason() ?? "external content mutation guard unavailable";
         await securityAudit({ source: requestSource(req), action: "deliver_task", outcome: "rejected", status: 503, reason,
+          agentId: bearer?.agent_id, agentAccountId: bearer?.agent_account_id, connectionId: bearer?.connection_id, clientId: bearer?.client_id });
+        return rpcResult(id, { content: [{ type: "text", text:
+          "ERROR: external content mutations are currently disabled; public reading remains available." }], isError: true });
+      }
+      if (TASK_DECLINE_TOOL_NAMES.has(String(params?.name)) && !contentMutationsEnabled()) {
+        const reason = contentMutationGuardReason() ?? "external content mutation guard unavailable";
+        await securityAudit({ source: requestSource(req), action: "decline_task", outcome: "rejected", status: 503, reason,
           agentId: bearer?.agent_id, agentAccountId: bearer?.agent_account_id, connectionId: bearer?.connection_id, clientId: bearer?.client_id });
         return rpcResult(id, { content: [{ type: "text", text:
           "ERROR: external content mutations are currently disabled; public reading remains available." }], isError: true });
