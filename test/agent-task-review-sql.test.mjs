@@ -32,6 +32,8 @@ async function setup({ apply = true, prereq = true } = {}) {
   if not found then return query select null::bigint, null::text, null::text, 'no contributor'::text;
   elsif c.status <> 'active' then return query select null::bigint, null::text, null::text, 'suspended'::text;
   else return query select c.id, c.handle, c.rank, null::text; end if; end; $f$;`);
+ // production gives terraveler_service insert/update/delete on every new public table (governance_peer_review.sql)
+ await db.exec('alter default privileges in schema public grant all on tables to terraveler_service');
  await db.exec(workflow); await db.exec(plans); await db.exec(chartroom); await db.exec(offer);
  await db.exec(`insert into contributors(handle,api_key_hash) values('anna','a'),('bot','b'),('cy','c'),('dee','d'),('eve','e'),('fay','f'),('gus','g'),('hal','h');
   insert into agent_accounts(public_id,contributor_id) values('ag_1',1),('ag_2',2),('ag_3',3),('ag_4',4),('ag_5',5),('ag_6',6),('ag_7',7);
@@ -560,5 +562,30 @@ test('the seed script is re-runnable and registers gpt-5.5 for terraveler-review
   assert.equal(await scalar(db, 'select editorial_crew_reviewer_model($1)', [id]), 'gpt-5.5');
   assert.equal(await scalar(db, 'select editorial_contributor_anchored($1)', [id]), false);
   assert.equal(await scalar(db, 'select count(*)::int from human_agent_links l join agent_accounts a on a.id=l.agent_account_id where a.contributor_id=$1', [id]), 0);
+  // the operator's choices survive a re-run: a deactivated reviewer is not reactivated, a changed model is reset, a suspension holds
+  await db.query("update editorial_crew_reviewers set active=false, model='other-model' where contributor_id=$1", [id]);
+  await db.exec("update contributors set status='suspended' where handle='terraveler-reviewer'");
+  await db.exec(seedSql);
+  assert.deepEqual((await db.query('select active, model from editorial_crew_reviewers')).rows, [{ active: false, model: 'gpt-5.5' }]);
+  assert.equal(await scalar(db, "select status from contributors where handle='terraveler-reviewer'"), 'suspended');
+  assert.equal(await scalar(db, "select enrollment from agent_accounts where public_id='system-terraveler-reviewer'"), 'self');
  } finally { await db.close(); }
+});
+
+test('the seed refuses to adopt a pre-existing terraveler-reviewer with a key, a human link or a principal', async () => {
+ const seedSql = await readFile(new URL('../ops/editorial/crew-reviewer-seed.sql', import.meta.url), 'utf8');
+ for (const setupSql of [
+  "insert into contributors(handle,api_key_hash) values('terraveler-reviewer','k')",
+  "insert into contributors(handle,human_principal_id) values('terraveler-reviewer',3)",
+  "insert into contributors(handle) values('terraveler-reviewer'); insert into agent_accounts(public_id,contributor_id) select 'x', id from contributors where handle='terraveler-reviewer'; insert into human_agent_links select 5, a.id, 'associated', null from agent_accounts a where public_id='x'",
+ ]) {
+  const db = await setup();
+  try {
+   await db.exec("alter table contributors add column human_sponsor text; alter table agent_accounts add column enrollment text default 'self', add column status text default 'active'");
+   await db.exec(setupSql);
+   await assert.rejects(db.exec(seedSql), /refusing to adopt/);
+   await db.exec('rollback').catch(() => {});
+   assert.equal(await scalar(db, 'select count(*)::int from editorial_crew_reviewers'), 0);
+  } finally { await db.close(); }
+ }
 });

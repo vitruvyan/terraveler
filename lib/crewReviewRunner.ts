@@ -14,9 +14,9 @@
  * resumed by the next run, or expires and goes back to the queue.
  */
 import { CLAIM_TTL_DAYS, RANK_QUOTA } from "./agentCapabilities";
-import { locateSpan } from "./taskDelivery";
-import { reviewDelivery } from "./taskReviewTool";
-import type { Claimant, RegistryLookup, RpcFn, Sb } from "./taskDeliveryTool";
+import { checkDelivery, locateSpan, type RegistryEntry } from "./taskDelivery";
+import { normUrl, reviewDelivery } from "./taskReviewTool";
+import { titleFromUrl, type Claimant, type RegistryLookup, type RpcFn, type Sb } from "./taskDeliveryTool";
 
 /** The model node's closed vocabulary (orchestration/motus/nodes/crew_review.py). */
 const ROUTES = new Set(["supported", "unverifiable", "contradicted"]);
@@ -29,9 +29,10 @@ export type CrewPorts = {
   registry: RegistryLookup;
   /**
    * Fetches the source as the reviewer and, unless dryRun, records the reviewer's OWN receipt and its owner
-   * row, through the code path fetch_source_text uses. Null when nothing could be read or recorded.
+   * row, through the code path fetch_source_text uses. Owner rows need no claim. Null when the page does not
+   * exist or is empty; a throw means the fetch failed. `url` is the URL actually fetched.
    */
-  fetchOwnReceipt: (req: { url: string; kind: string; lang: string | null; dryRun: boolean }) => Promise<{ consultation_id: string | null; text: string } | null>;
+  fetchOwnReceipt: (req: { url: string; kind: string; lang: string | null; dryRun: boolean }) => Promise<{ consultation_id: string | null; text: string; url: string } | null>;
   /** Runs the Motus graph for one review and returns its parsed JSON, or throws. */
   judge: (req: Record<string, unknown>) => Promise<unknown>;
   carta: string;
@@ -101,7 +102,10 @@ export function parseCrewNodeOutput(raw: unknown): NodeVerdict | null {
 }
 
 /** One review per (task, receipt): replaying the same receipt replays the same record. */
-export const reviewRequestId = (taskId: number, consultationId: string | null) => `crew-review-t${taskId}-${consultationId ?? "dry"}`;
+export const reviewRequestId = (taskId: number, consultationId: string | null) => `crew-review-t${taskId}-${consultationId ?? "unknown"}`;
+
+/** A model-call failure inside the node (network, quota): infrastructure, not a judgment on the delivery. */
+const nodeInfraFailure = (raw: unknown) => (raw as any)?.route === "human" && (raw as any)?.why === "model call failed";
 
 export async function runCrewReview(
   ports: CrewPorts, reviewer: CrewReviewer, opts: { limit?: number; dryRun?: boolean } = {},
@@ -112,16 +116,95 @@ export async function runCrewReview(
   const deps = { sb: ports.sb, rpc: ports.rpc, registry: ports.registry, carta: ports.carta };
   const mark = <T extends CrewItem>(i: T): T => (dry ? { ...i, dry_run: true } : i);
 
+  // Work first, claim last: nothing is held while the source is read and the model is asked, so an
+  // infrastructure failure leaves nothing behind. Anything about the delivery itself that prevents
+  // verification is recorded as unverifiable (one of the three rounds; the third goes to the Desk).
   for (const task of await reviewTasks(ports.sb, reviewer, limit, (ports.now ?? (() => new Date()))())) {
     const taskId = task.id;
     try {
-      const stored = task.contract?.stored_span ?? {};
+      const c = task.contract ?? {};
+      const stored = c.stored_span ?? {};
       if (typeof stored.url !== "string" || typeof stored.text !== "string" || !stored.text.trim()) {
+        log(`review task #${taskId}: the task carries no stored span`);
         out.push(mark({ task_id: taskId, action: "skipped", detail: "the task carries no stored span" })); continue;
       }
 
-      // 1. Claim (a task already held is resumed as it is). The independence trigger is the database's.
-      if (!task.resumed && !dry) {
+      // 0. Independence, asked before any work (the claim trigger and the record RPC enforce it again).
+      if (!task.resumed && Number.isInteger(Number(c.target_delivery_id))) {
+        const refusal = await ports.rpc("editorial_review_refusal", { p_reviewer_contributor_id: reviewer.contributor_id, p_target_delivery_id: Number(c.target_delivery_id) });
+        if (typeof refusal === "string" && refusal) {
+          log(`review task #${taskId}: refused: ${refusal.slice(0, 200)}`);
+          out.push({ task_id: taskId, action: "claim_refused", detail: refusal.slice(0, 200) }); continue;
+        }
+      }
+
+      let verdict: "supported" | "unverifiable" | "contradicted" = "unverifiable";
+      let reasonCode = "", counter: string | undefined, modelCalled = false, receiptId: string | null = null;
+
+      // 1. The producer's own fetch arguments (kind, lang), then the reviewer's OWN receipt.
+      const cid = stored.consultation_id;
+      const prod = typeof cid === "string" && CONSULTATION_ID.test(cid)
+        ? await ports.sb("GET", `editorial_mcp_consultations?id=eq.${cid}&select=arguments`) : null;
+      const pargs = Array.isArray(prod) ? prod[0]?.arguments : null;
+      let own: { consultation_id: string | null; text: string; url: string } | null = null;
+      if (!pargs || typeof pargs.kind !== "string" || !pargs.kind.trim()) reasonCode = "producer_consultation_missing";
+      else {
+        const lang = typeof pargs.lang === "string" && pargs.lang ? pargs.lang : null;
+        try { own = await ports.fetchOwnReceipt({ url: stored.url, kind: pargs.kind, lang, dryRun: dry }); }
+        catch (e: any) { log(`review task #${taskId}: source fetch failed: ${String(e?.message ?? e).slice(0, 120)}`); reasonCode = "source_fetch_failed"; }
+        if (!own && !reasonCode) reasonCode = "source_not_found";
+      }
+      if (own && !dry && !own.consultation_id) {
+        // The receipt could not be recorded: infrastructure. Nothing is claimed.
+        log(`review task #${taskId}: the reviewer's receipt was not recorded`);
+        out.push({ task_id: taskId, action: "left_open", resumed: task.resumed, detail: "the reviewer's receipt was not recorded" }); continue;
+      }
+      receiptId = own?.consultation_id ?? null;
+
+      // 2. A redirect: the receipt would not be accepted as the stored span's source.
+      if (own && !reasonCode && normUrl(own.url) !== normUrl(stored.url)) reasonCode = "source_url_mismatch";
+
+      // 3. Locate the stored span. Not found: unverifiable, with no model call.
+      const at = own && !reasonCode ? locateSpan(own.text, stored.text) : null;
+      if (own && !reasonCode && !at) reasonCode = "span_not_in_own_receipt";
+
+      // 4. One model call.
+      if (own && at && !reasonCode) {
+        modelCalled = true;
+        const raw = await ports.judge({
+          task_id: taskId, model: reviewer.model,
+          contract: { voyage: c.voyage, place_historical: c.place_historical, place_modern: c.place_modern, arrival_date: c.arrival_date, language_hints: c.language_hints },
+          span: stored.text, context: contextWindow(own.text, at),
+        });
+        const node = parseCrewNodeOutput(raw);
+        if (nodeInfraFailure(raw)) {
+          log(`review task #${taskId}: the model call failed`);
+          out.push(mark({ task_id: taskId, action: "left_open", model_called: true, resumed: task.resumed, detail: "the model call failed; nothing claimed or recorded" })); continue;
+        }
+        if (!node) reasonCode = "model_no_verdict";
+        else {
+          verdict = node.route; reasonCode = node.reason_code;
+          // 5. A contradiction stands only if its quote is in the own receipt AND the counter span passes the span rule.
+          if (node.route === "contradicted") {
+            const quote = node.counter_quote ?? "";
+            const found = locateSpan(own.text, quote);
+            if (!found) { verdict = "unverifiable"; reasonCode = "counter_quote_not_found"; }
+            else {
+              const reg = await ports.registry(own.url);
+              const entry: RegistryEntry | null = reg ? { ...reg, title: titleFromUrl(own.url) } as RegistryEntry : null;
+              const check = checkDelivery(
+                { type: "review_evidence", contract: { ...c, gap_id: taskId }, claimant_contributor_id: String(reviewer.contributor_id) },
+                { verdict: "contradicted", counter: { consultation_id: receiptId ?? "dry", span: quote } },
+                { receipts: [{ consultation_id: receiptId ?? "dry", tool: "fetch_source_text", url: own.url, response_text: own.text, truncated: false }], registry: () => entry });
+              if (check.ok) counter = quote; else { verdict = "unverifiable"; reasonCode = "counter_span_rejected"; }
+            }
+          }
+        }
+      }
+      if (dry) { out.push({ task_id: taskId, action: "would_record", verdict, reason_code: reasonCode, model_called: modelCalled, resumed: task.resumed, dry_run: true }); continue; }
+
+      // 6. Claim last, then record at once. The independence trigger is the database's.
+      if (!task.resumed) {
         let claimed: any;
         try {
           claimed = await ports.rpc("mcp_claim_gap_oauth", {
@@ -136,53 +219,11 @@ export async function runCrewReview(
           out.push({ task_id: taskId, action: "claim_refused", detail: why }); continue;
         }
       }
-
-      // 2. The producer's own fetch arguments: kind and lang, reused exactly.
-      const cid = stored.consultation_id;
-      const prod = typeof cid === "string" && CONSULTATION_ID.test(cid)
-        ? await ports.sb("GET", `editorial_mcp_consultations?id=eq.${cid}&select=arguments`) : null;
-      const pargs = Array.isArray(prod) ? prod[0]?.arguments : null;
-      if (!pargs || typeof pargs.kind !== "string" || !pargs.kind.trim()) {
-        out.push(mark({ task_id: taskId, action: "left_open", resumed: task.resumed, detail: "the producer's consultation is missing or has no kind" })); continue;
-      }
-      const lang = typeof pargs.lang === "string" && pargs.lang ? pargs.lang : null;
-
-      // 3. The reviewer's OWN receipt of the same source.
-      const own = await ports.fetchOwnReceipt({ url: stored.url, kind: pargs.kind, lang, dryRun: dry });
-      if (!own || (!dry && !own.consultation_id)) {
-        out.push(mark({ task_id: taskId, action: "left_open", resumed: task.resumed, detail: "the source could not be read, or the reviewer's receipt was not recorded" })); continue;
-      }
-
-      // 4. Locate the stored span. Not found: unverifiable, with no model call.
-      const at = locateSpan(own.text, stored.text);
-      let verdict: "supported" | "unverifiable" | "contradicted" = "unverifiable";
-      let reasonCode = "span_not_in_own_receipt", counter: string | undefined, modelCalled = false;
-      if (at) {
-        modelCalled = true;
-        const c = task.contract ?? {};
-        const node = parseCrewNodeOutput(await ports.judge({
-          task_id: taskId, model: reviewer.model,
-          contract: { voyage: c.voyage, place_historical: c.place_historical, place_modern: c.place_modern, arrival_date: c.arrival_date, language_hints: c.language_hints },
-          span: stored.text, context: contextWindow(own.text, at),
-        }));
-        if (!node) {
-          out.push(mark({ task_id: taskId, action: "left_open", model_called: true, resumed: task.resumed, detail: "no usable model verdict; nothing recorded" })); continue;
-        }
-        verdict = node.route; reasonCode = node.reason_code;
-        // 5. A contradiction stands only if its quote is in the reviewer's own receipt text.
-        if (node.route === "contradicted") {
-          if (node.counter_quote && locateSpan(own.text, node.counter_quote)) counter = node.counter_quote;
-          else { verdict = "unverifiable"; reasonCode = "counter_quote_not_found"; }
-        }
-      }
-
-      if (dry) { out.push({ task_id: taskId, action: "would_record", verdict, reason_code: reasonCode, model_called: modelCalled, resumed: task.resumed, dry_run: true }); continue; }
-
-      // 6. Record through the same function the MCP tool uses. The model is the registered one.
       const text = await reviewDelivery(deps, who, {
-        task_id: taskId, request_id: reviewRequestId(taskId, own.consultation_id), verdict,
-        source_consultation_id: own.consultation_id, scribe_model: reviewer.model,
-        ...(counter ? { counter: { consultation_id: own.consultation_id, span: counter } } : {}),
+        task_id: taskId, request_id: reviewRequestId(taskId, receiptId ?? reasonCode), verdict,
+        ...(verdict !== "unverifiable" ? { source_consultation_id: receiptId } : {}),
+        scribe_model: reviewer.model,
+        ...(counter ? { counter: { consultation_id: receiptId, span: counter } } : {}),
       });
       if (text.startsWith("ERROR:")) {
         log(`review task #${taskId}: ${text.slice(0, 200)}`);

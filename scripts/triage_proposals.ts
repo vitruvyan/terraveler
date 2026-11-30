@@ -25,8 +25,8 @@ const ROOT = resolve(__dirname, "..");
 
 function judge(req: Record<string, unknown>): Promise<unknown> {
   return new Promise((ok, fail) => {
-    const p = spawn("python3", ["-I", "-m", "orchestration.motus.nodes.proposal_triage"], {
-      cwd: ROOT, env: { ...process.env, PYTHONPATH: ROOT }, stdio: ["pipe", "pipe", "pipe"],
+    const p = spawn("python3", ["-E", "-m", "orchestration.motus.nodes.proposal_triage"], {
+      cwd: ROOT, env: process.env, stdio: ["pipe", "pipe", "pipe"],
     });
     let out = "";
     p.stdout.on("data", (d) => (out += d));

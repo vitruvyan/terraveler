@@ -344,9 +344,14 @@ The runner is `npm run review:crew` (`scripts/crew_review.ts`,
 `lib/crewReviewRunner.ts`, `orchestration/motus/nodes/crew_review.py`):
 claim, fetch the source itself and keep its own receipt, locate the stored
 span in it (not found: unverifiable, no model call), one model call otherwise,
-then `reviewDelivery()`. A `contradicted` verdict is admitted only when its
-counter quote is found in the reviewer's own receipt; otherwise it is recorded
-as unverifiable.
+then `reviewDelivery()`. The work is done first and the task is claimed last,
+immediately before recording, so an infrastructure failure holds nothing.
+Anything about the delivery that prevents verification (source not fetchable
+or not found, a redirected URL, span not in the receipt, no usable model
+verdict) is recorded as `unverifiable` with a reason code, which uses one of
+the three rounds. A `contradicted` verdict is admitted only when its counter
+quote is found in the reviewer's own receipt and the counter span passes the
+span rule; otherwise it is recorded as unverifiable.
 
 ## 6. Credit and standing
 

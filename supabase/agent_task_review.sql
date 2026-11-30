@@ -108,6 +108,10 @@ create table if not exists public.editorial_crew_reviewers (
   created_at timestamptz default now()
 );
 revoke all on public.editorial_crew_reviewers from public;
+-- terraveler_service is granted insert/update/delete on every new public table by default privileges
+-- (governance_peer_review.sql). Take the writes back: whoever held the service key could otherwise make
+-- any contributor a crew reviewer, or change its model. Only the owner (the operator) writes this table.
+revoke insert, update, delete, truncate on public.editorial_crew_reviewers from terraveler_service;
 do $$ declare r text; begin
   foreach r in array array['anon','authenticated','terraveler_anon','terraveler_editorial_worker'] loop
     if exists (select 1 from pg_roles where rolname = r) then

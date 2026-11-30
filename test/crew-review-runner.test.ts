@@ -9,7 +9,7 @@ import { contextWindow, loadCrewReviewer, parseCrewNodeOutput, reviewRequestId, 
 import { DEFAULT_INTERNAL_HANDLES } from "../lib/internalAgents";
 
 const URL_OK = "https://archive.org/details/voyage-la-perouse";
-const TEXT = "p ".repeat(1000) + "TABLE DES CHAPITRES.\nArrivee a la Baie de Castries, sur la cote de Tartarie.\nDescription du pays.\n" + "x ".repeat(2000);
+const TEXT = "p ".repeat(1000) + "TABLE DES CHAPITRES.\nArrivee a la Baie de Castries, sur la cote de Tartarie.\nDescription du pays.\nOr la Baie de Castries ne ressemble en rien au mouillage decrit plus haut.\n" + "x ".repeat(2000);
 const SPAN = "Arrivee a la Baie de Castries, sur la cote de Tartarie.";
 const OWN = "22222222-2222-4222-8222-222222222222";
 const PRODUCER = "11111111-1111-4111-8111-111111111111";
@@ -23,7 +23,7 @@ const contract = (over: Record<string, unknown> = {}) => ({
 const REVIEWER: CrewReviewer = { contributor_id: 70, handle: "terraveler-reviewer", rank: "navigator", model: "gpt-5.5", agent_account_id: 12 };
 const SUPPORTED = { route: "supported", verdict: { verdict: "supported", reason_code: "toc_entry_names_arrival", reason: "The table of contents names the arrival." } };
 
-function world(over: { open?: any[]; held?: any[]; text?: string; claim?: (n: number) => any; judge?: (r: any) => unknown; ownReceipt?: boolean; producerArgs?: any; recordError?: string } = {}) {
+function world(over: { open?: any[]; held?: any[]; text?: string; claim?: (n: number) => any; judge?: (r: any) => unknown; ownReceipt?: boolean; producerArgs?: any; recordError?: string; fetchedUrl?: string; fetch?: "throw" | "null"; refusal?: string } = {}) {
   const open = over.open ?? [{ id: 8, contract: contract() }], held = over.held ?? [];
   const rpcs: Array<{ name: string; args: any }> = [], judged: any[] = [], fetched: any[] = [], reads: string[] = [], logs: string[] = [];
   const snap = over.text === undefined ? SNAP : JSON.stringify({ url: URL_OK, kind: "archive_item", lang: "fr", text: over.text, truncated: false, total_length: over.text.length });
@@ -43,6 +43,7 @@ function world(over: { open?: any[]; held?: any[]; text?: string; claim?: (n: nu
   let claims = 0;
   const rpc: CrewPorts["rpc"] = async (name, args) => {
     rpcs.push({ name, args });
+    if (name === "editorial_review_refusal") return over.refusal ?? null;
     if (name === "mcp_claim_gap_oauth") { claims++; const r = over.claim?.(claims); if (r instanceof Error) throw r; return r ?? { claimed: { id: args.p_gap_id } }; }
     if (over.recordError) return { error: over.recordError };
     return { delivery_id: 30, check_passed: args.p_check_passed, verdict: args.p_verdict, decision: "accepted", replayed: false };
@@ -50,7 +51,12 @@ function world(over: { open?: any[]; held?: any[]; text?: string; claim?: (n: nu
   const ports: CrewPorts = {
     sb, rpc, carta: CARTA, log: (l) => logs.push(l),
     registry: async (url) => url === URL_OK ? { whitelisted: true, retained: true, rights_class: "public_domain", decision_id: 6, title: null } : null,
-    fetchOwnReceipt: async (req) => { fetched.push(req); return { consultation_id: req.dryRun ? null : OWN, text: JSON.parse(snap).text }; },
+    fetchOwnReceipt: async (req) => {
+      fetched.push(req);
+      if (over.fetch === "throw") throw new Error("HTTP 503");
+      if (over.fetch === "null") return null;
+      return { consultation_id: req.dryRun ? null : OWN, text: JSON.parse(snap).text, url: over.fetchedUrl ?? URL_OK };
+    },
     judge: async (req) => { judged.push(req); return (over.judge ?? (() => SUPPORTED))(req); },
   };
   return { ports, rpcs, judged, fetched, reads, logs, record: () => rpcs.filter((r) => r.name === "editorial_record_review") };
@@ -97,7 +103,7 @@ test("contextWindow is centred, bounded by the text, and about the requested siz
   assert.equal(contextWindow("short", { start: 0, end: 5 }), "short");
 });
 
-test("a claim refusal (the independence trigger) is logged and the task skipped; later tasks still run", async () => {
+test("a refusal (asked before any work, and again by the claim trigger) is logged and the task skipped; later tasks still run", async () => {
   const w = world({
     open: [{ id: 8, contract: contract() }, { id: 9, contract: contract() }],
     claim: (n) => n === 1 ? new Error('{"message":"review claim refused: You produced this delivery; an independent reviewer is required."}') : undefined,
@@ -105,27 +111,75 @@ test("a claim refusal (the independence trigger) is logged and the task skipped;
   const items = await run(w);
   assert.deepEqual(items.map((i) => [i.task_id, i.action]), [[8, "claim_refused"], [9, "recorded"]]);
   assert.match(items[0].detail!, /review claim refused/); assert.match(w.logs.join("\n"), /task #8: claim refused/);
-  assert.equal(w.fetched.length, 1);   // nothing was read for the refused task
   assert.equal(w.record().length, 1);
+  const early = world({ refusal: "You proposed this voyage; an independent reviewer is required." });
+  const [i] = await run(early);
+  assert.equal(i.action, "claim_refused"); assert.equal(early.fetched.length, 0); assert.equal(early.judged.length, 0);
+  assert.equal(early.rpcs.some((r) => r.name === "mcp_claim_gap_oauth"), false);
+});
+
+test("work first, claim last: the claim and the record are the last two calls, after the source and the model", async () => {
+  const w = world();
+  await run(w);
+  assert.deepEqual(w.rpcs.map((r) => r.name), ["editorial_review_refusal", "mcp_claim_gap_oauth", "editorial_record_review"]);
+  assert.equal(w.fetched.length, 1); assert.equal(w.judged.length, 1);
 });
 
 test("a claim answered with an error object is skipped too", async () => {
   const w = world({ claim: () => ({ error: "You hold 3 active claim(s); the limit for rank 'navigator' is 3." }) });
   const [i] = await run(w);
-  assert.equal(i.action, "claim_refused"); assert.equal(w.record().length, 0); assert.equal(w.judged.length, 0);
+  assert.equal(i.action, "claim_refused"); assert.equal(w.record().length, 0);
+});
+
+test("delivery-level obstacles record unverifiable (one round each), with a reason code and no source consultation", async () => {
+  const cases: Array<[string, Parameters<typeof world>[0], string, boolean]> = [
+    ["source cannot be fetched", { fetch: "throw" }, "source_fetch_failed", false],
+    ["source not found", { fetch: "null" }, "source_not_found", false],
+    ["redirect: fetched url differs from the stored url", { fetchedUrl: "https://archive.org/details/other-item" }, "source_url_mismatch", false],
+    ["producer consultation without kind", { producerArgs: { url: URL_OK } }, "producer_consultation_missing", false],
+    ["span not in receipt", { text: "nothing here" }, "span_not_in_own_receipt", false],
+    ["model reply is malformed", { judge: () => "garbage" }, "model_no_verdict", true],
+    ["model routes to human", { judge: () => ({ route: "human", verdict: null, why: "reply is not JSON" }) }, "model_no_verdict", true],
+  ];
+  for (const [name, over, code, called] of cases) {
+    const w = world(over);
+    const [i] = await run(w);
+    assert.equal(i.action, "recorded", name); assert.equal(i.verdict, "unverifiable", name); assert.equal(i.reason_code, code, name); assert.equal(i.model_called, called, name);
+    const rec = w.record()[0].args;
+    assert.equal(rec.p_verdict, "unverifiable", name); assert.equal(rec.p_source_consultation_id, null, name);
+    assert.match(rec.p_request_id, /^[A-Za-z0-9_-]{16,100}$/, name);
+  }
+});
+
+test("a redirect to a URL that normalises equal is not a mismatch", async () => {
+  const w = world({ fetchedUrl: "HTTPS://archive.org/details/voyage-la-perouse/" });
+  assert.equal((await run(w))[0].verdict, "supported");
+});
+
+test("infrastructure failures hold nothing: a crashed judge, a failed model call or an unrecorded receipt claim and record nothing", async () => {
+  for (const over of [{ judge: () => { throw new Error("graph exited 1"); } }, { judge: () => ({ route: "human", verdict: null, why: "model call failed" }) }]) {
+    const w = world(over);
+    const [i] = await run(w);
+    assert.ok(["error", "left_open"].includes(i.action), i.action);
+    assert.equal(w.rpcs.some((r) => r.name === "mcp_claim_gap_oauth" || r.name === "editorial_record_review"), false);
+  }
+  const w = world(); const real = w.ports.fetchOwnReceipt;
+  w.ports.fetchOwnReceipt = async (r) => ({ ...(await real(r))!, consultation_id: null });
+  const [i] = await run(w);
+  assert.equal(i.action, "left_open"); assert.equal(w.rpcs.some((r) => r.name === "mcp_claim_gap_oauth"), false);
 });
 
 test("a span that is not in the reviewer's own receipt is unverifiable, with no model call", async () => {
   const w = world({ text: "A different book entirely, nothing about any bay." });
   const [i] = await run(w);
   assert.equal(i.action, "recorded"); assert.equal(i.verdict, "unverifiable"); assert.equal(i.model_called, false);
-  assert.equal(w.judged.length, 0);
+  assert.equal(w.judged.length, 0); assert.equal(i.reason_code, "span_not_in_own_receipt");
   assert.equal(w.record()[0].args.p_verdict, "unverifiable");
   assert.equal(w.record()[0].args.p_source_consultation_id, null); // unverifiable cites no receipt
 });
 
 test("contradicted is admitted only with a counter quote found in the own receipt, and goes through as {consultation_id, span}", async () => {
-  const quote = "Description du pays.";
+  const quote = "la Baie de Castries ne ressemble en rien au mouillage decrit plus haut.";
   const w = world({ judge: () => ({ route: "contradicted", verdict: { verdict: "contradicted", reason_code: "names_different_place", reason: "Elsewhere.", counter_quote: quote } }) });
   const [i] = await run(w);
   assert.equal(i.verdict, "contradicted");
@@ -144,25 +198,31 @@ test("contradicted with a quote that is not in the own receipt is downgraded to 
   assert.equal(rec.p_verdict, "unverifiable"); assert.equal(rec.p_counter, null); assert.deepEqual(rec.p_mcp_consultation_ids, []);
 });
 
-test("a malformed or human-routed model answer records nothing and leaves the task", async () => {
+test("a malformed or human-routed model answer is recorded unverifiable, not left holding a claim", async () => {
   for (const out of [null, "nonsense", { route: "human", verdict: null }, { route: "approved", verdict: {} },
     { route: "supported", verdict: { verdict: "contradicted", reason_code: "names_different_place" } },
     { route: "contradicted", verdict: { verdict: "contradicted", reason_code: "names_different_place" } },
     { route: "supported", verdict: { verdict: "supported", reason_code: "toc_entry_names_arrival", counter_quote: "x".repeat(20) } }]) {
     const w = world({ judge: () => out });
     const [i] = await run(w);
-    assert.equal(i.action, "left_open", JSON.stringify(out)); assert.equal(w.record().length, 0);
+    assert.equal(i.verdict, "unverifiable", JSON.stringify(out)); assert.equal(i.reason_code, "model_no_verdict");
+    assert.equal(w.record()[0].args.p_verdict, "unverifiable");
   }
-  const w = world({ judge: () => { throw new Error("graph exited 1"); } });
+});
+
+test("contradicted whose counter span fails the span rule (it does not name the place) is downgraded, not recorded as a failed check", async () => {
+  const w = world({ judge: () => ({ route: "contradicted", verdict: { verdict: "contradicted", reason_code: "names_different_place", reason: "Elsewhere.", counter_quote: "Description du pays." } }) });
+  // "Description du pays." is in the receipt but names neither Baie de Castries nor De-Kastri
   const [i] = await run(w);
-  assert.equal(i.action, "error"); assert.equal(w.record().length, 0);
+  assert.equal(i.verdict, "unverifiable"); assert.equal(i.reason_code, "counter_span_rejected");
+  assert.equal(w.record()[0].args.p_check_passed, true);
 });
 
 test("dry run claims nothing, records nothing, records no receipt, and still reports the verdict", async () => {
   const w = world();
   const [i] = await run(w, { dryRun: true });
   assert.equal(i.action, "would_record"); assert.equal(i.verdict, "supported"); assert.equal(i.dry_run, true); assert.equal(i.model_called, true);
-  assert.equal(w.rpcs.length, 0);
+  assert.deepEqual(w.rpcs.map((r) => r.name), ["editorial_review_refusal"]);   // a read-only question; no claim, no record
   assert.deepEqual(w.fetched, [{ url: URL_OK, kind: "archive_item", lang: "fr", dryRun: true }]);
   assert.equal(w.judged.length, 1);
 });
@@ -178,16 +238,12 @@ test("a task already claimed under a valid lease is resumed without claiming aga
   assert.match(openQuery, /requested_agent_account_id\.is\.null,requested_agent_account_id\.eq\.12/);   // not reserved for another agent
 });
 
-test("limit bounds the pass; a task without a producer consultation kind is left alone; a missing own receipt is left alone", async () => {
+test("limit bounds the pass; a task with no stored span is skipped and never claimed", async () => {
   const many = Array.from({ length: 6 }, (_, k) => ({ id: 20 + k, contract: contract() }));
   const w = world({ open: many });
   assert.equal((await run(w, { limit: 2 })).length, 2);
-  const w2 = world({ producerArgs: { url: URL_OK } });
-  assert.equal((await run(w2))[0].action, "left_open"); assert.equal(w2.fetched.length, 0); assert.equal(w2.record().length, 0);
-  const w3 = world(); w3.ports.fetchOwnReceipt = async () => null;
-  assert.equal((await run(w3))[0].action, "left_open"); assert.equal(w3.judged.length, 0);
   const w4 = world({ open: [{ id: 8, contract: { target_delivery_id: 4 } }] });
-  assert.equal((await run(w4))[0].action, "skipped");
+  assert.equal((await run(w4))[0].action, "skipped"); assert.equal(w4.rpcs.length, 0);
 });
 
 test("a recorded error from the database (for instance a refusal at review time) is reported, not hidden", async () => {

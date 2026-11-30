@@ -28,12 +28,12 @@ import { loadCrewReviewer, runCrewReview, type CrewReviewer } from "@/lib/crewRe
 
 const ROOT = resolve(__dirname, "..");
 
-// No `-I` here: isolated mode ignores PYTHONPATH, so the repo's own package would not be importable
-// (verified: `python3 -I -m orchestration...` fails with ModuleNotFoundError).
+// `-E` ignores PYTHON* variables; `-m` with cwd=ROOT puts the repo on sys.path. Not `-I` (it ignores cwd and
+// PYTHONPATH, so the module is not found) and not `-s` (vitruvyan_motus lives in the user site-packages).
 function judge(req: Record<string, unknown>): Promise<unknown> {
   return new Promise((ok, fail) => {
-    const p = spawn("python3", ["-m", "orchestration.motus.nodes.crew_review"], {
-      cwd: ROOT, env: { ...process.env, PYTHONPATH: ROOT }, stdio: ["pipe", "pipe", "pipe"],
+    const p = spawn("python3", ["-E", "-m", "orchestration.motus.nodes.crew_review"], {
+      cwd: ROOT, env: process.env, stdio: ["pipe", "pipe", "pipe"],
     });
     let out = "";
     p.stdout.on("data", (d) => (out += d));
@@ -76,7 +76,9 @@ async function main() {
         record: !dryRun,
         recordOwner: async (c) => { await dataRpc("editorial_record_consultation_owner", { p_consultation_id: c.id, p_contributor_id: reviewer.contributor_id }); },
       });
-      return read.ok ? { consultation_id: read.consultation?.id ?? null, text: read.snapshot.text } : null;
+      if (read.ok) return { consultation_id: read.consultation?.id ?? null, text: read.snapshot.text, url: read.snapshot.url };
+      if ("missing" in read) return null;      // not_found: the delivery cannot be verified
+      throw new Error(read.error);              // a bad request: logged by the runner as a failed fetch
     },
   }, reviewer, { limit, dryRun: argv.includes("--dry-run") });
 

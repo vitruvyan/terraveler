@@ -23,7 +23,7 @@ whole receipt before anything is recorded. A quote that cannot be found is downg
 The node judges and decides. It writes to no database: the runner records the review through
 reviewDelivery(), so this graph is the same under test as in production.
 
-    echo '{...}' | PYTHONPATH=. python3 -m orchestration.motus.nodes.crew_review
+    echo '{...}' | python3 -E -m orchestration.motus.nodes.crew_review
 """
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ REVIEWER_KEY = "crew-review"
 DEFAULT_MODEL = "gpt-5.5"
 MAX_SPAN, MAX_CONTEXT, MAX_FIELD, MAX_REASON, MAX_QUOTE = 1200, 3200, 160, 300, 600
 MIN_QUOTE = 8  # SPAN_MIN of lib/taskDelivery.ts
-MAX_COMPLETION_TOKENS = 700
+MAX_COMPLETION_TOKENS = 2000  # gpt-5.5 reasons first; a small cap risks an empty reply
 
 VERDICTS = ("supported", "unverifiable", "contradicted")
 # reason_code is a closed vocabulary, and each verdict admits only its own codes.
@@ -309,6 +309,9 @@ def summarise(result) -> dict:
     return {
         "route": route, "verdict": verdict,
         "model": state.fact("model"),
+        # Why there is no verdict, when there is none: the runner tells a failed model call
+        # (infrastructure, retried later) from a reply that was not a verdict (recorded unverifiable).
+        "why": state.fact("malformed") if route == "human" else None,
         "trace": {"root": result.trace.root, "status": result.status, "evidence": result.evidence,
                   "reply_sha256": state.fact("reply_sha256"), "prompt_sha256": state.fact("prompt_sha256")},
     }

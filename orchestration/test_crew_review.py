@@ -124,6 +124,18 @@ class Malformed(unittest.TestCase):
     def test_model_failure_is_not_a_verdict(self):
         self.assertHuman(RuntimeError("boom"))
 
+    def test_the_summary_says_why_there_is_no_verdict(self):
+        """The runner records a bad reply as unverifiable but leaves a failed model call for a retry."""
+        r, _ = go(RuntimeError("boom"))
+        self.assertEqual(C.summarise(r)["why"], "model call failed")
+        r, _ = go("not json")
+        self.assertEqual(C.summarise(r)["why"], "reply is not JSON")
+        r, _ = go(OK)
+        self.assertIsNone(C.summarise(r)["why"])
+
+    def test_reasoning_model_gets_room(self):
+        self.assertGreaterEqual(C.MAX_COMPLETION_TOKENS, 2000)
+
 
 class Boundaries(unittest.TestCase):
     def test_source_text_only_inside_the_quoted_block(self):
