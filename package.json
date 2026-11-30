@@ -13,6 +13,7 @@
     "events:build": "python3 scripts/build_world_events.py && tsx scripts/build_world_event_projection.ts",
     "events:project": "tsx scripts/build_world_event_projection.ts",
     "rank:reconcile": "tsx scripts/reconcile_ranks.ts",
+    "tasks:offer": "tsx scripts/offer_tasks.ts",
     "test:editorial-db": "node --test --test-concurrency=1 test/editorial-*-sql.test.mjs",
     "test:source-guard-db": "node --test test/source-proposal-item-guard-sql.test.mjs",
     "test:editorial-mcp-plans": "node --test --test-concurrency=1 test/editorial-mcp-plans-sql.test.mjs"
