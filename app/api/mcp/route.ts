@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { ATLAS, isVoyageSlug, voyageLogPath, voyagePath } from "@/lib/voyages";
 import { proposalTriageEnabled, publicTriage, publicTriageRow, triageProposal, triageRpcArgs } from "@/lib/proposalTriage";
-import { creditDraftClaims, draftAsProposal, draftProposalNote, isNewVoyageDraft, submitDraftAsProposalEnabled } from "@/lib/proposalTriageEffects";
+import { draftAsProposal, draftProposalNote, isNewVoyageDraft, submitDraftAsProposalEnabled } from "@/lib/proposalTriageEffects";
 import { isInternalHandle, isReservedHandle, RESERVED_HANDLE_MESSAGE } from "@/lib/internalAgents";
 import { CARTA_VERSION } from "@/lib/carta";
 import { type Bearer, type Scope, insufficientScope, unauthorized, verifyBearer } from "@/lib/oauth";
@@ -143,11 +143,13 @@ async function submitDraftAsProposal(args: any, bearer: Bearer | null | undefine
     submissionId = s[0].id; crossAuthor = await crossAuthorDuplicates(a.ok!.id, fp);
   }
   const triage = await triageIdea(submissionId, idea);
-  const credit = await creditDraftClaims({ sb, rpc, registry: sourceRegistryEntry, carta: CARTA_VERSION }, a.ok!.id, submissionId, sub);
+  // Credit waits for acceptance (the triage runner); here the claims are only kept.
+  const total = (Array.isArray(sub?.waypoints) ? sub.waypoints : []).reduce((n: number, w: any) => n + (Array.isArray(w?.claims) ? w.claims.length : 0), 0);
+  const kept = idea.claims.length, discarded = Math.max(0, total - kept);
   return JSON.stringify({
     submission_id: submissionId, status: "human-review", recorded_as: "proposal", gate_failures: [],
-    cross_author_duplicates: crossAuthor, credited_deliveries: credit.credited, discarded_claims: credit.discarded,
-    ...(triage ? { triage } : {}), note: draftProposalNote(credit),
+    cross_author_duplicates: crossAuthor, claims_kept: kept, discarded_claims: discarded,
+    ...(triage ? { triage } : {}), note: draftProposalNote(kept, discarded, discarded ? { no_receipt_or_over_limit: discarded } : {}),
   }, null, 2);
 }
 
@@ -1258,7 +1260,7 @@ const TOOL_DEFINITIONS = [
       openWorldHint: false,
     },
     securitySchemes: OAUTH("contribute"),
-    description: "Submit a structured draft (meta + waypoints with sourced claims, and plates where a stage has period imagery). Runs the instant Stage-0 gate; deep source verification follows. Returns findings and a submission id. Call geocode_place first for each waypoint's latitude/longitude rather than estimating them, and validate_draft first: it runs the identical gate with no submission created, so iterating there costs nothing.",
+    description: "Submit a structured draft (meta + waypoints with sourced claims, and plates where a stage has period imagery). Runs the instant Stage-0 gate; deep source verification follows. Returns findings and a submission id. Call geocode_place first for each waypoint's latitude/longitude rather than estimating them, and validate_draft first. A claim's evidence may also carry an optional consultation_id, the id of a fetch_source_text receipt you made yourself: where a new voyage is recorded as a proposal, claims with a receipt are kept for credit and the others are discarded. validate_draft runs the identical gate with no submission created, so iterating there costs nothing.",
     inputSchema: { type: "object", required: ["submission"],
       properties: { ...AUTH_PROPS,
         // "See how_it_works for the schema" is not a schema. An LLM connected

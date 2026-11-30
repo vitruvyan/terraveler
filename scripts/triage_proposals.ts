@@ -17,6 +17,8 @@ import { dataApi, dataRpc } from "@/lib/deskAuth";
 import { CARTA_VERSION } from "@/lib/carta";
 import { proposalTriageEnabled } from "@/lib/proposalTriage";
 import { prepareEditorialPlan } from "@/lib/editorialPreparation";
+import { sourceRegistryEntry } from "@/lib/sourceSearch";
+import { creditDraftClaims } from "@/lib/proposalTriageEffects";
 import { runTriage } from "@/lib/proposalTriageRunner";
 
 const ROOT = resolve(__dirname, "..");
@@ -43,7 +45,8 @@ async function main() {
   const li = argv.indexOf("--limit");
   const limit = li >= 0 ? Math.min(50, Math.max(1, Number(argv[li + 1]) || 10)) : 10;
   const items = await runTriage({
-    read: dataApi, rpc: dataRpc, judge, carta: CARTA_VERSION, log: (l) => console.error(l),
+    read: dataApi, rpc: dataRpc, judge,
+    credit: (who, sid, claims) => creditDraftClaims({ sb: dataApi, rpc: dataRpc, registry: sourceRegistryEntry, carta: CARTA_VERSION }, who, sid, claims), carta: CARTA_VERSION, log: (l) => console.error(l),
     prepare: process.env.EDITORIAL_PREPARATION_ENABLED === "1"
       ? (topicId, submissionId) => prepareEditorialPlan(
           { topic_id: topicId, expected_version: 0, request_id: `triage-prep-${submissionId}-${randomUUID().slice(0, 8)}`, wikipedia_url: null })

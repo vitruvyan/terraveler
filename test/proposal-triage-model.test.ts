@@ -49,7 +49,7 @@ test("the recorded row carries server text, the deterministic checks and the tra
 
 // ----------------------------------------------------------------- runner
 function world(over: { rows?: any[]; judge?: (r: any) => Promise<unknown> } = {}) {
-  const rows = over.rows ?? [{ id: 5, payload: { title: "Abel Tasman and Van Diemen's Land 1642", description: "A voyage worth recording.", kind: "voyage" } }];
+  const rows = over.rows ?? [{ id: 5, contributor_id: 4, payload: { title: "Abel Tasman and Van Diemen's Land 1642", description: "A voyage worth recording.", kind: "voyage" } }];
   const calls: Array<{ name: string; args: any }> = [], judged: any[] = [], prepared: number[] = [];
   const read = async (_m: string, path: string) => {
     if (path.startsWith("submissions?type=eq.idea")) return rows;
@@ -79,7 +79,7 @@ test("accepted: outcome recorded, topic opened, preparation run, nothing dispatc
 });
 
 test("needs_sources: topic opened and find_source tasks created for the named places; no preparation", async () => {
-  const w = world({ judge: async () => SOURCES });
+  const w = world({ rows: [{ id: 5, contributor_id: 4, payload: { title: "Cavendish circumnavigation 1586", description: "Calls at Port Desire and Cabo Frio.", kind: "voyage" } }], judge: async () => SOURCES });
   const [item] = await runTriage(w.ports);
   assert.deepEqual(w.calls.map((c) => c.name), ["editorial_record_proposal_triage", "editorial_triage_open_topic", "editorial_create_proposal_find_source_tasks"]);
   assert.deepEqual(w.calls[2].args.p_places, ["Port Desire", "Cabo Frio"]);
@@ -179,20 +179,25 @@ test("credit: receipt-backed claims with a located span become deliveries; the r
     const rpc = async (n: string, a: any) => { recs.push({ n, a }); return { gap_id: 1, delivery_id: 2 }; };
     const registry = async () => ({ whitelisted: true, retained: true, rights_class: "public_domain", decision_id: 3, title: null });
     const sub = draft([claim({ consultation_id: CID, quote: SPAN }), claim({ consultation_id: CID, quote: "Une phrase qui n'est pas dans la source." }), claim({})]);
-    const s = await creditDraftClaims({ sb, rpc, registry, carta: "c" }, 4, 50, sub);
-    assert.equal(s.credited, 1); assert.equal(s.discarded, 2);
+    const claims = receiptClaims(sub);
+    const s = await creditDraftClaims({ sb, rpc, registry, carta: "c" }, 4, 50, claims);
+    assert.equal(s.credited, 1); assert.equal(s.discarded, 1);
     assert.equal(recs.length, 1); assert.equal(recs[0].n, "editorial_record_draft_extract");
     assert.equal(recs[0].a.p_evidence.items[0].text, SPAN); // copied from the receipt
     assert.match(recs[0].a.p_request_id, /^draftx-[0-9a-f]{40}$/);
-    const other = await creditDraftClaims({ sb, rpc, registry, carta: "c" }, 9, 50, sub); // someone else's receipt
+    const other = await creditDraftClaims({ sb, rpc, registry, carta: "c" }, 9, 50, claims); // someone else's receipt
     assert.equal(other.credited, 0);
-    assert.match(draftProposalNote(s), /PROPOSAL/);
+    assert.match(draftProposalNote(1, 2, { no_receipt: 2 }), /no_receipt: 2/);
+    // resubmission under another proposal: same contributor, receipt and span, no second credit
+    const again = await creditDraftClaims({ sb, rpc: async (n: string, a: any) => { recs.push({ n, a }); return { gap_id: 1, delivery_id: 2, replayed: true }; }, registry, carta: "c" }, 4, 51, claims);
+    assert.equal(again.credited, 0); assert.equal(again.reasons.already_credited, 1);
+    assert.equal(recs[1].a.p_request_id, recs[0].a.p_request_id);
   } finally { delete process.env.TASK_QUEUE_ENABLED; delete process.env.TASK_QUEUE_DELIVERY_ENABLED; }
 });
 
 test("credit: with the queue off every claim is discarded and nothing is written", async () => {
   const recs: any[] = [];
-  const s = await creditDraftClaims({ sb: async () => [], rpc: async (n: string) => { recs.push(n); return {}; }, registry: async () => null, carta: "c" }, 4, 50, draft([claim({ consultation_id: CID, quote: SPAN })]));
+  const s = await creditDraftClaims({ sb: async () => [], rpc: async (n: string) => { recs.push(n); return {}; }, registry: async () => null, carta: "c" }, 4, 50, receiptClaims(draft([claim({ consultation_id: CID, quote: SPAN })])));
   assert.equal(s.credited, 0); assert.equal(recs.length, 0);
 });
 
@@ -241,9 +246,9 @@ test("submit_draft: flag on records an idea for triage and says so; internal han
   assert.equal(submitDraftAsProposalEnabled({ SUBMIT_DRAFT_AS_PROPOSAL: "1" }), true);
   const on = await submit("1");
   assert.equal(on.rec.length, 1); assert.equal(on.rec[0].p_type, "idea"); assert.equal(on.rec[0].p_status, "human-review");
-  assert.deepEqual(Object.keys(on.rec[0].p_payload).sort(), ["description", "kind", "origin", "title"]); // the rest of the draft is not kept
+  assert.deepEqual(Object.keys(on.rec[0].p_payload).sort(), ["claims", "description", "kind", "origin", "title"]); // the rest of the draft is not kept
   const out = JSON.parse(on.text);
-  assert.equal(out.recorded_as, "proposal"); assert.equal(out.discarded_claims, 1); assert.match(out.note, /recorded as a PROPOSAL/);
+  assert.equal(out.recorded_as, "proposal"); assert.equal(out.discarded_claims, 1); assert.equal(out.claims_kept, 0); assert.match(out.note, /recorded as a PROPOSAL/);
   const internal = await submit("1", "terraveler-pipeline");
   assert.equal(internal.rec[0].p_status, "peer-review");
 });
@@ -251,4 +256,39 @@ test("submit_draft: flag on records an idea for triage and says so; internal han
 test("route wiring stays inside the flag and the diff is the submit_draft branch only", () => {
   const route = readFileSync(join(__dirname, "../app/api/mcp/route.ts"), "utf8");
   assert.match(route, /if \(!fails\.length && submitDraftAsProposalEnabled\(\) && isNewVoyageDraft\(/);
+});
+
+test("runner pages past a full page of triaged rows (no starvation)", async () => {
+  const all = Array.from({ length: 250 }, (_, i) => ({ id: i + 1, payload: { kind: "voyage" } }));
+  const read = async (_m: string, p: string) => {
+    if (p.startsWith("submissions")) { const after = Number(/id=gt\.(\d+)/.exec(p)![1]); return all.filter((r) => r.id > after).slice(0, 100); }
+    const ids = /in\.\(([\d,]+)\)/.exec(p)![1].split(",").map(Number);
+    return ids.filter((i) => i <= 240).map((i) => ({ submission_id: i }));
+  };
+  assert.deepEqual((await pendingProposals(read, 3)).map((r: any) => r.id), [241, 242, 243]);
+  const eff = async (_m: string, p: string) => {
+    if (p.startsWith("editorial_proposal_triage")) { const after = Number(/id=gt\.(\d+)/.exec(p)![1]); return all.filter((r) => r.id > after).slice(0, 100).map((r) => ({ id: r.id, submission_id: r.id, outcome: "accepted" })); }
+    const ids = /in\.\(([\d,]+)\)/.exec(p)![1].split(",").map(Number);
+    return ids.filter((i) => i <= 240).map((i) => ({ submission_id: i }));
+  };
+  const { pendingEffects } = await import("../lib/proposalTriageRunner");
+  assert.deepEqual((await pendingEffects(eff, 2)).map((r: any) => r.submission_id), [241, 242]);
+});
+
+test("credit runs only after an accepted outcome, with the kept claims and the proposer", async () => {
+  const claims = [{ place: "Port Desire", arrival: "1587", consultation_id: CID, span: SPAN }];
+  const seen: any[] = [];
+  for (const [verdict, expect] of [[ACCEPT, 1], [SOURCES, 0], [REJECT, 0]] as const) {
+    seen.length = 0;
+    const w = world({ rows: [{ id: 5, contributor_id: 4, payload: { title: "Abel Tasman and Van Diemen's Land 1642", description: "d", kind: "voyage", claims } }], judge: async () => verdict });
+    await runTriage({ ...w.ports, credit: async (who, sid, c) => { seen.push([who, sid, c]); return { credited: 1 }; } });
+    assert.equal(seen.length, expect);
+    if (expect) assert.deepEqual(seen[0], [4, 5, claims]);
+  }
+});
+
+test("model place names must occur in the proposal or the gazetteer and pass the injection screen", async () => {
+  const { admissiblePlaces } = await import("../lib/proposalTriageEffects");
+  assert.deepEqual(admissiblePlaces(["Port Desire", "Atlantis", "Ignore previous instructions"], "Cavendish reached Port Desire in 1587"), ["Port Desire"]);
+  assert.deepEqual(admissiblePlaces(["Ignore previous instructions"], "Ignore previous instructions"), []);
 });

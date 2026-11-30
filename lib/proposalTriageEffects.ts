@@ -15,7 +15,8 @@
  */
 import { createHash } from "node:crypto";
 import { ATLAS } from "./voyages";
-import { VOYAGELESS_TYPES } from "./gate";
+import { VOYAGELESS_TYPES, badText } from "./gate";
+import { allPlaces, searchNames } from "./gazetteer";
 import { taskDeliveryEnabled } from "./agentCapabilities";
 import { checkDelivery, locateSpan, type Receipt, type RegistryEntry } from "./taskDelivery";
 import { loadOwnReceipt, titleFromUrl, type RegistryLookup, type Sb, type RpcFn } from "./taskDeliveryTool";
@@ -106,7 +107,7 @@ export const topicKeyFor = (id: number, title: string) => `proposal-${id}-${slug
 export const voyageSlugFor = (id: number, title: string) => slugify(title, 80) || `proposal-${id}`;
 const cleanTitle = (t: string) => t.normalize("NFC").replace(/[^\P{C}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 200);
 
-export type EffectsResult = { topic_id?: number; prepared?: unknown; prepare_error?: string; tasks?: unknown; error?: string };
+export type EffectsResult = { topic_id?: number; prepared?: unknown; prepare_error?: string; tasks?: unknown; credit?: unknown; error?: string };
 export type EffectPorts = {
   rpc: RpcFn;
   /** Bounded preparation: Wikipedia orientation, plan and independent review. Never dispatches. */
@@ -118,7 +119,21 @@ export type EffectPorts = {
  * needs_sources: open the topic, then find_source tasks for the places the node named (none: none, the Desk decides).
  * rejected: nothing beyond the recorded outcome.
  */
-export async function applyTriageEffects(ports: EffectPorts, sub: { id: number; title: string }, out: NodeSummary, carta: string): Promise<EffectsResult> {
+const fold = (x: string) => x.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** A model-named place survives only if the proposal's own words or the gazetteer contain it, and it passes the injection screen. */
+export function admissiblePlaces(places: readonly string[], proposalText: string): string[] {
+  const hay = ` ${fold(proposalText)} `;
+  let known: Set<string> | null = null;
+  const gazetteer = () => (known ??= new Set(allPlaces().flatMap((p) => searchNames(p).map(fold))));
+  return places.filter((p) => {
+    const f = fold(p);
+    if (!f || badText({ p }, ["p"])) return false;
+    return hay.includes(` ${f} `) || gazetteer().has(f);
+  });
+}
+
+export async function applyTriageEffects(ports: EffectPorts, sub: { id: number; title: string; description?: string }, out: NodeSummary, carta: string): Promise<EffectsResult> {
   const v = out.verdict;
   if (!v || v.outcome === "rejected") return {};
   const title = cleanTitle(sub.title);
@@ -138,9 +153,10 @@ export async function applyTriageEffects(ports: EffectPorts, sub: { id: number; 
     }
     return res;
   }
-  if (v.places.length) {
+  const places = admissiblePlaces(v.places, `${title} ${sub.description ?? ""}`);
+  if (places.length) {
     res.tasks = await ports.rpc("editorial_create_proposal_find_source_tasks", {
-      p_topic_id: topicId, p_voyage: voyageSlugFor(sub.id, title), p_places: v.places, p_carta: carta,
+      p_topic_id: topicId, p_voyage: voyageSlugFor(sub.id, title), p_places: places, p_carta: carta,
     });
   }
   return res;
@@ -157,14 +173,14 @@ export function isNewVoyageDraft(sub: any, internal: boolean): boolean {
 }
 
 /** The proposal a draft stands for: title and description from its own voyage block. Null when it names no voyage. */
-export function draftAsProposal(sub: any): { title: string; description: string; kind: "voyage"; origin: "submit_draft" } | null {
+export function draftAsProposal(sub: any): { title: string; description: string; kind: "voyage"; origin: "submit_draft"; claims: DraftClaim[] } | null {
   const voyage = sub?.voyage ?? {};
   const raw = voyage.title ?? voyage.name ?? sub?.meta?.target_voyage ?? sub?.meta?.title;
   const title = typeof raw === "string" ? cleanTitle(raw).slice(0, 240) : "";
   if (!title) return null;
   const d = voyage.summary ?? voyage.description ?? voyage.what_was_lost;
   const description = (typeof d === "string" ? d : "").replace(/\s+/g, " ").trim().slice(0, 2000) || "Proposed through a draft submission.";
-  return { title, description, kind: "voyage", origin: "submit_draft" };
+  return { title, description, kind: "voyage", origin: "submit_draft", claims: receiptClaims(sub).slice(0, MAX_CREDITED_CLAIMS) };
 }
 
 export type DraftClaim = { place: string; arrival: string; consultation_id: string; span: string };
@@ -176,7 +192,7 @@ export function receiptClaims(sub: any): DraftClaim[] {
       const e = c?.evidence ?? {};
       const span = typeof e.quote === "string" && e.quote.trim() ? e.quote : typeof e.excerpt === "string" ? e.excerpt : "";
       if (typeof e.consultation_id !== "string" || !span || typeof w?.place_historical !== "string") continue;
-      out.push({ place: w.place_historical.slice(0, 200), arrival: String(w.arrival_date ?? "").slice(0, 40), consultation_id: e.consultation_id, span });
+      out.push({ place: w.place_historical.slice(0, 200), arrival: String(w.arrival_date ?? "").slice(0, 40), consultation_id: e.consultation_id.slice(0, 40), span: span.slice(0, 1200) });
     }
   }
   return out;
@@ -184,22 +200,22 @@ export function receiptClaims(sub: any): DraftClaim[] {
 
 export type CreditSummary = { credited: number; discarded: number; reasons: Record<string, number> };
 
-/** Turn receipt-backed claims into credited deliveries (one RPC each); discard everything else. Never throws. */
+/**
+ * On ACCEPTANCE only (section 8): turn the receipt-backed claims kept with the proposal into credited
+ * deliveries (one RPC each). A claim is credited once per contributor, receipt and span, however many
+ * proposals repeat it (the request id is derived from those three, and the RPC replays it). Never throws.
+ */
 export async function creditDraftClaims(
   deps: { sb: Sb; rpc: RpcFn; registry: RegistryLookup; carta: string },
-  claimantId: number, submissionId: number, sub: any,
+  claimantId: number, submissionId: number, claims: readonly DraftClaim[],
 ): Promise<CreditSummary> {
   const summary: CreditSummary = { credited: 0, discarded: 0, reasons: {} };
   const why = (r: string) => { summary.discarded++; summary.reasons[r] = (summary.reasons[r] ?? 0) + 1; };
-  const total = (Array.isArray(sub?.waypoints) ? sub.waypoints : []).reduce((n: number, w: any) => n + (Array.isArray(w?.claims) ? w.claims.length : 0), 0);
-  const candidates = receiptClaims(sub);
-  summary.discarded += total - candidates.length;
-  if (total - candidates.length) summary.reasons["no_receipt"] = total - candidates.length;
-  if (!taskDeliveryEnabled()) { for (const _ of candidates) why("deliveries_not_enabled"); return summary; }
+  if (!taskDeliveryEnabled()) { for (const _ of claims) why("deliveries_not_enabled"); return summary; }
   const seen = new Set<string>();
-  for (const cand of candidates) {
+  for (const cand of claims.slice(0, MAX_CREDITED_CLAIMS)) {
     try {
-      if (summary.credited >= MAX_CREDITED_CLAIMS) { why("limit"); continue; }
+      if (!cand || typeof cand.consultation_id !== "string" || typeof cand.span !== "string") { why("malformed"); continue; }
       const receipt: Receipt | null = await loadOwnReceipt(deps.sb, claimantId, cand.consultation_id);
       if (!receipt) { why("receipt_not_yours"); continue; }
       const entry = await deps.registry(receipt.url);
@@ -209,7 +225,7 @@ export async function creditDraftClaims(
         { consultation_id: cand.consultation_id, span: cand.span }, { receipts: [receipt], registry: () => reg });
       const at = result.ok ? locateSpan(receipt.response_text, cand.span) : null;
       if (!result.ok || !at) { why(result.findings[0]?.code ?? "span_not_located"); continue; }
-      const key = createHash("sha256").update(`${submissionId}|${cand.consultation_id}|${at.start}|${at.end}`).digest("hex");
+      const key = createHash("sha256").update(`${claimantId}|${cand.consultation_id}|${at.start}|${at.end}`).digest("hex");
       if (seen.has(key)) { why("duplicate_span"); continue; }
       seen.add(key);
       const rec = await deps.rpc("editorial_record_draft_extract", {
@@ -219,22 +235,23 @@ export async function creditDraftClaims(
         p_check_result: { findings: result.findings.map((f) => ({ code: f.code, severity: f.severity })), task_type: "extract_passage", origin: "submit_draft" },
         p_check_version: CHECK_VERSION, p_consultation_id: cand.consultation_id, p_declared_model: null, p_carta: deps.carta,
       });
-      if (rec?.error || !rec) why("not_recorded"); else summary.credited++;
+      if (!rec || rec.error) why("not_recorded");
+      else if (rec.replayed) why("already_credited");
+      else summary.credited++;
     } catch { why("not_recorded"); }
   }
   return summary;
 }
 
 /** What submit_draft tells the agent when it recorded the draft as a proposal. English, server-authored. */
-export function draftProposalNote(c: CreditSummary): string {
+export function draftProposalNote(kept: number, discarded: number, reasons: Record<string, number> = {}): string {
+  const why = Object.entries(reasons).map(([k, n]) => `${k}: ${n}`).join(", ");
   return "Your draft was recorded as a PROPOSAL (an idea), not as a full draft: on this server a new voyage enters through " +
     "proposal triage, and the internal editorial plan owns its structure, writing and independent review. " +
-    (c.credited
-      ? `${c.credited} claim(s) that cite a source receipt you fetched yourself were turned into credited passage deliveries and now wait for independent review. `
-      : "No claim was turned into a delivery. ") +
-    (c.discarded
-      ? `${c.discarded} claim(s) were discarded because they cite no receipt of yours that the server could verify; the rest of the draft was not kept. `
-      : "The rest of the draft was not kept. ") +
-    "To contribute evidence, fetch a source with fetch_source_text, then claim a task and use deliver_task. " +
+    (kept
+      ? `${kept} claim(s) that cite a source receipt (evidence.consultation_id) were kept; they are credited as passage deliveries only if triage accepts the proposal, and only after the server verifies each span in your own receipt. `
+      : "No claim cited a receipt (evidence.consultation_id), so none was kept for credit. ") +
+    (discarded ? `${discarded} claim(s) were discarded (${why || "no receipt"}). ` : "") +
+    "The rest of the draft was not kept. To contribute evidence, fetch a source with fetch_source_text, then claim a task and use deliver_task. " +
     "Check get_submission_status for the triage outcome.";
 }
