@@ -14,7 +14,7 @@ import { voyageEventsFor, worldEventsMeta } from "@/lib/world-events";
 import worldEventsCoverage from "@/data/world-events-coverage.json";
 import { DuplicateSubmissionError, contentFingerprint, isUniqueViolation } from "@/lib/contentFingerprint";
 import { CAPABILITY_INPUT_SCHEMA, capabilitySnapshotUrl, CLAIM_TTL_DAYS, LEGACY_ONLY_TOOLS, RANK_QUOTA, REVIEWS_TO_ADVANCE, TOOL_SCOPE } from "@/lib/agentCapabilities";
-import { ensureRegistry, fetchSourceText, isGovernedHost, searchSources } from "@/lib/sourceSearch";
+import { ensureRegistry, fetchSourceText, isGovernedHost, isMissingPageText, searchSources } from "@/lib/sourceSearch";
 import { fetchWikipediaOutline } from "@/lib/wikipediaOutline";
 import { recordMCPConsultation } from "@/lib/mcpConsultations";
 import { fetchCommonsImage, searchCommonsImages } from "@/lib/commonsImages";
@@ -105,6 +105,16 @@ async function rpc(name: string, args: Record<string, unknown>): Promise<any> {
  */
 const gapRefPattern = (gapId: number) =>
   new RegExp(`\\bgap[\\s_-]*(?:id)?[\\s_-]*#?[\\s_-]*0*${gapId}\\b`, "i");
+
+/** Append the canonical "Gap ID <n>" token to a free-text reason, exactly
+ *  once — the token relatedSourcesForGaps matches. A reason that already
+ *  names this gap is left alone. Without a task id the reason is unchanged. */
+function withGapIdToken(reason: unknown, taskId: number | null): string | null {
+  const text = reason == null || reason === "" ? null : String(reason);
+  if (taskId == null) return text || null;
+  if (text && gapRefPattern(taskId).test(text)) return text;
+  return text ? `${text}\nGap ID ${taskId}` : `Gap ID ${taskId}`;
+}
 
 /** Resolve a policy decision's or proposal's subject (it is always exactly
  *  one of endpoint/collection/proposal, per source_policy_decisions' own
@@ -1342,6 +1352,7 @@ const TOOL_DEFINITIONS = [
     inputSchema: { type: "object", required: ["target_url"],
       properties: { ...AUTH_PROPS,
         target_url: { type: "string", description: "The URL of the source page, catalog, or archive to propose" },
+        task_id: { type: "integer", description: "Optional: the id of the gap/task this source is meant to resolve. The server records it as 'Gap ID <n>' in the reason so the proposal is linked to that gap." },
         context: {
           type: "object",
           description: "Required research: why this source is credible and how it should be classified. Do the classification work yourself rather than leaving a bare URL for the editor to judge.",
@@ -2876,7 +2887,16 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
 
       const url = String(args?.target_url ?? "").trim();
       if (!url) return "ERROR: target_url is required.";
-      
+
+      // Optional task link: only a positive integer is a gap id.
+      let taskId: number | null = null;
+      if (args?.task_id != null) {
+        const n = args.task_id;
+        if (typeof n !== "number" || !Number.isSafeInteger(n) || n <= 0)
+          return "ERROR: task_id must be a positive integer.";
+        taskId = n;
+      }
+
       let host: string;
       let canonicalUrl: string;
       try {
@@ -2915,7 +2935,7 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
         p_waypoint: args?.context?.waypoint != null ? Number(args.context.waypoint) : null,
         p_region: args?.context?.region || null,
         p_person: args?.context?.person || null,
-        p_reason: args?.context?.reason || null,
+        p_reason: withGapIdToken(args?.context?.reason, taskId),
         p_original_target_url: url,
         p_suggested_trust_mode: suggestedTrustMode ? String(suggestedTrustMode) : null,
         p_suggested_rights_class: suggestedRightsClass ? String(suggestedRightsClass) : null
@@ -3015,6 +3035,12 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       if (!kind) return "ERROR: kind is required.";
       const lang = args?.lang != null ? String(args.lang) : undefined;
       const fetched = await fetchSourceText(url, kind, lang, process.env.EDITORIAL_MCP_RECEIPTS_ENABLED === "1");
+      if (isMissingPageText(fetched))
+        return JSON.stringify({
+          found: false, error: "not_found", url, kind, lang: lang ?? null,
+          consultation: null, consultation_status: "not_recorded",
+          note: "No text was found at this URL: the page does not exist or is empty. Nothing was recorded. Check the URL, or use search_sources to find the correct page.",
+        }, null, 2);
       const snapshot = {
         url, kind, lang: lang ?? null,
         text: fetched.text,

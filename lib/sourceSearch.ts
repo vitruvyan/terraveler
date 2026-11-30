@@ -822,6 +822,13 @@ export interface FetchedText {
 // lib/gate.ts, sized for reading rather than for a submission payload.
 export const MAX_FETCHED_TEXT_CHARS = 60_000;
 
+/** A governed host answered but the page holds no text (a page that does not
+ *  exist, or an empty one). That is "not found", not a receipt-storage fault:
+ *  there is nothing to record, so callers must not attempt a consultation. */
+export function isMissingPageText(fetched: FetchedText): boolean {
+  return fetched.text.trim().length === 0;
+}
+
 /**
  * Fetch the full text of ONE candidate (from `search_sources`, or any URL an
  * agent already knows is on-source) by `kind` — mirrors
