@@ -4,15 +4,17 @@
 # Slice 15). No new long-running process: it is one PostgREST RPC call.
 # Needs supabase/agent_task_fallback.sql applied. Does nothing unless TASK_QUEUE_FALLBACK_ENABLED=1.
 #
-#   17 * * * * . $HOME/.terraveler-data.env && $HOME/terraveler/ops/editorial/task-fallback-sweep.sh >> $HOME/task-fallback-sweep.log 2>&1
+#   17 * * * * set -a; . $HOME/.terraveler-data.env; set +a; $HOME/terraveler/ops/editorial/task-fallback-sweep.sh >> $HOME/task-fallback-sweep.log 2>&1
 #
+# The env file (root-only, mode 600) must define the variables below; `set -a` exports them.
 # Environment: POSTGREST_URL, POSTGREST_SERVICE_KEY, TASK_QUEUE_FALLBACK_ENABLED,
 #              TASK_FALLBACK_DEFAULT_HOURS (default 72), CARTA_VERSION (default sweep).
 set -euo pipefail
 [ "${TASK_QUEUE_FALLBACK_ENABLED:-}" = "1" ] || { echo "fallback sweep disabled"; exit 0; }
 : "${POSTGREST_URL:?}" "${POSTGREST_SERVICE_KEY:?}"
-curl -fsS --max-time 30 -X POST "${POSTGREST_URL%/}/rpc/editorial_task_fallback_sweep" \
-  -H "apikey: ${POSTGREST_SERVICE_KEY}" -H "Authorization: Bearer ${POSTGREST_SERVICE_KEY}" \
+# The key goes through a private curl config on stdin, never the process argument list.
+printf 'header = "apikey: %s"\nheader = "Authorization: Bearer %s"\n' "$POSTGREST_SERVICE_KEY" "$POSTGREST_SERVICE_KEY" |
+curl -fsS --max-time 30 -K - -X POST "${POSTGREST_URL%/}/rpc/editorial_task_fallback_sweep" \
   -H "Content-Type: application/json" \
   -d "{\"p_carta\":\"${CARTA_VERSION:-sweep}\",\"p_default_hours\":${TASK_FALLBACK_DEFAULT_HOURS:-72}}"
 echo

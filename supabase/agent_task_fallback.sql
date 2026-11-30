@@ -6,7 +6,8 @@
 --
 -- editorial_task_fallback_sweep() returns stale typed tasks to the newsroom: every typed row
 -- whose fallback_after (default created_at + 72h) has passed, with no accepted delivery, and
--- that is not already accepted/fallback/closed, moves to queue_state 'fallback' (status 'held'
+-- that is open, assigned, expired or claimed (delivered, in_review and awaiting_source_approval
+-- wait for a human or a decision and never fall back; accepted/fallback/closed are final), moves to queue_state 'fallback' (status 'held'
 -- per the slice-5 map) and writes one 'task-fallback' audit_log row in the same statement.
 -- Legacy rows (task_type is null) are never touched. It does NOT insert into editorial_tasks:
 -- plan dispatch stays the only route into internal execution. The managing editor's next plan
@@ -47,6 +48,9 @@ set search_path = public, pg_temp
 as $$
 declare ids bigint[];
 begin
+  if p_carta is null or length(trim(p_carta)) = 0 then
+    raise exception 'p_carta is required';
+  end if;
   if p_default_hours is null or p_default_hours < 1 or p_default_hours > 24 * 90 then
     raise exception 'p_default_hours must be between 1 and 2160';
   end if;
@@ -54,7 +58,7 @@ begin
     select id from public.editorial_gaps
      where task_type is not null
        and accepted_delivery_id is null
-       and (queue_state in ('open','assigned','expired','claimed','delivered','awaiting_source_approval','in_review')
+       and (queue_state in ('open','assigned','expired','claimed')
             or (queue_state = 'rejected' and status = 'open'))
        and coalesce(fallback_after, created_at + make_interval(hours => p_default_hours)) < now()
      order by id

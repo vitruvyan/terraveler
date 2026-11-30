@@ -63,9 +63,11 @@ test('sweep moves only stale typed rows, leaves legacy rows and fresh rows alone
   const closed = await add(db, { state: 'rejected', status: 'done', key: 'h' });
   const legacy = (await db.query(`insert into editorial_gaps(title,kind,status,created_at) values ('old','waypoint','open',now()-interval '1000 hours') returning id`)).rows[0].id;
   const out = await sweep(db);
-  assert.deepEqual(out.task_ids.map(Number), [stale, staleClaimed, staleDelivered, explicitPast]);
-  assert.equal(out.moved, 4);
+  assert.deepEqual(out.task_ids.map(Number), [stale, staleClaimed, explicitPast]);
+  assert.equal(out.moved, 3);
+  for (const st of ['delivered', 'in_review', 'awaiting_source_approval']) { const id = await add(db, { state: st, status: 'held', key: 'w' + st }); assert.equal((await sweep(db)).moved, 0); assert.equal((await state(db, id)).queue_state, st); }
   for (const id of out.task_ids) assert.deepEqual(await state(db, id), { status: 'held', queue_state: 'fallback' });
+  assert.deepEqual(await state(db, staleDelivered), { status: 'held', queue_state: 'delivered' });
   assert.deepEqual(await state(db, fresh), { status: 'open', queue_state: 'open' });
   assert.deepEqual(await state(db, explicitFuture), { status: 'open', queue_state: 'open' });
   assert.deepEqual(await state(db, accepted), { status: 'done', queue_state: 'accepted' });
@@ -75,7 +77,7 @@ test('sweep moves only stale typed rows, leaves legacy rows and fresh rows alone
   const c = (await db.query('select claimed_by,claim_expires_at from editorial_gaps where id=$1', [staleClaimed])).rows[0];
   assert.equal(c.claimed_by, 'x'); assert.ok(c.claim_expires_at);
   const audit = (await db.query(`select actor,action,carta_version from audit_log where action='task-fallback'`)).rows;
-  assert.equal(audit.length, 4); assert.ok(audit.every(a => a.actor === 'fallback-sweep' && a.carta_version === CARTA));
+  assert.equal(audit.length, 3); assert.ok(audit.every(a => a.actor === 'fallback-sweep' && a.carta_version === CARTA));
   assert.equal(Number((await db.query('select count(*) n from editorial_tasks')).rows[0].n), 0);
  } finally { await db.close(); }
 });
@@ -89,6 +91,7 @@ test('sweep is idempotent, honours p_default_hours and rejects a bad window', as
   assert.equal((await sweep(db, 5)).moved, 1);
   assert.equal((await sweep(db, 5)).moved, 0);
   assert.equal(Number((await db.query(`select count(*) n from audit_log where action='task-fallback'`)).rows[0].n), 1);
+  await assert.rejects(db.query('select editorial_task_fallback_sweep(null,72)'), /p_carta is required/);
   await assert.rejects(sweep(db, 0), /between 1 and 2160/);
   await db.exec(fallback); // re-runnable
  } finally { await db.close(); }

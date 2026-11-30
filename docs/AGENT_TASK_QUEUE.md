@@ -255,7 +255,7 @@ does. Known limit: the internal research worker reads only the voyage's
 for example) needs an ingest or a source approval first. The Desk shows this
 case as "Needs a source the internal corpus does not hold".
 
-Slice 15 implementation: `supabase/agent_task_fallback.sql` holds the sweep. It is
+Slice 15 implementation: `supabase/agent_task_fallback.sql` holds the sweep. Only open, assigned, expired and claimed typed rows fall back; delivered, in_review and awaiting_source_approval wait for a human or a decision and are never swept. It is
 operator-run, not a new process: `ops/editorial/task-fallback-sweep.sh` (cron, one
 PostgREST RPC call, a no-op unless `TASK_QUEUE_FALLBACK_ENABLED=1`). Preparation adds
 the topic's fallback tasks to the planner context as `fallback_tasks` (flag on only;
