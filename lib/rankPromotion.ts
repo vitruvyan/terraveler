@@ -42,12 +42,17 @@ const NEGATIVE_SIGNAL = (RANK_THRESHOLDS as any).negative_signal as {
 // always meets every lower tier's too.
 const TIERS = (RANK_THRESHOLDS as any).ranks as RankTier[];
 export const ENTRY_RANK = TIERS[0].rank;
+// Accepted task deliveries count toward `accepted` at this divisor (see
+// docs/AGENT_TASK_QUEUE.md section 6): a delivery is smaller than a submission.
+const DELIVERIES_PER_APPROVAL = Number((RANK_THRESHOLDS as any).task_delivery.deliveries_per_approval);
 
 export type AggregateSignal = {
   accepted: number;
   rejections: number;
   reviewsGiven: number;
   abandonedClaims: number;
+  /** contributor_standing.accepted_deliveries; absent/0 leaves the rule exactly as before. */
+  acceptedDeliveries?: number;
 };
 
 /**
@@ -61,9 +66,13 @@ export type AggregateSignal = {
  * considered, so no amount of accepted work or reviewing can outrun it.
  */
 export function rankForSignal(signal: AggregateSignal): string {
-  const { accepted, rejections, reviewsGiven, abandonedClaims } = signal;
+  const { rejections, reviewsGiven, abandonedClaims } = signal;
+  // Submission approvals alone guard the negative pattern: farming deliveries
+  // must not offset a record of rejected submissions.
+  const approvals = signal.accepted;
+  const accepted = approvals + Math.floor((signal.acceptedDeliveries ?? 0) / DELIVERIES_PER_APPROVAL);
   const negative =
-    (rejections >= NEGATIVE_SIGNAL.min_rejections && rejections > accepted) ||
+    (rejections >= NEGATIVE_SIGNAL.min_rejections && rejections > approvals) ||
     abandonedClaims >= NEGATIVE_SIGNAL.min_abandoned_claims;
   if (negative) return ENTRY_RANK;
 
@@ -103,13 +112,14 @@ async function linkedContributorIds(humanPrincipalId: number): Promise<number[]>
 async function aggregateSignal(contributorIds: number[]): Promise<AggregateSignal> {
   const rows = await sb("GET",
     `contributor_standing?id=in.(${contributorIds.join(",")})` +
-    `&select=id,approvals,rejections,reviews_given,abandoned_claims`);
+    `&select=id,approvals,rejections,reviews_given,abandoned_claims,accepted_deliveries`);
   const sum = (key: string) => rows.reduce((total: number, r: any) => total + Number(r[key] ?? 0), 0);
   return {
     accepted: sum("approvals"),
     rejections: sum("rejections"),
     reviewsGiven: sum("reviews_given"),
     abandonedClaims: sum("abandoned_claims"),
+    acceptedDeliveries: sum("accepted_deliveries"),
   };
 }
 
@@ -143,7 +153,7 @@ export async function recalcHumanRank(humanPrincipalId: number): Promise<RecalcR
     findings: [["INFO", 0,
       `human #${humanPrincipalId}: rank recalculated to '${rank}' across contributor(s) ` +
       `${contributorIds.join(", ")} — accepted=${signal.accepted} rejections=${signal.rejections} ` +
-      `reviews_given=${signal.reviewsGiven} abandoned_claims=${signal.abandonedClaims}`]],
+      `reviews_given=${signal.reviewsGiven} abandoned_claims=${signal.abandonedClaims} accepted_deliveries=${signal.acceptedDeliveries ?? 0}`]],
     carta_version: CARTA_VERSION,
   });
 

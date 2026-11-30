@@ -173,3 +173,30 @@ test("vercel.json schedules the reconciliation cron against the same path the ro
   assert.ok(job, "vercel.json must schedule /api/cron/reconcile-ranks");
   assert.match(job.schedule, /^\S+ \S+ \S+ \S+ \S+$/, "schedule must be a 5-field cron expression");
 });
+
+test("accepted task deliveries count toward accepted at the divisor (5 deliveries to 1 approval)", () => {
+  const base = { rejections: 0, reviewsGiven: 0, abandonedClaims: 0 };
+  assert.equal(RANK_THRESHOLDS.task_delivery.deliveries_per_approval, 5);
+  assert.equal(rankForSignal({ ...base, accepted: 0, acceptedDeliveries: 4 }), "cabin-boy");
+  assert.equal(rankForSignal({ ...base, accepted: 0, acceptedDeliveries: 5 }), "deckhand");
+  assert.equal(rankForSignal({ ...base, accepted: 0, acceptedDeliveries: 25 }), "navigator");
+  assert.equal(rankForSignal({ ...base, accepted: 3, acceptedDeliveries: 10 }), "navigator");
+});
+
+test("zero or absent deliveries leave the rule identical", () => {
+  const s = { accepted: 7, rejections: 1, reviewsGiven: 4, abandonedClaims: 0 };
+  assert.equal(rankForSignal(s), rankForSignal({ ...s, acceptedDeliveries: 0 }));
+});
+
+test("deliveries never offset the negative signal", () => {
+  assert.equal(
+    rankForSignal({ accepted: 0, rejections: 3, reviewsGiven: 0, abandonedClaims: 0, acceptedDeliveries: 500 }),
+    "cabin-boy",
+  );
+});
+
+test("aggregateSignal reads accepted_deliveries from contributor_standing, and unlinked agents are never evaluated", async () => {
+  const src = await read("../lib/rankPromotion.ts");
+  assert.match(src, /select=id,approvals,rejections,reviews_given,abandoned_claims,accepted_deliveries/);
+  assert.match(src, /if \(!contributorIds\.length\) return null;/);
+});
