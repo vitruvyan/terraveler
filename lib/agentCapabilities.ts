@@ -102,7 +102,7 @@ export const taskQueueEnabled = (env: Record<string, string | undefined> = proce
  * Slice 12 migrations applied first. Off unless the operator sets it.
  */
 export const taskQueueCompilerLoop = (env: Record<string, string | undefined> = process.env): boolean =>
-  env.TASK_QUEUE_COMPILER_LOOP === "1";
+  (env.TASK_QUEUE_COMPILER_LOOP ?? "").trim() === "1";
 
 /** PostgREST filter for the app-side stale-claim reaper (reapStaleClaims). */
 export function staleClaimFilter(cutoffIso: string, queueEnabled: boolean): string {

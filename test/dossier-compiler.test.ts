@@ -306,7 +306,7 @@ test("closed loop: a confirmed compile files one find_source task per dropped wa
   const req = { topic_id: 14, result_id: 537, confirm: true, acknowledge_review: true };
   const run = async (flag: boolean, o: Opts & { rpc?: () => any; confirm?: boolean; existing?: number | null } = {}) => {
     const writes: any[] = [];
-    if (flag) process.env.TASK_QUEUE_COMPILER_LOOP = "1"; else delete process.env.TASK_QUEUE_COMPILER_LOOP;
+    if (flag) { process.env.TASK_QUEUE_COMPILER_LOOP = " 1 "; process.env.TASK_QUEUE_ENABLED = "1"; } else { delete process.env.TASK_QUEUE_COMPILER_LOOP; process.env.TASK_QUEUE_ENABLED = "1"; }
     try {
       const out: any = await compileDossierSubmission({ ...req, confirm: o.confirm ?? true }, { read: reader(o).read, governedHost: () => false,
         write: async (_m: string, path: string, body?: any) => {
@@ -315,7 +315,7 @@ test("closed loop: a confirmed compile files one find_source task per dropped wa
           return path === "submissions" ? [{ id: 321 }] : [{}];
         } });
       return { out, rpc: writes.filter(w => w.path.startsWith("rpc/")) };
-    } finally { delete process.env.TASK_QUEUE_COMPILER_LOOP; }
+    } finally { delete process.env.TASK_QUEUE_COMPILER_LOOP; delete process.env.TASK_QUEUE_ENABLED; }
   };
   const on = await run(true);
   assert.equal(on.out.status, "created"); assert.deepEqual(on.out.tasks, { created: 3, existing: 0 });
@@ -334,6 +334,9 @@ test("closed loop: a confirmed compile files one find_source task per dropped wa
   // flag off: no RPC call, no tasks field
   const off = await run(false);
   assert.equal(off.out.status, "created"); assert.equal(off.rpc.length, 0); assert.equal(off.out.tasks, undefined);
+  // loop flag without the queue flag: nothing is created
+  process.env.TASK_QUEUE_COMPILER_LOOP = "1";
+  try { const noq: any = await compileDossierSubmission(req, { read: reader().read, governedHost: () => false, write: async (_m: string, path: string) => { assert.ok(!path.startsWith("rpc/")); return path === "submissions" ? [{ id: 1 }] : [{}]; } }); assert.equal(noq.tasks, undefined); } finally { delete process.env.TASK_QUEUE_COMPILER_LOOP; }
   // preview never creates tasks, even with the flag on
   const dry = await run(true, { confirm: false });
   assert.equal(dry.out.status, "dry-run"); assert.equal(dry.rpc.length, 0);

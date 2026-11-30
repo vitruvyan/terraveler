@@ -4,7 +4,7 @@ import { dataApi } from "@/lib/deskAuth";
 import { compileDossier, type CompileReport, type CompiledConsultation, type DossierInput } from "@/lib/dossierCompiler";
 import { combinedReviewDetail, previewImages, readWriterDraft } from "@/lib/editorialPreview";
 import { positiveTopic } from "@/lib/editorialProjects";
-import { taskQueueCompilerLoop } from "@/lib/agentCapabilities";
+import { taskQueueCompilerLoop, taskQueueEnabled } from "@/lib/agentCapabilities";
 import { createFindSourceTasks, type TaskSummary } from "@/lib/compilerTasks";
 
 type Read = (method: string, path: string) => Promise<any>;
@@ -111,7 +111,7 @@ export async function compileDossierSubmission(req: DossierRequest, deps: Dossie
   // The human has confirmed: only now, and only with the flag on, do dropped waypoints become tasks.
   // A failure here is a warning; it never fails the compile.
   const finish = async (out: Extract<DossierOutcome, { ok: true }>): Promise<DossierOutcome> => {
-    if (!taskQueueCompilerLoop()) return out;
+    if (!(taskQueueEnabled() && taskQueueCompilerLoop())) return out;
     const t = await createFindSourceTasks(input.topic_id, input.target_voyage, compiled.report, input.draft, read, write);
     return { ...out, ...(t.tasks ? { tasks: t.tasks } : {}), ...(t.warning ? { warning: [out.warning, t.warning].filter(Boolean).join(" ") } : {}) };
   };
