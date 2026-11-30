@@ -580,6 +580,99 @@ export async function gutendexSearch(subject: string, lang: string, maxCandidate
   return out;
 }
 
+// ------------------------------------------------------------------ archive.org (Slice 20)
+// A metadata SEARCH, nothing more. archive.org is `item_verified`: finding an
+// item proves nothing about its rights, so every result is a CANDIDATE — never
+// a receipt, never fetched here. Retaining its text still needs a standing
+// per-item clearance (Slice 3b). The row that enables this adapter ships
+// disabled (supabase/source_search_adapter_archive_org.sql).
+const ARCHIVE_SEARCH_UA = "Terraveler-SourceSearch/1.0";
+const ARCHIVE_SEARCH_TIMEOUT_MS = 10_000;
+/** Hard ceiling on rows asked of archive.org, whatever the adapter row says. */
+const ARCHIVE_MAX_ROWS = 10;
+// A polite client: at most this many searches per window, per process.
+const ARCHIVE_RATE_MAX = 6;
+const ARCHIVE_RATE_WINDOW_MS = 60_000;
+let archiveCalls: number[] = [];
+/** Items dated before this year are treated as public domain on the date alone. */
+const ARCHIVE_PD_BEFORE_YEAR = 1929;
+const ARCHIVE_ITEM_ID_RE = new RegExp(`^${ARCHIVE_ID}$`);
+const ARCHIVE_LANGS: Record<string, string> = {
+  eng: "en", fre: "fr", fra: "fr", spa: "es", ita: "it", ger: "de", deu: "de",
+  por: "pt", dut: "nl", nld: "nl", lat: "la", swe: "sv", rus: "ru",
+};
+const ARCHIVE_CLEARANCE_NOTE = "requires per-item clearance before text can be retained";
+
+/** Test seam: forget past archive.org searches. */
+export function resetArchiveRateLimit(): void { archiveCalls = []; }
+
+function firstValue(v: unknown): string {
+  const x = Array.isArray(v) ? v[0] : v;
+  return x == null ? "" : String(x).trim();
+}
+
+/** The licence a metadata record supports, or "unknown" — never a guess. */
+export function archiveLicense(doc: Record<string, any>): { license: string; clear: boolean } {
+  const url = firstValue(doc.licenseurl).toLowerCase();
+  if (/creativecommons\.org\/(publicdomain\/(mark|zero)|licenses\/zero)\b/.test(url))
+    return { license: "Public domain (per licenseurl)", clear: true };
+  if (/creativecommons\.org\/licenses\/(by|by-sa)\//.test(url))
+    return { license: `Creative Commons (${url.replace(/^https?:\/\/(www\.)?/, "")})`, clear: true };
+  const m = /^(\d{4})/.exec(firstValue(doc.date));
+  if (m && Number(m[1]) < ARCHIVE_PD_BEFORE_YEAR)
+    return { license: `Public domain (dated ${m[1]}, before ${ARCHIVE_PD_BEFORE_YEAR})`, clear: true };
+  return { license: "unknown", clear: false };
+}
+
+export async function archiveOrgSearch(subject: string, lang: string, maxCandidates: number): Promise<Candidate[]> {
+  // Lucene syntax characters in the subject would turn a query into an operator.
+  const terms = subject.replace(/["\\+\-!(){}[\]^~*?:\/&|]/g, " ").replace(/\s+/g, " ").trim();
+  if (!terms) return [];
+  const now = Date.now();
+  archiveCalls = archiveCalls.filter((t) => now - t < ARCHIVE_RATE_WINDOW_MS);
+  if (archiveCalls.length >= ARCHIVE_RATE_MAX)
+    throw new Error(`archive.org search rate limit: ${ARCHIVE_RATE_MAX} per ${ARCHIVE_RATE_WINDOW_MS / 1000}s — retry shortly`);
+  archiveCalls.push(now);
+
+  const rows = Math.max(1, Math.min(maxCandidates, ARCHIVE_MAX_ROWS));
+  const q = new URLSearchParams();
+  q.set("q", `(${terms}) AND mediatype:texts`);
+  for (const f of ["identifier", "title", "date", "creator", "licenseurl", "language"]) q.append("fl[]", f);
+  q.set("rows", String(rows));
+  q.set("output", "json");
+  const url = `https://archive.org/advancedsearch.php?${q.toString()}`;
+  if (!isGovernedHost(url))
+    throw new AdapterRejected("archive_org_search: archive.org is not an active governed endpoint — refusing before any request");
+
+  const r = await fetch(url, {
+    headers: { "User-Agent": ARCHIVE_SEARCH_UA, Accept: "application/json" },
+    signal: AbortSignal.timeout(ARCHIVE_SEARCH_TIMEOUT_MS),
+  });
+  if (!r.ok) throw new Error(`request to archive.org failed: HTTP ${r.status}`);
+  const docs = (await r.json())?.response?.docs;
+  if (!Array.isArray(docs)) throw new Error("archive.org returned an unexpected response");
+
+  const out: Candidate[] = [];
+  for (const d of docs) {
+    const id = firstValue(d?.identifier);
+    if (!ARCHIVE_ITEM_ID_RE.test(id)) continue;
+    const title = firstValue(d.title) || id;
+    const creator = firstValue(d.creator);
+    const fullTitle = creator ? `${title} — ${creator}` : title;
+    const { license, clear } = archiveLicense(d);
+    const itemLang = ARCHIVE_LANGS[firstValue(d.language).toLowerCase()] ?? lang;
+    const date = firstValue(d.date).slice(0, 10);
+    const page = `https://archive.org/details/${id}`;
+    out.push({
+      kind: "archive", lang: itemLang, title: fullTitle,
+      hint: `archive.org item ${id}${date ? ` (${date})` : ""}: ${clear ? `${license}; ` : "rights unknown; "}${ARCHIVE_CLEARANCE_NOTE}`,
+      url: page, source_url: page, license, adapter: "archive_org_search",
+    });
+    if (out.length >= maxCandidates) break;
+  }
+  return out;
+}
+
 function mediawikiHost(config: Record<string, any>, lang: string): string {
   const template = config.api_base_template || "";
   if (!template) throw new AdapterRejected("mediawiki_search: config has no api_base_template");
@@ -658,6 +751,7 @@ export const ADAPTER_FNS: Record<
 > = {
   gutendex: (subject, lang, _config, max) => gutendexSearch(subject, lang, max),
   mediawiki_search: (subject, lang, config, max) => mediawikiSearch(subject, lang, config, max),
+  archive_org_search: (subject, lang, _config, max) => archiveOrgSearch(subject, lang, max),
 };
 
 /**
