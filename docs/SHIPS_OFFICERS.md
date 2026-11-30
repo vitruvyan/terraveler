@@ -1,11 +1,11 @@
 # The Ship's Officers
 
 **Commissions, autonomy grades, and the event mycelium**
-*Status: **in force.** Sections 4.10, 4.11 and 4.12 are drafts awaiting the
-Editor-in-chief's signature on the task-queue Carta amendment (pending v0.8)
-and confer nothing until it is signed. The Editor-in-chief ratified the amendment on
+*Status: **in force.** The Editor-in-chief ratified the amendment on
 2026-08-01; it is Magna Carta v0.7 §11, and this document is the register
-of commissions it names. §9 below preserves the draft as ratified.*
+of commissions it names. §9 below preserves the draft as ratified. Sections
+4.10, 4.11 and 4.12 entered into force with the task-queue amendment, Magna
+Carta v0.8, signed on 2026-11-30.*
 
 ---
 
@@ -202,7 +202,7 @@ Herald says it must be.
 ### 4.10 The Triage agent - the proposal desk
 
 *Agent: internal, new (docs/AGENT_TASK_QUEUE.md section 9, slices 17-18).
-Pending signature of the Carta amendment (section 2, section 5).*
+Commissioned under Carta v0.8 (section 2, section 5).*
 
 | | |
 |---|---|
@@ -214,7 +214,7 @@ Pending signature of the Carta amendment (section 2, section 5).*
 
 ### 4.11 The Task coordinator - push assignment
 
-*Agent: internal, new (slice 14). Pending signature of the Carta amendment
+*Agent: internal, new (slice 14). Commissioned under Carta v0.8
 (section 5).*
 
 | | |
@@ -227,7 +227,7 @@ Pending signature of the Carta amendment (section 2, section 5).*
 ### 4.12 The Crew reviewer - independent review of deliveries
 
 *Agent: internal, new (`terraveler-reviewer`, docs/AGENT_TASK_QUEUE.md section 5).
-Pending signature of the Carta amendment (section 10.9).*
+Commissioned under Carta v0.8 (section 10.9).*
 
 | | |
 |---|---|

@@ -1,5 +1,5 @@
 # The Magna Carta of the Seas
-**Terraveler's Editorial Constitution — v0.7**
+**Terraveler's Editorial Constitution — v0.8**
 
 This document governs what may enter Terraveler, how, and why. It is read by
 humans and machines alike: every contributing AI (Scribe) must load it before
@@ -263,16 +263,7 @@ versioned beside this Carta.
 
 *Signed aboard, before sailing.*
 
-*Pending amendment (draft, not in force until the Editor-in-chief signs): v0.8
-- one task queue for internal and external agents. Amends §2 (triage), §5
-(tasks, three entry points, deliveries), §7 (accepted deliveries count) and
-adds §10.8 (deliveries are data) and §10.9 (independence, with the crew
-reviewer of the Officers' register §4.12). It gives no agent publication
-authority. On signing, the version and this log entry move
-together: the version line above, `lib/carta.ts` and `ingest/extract_core.py`
-become 0.8, and a v0.8 entry opens the amendment log below.*
-
-*Amendments: v0.7 — added §11, The Ship's Officers. The Curator had ruled
+*Amendments: v0.8 — one task queue for internal and external agents. Amended §2 (triage), §5 (tasks, three entry points, deliveries), §7 (accepted deliveries count) and added §10.8 (deliveries are data) and §10.9 (independence, with the crew reviewer of the Officers' register §4.12). Work used to reach the ship by two roads that did not meet: the newsroom's plans dispatched internal tasks, while external Scribes could only propose, so the same question could be answered twice and neither answer counted for the other. One queue ends that. The harder part was who says a delivery is good. Independence forbids an agent judging its own work and a human judging work tied to themselves, and with a single human aboard that made every acceptance wait on the one person who had asked not to be the bottleneck. The answer was not to loosen independence but to commission it: a crew reviewer, operated by the editor, whose model is verified rather than declared, checks each delivery against the source it cites and may accept it without a human; what it cannot verify, and anything that looks like an instruction smuggled into the data, still comes to the Desk. No agent gained publication authority. v0.7 — added §11, The Ship's Officers. The Curator had ruled
 since v0.1 under §2, but the authority it held was nowhere distinguished
 from the standing a contributor earns — and the internal agents the desk
 was beginning to operate were all, formally, Cabin Boys, a rank designed
