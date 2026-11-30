@@ -96,6 +96,17 @@ export function isPublicIp(ip: string): boolean {
   return false;
 }
 
+/** A socket lookup that always answers with the pre-validated address. Node >= 20 asks with
+ * { all: true } (happy-eyeballs) and then expects an array; answering in the single-address form
+ * makes the request fail with "Invalid IP address: undefined". Both forms are honoured. */
+export function pinnedLookup(pinned: { address: string; family: number }) {
+  return (_hostname: string, options: unknown, cb: Function) => {
+    const all = typeof options === "object" && options !== null && (options as { all?: boolean }).all === true;
+    if (all) cb(null, [{ address: pinned.address, family: pinned.family }]);
+    else cb(null, pinned.address, pinned.family);
+  };
+}
+
 async function pinnedJson(url: URL): Promise<any> {
   if (url.port && url.port !== "443") throw new Error("CIMD requires the standard HTTPS port");
   const started = Date.now();
@@ -105,7 +116,8 @@ async function pinnedJson(url: URL): Promise<any> {
   ]);
   if (!records.length || records.some((r) => !isPublicIp(r.address)))
     throw new Error("CIMD host resolves to a non-public address");
-  const pinned = records[0];
+  // Prefer IPv4: serverless egress often has no IPv6 route, and every record was checked above.
+  const pinned = records.find((r) => r.family === 4) ?? records[0];
 
   return new Promise((resolve, reject) => {
     const req = https.request(url, {
@@ -115,8 +127,7 @@ async function pinnedJson(url: URL): Promise<any> {
         Accept: "application/json",
         "User-Agent": "Terraveler-CIMD/1.0",
       },
-      lookup: ((_hostname: string, _options: unknown, cb: Function) =>
-        cb(null, pinned.address, pinned.family)) as any,
+      lookup: pinnedLookup(pinned) as any,
     }, (res) => {
       if ((res.statusCode ?? 0) >= 300 && (res.statusCode ?? 0) < 400) {
         res.resume();
