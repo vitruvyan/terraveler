@@ -43,9 +43,23 @@ export type FoundWindows = {
 
 const isHigh = (c: number) => c >= 0xd800 && c <= 0xdbff;
 const isLow = (c: number) => c >= 0xdc00 && c <= 0xdfff;
-/** Never cut a surrogate pair: a lone surrogate is not valid in the stored JSON. */
-const alignStart = (t: string, i: number) => (i > 0 && i < t.length && isLow(t.charCodeAt(i)) ? i - 1 : i);
-const alignEnd = (t: string, i: number) => (i > 0 && i < t.length && isHigh(t.charCodeAt(i - 1)) ? i + 1 : i);
+const MARK = /^\p{M}$/u;
+/** True when a cut BEFORE index i would split a surrogate pair or a combining mark from its base. */
+function glued(t: string, i: number): boolean {
+  if (i <= 0 || i >= t.length) return false;
+  const c = t.charCodeAt(i);
+  return isLow(c) || MARK.test(String.fromCodePoint(t.codePointAt(i)!));
+}
+/**
+ * Edges never split a surrogate pair (a lone surrogate is not valid in the stored JSON) or a combining mark from
+ * its base. OUT moves an edge outward (chunks, which tile the text); IN moves it inward (find windows), which can
+ * never create an overlap or grow a window past its cap. Bounded: a pathological run of marks stops the walk.
+ */
+const OUT_MAX = 32;
+const alignStartOut = (t: string, i: number) => { for (let n = 0; n < OUT_MAX && glued(t, i); n++) i--; return i; };
+const alignEndOut = (t: string, i: number) => { for (let n = 0; n < OUT_MAX && glued(t, i); n++) i++; return i; };
+const alignStartIn = (t: string, i: number) => { for (let n = 0; n < OUT_MAX && glued(t, i); n++) i++; return i; };
+const alignEndIn = (t: string, i: number) => { for (let n = 0; n < OUT_MAX && glued(t, i); n++) i--; return i; };
 
 /**
  * The query as a case-insensitive pattern in which every `s` also matches `f` and the long s (U+017F), the way
@@ -82,13 +96,10 @@ export function findWindows(full: string, query: string): FoundWindows {
     if (spans.length >= MAX_WINDOWS) { omitted = true; continue; }
     spans.push({ start, end });
   }
-  // Alignment can make two neighbours overlap by a character; fold those together (touching ones stay apart).
-  const aligned: Array<{ start: number; end: number }> = [];
-  for (const s of spans) {
-    const a = { start: alignStart(full, s.start), end: alignEnd(full, s.end) };
-    const prev = aligned[aligned.length - 1];
-    if (prev && a.start < prev.end) prev.end = Math.max(prev.end, a.end); else aligned.push(a);
-  }
+  // Edges move inward off any split pair or mark: neighbours stay disjoint and no window outgrows its cap.
+  const aligned = spans
+    .map((s) => ({ start: alignStartIn(full, s.start), end: alignEndIn(full, s.end) }))
+    .filter((a) => a.end > a.start);
   const windows: FoundWindows["windows"] = [];
   let textStart = 0;
   for (const a of aligned) {
@@ -113,8 +124,8 @@ export function joinWindows(windows: FoundWindows["windows"]): { text: string; w
 /** One chunk of the full text from `offset`, or null when `offset` is at or past its end. */
 export function pageChunk(full: string, offset: number): { text: string; source_offset: number; next_offset: number | null } | null {
   if (!Number.isInteger(offset) || offset < 0 || offset >= full.length) return null;
-  const start = alignStart(full, offset);
-  const end = alignEnd(full, Math.min(full.length, start + CHUNK_CHARS));
+  const start = alignStartOut(full, offset);
+  const end = alignEndOut(full, Math.min(full.length, start + CHUNK_CHARS));
   return { text: full.slice(start, end), source_offset: start, next_offset: end < full.length ? end : null };
 }
 

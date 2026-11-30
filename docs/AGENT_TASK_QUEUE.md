@@ -210,7 +210,16 @@ against rank (§6).
   so whitespace collapse cannot bridge two windows. The crew reviewer repeats
   the producer's `find`/`offset` on its own read, and takes its context from
   inside the span's window. `editorial_record_mcp_consultation` must be
-  migrated first (`supabase/editorial_fetch_source_modes.sql`).
+  migrated first. Operator order: apply `supabase/editorial_fetch_source_modes.sql`
+  BEFORE merging, then deploy, then re-apply `supabase/agent_task_review.sql`
+  (the review task's `stored_span` then carries `source_offset`, `receipt_mode`,
+  `full_text_sha256` and the producer's `find`/`offset`; a reviewer rereads with
+  the same `find`, or `offset` = that `offset`/`source_offset`, since
+  `start_offset` is receipt-relative) and `supabase/agent_task_create.sql`
+  (per-task `search_guidance`). `supabase/agent_proposal_effects.sql` still
+  writes the old fixed guidance and relies on the read-time regeneration in
+  `publicContract`. Find windows and chunks never split a surrogate pair or a
+  combining mark; windows align inward, so the 1,800-character cap holds.
 - **Names the place.** `chooseExcerpt(stored_span, waypoint)` must not
   return null. This is the compiler's own function, so drop and acceptance
   use the same test. Long s is folded for matching (Slice 4).

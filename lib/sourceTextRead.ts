@@ -55,7 +55,8 @@ export function parseReadMode(args: any): { find?: string; offset?: number } | {
   if (hasFind) {
     if (typeof args.find !== "string") return { error: `find must be a string of ${FIND_MIN} to ${FIND_MAX} characters.` };
     const find = args.find.trim();
-    if (find.length < FIND_MIN || find.length > FIND_MAX) return { error: `find must be ${FIND_MIN} to ${FIND_MAX} characters.` };
+    const points = [...find].length;   // code points, as SQL length() counts them
+    if (points < FIND_MIN || points > FIND_MAX) return { error: `find must be ${FIND_MIN} to ${FIND_MAX} characters.` };
     return { find };
   }
   if (hasOffset) {

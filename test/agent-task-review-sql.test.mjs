@@ -95,6 +95,36 @@ test('functions are definer with a pinned search_path; PUBLIC cannot execute, th
  } finally { await db.close(); }
 });
 
+test('the review contract carries how to reread a span from a find or offset receipt, and nothing extra for a default one', async () => {
+ const db = await setup();
+ try {
+  const producerReceipt = await scalar(db, `insert into editorial_mcp_consultations(tool,arguments,arguments_sha256,response_text,response,response_sha256)
+   values('fetch_source_text',$1::jsonb,repeat('a',64),'{}','{}'::jsonb,repeat('b',64)) returning id`, [JSON.stringify({ url: SRC, kind: 'wikisource', lang: null, find: 'Castries' })]);
+  await seed(db, { evidence: { items: [{ ...item(), consultation_id: producerReceipt, start_offset: 40, source_offset: 90210, receipt_mode: 'find', full_text_sha256: 'c'.repeat(64) }] } });
+  const o = await open(db);
+  const s = (await db.query('select contract from editorial_gaps where id=$1', [o.task_id])).rows[0].contract.stored_span;
+  assert.equal(s.start_offset, 40); assert.equal(s.source_offset, 90210); assert.equal(s.receipt_mode, 'find');
+  assert.equal(s.find, 'Castries'); assert.equal(s.full_text_sha256, 'c'.repeat(64)); assert.ok(!('offset' in s));
+ } finally { await db.close(); }
+ const db2 = await setup();
+ try {
+  const off = await scalar(db2, `insert into editorial_mcp_consultations(tool,arguments,arguments_sha256,response_text,response,response_sha256)
+   values('fetch_source_text',$1::jsonb,repeat('a',64),'{}','{}'::jsonb,repeat('b',64)) returning id`, [JSON.stringify({ url: SRC, kind: 'wikisource', offset: 5000 })]);
+  await seed(db2, { evidence: { items: [{ ...item(), consultation_id: off, source_offset: 5100, receipt_mode: 'offset' }] } });
+  const o = await open(db2);
+  const st = (await db2.query('select contract from editorial_gaps where id=$1', [o.task_id])).rows[0].contract.stored_span;
+  assert.equal(st.offset, 5000); assert.equal(st.source_offset, 5100); assert.ok(!('find' in st));
+ } finally { await db2.close(); }
+ const db3 = await setup();
+ try {
+  await seed(db3, { evidence: { items: [{ ...item(), receipt_mode: 'default', source_offset: 12 }] } });   // consultation_id 'x': not a uuid
+  const o = await open(db3);
+  const st = (await db3.query('select contract from editorial_gaps where id=$1', [o.task_id])).rows[0].contract.stored_span;
+  assert.ok(!('find' in st) && !('offset' in st) && !('receipt_mode' in st) && !('full_text_sha256' in st)); assert.equal(st.source_offset, 12);
+  await db3.exec(review);   // re-applying the file stays safe
+ } finally { await db3.close(); }
+});
+
 test('opening a review task copies the stored span from the delivery; idempotent; flagged deliveries get none', async () => {
  const db = await setup();
  try {

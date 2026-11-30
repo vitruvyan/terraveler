@@ -1,5 +1,9 @@
--- Canonical VPS PostgreSQL. Apply after editorial_commons_images.sql, BEFORE deploying the code that sends
--- find / offset (lib/sourceTextRead.ts): until then the receipt RPC refuses those arguments.
+-- Canonical VPS PostgreSQL. Apply after editorial_commons_images.sql, BEFORE merging/deploying the code that
+-- sends find / offset (lib/sourceTextRead.ts): until then the receipt RPC refuses those arguments.
+-- Operator order: 1. this file; 2. merge and deploy; 3. re-apply supabase/agent_task_review.sql (the review
+-- contract then carries source_offset, find/offset) and supabase/agent_task_create.sql (per-task search_guidance).
+-- supabase/agent_proposal_effects.sql still writes the old fixed search_guidance and relies on the read-time
+-- regeneration in lib/taskQueue.ts publicContract.
 -- fetch_source_text gains two optional, mutually exclusive arguments (lib/sourceTextWindows.ts):
 --   find   (2..80 characters) -> the receipt is the windows around the matches (response.mode = 'find')
 --   offset (non-negative int) -> the receipt is one chunk from that position (response.mode = 'offset')

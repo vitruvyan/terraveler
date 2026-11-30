@@ -83,6 +83,40 @@ test("find: a window never cuts a surrogate pair", () => {
   assert.equal(JSON.parse(JSON.stringify({ t: w.text })).t, w.text);
 });
 
+test("find: windows keep the documented cap, never overlap and never split a pair or a mark (fuzz, astral and combining characters)", () => {
+  let seed = 12345;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const alphabet = ["😀", "𝒳", "e\u0301", "a", "b", " ", "Castries", "Caftries", "\u0301"];
+  for (let round = 0; round < 60; round++) {
+    let t = "";
+    const n = 200 + Math.floor(rnd() * 3000);
+    for (let i = 0; i < n; i++) t += alphabet[Math.floor(rnd() * alphabet.length)];
+    const r = findWindows(t, "Castries");
+    assert.ok(r.windows.length <= MAX_WINDOWS);
+    let prevEnd = 0;
+    for (const w of r.windows) {
+      assert.ok(w.length <= MAX_WINDOW_CHARS, `window of ${w.length}`);
+      assert.ok(w.source_offset >= prevEnd, "disjoint, in order"); prevEnd = w.source_offset + w.length;
+      assert.equal(t.slice(w.source_offset, prevEnd), w.text);
+      assert.ok(!/^[\udc00-\udfff]/.test(w.text) && !/[\ud800-\udbff]$/.test(w.text), "no split pair");
+      assert.ok(w.source_offset === 0 || !/^\p{M}/u.test(w.text), "no leading mark cut from its base");
+      const next = t[prevEnd];
+      assert.ok(next === undefined || !/^\p{M}/u.test(next), "no mark left behind");
+      assert.equal(JSON.parse(JSON.stringify(w.text)), w.text);
+    }
+  }
+  const t = "e\u0301".repeat(400) + "Castries" + "e\u0301".repeat(400);
+  const w = findWindows(t, "Castries").windows[0];
+  assert.ok(!/^\p{M}/u.test(w.text) && !/^\p{M}/u.test(t[w.source_offset + w.length] ?? ""));
+});
+
+test("find length is counted in code points", () => {
+  assert.ok(!("error" in (parseReadMode({ find: "😀".repeat(80) }) as any)));
+  assert.ok("error" in (parseReadMode({ find: "😀".repeat(81) }) as any));
+  assert.ok(!("error" in (parseReadMode({ find: "😀" + "😀" }) as any)));
+  assert.ok("error" in (parseReadMode({ find: "😀" }) as any));
+});
+
 test("find: the windows join with a separator that is not whitespace, and the layout parses back", () => {
   const r = findWindows(BOOK, "Castries"), j = joinWindows(r.windows);
   assert.ok(j.text.includes(WINDOW_SEPARATOR)); assert.ok(!/^\s*$/.test(WINDOW_GAP_MARKER));

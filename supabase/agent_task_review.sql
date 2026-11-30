@@ -207,7 +207,7 @@ language plpgsql security definer
 set search_path = pg_catalog, public, pg_temp
 as $$
 declare
-  t public.editorial_task_deliveries; tg record; item jsonb; rounds int; open_id bigint; new_id bigint; c jsonb;
+  t public.editorial_task_deliveries; tg record; item jsonb; rounds int; open_id bigint; new_id bigint; c jsonb; pargs jsonb;
 begin
   select * into t from public.editorial_task_deliveries where id = p_target_delivery_id;
   if not found or not t.check_passed then return jsonb_build_object('error', 'target delivery not found or not mechanically passed.'); end if;
@@ -219,6 +219,10 @@ begin
   if item is null then return jsonb_build_object('error', 'target carries no span evidence.'); end if;
   if (item ->> 'injection_flag') = 'true' then
     return jsonb_build_object('error', 'flagged delivery: a human (the Desk) reviews it, not an agent.');
+  end if;
+  -- The producer's own fetch arguments (find / offset) say how to reread a span from a partial receipt.
+  if (item ->> 'consultation_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+    select arguments into pargs from public.editorial_mcp_consultations where id = (item ->> 'consultation_id')::uuid;
   end if;
   select id into open_id from public.editorial_gaps
    where parent_gap_id = tg.id and task_type = 'review_evidence' and queue_state in ('open','assigned','claimed','expired') limit 1;
@@ -232,7 +236,14 @@ begin
     'arrival_date', tg.contract -> 'arrival_date', 'language_hints', tg.contract -> 'language_hints',
     'stored_span', jsonb_build_object('consultation_id', item -> 'consultation_id', 'url', item -> 'url', 'title', item -> 'title',
       'text', item -> 'text', 'start_offset', item -> 'start_offset', 'length', item -> 'length',
-      'source_response_sha256', item -> 'source_response_sha256', 'rights_class', item -> 'rights_class'),
+      'source_response_sha256', item -> 'source_response_sha256', 'rights_class', item -> 'rights_class',
+      -- start_offset is RECEIPT-relative; source_offset is the position in the source's full text. A default
+      -- receipt has neither find nor offset and a null/default mode, which jsonb_strip_nulls keeps out.
+      'source_offset', item -> 'source_offset',
+      'receipt_mode', case when item ->> 'receipt_mode' in ('find', 'offset') then item -> 'receipt_mode' end,
+      'full_text_sha256', item -> 'full_text_sha256',
+      'find', case when jsonb_typeof(pargs -> 'find') = 'string' then pargs -> 'find' end,
+      'offset', case when jsonb_typeof(pargs -> 'offset') = 'number' then pargs -> 'offset' end),
     'question', 'Does the stored span, read as a quoted data block, name this place and support a waypoint there? Answer supported, contradicted (with a counter span from a source you fetched) or unverifiable.'));
   insert into public.editorial_gaps (title, description, kind, priority, status, task_type, queue_state, origin, topic_id,
                                      parent_gap_id, dedupe_key, contract, context_type, context_voyage, context_waypoint_seq, context_place)
