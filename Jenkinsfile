@@ -71,6 +71,7 @@ pipeline {
                                 'editorial-item-verified': 'node --test --test-concurrency=1 test/editorial-research-item-verified-sql.test.mjs',
                                 'editorial-task-queue': 'node --test --test-concurrency=1 test/editorial-task-queue-sql.test.mjs',
                                 'agent-task-claims': 'node --test --test-concurrency=1 test/agent-task-claims-sql.test.mjs',
+                                'agent-task-delivery': 'node --test --test-concurrency=1 test/agent-task-delivery-sql.test.mjs',
                                 'archive-item-verification': 'python3 -m unittest discover -s ingest -p test_archive_item_verification.py',
                                 'source-item-guard': 'npm run test:source-guard-db',
                                 'editorial-live-metadata': 'python3 -m unittest discover -s scripts -p test_editorial_live_diagnostics.py',

@@ -288,6 +288,30 @@ export async function sourceTextRetentionAllowed(url: string): Promise<boolean> 
   return !!decision && ["public_domain", "creative_commons"].includes(decision.rights_class);
 }
 
+/**
+ * What the registry says about a URL, for a delivery check (lib/taskDelivery.ts RegistryEntry):
+ * whitelisted = a domain_trusted host; retained = raw text may be stored; rights_class from the
+ * active registry row (or its seed decision). Never anything an agent asserted.
+ */
+export async function sourceRegistryEntry(url: string): Promise<{
+  whitelisted: boolean; retained: boolean; rights_class: string | null; decision_id: number | null; title: string | null;
+} | null> {
+  await ensureRegistry();
+  const resolved = resolveTrust(url, currentEndpoints());
+  if (!resolved) return null;
+  const endpoint = resolved.endpoint;
+  const row = registry?.rows.find(r => r.host_pattern === endpoint.host_pattern && r.match_type === endpoint.match_type);
+  const seed = SEED_ENDPOINTS.find(e => e.host_pattern === endpoint.host_pattern && e.match_type === endpoint.match_type);
+  const decision = seed && SEED_DECISIONS.find(d => d.endpoint_id === seed.id);
+  return {
+    whitelisted: isAllowedHost(url),
+    retained: await sourceTextRetentionAllowed(url),
+    rights_class: row ? (row.rights_class ?? null) : (decision?.rights_class ?? null),
+    decision_id: row ? null : (decision?.id ?? null),
+    title: null,
+  };
+}
+
 /** Test seam: drop any cached view so the next ensureRegistry() reloads. */
 export function resetRegistryCache(): void {
   registry = null;
