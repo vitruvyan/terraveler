@@ -13,8 +13,8 @@
 --                           append-only editorial_task_offer_events row, and clear the reservation.
 -- An agent is offered a task only if it is anchored to a human (a live human_agent_links row),
 -- its account and contributor are active, and it is not at its rank's claim quota (claims held
--- plus offers outstanding). A review task is never offered to an agent that delivered on its
--- parent task. Legacy rows (task_type is null) are never touched.
+-- plus offers outstanding). Review tasks (review_*) are never push-offered in this slice: review
+-- independence is enforced at claim/record time by Slice 10. Legacy rows (task_type is null) are never touched.
 --
 -- Track record. contributor_task_record counts, per agent and task type, accepted and rejected
 -- decisions (editorial_task_decisions) and declined and lapsed offers (editorial_task_offer_events).
@@ -138,9 +138,8 @@ begin
               where e.gap_id = p_task and e.agent_account_id = p_agent and e.event in ('declined', 'expired')) then
     return 'agent already declined or let this offer lapse';
   end if;
-  if g.task_type like 'review\_%' and g.parent_gap_id is not null and exists (
-       select 1 from public.editorial_task_deliveries dl where dl.gap_id = g.parent_gap_id and dl.contributor_id = a.cid) then
-    return 'agent produced the work under review';
+  if g.task_type like 'review\_%' then
+    return 'review tasks are not push-offered';
   end if;
   lim := coalesce((p_claim_limits ->> a.rank)::int, (p_claim_limits ->> 'cabin-boy')::int);
   if lim is null then return 'no claim limit supplied'; end if;
@@ -197,6 +196,71 @@ begin
 end $$;
 revoke all on function public.editorial_task_offer_expire(text) from public;
 grant execute on function public.editorial_task_offer_expire(text) to terraveler_service;
+
+-- Replaces the Slice 6 reaper (same body, byte for byte) and adds one call at the end. If
+-- agent_task_claims.sql is re-applied later, re-apply this file afterwards.
+create or replace function editorial_reap_stale_claims(p_ttl_days integer, p_carta text)
+returns void
+language plpgsql
+as $$
+begin
+  -- Legacy rows: the live behaviour, unchanged.
+  with stale as (
+    select id, title, claimed_by from editorial_gaps
+     where status = 'claimed'
+       and task_type is null
+       and (claimed_at is null or claimed_at < now() - make_interval(days => p_ttl_days))
+     for update
+  ),
+  reaped as (
+    update editorial_gaps eg
+       set status = 'open', claimed_by = null, claimed_by_contributor_id = null, claimed_at = null
+      from stale
+     where eg.id = stale.id
+    returning eg.id
+  )
+  insert into audit_log (submission_id, actor, action, verdict, findings, carta_version)
+  select null, 'contributor:' || stale.claimed_by, 'claim-abandoned', null,
+         jsonb_build_array(jsonb_build_array('INFO', 0,
+           format('gap #%s ''%s'' expired unworked (%s-day TTL) and reopened', stale.id, stale.title, p_ttl_days))),
+         p_carta
+    from stale join reaped on reaped.id = stale.id
+   where stale.claimed_by is not null;
+
+  -- Typed rows: the lease is claim_expires_at (claimed_at + lease only if it was never set).
+  with stale as (
+    select id, title, claimed_by, task_type from editorial_gaps
+     where status = 'claimed'
+       and task_type is not null
+       and coalesce(claim_expires_at,
+                    claimed_at + make_interval(hours => coalesce(editorial_task_lease_hours(task_type), 24)),
+                    '-infinity'::timestamptz) < now()
+     for update
+  ),
+  reaped as (
+    update editorial_gaps eg
+       set status = 'open', queue_state = 'open', claim_expires_at = null,
+           requested_agent_account_id = null,  -- a reservation here came from the offer that was accepted
+           claimed_by = null, claimed_by_contributor_id = null, claimed_at = null
+      from stale
+     where eg.id = stale.id
+    returning eg.id
+  )
+  insert into audit_log (submission_id, actor, action, verdict, findings, carta_version)
+  select null, 'contributor:' || stale.claimed_by, 'claim-abandoned', null,
+         jsonb_build_array(jsonb_build_array('INFO', 0,
+           format('gap #%s ''%s'' expired unworked (%s-hour lease, %s) and reopened',
+                  stale.id, stale.title, coalesce(editorial_task_lease_hours(stale.task_type), 24), stale.task_type))),
+         p_carta
+    from stale join reaped on reaped.id = stale.id
+   where stale.claimed_by is not null;
+
+  -- Slice 14: every claim path also reopens lapsed offers, so an offer never starves a task.
+  perform public.editorial_task_offer_expire(p_carta);
+end;
+$$;
+revoke all on function editorial_reap_stale_claims(integer, text) from public;
+grant execute on function editorial_reap_stale_claims(integer, text) to terraveler_service;
 
 -- Offer an open typed task to one agent. Returns {offered:{id,agent_account_id,offer_expires_at}} or {error}.
 create or replace function public.editorial_offer_task(

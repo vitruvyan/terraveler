@@ -80,7 +80,7 @@ export async function offerOpenTasks(
   if (!taskPushEnabled()) return { expired: 0, outcomes: [] };
   const exp = await deps.rpc("editorial_task_offer_expire", { p_carta: deps.carta });
   const rows = await deps.sb("GET",
-    `editorial_gaps?task_type=not.is.null&queue_state=eq.open&status=eq.open&requested_agent_account_id=is.null` +
+    `editorial_gaps?task_type=not.is.null&task_type=not.like.review_*&queue_state=eq.open&status=eq.open&requested_agent_account_id=is.null` +
     `&select=id&order=priority.asc,id.asc&limit=${Math.max(1, Math.min(100, Math.floor(limit)))}`);
   const outcomes: OfferOutcome[] = [];
   for (const r of Array.isArray(rows) ? rows : []) outcomes.push(await offerTask(deps, Number(r.id)));

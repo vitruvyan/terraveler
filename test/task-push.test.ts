@@ -94,6 +94,7 @@ test("offerOpenTasks expires lapsed offers, then offers each open unreserved tas
   const out = await on(() => offerOpenTasks({ rpc: b.rpc, sb, carta: "c" }));
   assert.equal(out.expired, 2); assert.equal(out.outcomes.length, 2);
   assert.equal(b.calls[0].name, "editorial_task_offer_expire");
+  assert.match(reads[0], /task_type=not\.like\.review_\*/);
   assert.match(reads[0], /queue_state=eq\.open&status=eq\.open&requested_agent_account_id=is\.null/);
   const off = backend([]); reads.length = 0;
   assert.deepEqual(await withFlags("1", undefined, () => offerOpenTasks({ rpc: off.rpc, sb, carta: "c" })), { expired: 0, outcomes: [] });
@@ -112,7 +113,7 @@ test("decline_task: hidden and refused with the flag off; contribute scope; lega
   assert.match(route, /TASK_DECLINE_TOOL_NAMES\.has\(name\) && !taskPushEnabled\(\)\) return TASK_DECLINE_DISABLED_MESSAGE/);
   assert.match(route, /method === "tools\/list" && taskPushEnabled\(\)\)\s*return rpcResult\(id, \{ tools: \[[^\n]*TASK_DECLINE_TOOLS/);
   assert.match(route, /TASK_DECLINE_TOOL_NAMES\.has\(String\(params\?\.name\)\) \? "contribute"/);
-  assert.match(route, /TASK_DECLINE_TOOL_NAMES\.has\(String\(params\?\.name\)\) && !contentMutationsEnabled\(\)\) \{[\s\S]*?securityAudit/);
+  assert.match(route, /TASK_DECLINE_TOOL_NAMES\.has\(String\(params\?\.name\)\) && taskPushEnabled\(\) && !contentMutationsEnabled\(\)\) \{[\s\S]*?securityAudit/);
   assert.match(mw.slice(mw.indexOf("const LEGACY_MUTATIONS")), /"decline_task"/);
   assert.equal(/MODERN_NATIVE_WRITES = new Set\([^)]*decline_task/s.test(mw), false);
   const body = route.slice(route.indexOf('case "decline_task"'), route.indexOf('case "deliver_task"'));

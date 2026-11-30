@@ -9,7 +9,8 @@
 # The env file (root-only, mode 600) must define the variables below; `set -a` exports them.
 # Push assignment (Slice 14) rides the same cron line: with TASK_QUEUE_ENABLED=1 and
 # TASK_QUEUE_PUSH_ENABLED=1 the offer coordinator runs after the sweep (needs agent_task_assign.sql
-# and a checkout with node_modules); otherwise it is skipped.
+# and a checkout with node_modules); otherwise it is skipped. Cron has a minimal PATH: set
+# TASK_NODE_BIN_DIR to the directory holding npx, or the offer step fails loudly.
 # Environment: POSTGREST_URL, POSTGREST_SERVICE_KEY, TASK_QUEUE_FALLBACK_ENABLED,
 #              TASK_FALLBACK_DEFAULT_HOURS (default 72), CARTA_VERSION (default sweep).
 set -euo pipefail
@@ -27,5 +28,7 @@ else
   echo "fallback sweep disabled"
 fi
 if [ "$PUSH" = "1" ]; then
+  [ -z "${TASK_NODE_BIN_DIR:-}" ] || PATH="$TASK_NODE_BIN_DIR:$PATH"
+  command -v npx >/dev/null || { echo "task offers: npx not found; set TASK_NODE_BIN_DIR" >&2; exit 1; }
   (cd "$(dirname "$0")/../.." && npx tsx scripts/offer_tasks.ts)
 fi

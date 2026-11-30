@@ -101,7 +101,6 @@ test('expiry: a lapsed offer reopens with audit; a lapsed offer cannot be claime
   const t = await typed(db); const fresh = await typed(db, 'fresh');
   await offerTo(db, t, 2); await offerTo(db, fresh, 4);
   await db.exec(`update editorial_gaps set offer_expires_at = now() - interval '1 minute' where id=${t}`);
-  assert.match((await claimO(db, 2, t)).error, /not open, or offered|offered to another/);  // the claim RPC already refuses a lapsed offer
   assert.match((await decline(db, 2, t)).error, /no live offer/);   // decline runs expiry first
   assert.deepEqual(await row(db, t), { status: 'open', queue_state: 'open', agent: null, has_offer: false, claimed_by: null });
   assert.deepEqual(await row(db, fresh), { status: 'open', queue_state: 'assigned', agent: 4, has_offer: true, claimed_by: null });
@@ -151,16 +150,31 @@ test('eligibility: unlinked, revoked-link, suspended and unknown agents are neve
  } finally { await db.close(); }
 });
 
-test('a producer is not offered the review of its own work', async () => {
+test('review tasks are never push-offered', async () => {
  const db = await setup();
  try {
   await db.exec(assign);
   const parent = await typed(db, 'parent', 'extract_passage');
   const review = await typed(db, 'review', 'review_evidence', String(parent));
-  await db.exec(`insert into editorial_task_deliveries(gap_id,contributor_id,agent_account_id,evidence,check_version,check_passed,check_result,request_id)
-   values(${parent},2,2,'{}','v',true,'{}','request_id_0000001')`);
-  assert.match((await offerTo(db, review, 2)).error, /produced the work/);
-  assert.equal((await offerTo(db, review, 4)).offered.agent_account_id, 4);
+  assert.match((await offerTo(db, review, 4)).error, /not push-offered/);
+  assert.deepEqual((await db.query('select * from editorial_task_offer_candidates($1,$2::jsonb)', [review, LIMITS])).rows, []);
+  assert.equal((await row(db, review)).queue_state, 'open');
+ } finally { await db.close(); }
+});
+
+test('starvation: a lapsed offer is reopened by ANOTHER agent\'s claim call, which then claims it', async () => {
+ const db = await setup();
+ try {
+  await db.exec(assign);
+  const t = await typed(db);
+  await offerTo(db, t, 2);
+  await db.exec(`update editorial_gaps set offer_expires_at = now() - interval '1 minute' where id=${t}`);   // lapsed, no sweep ran
+  const got = await claimO(db, 1, t);
+  assert.equal(got.claimed.id, t);
+  assert.equal((await row(db, t)).claimed_by, 'anna');
+  assert.equal((await audit(db, 'offer-expired')).length, 1);
+  // the lapsing agent is recorded as expired
+  assert.equal((await db.query(`select count(*)::int n from editorial_task_offer_events where event='expired' and agent_account_id=2`)).rows[0].n, 1);
  } finally { await db.close(); }
 });
 

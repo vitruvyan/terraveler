@@ -3334,7 +3334,7 @@ export async function POST(req: Request) {
         return rpcResult(id, { content: [{ type: "text", text:
           "ERROR: external content mutations are currently disabled; public reading remains available." }], isError: true });
       }
-      if (TASK_DECLINE_TOOL_NAMES.has(String(params?.name)) && !contentMutationsEnabled()) {
+      if (TASK_DECLINE_TOOL_NAMES.has(String(params?.name)) && taskPushEnabled() && !contentMutationsEnabled()) {
         const reason = contentMutationGuardReason() ?? "external content mutation guard unavailable";
         await securityAudit({ source: requestSource(req), action: "decline_task", outcome: "rejected", status: 503, reason,
           agentId: bearer?.agent_id, agentAccountId: bearer?.agent_account_id, connectionId: bearer?.connection_id, clientId: bearer?.client_id });
