@@ -179,6 +179,11 @@ export async function deliverTask(
   });
   if (recorded?.error) return `ERROR: ${recorded.error}`;
   if (!recorded || typeof recorded !== "object") return "ERROR: the delivery could not be recorded.";
+  // Slice 10: a delivery that now waits for review gets its review_evidence task (idempotent, best effort:
+  // the RPC exists only once agent_task_review.sql is applied; a miss is repaired by the Desk or a later call).
+  if (result.ok && !recorded.replayed && recorded.queue_state === "in_review" && recorded.delivery_id) {
+    try { await deps.rpc("editorial_open_review_task", { p_target_delivery_id: recorded.delivery_id, p_carta: deps.carta }); } catch { /* not applied yet */ }
+  }
   return JSON.stringify({
     ...recorded,
     findings: recorded.replayed ? undefined : publicFindings(result),

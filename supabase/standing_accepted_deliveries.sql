@@ -41,9 +41,11 @@ select c.id, c.handle, c.rank,
   (select count(*) from editorial_task_deliveries d
     where d.contributor_id = c.id
       and d.check_passed
-      and (select dc.decision from editorial_task_decisions dc
-            where dc.delivery_id = d.id
-            order by dc.id desc limit 1) = 'accepted')                  as accepted_deliveries
+      and exists (select 1 from editorial_task_decisions dc
+            where dc.id = (select max(dx.id) from editorial_task_decisions dx where dx.delivery_id = d.id)
+              and dc.decision = 'accepted'
+              -- an agent review must have seen an anchored producer when it accepted
+              and dc.producer_anchored is not false))                   as accepted_deliveries
 from contributors c;
 
 -- The recreated view loses its grants — restore exactly the live set

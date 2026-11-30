@@ -55,6 +55,7 @@ const LEGACY_MUTATIONS = new Set([
   "register",
   "rotate_key",
   "deliver_task",
+  "review_delivery",
   "decline_task",
   "claim_gap",
   "propose_idea",
