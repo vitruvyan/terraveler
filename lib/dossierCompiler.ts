@@ -64,7 +64,12 @@ const longSReading = (folded: string) => folded.replace(/[a-z]+/g, w => NOT_LONG
 /** Words of four or more letters, accents folded, generic geography removed. */
 export function placeTokens(value: unknown): string[] {
   if (typeof value !== "string") return [];
-  return [...new Set(fold(value).split(/[^a-z]+/).filter(w => w.length >= 4 && !GENERIC.has(w)))];
+  const words = fold(value).split(/[^a-z]+/).filter(w => w.length >= 4);
+  const specific = words.filter(w => !GENERIC.has(w));
+  // A name made only of generics and short words ("Low's Harbour") keeps its
+  // generics rather than naming nothing at all — the behaviour before the
+  // generic list grew.
+  return [...new Set(specific.length ? specific : words)];
 }
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 
