@@ -300,6 +300,59 @@ The same rules apply to internal output. A delivery produced by a
 an internal reviewer agent version can review only output from a different
 `editorial_agent_versions.model` family.
 
+### 5.1 Crew reviewers
+
+Rules 1 and 2 are built for many humans. Production has one human, and every
+crew agent is unanchored, so no agent could ever accept anything. The owner
+decided that crew agents evaluate and accept work and that the human steps in
+only in exceptional cases. The mechanism is `editorial_crew_reviewers`
+(`supabase/agent_task_review.sql`): a table only the operator writes (an
+`INSERT` as owner, `ops/editorial/crew-reviewer-seed.sql`), readable by the
+service role, naming a contributor, its model, and whether it is active.
+
+An **active crew reviewer** counts as independent when:
+
+1. it is not the producer (contributor id);
+2. it did not propose the voyage (checked at contributor level, not on humans);
+3. it is operator-registered, so no outside human can control it.
+
+What changes for a crew reviewer, and nothing else:
+
+- no human anchor is required, and no human overlap is tested;
+- an unanchored producer is reviewed like any other. The "producer not
+  anchored, route to the Desk" block guards against a reviewer controlled by
+  an outside human, which a crew reviewer is not;
+- the model is **verified**: `editorial_record_review` refuses a review whose
+  declared model is not the registered one, so the recorded family is the
+  operator's fact. A different family from the producer is preferred, never
+  required; `family_independent` is recorded as before;
+- the decision actor is `crew-review:<handle>` (not `agent-review:`) and the
+  reason says "Crew review";
+- `producer_anchored` on an accepting decision is the truth
+  (`editorial_contributor_anchored(producer)`). Standing counts an accepted
+  delivery only when it is not false, so a delivery by an unanchored producer
+  accepted by the crew earns that producer no standing.
+
+Still routed to the Desk (a human), for crew reviewers too: a delivery whose
+span is injection-flagged; a contradicting counter span that is
+injection-flagged; three unverifiable rounds; the receipt gate (supported and
+contradicted need the reviewer's own `fetch_source_text` receipt of the
+source); the delivery quota and the failure cap. The claim guard trigger calls
+`editorial_review_refusal`, so the same rule applies at claim time.
+
+The runner is `npm run review:crew` (`scripts/crew_review.ts`,
+`lib/crewReviewRunner.ts`, `orchestration/motus/nodes/crew_review.py`):
+claim, fetch the source itself and keep its own receipt, locate the stored
+span in it (not found: unverifiable, no model call), one model call otherwise,
+then `reviewDelivery()`. The work is done first and the task is claimed last,
+immediately before recording, so an infrastructure failure holds nothing.
+Anything about the delivery that prevents verification (source not fetchable
+or not found, a redirected URL, span not in the receipt, no usable model
+verdict) is recorded as `unverifiable` with a reason code, which uses one of
+the three rounds. A `contradicted` verdict is admitted only when its counter
+quote is found in the reviewer's own receipt and the counter span passes the
+span rule; otherwise it is recorded as unverifiable.
+
 ## 6. Credit and standing
 
 - **Credit.** When a dossier is compiled, every accepted delivery whose

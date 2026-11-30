@@ -90,7 +90,7 @@ environment (Production) and redeploy. "VPS" means the env file used by cron
 | `ITEM_RECEIPTS_ENABLED` | off | `lib/mcpConsultations.ts`, MCP route `fetch_source_text`: records per-item archive.org receipts | Vercel | `EDITORIAL_MCP_RECEIPTS_ENABLED=1` already on, migrations 1, 8 |
 | `PROPOSAL_TRIAGE_ENABLED` | off | `lib/proposalTriage.ts` (deterministic checks, `propose_idea` triage) and `scripts/triage_proposals.ts` (model runner) | Vercel (MCP); VPS (runner) | migrations 12-13; runner also `OPENAI_API_KEY`, optional `PROPOSAL_TRIAGE_MODEL` (default `gpt-5.5`), `PROPOSAL_TRIAGE_TRACE_DIR`, `EDITORIAL_PREPARATION_ENABLED=1` to auto-prepare plans |
 | `SUBMIT_DRAFT_AS_PROPOSAL` | off | `lib/proposalTriageEffects.ts`, MCP route `submit_draft` | Vercel | `PROPOSAL_TRIAGE_ENABLED=1`, `TASK_QUEUE_DELIVERY_ENABLED=1` (credited deliveries), migrations 12-13 |
-| `INTERNAL_AGENT_HANDLES` | unset = `terraveler-pipeline` | `lib/internalAgents.ts`: server allowlist of the ship's own handles (comma-separated, exact) | Vercel | none. Set to an empty string to declare no internal handle. The prefix `terraveler` is reserved at both register paths regardless |
+| `INTERNAL_AGENT_HANDLES` | unset = `terraveler-pipeline,terraveler-reviewer` | `lib/internalAgents.ts`: server allowlist of the ship's own handles (comma-separated, exact) | Vercel | none. Set to an empty string to declare no internal handle. The prefix `terraveler` is reserved at both register paths regardless |
 
 Other variables the new code reads: `TASK_NODE_BIN_DIR` (VPS; directory holding `npx` for
 cron's minimal PATH), `TASK_FALLBACK_DEFAULT_HOURS` (VPS, default 72), `CARTA_VERSION`
@@ -117,7 +117,13 @@ Enable one, verify, move on. Between steps, watch the Desk and the MCP route log
 8. `SUBMIT_DRAFT_AS_PROPOSAL=1`. Last, because it changes what an external `submit_draft`
    does: a new voyage draft becomes a proposal for triage instead of entering peer review.
 9. `INTERNAL_AGENT_HANDLES`: only set it when a second internal contributor exists. The
-   default already covers `terraveler-pipeline`.
+   default already covers `terraveler-pipeline` and the crew reviewer `terraveler-reviewer`.
+   If it is set explicitly on Vercel, the default no longer applies: add the reviewer to it.
+10. Crew reviewer (docs/AGENT_TASK_QUEUE.md section 5): re-apply `supabase/agent_task_review.sql`, run
+    `ops/editorial/crew-reviewer-seed.sql`, set `CREW_REVIEW_ENABLED=1` on the VPS (plus
+    `OPENAI_API_KEY`, `EDITORIAL_MCP_RECEIPTS_ENABLED=1`, `ITEM_RECEIPTS_ENABLED=1`, optional
+    `CREW_REVIEWER_HANDLE`, `CREW_REVIEW_TRACE_DIR`), dry run first: `npm run review:crew -- --dry-run`.
+    Cron: `ops/editorial/crew-review.sh`.
 
 ## 3. Cron (VPS)
 
