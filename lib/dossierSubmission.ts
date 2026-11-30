@@ -4,13 +4,15 @@ import { dataApi } from "@/lib/deskAuth";
 import { compileDossier, type CompileReport, type CompiledConsultation, type DossierInput } from "@/lib/dossierCompiler";
 import { combinedReviewDetail, previewImages, readWriterDraft } from "@/lib/editorialPreview";
 import { positiveTopic } from "@/lib/editorialProjects";
+import { taskQueueCompilerLoop } from "@/lib/agentCapabilities";
+import { createFindSourceTasks, type TaskSummary } from "@/lib/compilerTasks";
 
 type Read = (method: string, path: string) => Promise<any>;
 type Write = (method: string, path: string, body?: unknown) => Promise<any>;
 export type DossierDeps = { read?: Read; write?: Write; governedHost?: (url: string) => boolean };
 export type DossierRequest = { topic_id: number; result_id: number | null; confirm: boolean; acknowledge_review: boolean };
 export type DossierOutcome =
-  | { ok: true; status: "dry-run" | "created" | "duplicate"; report: CompileReport; submission_id?: number; warning?: string }
+  | { ok: true; status: "dry-run" | "created" | "duplicate"; report: CompileReport; submission_id?: number; warning?: string; tasks?: TaskSummary }
   | { ok: false; code: string; error: string; report?: CompileReport; http: number };
 
 export const PIPELINE_HANDLE = "terraveler-pipeline";
@@ -106,8 +108,15 @@ export async function compileDossierSubmission(req: DossierRequest, deps: Dossie
     const rows = await read("GET", `submissions?contributor_id=eq.${contributorId}&content_fingerprint=eq.${fingerprint}&status=not.in.(rejected,curator-rejected)&select=id&limit=1`);
     return Array.isArray(rows) && rows[0]?.id ? rows[0].id : null;
   };
+  // The human has confirmed: only now, and only with the flag on, do dropped waypoints become tasks.
+  // A failure here is a warning; it never fails the compile.
+  const finish = async (out: Extract<DossierOutcome, { ok: true }>): Promise<DossierOutcome> => {
+    if (!taskQueueCompilerLoop()) return out;
+    const t = await createFindSourceTasks(input.topic_id, input.target_voyage, compiled.report, input.draft, read, write);
+    return { ...out, ...(t.tasks ? { tasks: t.tasks } : {}), ...(t.warning ? { warning: [out.warning, t.warning].filter(Boolean).join(" ") } : {}) };
+  };
   const prior = await existing();
-  if (prior) return { ok: true, status: "duplicate", report: compiled.report, submission_id: prior };
+  if (prior) return finish({ ok: true, status: "duplicate", report: compiled.report, submission_id: prior });
   let id: number;
   try {
     const created = await write("POST", "submissions", { contributor_id: contributorId, type: "waypoint-enrichment", target_voyage: input.target_voyage,
@@ -118,7 +127,7 @@ export async function compileDossierSubmission(req: DossierRequest, deps: Dossie
     if (!isUniqueViolation(error)) throw error;
     const raced = await existing();
     if (!raced) throw error;
-    return { ok: true, status: "duplicate", report: compiled.report, submission_id: raced };
+    return finish({ ok: true, status: "duplicate", report: compiled.report, submission_id: raced });
   }
   // The same row the MCP submit_draft path writes when stage0 passes: the
   // gate's verdict, under the gate's name — the editor has not issued a
@@ -129,6 +138,6 @@ export async function compileDossierSubmission(req: DossierRequest, deps: Dossie
     await write("POST", "audit_log", { submission_id: id, actor: "curator-gate", action: "verdict", verdict: "pass-gate", carta_version: CARTA_VERSION,
       findings: [["NOTE", 0, `compiled by the editor from dossier topic ${input.topic_id}, writer result ${input.result_id}; newsroom review '${verdict ?? "none"}'${verdict !== "ready-for-editor" ? " acknowledged by the editor" : ""}`]] });
   } catch { audit_recorded = false; }
-  if (!audit_recorded) return { ok: true, status: "created", report: compiled.report, submission_id: id, warning: `Submission #${id} was created but its gate row could not be written to audit_log; record it before approving.` };
-  return { ok: true, status: "created", report: compiled.report, submission_id: id };
+  if (!audit_recorded) return finish({ ok: true, status: "created", report: compiled.report, submission_id: id, warning: `Submission #${id} was created but its gate row could not be written to audit_log; record it before approving.` });
+  return finish({ ok: true, status: "created", report: compiled.report, submission_id: id });
 }
