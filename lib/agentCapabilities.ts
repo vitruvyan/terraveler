@@ -94,7 +94,7 @@ export const CLAIM_TTL_DAYS = 1;
  * name a slice-5 column in any PostgREST filter (production would answer 400).
  */
 export const taskQueueEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
-  env.TASK_QUEUE_ENABLED === "1";
+  (env.TASK_QUEUE_ENABLED ?? "").trim() === "1";
 
 /**
  * Closed loop (docs/AGENT_TASK_QUEUE.md §7): a confirmed dossier compile turns each waypoint
