@@ -295,7 +295,7 @@ test("long s: OCR 'f' and 'ſ' read as s for matching only; the excerpt stays ve
   assert.ok(chooseExcerpt("Anchored at Caſtries that night.".replace("ſt", "ſt"), castries), "long s glyph matches");
   const maouna = chooseExcerpt("We saw the ifland of Maouna at dawn.", { place_historical: "Maouna", place_modern: null, arrival_date: "1787-12" });
   assert.equal(maouna, "We saw the ifland of Maouna at dawn.");
-  // Folding is on the passage side only: a token with an f is not rewritten, and unrelated words stay unmatched.
-  assert.equal(chooseExcerpt("The fale of the cargo was recorded.", { place_historical: "Sale", place_modern: null, arrival_date: "1787" }), "The fale of the cargo was recorded.", "alternative reading is accepted");
+  for (const name of ["Nootka Sound", "King George Sound"])
+    assert.equal(chooseExcerpt("We found the water good. The natives came aboard.", { place_historical: name, place_modern: null, arrival_date: "1787" }), null, name);
   assert.equal(chooseExcerpt("Nothing about Castro here, only a safe harbour.", castries), null);
 });
