@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireEditor, sb } from "@/lib/deskAuth";
 import { PENDING_STATUSES, hasEscalateFinding, isEditorialAnnotation } from "@/lib/deskEscalation";
 import { readDeskRows } from "@/lib/deskQueue";
+import { readTriageFor } from "@/lib/deskTaskQueue";
 import { stageNow, type Renumbering } from "@/lib/waypointRenumbering";
 
 export const runtime = "nodejs";
@@ -59,6 +60,8 @@ export async function GET(req: Request) {
       (reviewsBySub[r.submission_id] ??= []).push({ ...r, reviewer: byId[r.reviewer_id] ?? null });
     }
 
+    // Slice 19: triage verdicts on idea submissions. Flag off: null, no read, no new key.
+    const triage = await readTriageFor(subs.filter((s: any) => s.type === "idea").map((s: any) => s.id));
     const grouped: { needs_verdict: any[]; peer_review: any[]; history: any[] } =
       { needs_verdict: [], peer_review: [], history: [] };
     for (const s of subs) {
@@ -72,6 +75,7 @@ export async function GET(req: Request) {
         audit: subAudit,
         reviews: reviewsBySub[s.id] ?? [],
         escalated,
+        ...(triage?.has(s.id) ? { triage: triage.get(s.id) } : {}),
         stage_now: stageNow(s.payload?.voyage ?? s.target_voyage, s.payload?.waypoint, s.created_at,
                             Array.isArray(ledger) ? ledger : []),
       };

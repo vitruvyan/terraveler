@@ -183,6 +183,7 @@ export default function Desk() {
   const [allEndpoints, setAllEndpoints] = useState<DossierEndpoint[]>([]);
   const [endpointDossier, setEndpointDossier] = useState<Record<string, EndpointDossierEntry>>({});
   const [endpointContext, setEndpointContext] = useState<Record<string, EndpointContext>>({});
+  const [itemOnly, setItemOnly] = useState(false);
   const [reverificationEvidence, setReverificationEvidence] = useState<{ any_reverifications: boolean; any_drift_evaluations: boolean }>({
     any_reverifications: false, any_drift_evaluations: false,
   });
@@ -270,6 +271,7 @@ export default function Desk() {
     setAllEndpoints(gov.queue?.all_endpoints ?? []);
     setEndpointDossier(gov.queue?.endpoint_dossier ?? {});
     setEndpointContext(gov.queue?.endpoint_context ?? {});
+    setItemOnly(gov.item_only_affordance === true);
     setReverificationEvidence(gov.queue?.reverification_evidence ?? { any_reverifications: false, any_drift_evaluations: false });
   }
 
@@ -606,6 +608,7 @@ export default function Desk() {
               busy={busy}
               onResolve={resolveSource}
               endpointContext={endpointContext}
+              itemOnlyAffordance={itemOnly}
             />
           )}
           {sourcesSub === "dossier" && (

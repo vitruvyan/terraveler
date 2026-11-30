@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireEditor, sb, rpc, editorEmail } from "@/lib/deskAuth";
 import { CARTA_VERSION } from "@/lib/carta";
+import { taskQueueEnabled } from "@/lib/agentCapabilities";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -185,6 +186,8 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       success: true,
+      // Slice 19: tells the Desk to offer item-only clearance on item_verified hosts. Absent when the queue is off.
+      ...(taskQueueEnabled() ? { item_only_affordance: true } : {}),
       queue: {
         pending_proposals: pending,
         recent_decisions: resolvedWithTargetUrl,

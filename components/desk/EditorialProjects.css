@@ -23,3 +23,13 @@
 .projects-assignment { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); margin-block: var(--space-3); }
 .projects-assignment label { display: grid; gap: var(--space-2); }
 .projects-assignment p { flex-basis: 100%; }
+.tq-panel h4 { font: 600 var(--step-0)/1.3 var(--font-ui); margin-block: var(--space-3) var(--space-2); }
+.tq-scroll { overflow-x: auto; }
+.tq-table { border-collapse: collapse; width: 100%; font-size: var(--step--1); }
+.tq-table th { font-family: var(--font-ui); font-weight: 600; text-align: start; }
+.tq-table th, .tq-table td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--rule-hair); vertical-align: top; overflow-wrap: anywhere; }
+.tq-attention { padding: var(--space-3) var(--space-4); border-left: var(--radius-2) solid var(--state-wait); margin-block: var(--space-4); }
+.tq-attention ul, .tq-evidence { list-style: none; padding: 0; margin: 0; }
+.tq-evidence li { display: grid; gap: var(--space-1); padding-block: var(--space-1); }
+.tq-codes { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.tq-flag { font-family: var(--font-ui); color: var(--state-wait); }
