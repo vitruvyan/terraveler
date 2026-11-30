@@ -248,8 +248,8 @@ test("Phase 4: source-level guarantees", () => {
   // one regex the whole feature stands on, so pin its literal shape rather
   // than re-deriving it (avoids an escaping mismatch between two regexes).
   assert.ok(
-    ROUTE_SRC.includes("gap[\\\\s_-]*(?:id)?[\\\\s_-]*#?[\\\\s_-]*0*${gapId}\\\\b"),
-    "gapRefPattern's word-bounded regex shape changed unexpectedly",
+    readFileSync(join(__dirname, "../lib/gapRef.ts"), "utf8").includes("gap[\\\\s_-]*(?:id)?[\\\\s_-]*#?[\\\\s_-]*0*${gapId}\\\\b"),
+    "gapRefPattern's word-bounded regex shape changed unexpectedly (now in lib/gapRef.ts)",
   );
 
   // ingest/oculus.py stays the operator-side path — untouched by this phase.

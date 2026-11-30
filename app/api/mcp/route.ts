@@ -103,8 +103,7 @@ async function rpc(name: string, args: Record<string, unknown>): Promise<any> {
  * extend this with title/keyword similarity — that is a different, less
  * certain kind of link and belongs in its own reviewed phase.
  */
-const gapRefPattern = (gapId: number) =>
-  new RegExp(`\\bgap[\\s_-]*(?:id)?[\\s_-]*#?[\\s_-]*0*${gapId}\\b`, "i");
+import { gapRefPattern } from "@/lib/gapRef";
 
 /** Append the canonical "Gap ID <n>" token to a free-text reason, exactly
  *  once — the token relatedSourcesForGaps matches. A reason that already
