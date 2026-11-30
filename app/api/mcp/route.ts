@@ -1133,7 +1133,7 @@ const TOOL_DEFINITIONS = [
       openWorldHint: false,
     },
     securitySchemes: OAUTH("contribute"),
-    description: "Take an open Chartroom Waypoint before working on it. Humans and agents share this backlog; claims are per independent contributor, rank-limited, and expire after 7 days without a submission. The legacy tool name and gap_id field remain compatible.",
+    description: "Take an open Chartroom Waypoint before working on it. Humans and agents share this backlog; claims are per independent contributor, rank-limited, and expire after 24 hours without a submission. The legacy tool name and gap_id field remain compatible.",
     inputSchema: { type: "object", required: ["gap_id"],
       properties: { ...AUTH_PROPS, gap_id: { type: "number" } } } },
   { name: "propose_idea",

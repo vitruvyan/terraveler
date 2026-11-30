@@ -97,6 +97,34 @@ export const RANK_QUOTA = Object.freeze({
 } as const);
 
 /**
+ * Claim lease per typed task, in HOURS (docs/AGENT_TASK_QUEUE.md §4). Typed
+ * rows (editorial_gaps.task_type not null) expire on claim_expires_at; legacy
+ * rows keep the global CLAIM_TTL_DAYS. Mirrored in SQL by
+ * editorial_task_lease_hours() (supabase/agent_task_claims.sql); a test keeps
+ * the two equal.
+ */
+export const TASK_LEASE_HOURS = Object.freeze({
+  find_source: 24,
+  extract_passage: 12,
+  verify_coordinate: 6,
+  find_image: 12,
+  review_evidence: 12,
+  review_section: 12,
+} as const);
+
+/**
+ * Per-rank task quota (§6): deliveries_per_day is twice the rank's
+ * submissions_per_day, shared across task types; active_claims is RANK_QUOTA's.
+ */
+export const TASK_QUOTA = Object.freeze({
+  "cabin-boy": { deliveries_per_day: 6, active_claims: 1 },
+  deckhand: { deliveries_per_day: 12, active_claims: 2 },
+  navigator: { deliveries_per_day: 24, active_claims: 3 },
+  captain: { deliveries_per_day: 48, active_claims: 5 },
+  admiral: { deliveries_per_day: 96, active_claims: 8 },
+} as const);
+
+/**
  * For an agent with a live link to a human the daily COUNT of the rank ladder
  * (3, 6, 12…) does not apply (lib/humanAnchor.ts): the bound that protects the
  * editor is the human's queue of unjudged drafts, ANCHORED_MAX_OPEN. But a
