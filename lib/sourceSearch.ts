@@ -731,11 +731,22 @@ async function fetchMediawikiExtract(host: string, title: string, retentionRequi
   if (host.endsWith(".wikisource.org")) {
     const q = new URLSearchParams({ action: "parse", prop: "text", page: title, redirects: "1", format: "json" });
     const data = await getJson(`https://${host}/w/api.php?${q.toString()}`, retentionRequired);
-    const rawHtml = data?.parse?.text?.["*"] ?? "";
+    // MediaWiki answers HTTP 200 with an `error` body. Only `missingtitle` means
+    // the page is absent; ratelimited / maxlag / internal errors are transient
+    // and must not be reported as not_found.
+    if (data?.error) {
+      if (data.error.code === "missingtitle") return "";
+      throw new Error(`fetch_source_text: ${host} API error ${JSON.stringify(data.error.code ?? "unknown")} — transient, retry shortly.`);
+    }
+    if (!data?.parse) throw new Error(`fetch_source_text: ${host} returned an unexpected response — transient, retry shortly.`);
+    const rawHtml = data.parse.text?.["*"] ?? "";
     return wikisourceRenderToText(rawHtml);
   }
   const q = new URLSearchParams({ action: "query", prop: "extracts", explaintext: "1", titles: title, redirects: "1", format: "json" });
   const data = await getJson(`https://${host}/w/api.php?${q.toString()}`, retentionRequired);
+  if (data?.error)
+    throw new Error(`fetch_source_text: ${host} API error ${JSON.stringify(data.error.code ?? "unknown")} — transient, retry shortly.`);
+  if (!data?.query) throw new Error(`fetch_source_text: ${host} returned an unexpected response — transient, retry shortly.`);
   const pages = data?.query?.pages ?? {};
   return Object.values(pages).map((p: any) => p?.extract ?? "").join(" ").trim();
 }
@@ -821,6 +832,13 @@ export interface FetchedText {
 // and SAY you capped" shape as `MAX_DRAFT_BYTES`/`TEXT_LIMITS` in
 // lib/gate.ts, sized for reading rather than for a submission payload.
 export const MAX_FETCHED_TEXT_CHARS = 60_000;
+
+/** A governed host answered but the page holds no text (a page that does not
+ *  exist, or an empty one). That is "not found", not a receipt-storage fault:
+ *  there is nothing to record, so callers must not attempt a consultation. */
+export function isMissingPageText(fetched: FetchedText): boolean {
+  return fetched.text.trim().length === 0;
+}
 
 /**
  * Fetch the full text of ONE candidate (from `search_sources`, or any URL an
