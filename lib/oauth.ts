@@ -55,9 +55,30 @@ export function parseScopes(raw: unknown): Scope[] {
   return kept.length ? [...new Set(kept)] : ["contribute"];
 }
 
-/** Exact redirect URI matching. */
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
+
+/**
+ * A registered loopback redirect with no port of its own matches the same address on any
+ * port (RFC 8252 §7.3): a native client binds whatever port is free at login time, so it
+ * registers `http://127.0.0.1/callback` and returns to `http://127.0.0.1:53127/callback`.
+ * Codex's Client ID Metadata Document does exactly that, and exact matching refused it.
+ * Scheme, host, path and query must still be identical; nothing else is relaxed.
+ */
+function loopbackPortless(registered: string, given: string): boolean {
+  let r: URL, g: URL;
+  try { r = new URL(registered); g = new URL(given); } catch { return false; }
+  if (r.protocol !== "http:" || g.protocol !== "http:") return false;
+  if (!LOOPBACK_HOSTS.has(r.hostname) || r.port !== "" || g.port === "") return false;
+  if (r.username || r.password || r.hash || g.username || g.password || g.hash) return false;
+  // Both strings must already be in canonical form, so no encoding trick survives parsing.
+  if (registered !== `http://${r.hostname}${r.pathname}${r.search}`) return false;
+  if (given !== `http://${g.hostname}:${g.port}${g.pathname}${g.search}`) return false;
+  return g.hostname === r.hostname && g.pathname === r.pathname && g.search === r.search;
+}
+
+/** Exact redirect URI matching, plus the loopback port rule above. */
 export function redirectAllowed(registered: string[], given: string): boolean {
-  return registered.some((u) => constantTimeEqual(u, given));
+  return registered.some((u) => constantTimeEqual(u, given) || loopbackPortless(u, given));
 }
 
 export type TokenPair = { access_token: string; refresh_token: string; expires_in: number };

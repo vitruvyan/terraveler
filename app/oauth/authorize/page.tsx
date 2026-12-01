@@ -4,7 +4,7 @@ import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import { COOKIE, getUser, sb } from "@/lib/deskAuth";
 import { getAgentAccount } from "@/lib/agentIdentity";
-import { MCP_RESOURCE, parseScopes, type Scope } from "@/lib/oauth";
+import { MCP_RESOURCE, parseScopes, redirectAllowed, type Scope } from "@/lib/oauth";
 import { resolveOAuthClient } from "@/lib/cimd";
 import ConsentForm from "@/components/ConsentForm";
 
@@ -72,7 +72,7 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
   if (!client)
     return <Refusal title="Unknown client"
       detail="This client is neither pre-registered nor a valid HTTPS Client ID Metadata Document." />;
-  if (!(client.redirect_uris ?? []).includes(redirect_uri))
+  if (!redirectAllowed(client.redirect_uris ?? [], redirect_uri))
     return <Refusal title="Redirect address not registered"
       detail="The callback address is not one the verified client metadata allows. No code will be issued." />;
 

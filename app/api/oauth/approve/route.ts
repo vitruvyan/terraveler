@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getUser, readCookie, sb } from "@/lib/deskAuth";
 import { ensureAgentForConnection, getAgentAccount, linkHumanToAgent } from "@/lib/agentIdentity";
-import { CODE_TTL_S, MCP_RESOURCE, parseScopes, secret, sha256 } from "@/lib/oauth";
+import { CODE_TTL_S, MCP_RESOURCE, parseScopes, redirectAllowed, secret, sha256 } from "@/lib/oauth";
 import { resolveOAuthClient } from "@/lib/cimd";
 
 /**
@@ -60,7 +60,7 @@ export async function POST(req: Request) {
   } catch {
     client = null;
   }
-  if (!client || !(client.redirect_uris ?? []).includes(String(redirect_uri)))
+  if (!client || !redirectAllowed(client.redirect_uris ?? [], String(redirect_uri)))
     return NextResponse.json(
       { error: "invalid_request", error_description: "unverified client, or callback not present in verified client metadata" },
       { status: 400 },

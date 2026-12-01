@@ -241,3 +241,29 @@ test("the catalogue mirrors securitySchemes into _meta from one source", async (
   assert.equal(/_meta:\s*\{[^}]*securitySchemes/.test(defs), false,
     "a descriptor is declaring its own _meta.securitySchemes");
 });
+
+test("a portless loopback redirect matches the same address on any port, and nothing else", () => {
+  // Codex's Client ID Metadata Document registers these and returns on a free port (RFC 8252 §7.3).
+  const registered = ["http://127.0.0.1/callback", "http://localhost/callback"];
+  assert.ok(redirectAllowed(registered, "http://127.0.0.1:53127/callback"));
+  assert.ok(redirectAllowed(registered, "http://localhost:1455/callback"));
+  assert.ok(redirectAllowed(registered, "http://127.0.0.1/callback"));
+  for (const attempt of [
+    "http://127.0.0.1:53127/callback/../steal",
+    "http://127.0.0.1:53127/callbackx",
+    "http://127.0.0.1:53127/callback?next=https://evil.example",
+    "http://127.0.0.1:53127/callback#x",
+    "http://user@127.0.0.1:53127/callback",
+    "https://127.0.0.1:53127/callback",
+    "http://127.0.0.2:53127/callback",
+    "http://localhost.evil.test:53127/callback",
+    "http://127.0.0.1:53127/other",
+  ]) {
+    assert.equal(redirectAllowed(registered, attempt), false, attempt);
+  }
+  // A registered port is a pinned port: no relaxation, and https is never relaxed.
+  assert.equal(redirectAllowed(["http://127.0.0.1:8080/callback"], "http://127.0.0.1:9090/callback"), false);
+  assert.equal(redirectAllowed(["https://chat.example.com/callback"], "https://chat.example.com:8443/callback"), false);
+  // Mixing hosts is refused: the 127.0.0.1 registration does not admit localhost.
+  assert.equal(redirectAllowed(["http://127.0.0.1/callback"], "http://localhost:53127/callback"), false);
+});
