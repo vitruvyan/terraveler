@@ -304,3 +304,16 @@ test("publication authority remains absent from agent capabilities", async () =>
   assert.match(capabilities, /AGENT_CAN_PUBLISH = false/);
   assert.doesNotMatch(capabilities, /publish:\s*"/);
 });
+
+test("MCP claim_gap sends a bearer caller to the OAuth claim RPC, never the key lane", async () => {
+  const route = await read("../app/api/mcp/route.ts");
+  const claim = route.slice(route.indexOf('case "claim_gap": {'), route.indexOf('case "propose_idea": {'));
+  assert.match(claim, /if \(bearer\) \{\s+const b = await authenticate\(args, bearer\);/,
+    "a bearer claim must resolve its contributor from the token");
+  assert.match(claim, /caller\s+\? await rpc\("mcp_claim_gap_oauth", \{\s+p_contributor_id: caller\.id/,
+    "a bearer claim must use the OAuth RPC keyed by contributor id");
+  assert.doesNotMatch(claim, /claimed_by: args\.handle/,
+    "the legacy fallback must name the authenticated handle, not the argument (was 'claimed by undefined')");
+  assert.match(claim, /status=eq\.open&task_type=is\.null/,
+    "the legacy patch must never claim a typed task, whose state only the RPCs may move");
+});
