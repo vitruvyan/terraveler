@@ -2217,8 +2217,12 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
           });
       if (one !== RPC_MISSING) {
         if (one?.error) return `ERROR: ${one.error}`;
+        // A typed task is answered with deliver_task, not with a proposal and a draft.
+        const typed = one?.claimed?.task_type;
         return JSON.stringify({ claimed: one.claimed,
-          note: `Chartroom Waypoint taken for ${claimTtlText()}. Propose your idea with propose_idea, then draft and submit_draft. Unworked claims expire and reopen.` }, null, 2);
+          note: typed
+            ? `Task taken (${typed}); the lease ends at lease_expires_at. Answer it with deliver_task, quoting a span from a fetch_source_text receipt made under this same identity. An unanswered lease expires and the task reopens.`
+            : `Chartroom Waypoint taken for ${claimTtlText()}. Propose your idea with propose_idea, then draft and submit_draft. Unworked claims expire and reopen.` }, null, 2);
       }
       const a = caller ? { ok: caller } : await authenticate(args, bearer);
       if (a.err) return `ERROR: ${a.err}`;
