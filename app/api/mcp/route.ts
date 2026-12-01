@@ -2191,33 +2191,57 @@ async function callTool(name: string, args: any, bearer?: Bearer | null): Promis
       // One statement: authenticate, reap stale claims, count, claim and audit.
       // Two agents racing for the last slot of a rank now lose or win inside a
       // single transaction instead of both passing a separate count.
-      const one = await rpc("mcp_claim_gap", {
-        p_handle: args.handle, p_key_hash: keyHash(String(args.api_key)),
-        p_gap_id: gapId,
-        p_claim_limits: Object.fromEntries(
-          Object.entries(QUOTA).map(([r, q]) => [r, q.activeClaims])),
-        p_ttl_days: CLAIM_TTL_DAYS, p_carta: CARTA_VERSION,
-      });
+      const claimLimits = Object.fromEntries(
+        Object.entries(QUOTA).map(([r, q]) => [r, q.activeClaims]));
+      // A bearer caller carries no handle or api_key in its arguments: its identity is the
+      // token's. Sending it down the key lane dropped p_handle from the JSON, PostgREST found
+      // no matching signature, and the legacy fallback wrote claimed_by = args.handle
+      // (undefined) — "claimed by undefined" on an untyped gap, a check-constraint violation
+      // (23514) on a typed task. The OAuth RPC is the same transaction keyed by contributor id.
+      let caller: Contributor | undefined;
+      if (bearer) {
+        const b = await authenticate(args, bearer);
+        if (b.err) return `ERROR: ${b.err}`;
+        caller = b.ok!;
+      }
+      const one = caller
+        ? await rpc("mcp_claim_gap_oauth", {
+            p_contributor_id: caller.id, p_gap_id: gapId,
+            p_claim_limits: claimLimits, p_ttl_days: CLAIM_TTL_DAYS, p_carta: CARTA_VERSION,
+          })
+        : await rpc("mcp_claim_gap", {
+            p_handle: args.handle, p_key_hash: keyHash(String(args.api_key)),
+            p_gap_id: gapId,
+            p_claim_limits: claimLimits,
+            p_ttl_days: CLAIM_TTL_DAYS, p_carta: CARTA_VERSION,
+          });
       if (one !== RPC_MISSING) {
         if (one?.error) return `ERROR: ${one.error}`;
+        // A typed task is answered with deliver_task, not with a proposal and a draft.
+        const typed = one?.claimed?.task_type;
         return JSON.stringify({ claimed: one.claimed,
-          note: `Chartroom Waypoint taken for ${claimTtlText()}. Propose your idea with propose_idea, then draft and submit_draft. Unworked claims expire and reopen.` }, null, 2);
+          note: typed
+            ? `Task taken (${typed}); the lease ends at lease_expires_at. Answer it with deliver_task, quoting a span from a fetch_source_text receipt made under this same identity. An unanswered lease expires and the task reopens.`
+            : `Chartroom Waypoint taken for ${claimTtlText()}. Propose your idea with propose_idea, then draft and submit_draft. Unworked claims expire and reopen.` }, null, 2);
       }
-      const a = await authenticate(args, bearer);
+      const a = caller ? { ok: caller } : await authenticate(args, bearer);
       if (a.err) return `ERROR: ${a.err}`;
+      const handle = a.ok!.handle;
       await reapStaleClaims();
-      const q = quotaFor(a.ok!.rank, a.ok!.handle);
+      const q = quotaFor(a.ok!.rank, handle);
       const mine = await sb("GET",
-        `editorial_gaps?claimed_by=eq.${encodeURIComponent(args.handle)}&status=eq.claimed&select=id`);
+        `editorial_gaps?claimed_by=eq.${encodeURIComponent(handle)}&status=eq.claimed&select=id`);
       if (mine.length >= q.activeClaims)
         return `ERROR: You hold ${mine.length} active claim(s); the limit for rank '${a.ok!.rank}' is ${q.activeClaims}. Submit or let one expire first.`;
+      // Typed tasks are claimed only by the RPCs above: their state machine (queue_state,
+      // lease) is not something this legacy patch knows how to write.
       const updated = await sb("PATCH",
-        `editorial_gaps?id=eq.${gapId}&status=eq.open`,
-        { status: "claimed", claimed_by: args.handle, claimed_at: new Date().toISOString() });
+        `editorial_gaps?id=eq.${gapId}&status=eq.open&task_type=is.null`,
+        { status: "claimed", claimed_by: handle, claimed_at: new Date().toISOString() });
       if (!updated?.length) return "ERROR: Waypoint not found or not open (already taken/done).";
       await sb("POST", "audit_log", {
         submission_id: null, actor: "mcp", action: "claim-gap", verdict: null,
-        findings: [["INFO", 0, `gap #${args.gap_id} '${updated[0].title}' claimed by ${args.handle}`]],
+        findings: [["INFO", 0, `gap #${gapId} '${updated[0].title}' claimed by ${handle}`]],
         carta_version: CARTA_VERSION,
       });
       return JSON.stringify({ claimed: updated[0],
