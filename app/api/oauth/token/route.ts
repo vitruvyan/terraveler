@@ -3,7 +3,7 @@ import { sb, rpc } from "@/lib/deskAuth";
 import { createAgentAccount, getAgentAccount } from "@/lib/agentIdentity";
 import {
   ACCESS_TTL_S, MCP_RESOURCE, REUSE_GRACE_MS, constantTimeEqual, issueTokens, parseScopes,
-  pkceMatches, redirectAllowed, secret, sha256,
+  pkceMatches, secret, sha256,
 } from "@/lib/oauth";
 import {
   ENROLLMENT_BODY_LIMIT, NO_STORE_HEADERS, acquireMutationLease, enforceLimits,
@@ -63,7 +63,7 @@ async function authorizationCode(p: Record<string, string>) {
     const prior = known?.[0];
     if (!prior) return fail("invalid_grant", "unknown or expired authorization code");
     const bindingsHold = prior.client_id === client_id &&
-      redirectAllowed([prior.redirect_uri], redirect_uri) && pkceMatches(code_verifier, prior.code_challenge);
+      constantTimeEqual(String(prior.redirect_uri), redirect_uri) && pkceMatches(code_verifier, prior.code_challenge);
     if (bindingsHold) {
       await detonate(prior.connection_id,
         `authorization code redeemed twice by a holder of the PKCE verifier (client ${client_id}); connection revoked`);
@@ -76,7 +76,9 @@ async function authorizationCode(p: Record<string, string>) {
   if (new Date(row.expires_at).getTime() < Date.now())
     return fail("invalid_grant", "authorization code expired — start again");
   if (row.client_id !== client_id) return fail("invalid_grant", "this code was issued to a different client");
-  if (!redirectAllowed([row.redirect_uri], redirect_uri))
+  // Exact, never the loopback port rule: RFC 6749 §4.1.3 requires the identical URI the code
+  // was issued for, and that URI is already the concrete one (port included) the client used.
+  if (!constantTimeEqual(String(row.redirect_uri), redirect_uri))
     return fail("invalid_grant", "redirect_uri does not match the one the code was issued for");
   if (!pkceMatches(code_verifier, row.code_challenge)) return fail("invalid_grant", "PKCE verification failed");
   if (!resourceOk(p.resource, row.resource)) return fail("invalid_target", "this code was issued for a different resource");
