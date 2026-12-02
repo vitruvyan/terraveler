@@ -17,7 +17,8 @@
 -- What it changes (and nothing else):
 --   1. contributors.api_key_hash       -> NULL        (the retired personal-key lane)
 --   2. agent_connections.revoked_at    -> now()       (OAuth connections that are still live)
---   3. oauth_tokens.revoked_at         -> now()       (every live token of those connections)
+--   3. oauth_tokens.revoked_at         -> now()       (every live token of those connections, and of any connection
+--                                                      already revoked)
 --
 -- What it NEVER touches: the internal crew. The protected set is, by rule:
 --   * every handle in lib/internalAgents.ts DEFAULT_INTERNAL_HANDLES  (terraveler-pipeline, terraveler-reviewer),
@@ -113,7 +114,10 @@ with changed as (
 
 with changed as (
   update public.oauth_tokens t set revoked_at = now()
-   where t.revoked_at is null and t.connection_id in (select id from cleanup_connections)
+   where t.revoked_at is null
+     and (t.connection_id in (select id from cleanup_connections)
+          -- a live token left behind by a connection that was revoked earlier is no more welcome
+          or t.connection_id in (select id from public.agent_connections where revoked_at is not null))
   returning t.id
 ) select count(*) as oauth_tokens_revoked from changed;
 
