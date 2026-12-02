@@ -57,25 +57,32 @@ test("disabled preparation performs no source or model call",async()=>{
  await assert.rejects(prepareEditorialPlan(request,{...f.ports,env:{}}),/preparation-disabled/);assert.equal(f.calls.length,0);
 });
 
-test("MCP envelope failures expose only bounded diagnostic categories",async()=>{
+test("the orientation reads are in-process, need no key, and failures expose only bounded diagnostic categories",async()=>{
  const {prepareEditorialPlan}=await mod;
  const cases=[
-  [{jsonrpc:"1.0",id:1,error:{message:"PRIVATE"}},"mcp-protocol-invalid"],
-  [{jsonrpc:"2.0",id:2,error:{message:"PRIVATE"}},"mcp-protocol-invalid"],
-  [{jsonrpc:"2.0",id:1,error:{message:"PRIVATE"}},"mcp-rpc-error"],
-  [{jsonrpc:"2.0",id:1,result:{isError:true,content:[{type:"text",text:"PRIVATE"}]}},"mcp-tool-error"],
-  [{jsonrpc:"2.0",id:1,result:{isError:false,content:[{type:"text",text:"PRIVATE"}]}},"mcp-structured-content-required"],
+  [async()=>"ERROR: PRIVATE","mcp-tool-error"],
+  [async()=>"PRIVATE prose",   "mcp-structured-content-required"],
+  [async()=>"[\"PRIVATE\"]",  "mcp-structured-content-required"],
+  [async()=>{throw new Error("PRIVATE backend 500");},"transport-failed"],
  ] as const;
- for(const [envelope,detail] of cases){
+ for(const [mcpRead,detail] of cases){
   const f=fixture(),events:any[]=[],{mcp:_mcp,...ports}=f.ports;
+  let http=0;
   await assert.rejects(prepareEditorialPlan({...request,wikipedia_url:url},{...ports,
-   env:{...ports.env,EDITORIAL_MCP_URL:"https://www.terraveler.com/api/mcp"},
-   fetcher:async()=>Response.json(envelope),observe:e=>events.push(e)}),
+   // no EDITORIAL_MCP_URL and no key: nothing here may need either
+   mcpRead:mcpRead as any,fetcher:async()=>{http++;return Response.json({});},observe:e=>events.push(e)}),
    (e:any)=>e.code==="mcp-unavailable"&&e.stage==="orientation-read"&&e.detail===detail&&!String(e).includes("PRIVATE"));
+  assert.equal(http,0,"no HTTP hop to the MCP endpoint");
   assert.equal(f.writes,0);assert.equal(f.calls.length,0);
   assert.ok(!events.some(e=>e.stage==="planner"||e.stage==="persist"));
   assert.doesNotMatch(JSON.stringify(events),/PRIVATE/);
  }
+});
+
+test("the default orientation read calls the shared source functions, not the network",async()=>{
+ const src=await (await import("node:fs/promises")).readFile(new URL("../lib/editorialPreparation.ts",import.meta.url),"utf8");
+ assert.match(src,/import\("@\/lib\/mcp\/sourceReads"\)/);
+ assert.equal(/EDITORIAL_MCP_URL|x-editorial-mcp-key|\/api\/mcp/.test(src.replace(/\/\*[\s\S]*?\*\//g,"")),false,"no endpoint, no key");
 });
 
 test("model transport accepts only standalone JSON or a single fenced JSON value",async()=>{
