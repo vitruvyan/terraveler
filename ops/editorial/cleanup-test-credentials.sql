@@ -4,7 +4,7 @@
 --
 --   Review first (default: the changes are made, printed, then ROLLED BACK):
 --     psql "$DATABASE_URL" -f ops/editorial/cleanup-test-credentials.sql
---   Apply (the same script, committed):
+--   Apply (the same script, committed; ONLY the exact value 1 commits, anything else is a dry run):
 --     psql "$DATABASE_URL" -v apply=1 -f ops/editorial/cleanup-test-credentials.sql
 --
 -- Add handles the operator wants protected beyond the defaults (comma-separated):
@@ -36,6 +36,13 @@
 \else
   \set extra_protected '''__none__'''
 \endif
+-- Commit only when apply is EXACTLY 1. A defined-but-other value (apply=0, apply=true, apply=) is a dry run, and an
+-- undefined one is too: psql's "\if :{?apply}" would commit for any defined value, which is what this replaces.
+\if :{?apply}
+\else
+  \set apply 0
+\endif
+select (:'apply' = '1') as apply_ok \gset
 
 -- ---------------------------------------------------------------------------------------------
 -- 0. The protected set.
@@ -139,7 +146,7 @@ begin
   end if;
 end $$;
 
-\if :{?apply}
+\if :apply_ok
   \echo
   \echo 'COMMITTING (apply=1).'
   commit;

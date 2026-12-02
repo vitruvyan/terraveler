@@ -5,9 +5,12 @@ import { PGlite } from '@electric-sql/pglite';
 // ops/editorial/cleanup-test-credentials.sql is run by the operator with psql. Its psql meta-commands are reduced here to
 // what they mean (default extra_protected, commit or rollback), and the SQL is run as written.
 const raw = await readFile(new URL('../ops/editorial/cleanup-test-credentials.sql', import.meta.url), 'utf8');
+// `apply` is the value given as -v apply=...: undefined means the variable was not set at all.
 function script({ apply, extra = "'__none__'" }) {
  let s = raw.replace(/\\if :\{\?extra_protected\}[\s\S]*?\\endif\n/, '');
- s = s.replace(/\\if :\{\?apply\}[\s\S]*?\\endif\n?/, apply ? 'commit;\n' : 'rollback;\n');
+ s = s.replace(/\\if :\{\?apply\}[\s\S]*?\\endif\n/, '');
+ s = s.replace(/^select \(:'apply' = '1'\) as apply_ok \\gset\n/m, '');
+ s = s.replace(/\\if :apply_ok[\s\S]*?\\endif\n?/, String(apply) === '1' ? 'commit;\n' : 'rollback;\n');
  s = s.split('\n').filter(l => !/^\s*\\(echo|set)\b/.test(l)).join('\n');
  return s.replaceAll(':extra_protected', extra);
 }
@@ -39,7 +42,7 @@ test('a dry run changes nothing', async () => {
  const db = await setup();
  try {
   const before = await state(db);
-  await db.exec(script({ apply: false }));
+  await db.exec(script({ apply: undefined }));
   assert.deepEqual(await state(db), before);
  } finally { await db.close(); }
 });
@@ -47,7 +50,7 @@ test('a dry run changes nothing', async () => {
 test('apply clears test keys and revokes test connections, and never touches the crew', async () => {
  const db = await setup();
  try {
-  await db.exec(script({ apply: true }));
+  await db.exec(script({ apply: '1' }));
   const after = await state(db);
   // protected: id 82 / terraveler-reviewer, terraveler-pipeline, the registered crew reviewer, the teraveler* look-alike family
   assert.deepEqual(after.hashes, ['terraveler-pipeline', 'crew-extra', 'teraveler-lookalike']);
@@ -61,9 +64,9 @@ test('apply clears test keys and revokes test connections, and never touches the
 test('idempotent: a second run finds nothing left to change', async () => {
  const db = await setup();
  try {
-  await db.exec(script({ apply: true }));
+  await db.exec(script({ apply: '1' }));
   const once = await state(db);
-  await db.exec(script({ apply: true }));
+  await db.exec(script({ apply: '1' }));
   assert.deepEqual(await state(db), once);
  } finally { await db.close(); }
 });
@@ -71,9 +74,24 @@ test('idempotent: a second run finds nothing left to change', async () => {
 test('extra_protected handles are honoured', async () => {
  const db = await setup();
  try {
-  await db.exec(script({ apply: true, extra: "'kept-by-hand'" }));
+  await db.exec(script({ apply: '1', extra: "'kept-by-hand'" }));
   const after = await state(db);
   assert.ok(after.hashes.includes('kept-by-hand'));
   assert.ok(after.live.includes(107));
  } finally { await db.close(); }
+});
+
+test('only the exact value 1 commits: any other defined value is a dry run', async () => {
+ // the psql guard itself, which a SQL engine cannot run: apply defaults to 0 and is compared as text with '1'
+ assert.match(raw, /select \(:'apply' = '1'\) as apply_ok \\gset/);
+ assert.match(raw, /\\if :apply_ok\n[\s\S]*commit;[\s\S]*\\else[\s\S]*rollback;[\s\S]*\\endif\s*$/);
+ assert.equal(/\\if :\{\?apply\}\n\s*\\echo/.test(raw), false, "no commit behind a mere 'is it defined'");
+ for (const value of ['0', 'true', '2', '', 'yes', '01']) {
+  const db = await setup();
+  try {
+   const before = await state(db);
+   await db.exec(script({ apply: value }));
+   assert.deepEqual(await state(db), before, `apply=${JSON.stringify(value)} must not change anything`);
+  } finally { await db.close(); }
+ }
 });
