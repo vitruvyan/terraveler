@@ -168,7 +168,7 @@ export function waypointTypeLabel(type: WaypointType): string {
 }
 
 /**
- * Picks which eligible Waypoint list_gaps recommends next.
+ * Picks which eligible Waypoint the Chartroom recommends next.
  *
  * `rows` arrive from PostgREST already sorted `priority.asc,id.asc`
  * (priority: 1 = most wanted, see supabase/governance_schema.sql), so always
@@ -194,27 +194,21 @@ export function pickRecommendedWaypointId(
  * Keep this map stable and test it against the live MCP tool catalogue.
  */
 export const CHARTROOM_MCP_CAPABILITIES = Object.freeze({
+  // The one delivery contract: list_tasks, claim_task, fetch_source_text (a receipt of your own), deliver_task.
   ongoing: {
-    list: "list_gaps",
-    claim: "claim_gap",
-    submit: "submit_draft",
-    status: "get_submission_status",
+    list: "list_tasks",
+    detail: "get_task",
+    claim: "claim_task",
+    read: "fetch_source_text",
+    deliver: "deliver_task",
     audit: "get_audit",
   },
   propose: {
     create: "propose_idea",
   },
   sources: {
-    list: "list_sources",
-    detail: "get_source",
+    search: "search_sources",
     propose: "suggest_source",
-    listProposals: "list_source_proposals",
-    proposalDetail: "get_source_proposal",
-  },
-  review: {
-    list: "list_review_queue",
-    detail: "get_review_brief",
-    submit: "submit_review",
   },
 } as const);
 
@@ -232,14 +226,12 @@ export const CHARTROOM_MCP_CAPABILITIES = Object.freeze({
  * anything themselves, so a "Copy Prompt" click still writes to the
  * clipboard synchronously within the user gesture that triggered it.
  *
- * satisfy test/chartroom-mcp-parity.test.ts: buildAgentSourceProposalPrompt
- * satisfy test/chartroom-mcp-parity.test.ts: suggest_source
- * satisfy test/chartroom-mcp-parity.test.ts: Do NOT use propose_idea
  */
 export function buildAgentOnboardingPrompt(prompts: PromptMap | null, waypointId?: number): string | null {
+  const o = CHARTROOM_MCP_CAPABILITIES.ongoing;
   const target = waypointId
-    ? `Claim open Waypoint #${waypointId} and work on it.`
-    : `List open Waypoints using '${CHARTROOM_MCP_CAPABILITIES.ongoing.list}', choose an open one, claim it, and work on it.`;
+    ? `Read task #${waypointId} with '${o.detail}'; if it is open and you are eligible, take it.`
+    : `List open tasks using '${o.list}', choose one you are eligible for, and take it.`;
   return renderPrompt(prompts, "onboarding", { target });
 }
 
