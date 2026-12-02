@@ -1,9 +1,8 @@
 -- Retire the source-wait machinery (docs/AGENT_TASK_QUEUE.md section 3.2, path (b) removed).
 -- Canonical VPS PostgreSQL, not Supabase Auth. The operator applies it; no repo tooling does. Re-runnable.
 --
--- Apply AFTER supabase/agent_task_source_wait_supersede.sql has reopened the one parked task, and
--- together with the new supabase/agent_task_delivery.sql (a delivery that carries a source proposal now
--- raises before anything is recorded).
+-- Apply AFTER the span-only supabase/agent_task_delivery.sql (a delivery that carries a source proposal raises
+-- before anything is recorded) and after the new code is deployed. Nothing then enters 'awaiting_source_approval'.
 --
 -- A source proposal used to be a delivery for find_source: it parked the task in
 -- 'awaiting_source_approval', and the task was accepted when a human approved the proposal, with no span

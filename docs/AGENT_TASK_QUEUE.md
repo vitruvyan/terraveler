@@ -23,9 +23,8 @@ This supersedes the parts of the spec named below; the rest stands.
    `awaiting_source_approval` CHECK value, the `superseded` decision and
    `editorial_task_deliveries.source_proposal_id` stay so old rows remain valid;
    nothing writes them any more and the Desk no longer shows an awaiting-source
-   prompt. The one task parked there (gap 26, delivery 3, proposal 25) is reopened
-   by `supabase/agent_task_source_wait_supersede.sql` without approving or
-   rejecting the proposal.
+   prompt. The one task that was parked there (gap 26, proposal 25) was approved
+   through the old path before this change; nothing is parked any more.
 2. **Guidance agrees with the check.** `search_guidance` names the short place a
    book prints (what precedes the first comma or parenthesis: `find="Baie de
    Langle"`, not `Baie de Langle, Tchoka (Ségalien) Island`) and the words the span
@@ -310,7 +309,6 @@ intact.
 | assigned → open | the offered agent (`decline_task`, reason optional), or expiry | writes audit `task-declined` / `offer-expired`; offer columns cleared |
 | claimed → delivered | the claimant (`deliver_task`) | the lease is alive. A failed check records the delivery and leaves the task claimed, with at most 3 failed deliveries per claim before it expires |
 | delivered → in_review | mechanical-check decision | §3 (span evidence only; an injection-flagged span waits at `delivered` for a human) |
-| awaiting_source_approval → open | `editorial_supersede_source_wait`, once | retired state; the one parked task was reopened (December 2026 amendment) |
 | in_review → accepted / rejected | the review_evidence decision | §5 independence |
 | claimed → expired → open | the reaper (inside the claim RPCs, as today) | `claim_expires_at < now()`; it writes `claim-abandoned` exactly as today |
 | any non-terminal → fallback | sweep (`editorial_task_fallback_sweep()`) | `fallback_after < now()` (default `created_at + 72h`), and no accepted delivery |
