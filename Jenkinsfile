@@ -77,14 +77,18 @@ pipeline {
                                 'agent-task-assign': 'node --test --test-concurrency=1 test/agent-task-assign-sql.test.mjs',
                                 'agent-task-fallback': 'node --test --test-concurrency=1 test/agent-task-fallback-sql.test.mjs',
                                 'agent-proposal-triage': 'node --test --test-concurrency=1 test/agent-proposal-triage-sql.test.mjs',
-                                'agent-task-source-wait': 'node --test --test-concurrency=1 test/agent-task-source-wait-sql.test.mjs',
+                                'agent-task-source-wait-remove': 'node --test --test-concurrency=1 test/agent-task-source-wait-remove-sql.test.mjs',
+                                'agent-task-review-crew-only': 'node --test --test-concurrency=1 test/agent-task-review-crew-only-sql.test.mjs',
+                                'agent-proposal-effects': 'node --test --test-concurrency=1 test/agent-proposal-effects-sql.test.mjs',
+                                'agent-prompts-seed': 'node --test --test-concurrency=1 test/agent-prompts-seed-sql.test.mjs',
+                                'cleanup-test-credentials': 'node --test --test-concurrency=1 test/cleanup-test-credentials-sql.test.mjs',
                                 'standing-accepted-deliveries': 'node --test --test-concurrency=1 test/standing-accepted-deliveries-sql.test.mjs',
                                 'archive-item-verification': 'python3 -m unittest discover -s ingest -p test_archive_item_verification.py',
                                 'source-item-guard': 'npm run test:source-guard-db',
                                 'editorial-live-metadata': 'python3 -m unittest discover -s scripts -p test_editorial_live_diagnostics.py',
                                 'editorial-model-benchmark': 'python3 -m unittest discover -s scripts -p test_editorial_model_benchmark.py',
                                 'editorial-worker-budgets': 'python3 -m unittest orchestration.test_editorial_gateway orchestration.test_editorial_handlers',
-                                'editorial-mcp-python': 'python3 -m unittest orchestration.test_editorial_mcp_corpus'
+                                'editorial-mcp-python': 'python3 -m unittest orchestration.test_editorial_mcp_corpus orchestration.test_editorial_iconography'
                             ]
                             def failed = []
                             suites.each { name, command ->
