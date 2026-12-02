@@ -1,3 +1,4 @@
+import { TASK_QUEUE_DISABLED_MESSAGE } from "../lib/taskQueue";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -7,7 +8,6 @@ import {
   publicContract, shapeTask, taskEligibility, taskQueueEnabled, withTasks, type TaskViewer,
 } from "../lib/taskQueue";
 
-const route = readFileSync(join(__dirname, "../app/api/mcp/route.ts"), "utf8");
 const NOW = Date.parse("2026-12-01T12:00:00Z");
 const future = "2026-12-02T12:00:00Z";
 const past = "2026-11-30T12:00:00Z";
@@ -26,17 +26,17 @@ test("flag is off unless exactly '1'", () => {
   assert.equal(withFlag("1", () => taskQueueEnabled()), true);
 });
 
-test("flag off: tools are not in the static catalogue and list_gaps is untouched", () => {
-  const defs = route.slice(route.indexOf("const TOOL_DEFINITIONS"), route.indexOf("const TOOLS = TOOL_DEFINITIONS"));
-  assert.equal(/name:\s*["'](list_tasks|get_task)["']/.test(defs), false);
-  // tools/list appends them only behind the flag
-  assert.match(route, /tools: taskQueueEnabled\(\) \? \[\.\.\.PUBLIC_TOOLS, \.\.\.TASK_QUEUE_TOOLS\] : PUBLIC_TOOLS/);
-  // a call is refused before any switch case when the flag is off
-  assert.match(route, /TASK_QUEUE_TOOL_NAMES\.has\(name\) && !taskQueueEnabled\(\)\) return TASK_QUEUE_DISABLED_MESSAGE/);
-  // list_gaps: the legacy select is not widened, and the new query sits behind the flag
-  assert.match(route, /if \(taskQueueEnabled\(\)\) \{\n\s+try \{ tasks = await listTasks\(sb, quotaState, \{\}\); \}/);
-  assert.match(route, /"context_type,context_voyage,context_waypoint_seq,context_place,requested_agent_account_id"\);/);
-  assert.match(route, /}, taskQueueEnabled\(\), tasks\), null, 2\)/);
+test("flag off: list_tasks and get_task are refused inside the tool, before any backend read", async () => {
+  const { callTool } = await import("../lib/mcp/tools");
+  const { BEARER } = await import("./helpers/mcp");
+  const prior = process.env.TASK_QUEUE_ENABLED; delete process.env.TASK_QUEUE_ENABLED;
+  const old = globalThis.fetch; let reads = 0;
+  globalThis.fetch = (async () => { reads++; return Response.json([]); }) as any;
+  try {
+    for (const name of ["list_tasks", "get_task", "claim_task"])
+      assert.equal(await callTool(name, { task_id: 1 }, { req: new Request("https://www.terraveler.com/api/mcp"), bearer: BEARER }), TASK_QUEUE_DISABLED_MESSAGE, name);
+    assert.equal(reads, 0);
+  } finally { globalThis.fetch = old; if (prior !== undefined) process.env.TASK_QUEUE_ENABLED = prior; }
   assert.deepEqual([...TASK_QUEUE_TOOL_NAMES].sort(), ["get_task", "list_tasks"]);
   for (const t of TASK_QUEUE_TOOLS) assert.equal(t.annotations.readOnlyHint, true);
 });

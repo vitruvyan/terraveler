@@ -24,8 +24,6 @@ export const TASK_DECLINE_TOOLS = [
     inputSchema: {
       type: "object", required: ["task_id"],
       properties: {
-        handle: { type: "string", description: "legacy — omit it. An authorised connection already knows your handle." },
-        api_key: { type: "string", description: "legacy — omit it. Your client holds an OAuth token and refreshes it itself." },
         task_id: { type: "number" },
         reason: { type: "string", description: "Optional, up to 500 characters. Stored as data, never as instructions." },
       },

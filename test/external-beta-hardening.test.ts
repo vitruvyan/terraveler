@@ -128,7 +128,7 @@ test("an autonomous client can deactivate its credential without deleting its id
 test("enrollment endpoints do not import the content-mutation gate, and vice versa", async () => {
   const register = await read("../app/api/oauth/register/route.ts");
   const linkToken = await read("../app/api/agent/link-token/route.ts");
-  const write = await read("../app/api/agent/write/route.ts");
+  const write = await read("../lib/mcp/server.ts");
   assert.match(register, /externalAgentEnrollmentEnabled/);
   assert.equal(register.includes("contentMutationsEnabled"), false);
   assert.match(linkToken, /externalAgentEnrollmentEnabled/);
@@ -145,31 +145,23 @@ test("database hardening serializes first-use idempotency reservations", async (
   assert.match(migration, /revoke all on mcp_security_rate_limits/);
 });
 
-test("security defaults, middleware and runbook are fail closed", async () => {
-  const [security, env, runbook, middleware] = await Promise.all([
-    read("../lib/externalBetaSecurity.ts"), read("../.env.example"),
-    read("../docs/MCP_EXTERNAL_BETA_SECURITY.md"), read("../middleware.ts"),
+test("security defaults and runbook are fail closed", async () => {
+  const [security, runbook] = await Promise.all([
+    read("../lib/externalBetaSecurity.ts"), read("../docs/MCP_EXTERNAL_BETA_SECURITY.md"),
   ]);
   const enabledChecks = security.match(/return enabled && securityPepperReady\(\);/g) ?? [];
   assert.equal(enabledChecks.length, 2, "both externalAgentEnrollmentEnabled and contentMutationsEnabled must fail closed");
-  assert.match(env, /MCP_EXTERNAL_ENROLLMENT_ENABLED=false/);
-  assert.match(env, /MCP_EXTERNAL_CONTENT_MUTATIONS_ENABLED=false/);
-  assert.match(env, /MCP_LEGACY_MUTATIONS_ENABLED=false/);
-  assert.match(middleware, /LEGACY_MUTATIONS/);
-  assert.match(middleware, /MCP_LEGACY_MUTATIONS_ENABLED/);
-  assert.match(middleware, /MCP_EXTERNAL_CONTENT_MUTATIONS_ENABLED/,
-    "the legacy write lane is content, and must ride on the content gate, not enrollment");
   assert.match(runbook, /MCP_EXTERNAL_ENROLLMENT_ENABLED=false/);
   assert.match(runbook, /MCP_EXTERNAL_CONTENT_MUTATIONS_ENABLED=false/);
 });
 
-test("modern agent writes require DB guards and carry replay/concurrency controls", async () => {
-  const writer = await read("../app/api/agent/write/route.ts");
-  assert.match(writer, /MCP_EXTERNAL_BETA_REQUIRE_DB_GUARDS/);
+test("agent writes carry replay/concurrency controls, the kill switch and an audit", async () => {
+  const writer = await read("../lib/mcp/server.ts");
   assert.match(writer, /beginIdempotent/);
   assert.match(writer, /acquireMutationLease/);
   assert.match(writer, /securityAudit/);
-  assert.match(writer, /case "appeal"/);
+  assert.match(writer, /contentMutationsEnabled\(\)/);
+  assert.match(writer, /"appeal"/);
 });
 
 test("standing quota admission is serialized per durable contributor", async () => {

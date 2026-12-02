@@ -103,7 +103,10 @@ function mcpClient(env:Env, fetcher:typeof fetch):Mcp {
   try{endpoint=new URL(env.EDITORIAL_MCP_URL??"");if(endpoint.protocol!=="https:"||endpoint.username||endpoint.password||endpoint.search||endpoint.hash||endpoint.pathname!=="/api/mcp")throw Error();}
   catch{throw new PreparationError("mcp-not-configured");}
   return async(name,args)=>{
-    const envelope=await boundedJson(endpoint.href,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream"},
+    const envelope=await boundedJson(endpoint.href,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream",
+      // The MCP server needs a sign-in from its first request; the editorial worker signs in with its own dedicated key
+      // (lib/editorialMcpCorpus.ts editorialWorkerKeyValid), which opens only search_sources and get_wikipedia_outline here.
+      ...(env.EDITORIAL_MCP_CORPUS_KEY?{"x-editorial-mcp-key":env.EDITORIAL_MCP_CORPUS_KEY}:{})},
       body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}})},fetcher,20000,2500000,"mcp-unavailable");
     if(envelope?.jsonrpc!=="2.0"||envelope.id!==1)throw new PreparationError("mcp-unavailable",[],"mcp-protocol-invalid");
     if(envelope.error)throw new PreparationError("mcp-unavailable",[],"mcp-rpc-error");

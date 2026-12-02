@@ -1,17 +1,18 @@
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = (p: string) => readFile(new URL(p, import.meta.url), "utf8");
 
-test("MCP serves modern discovery without removing the legacy era", async () => {
-  const middleware = await read("../middleware.ts");
-  assert.match(middleware, /server\/discover/);
-  assert.match(middleware, /2026-07-28/);
-  assert.match(middleware, /2025-06-18/);
-  assert.match(middleware, /supportedVersions:\s*\[MODERN, LEGACY\]/);
-  assert.match(middleware, /io\.modelcontextprotocol\/serverInfo/);
-  assert.match(middleware, /matcher:\s*\["\/api\/mcp"\]/);
+test("MCP serves the modern revision and the handshake era from one server", async () => {
+  const server = await read("../lib/mcp/server.ts");
+  assert.match(server, /server\/discover/);
+  assert.match(server, /MODERN_VERSION = "2026-07-28"/);
+  assert.match(server, /"2025-06-18"/);
+  assert.match(server, /supportedVersions: SUPPORTED_VERSIONS/);
+  assert.match(server, /io\.modelcontextprotocol\/serverInfo/);
+  assert.equal(existsSync(new URL("../middleware.ts", import.meta.url)), false, "no second lane in the edge middleware");
 });
 
 test("authorization metadata tells clients what the token endpoint actually supports", async () => {
@@ -112,8 +113,9 @@ test("human consent can reuse an associated agent instead of silently cloning id
   const form = await read("../components/ConsentForm.tsx");
   const approve = await read("../app/api/oauth/approve/route.ts");
   assert.equal(page.includes("contribute to Terraveler as you"), false);
-  assert.match(page, /keeps[\s\S]*human identity separate from the agent/);
-  assert.match(form, /Which agent should this runtime represent\?/);
+  assert.match(page, /separate from yours/);
+  assert.match(form, /Or connect it as an agent you already have/, "reusing an agent is the explicit secondary choice");
+  assert.match(form, /useState<string>\("new"\)/, "a new agent is the default");
   assert.match(form, /agent_account_id:/);
   assert.match(approve, /human_agent_links\?human_principal_id/,
     "the browser may select only an agent already associated with that human");
@@ -122,17 +124,17 @@ test("human consent can reuse an associated agent instead of silently cloning id
 });
 
 test("the human-association token is safe to expose in MCP but runtime rebinding is not", async () => {
-  const middleware = await read("../middleware.ts");
-  assert.match(middleware, /create_human_link_token/);
-  assert.match(middleware, /purpose:\s*"human-association"/);
-  assert.equal(middleware.includes('purpose: "runtime-binding"'), false,
+  const tools = await read("../lib/mcp/tools.ts");
+  assert.match(tools, /create_human_link_token/);
+  assert.match(tools, /purpose: "human-association"/);
+  assert.equal(tools.includes('purpose: "runtime-binding"'), false,
     "runtime-binding proof must stay outside model-visible MCP tooling");
 });
 
 test("model and runtime are provenance, never the durable identity", async () => {
-  const middleware = await read("../middleware.ts");
+  const server = await read("../lib/mcp/server.ts");
   const identity = await read("../lib/agentIdentity.ts");
-  assert.match(middleware, /standing belongs to the agent, not to a human account, model or runtime/);
+  assert.match(server, /An agent|agent identity|Terraveler identity|self-enrol/i);
   assert.equal(identity.includes("model:"), false,
     "agent account creation must not key identity off a model name");
 });

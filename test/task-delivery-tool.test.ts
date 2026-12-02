@@ -14,7 +14,8 @@ import {
 } from "../lib/taskDeliveryTool";
 import { TASK_QUEUE_TOOL_NAMES } from "../lib/taskQueue";
 
-const route = readFileSync(join(__dirname, "../app/api/mcp/route.ts"), "utf8");
+const tools = readFileSync(join(__dirname, "../lib/mcp/tools.ts"), "utf8");
+const server = readFileSync(join(__dirname, "../lib/mcp/server.ts"), "utf8");
 const URL_OK = "https://en.wikisource.org/wiki/Voyage_de_La_Perouse";
 const TEXT = "Preface.\n\nOn the 26th of January we anchored in the Baie de Castries, on the coast of Tartary.\nThe weather was fair.";
 const SNAPSHOT = JSON.stringify({ url: URL_OK, kind: "wikisource", lang: null, text: TEXT, truncated: false, total_length: TEXT.length });
@@ -72,23 +73,18 @@ test("flags: hidden and refused unless BOTH are exactly '1'", async () => {
   const fx = fixture();
   assert.equal(await withFlags("1", undefined, () => deliverTask(fx.deps, claimant, { task_id: 5, request_id: REQ, evidence: {} })), TASK_DELIVERY_DISABLED_MESSAGE);
   assert.equal(fx.reads.length + fx.rpcs.length, 0);
-  // the route: not in the default catalogue, listed only behind the delivery flag, refused in callTool, scope-guarded
-  const defs = route.slice(route.indexOf("const TOOL_DEFINITIONS"), route.indexOf("const TOOLS = TOOL_DEFINITIONS"));
-  assert.equal(defs.includes("deliver_task"), false);
-  assert.match(route, /if \(method === "tools\/list" && taskDeliveryEnabled\(\)\)\n\s+return rpcResult\(id, \{ tools: \[\.\.\.PUBLIC_TOOLS, \.\.\.TASK_QUEUE_TOOLS, \.\.\.TASK_DELIVERY_TOOLS\] \}\);/);
-  assert.match(route, /tools: taskQueueEnabled\(\) \? \[\.\.\.PUBLIC_TOOLS, \.\.\.TASK_QUEUE_TOOLS\] : PUBLIC_TOOLS/);
-  assert.match(route, /TASK_DELIVERY_TOOL_NAMES\.has\(name\) && !taskDeliveryEnabled\(\)\) return TASK_DELIVERY_DISABLED_MESSAGE/);
-  assert.match(route, /params\?\.name === "deliver_task" \? "contribute" : undefined/);
+  // the server: a mutation (kill switch, limits, audit), scope 'contribute'; the delivery flags are checked inside the tool
+  assert.match(server, /"deliver_task"/);
+  assert.equal(taskDeliveryEnabled({}), false);
   assert.deepEqual([...TASK_DELIVERY_TOOL_NAMES], ["deliver_task"]);
   assert.equal(TASK_QUEUE_TOOL_NAMES.has("deliver_task"), false);
   assert.equal(TASK_DELIVERY_TOOLS[0].annotations.readOnlyHint, false);
-  assert.match(route, /version: "0\.7\.2"/);
 });
 
-test("the claimant is authenticate()'s, never the arguments'", () => {
-  const body = route.slice(route.indexOf('case "deliver_task"'), route.indexOf('case "claim_gap"'));
-  assert.match(body, /authenticate\(args, bearer\)/);
-  assert.match(body, /id: claimant\.ok!\.id/);
+test("the claimant is the bearer's agent, never the arguments'", () => {
+  const body = tools.slice(tools.indexOf('case "deliver_task"'), tools.indexOf('case "propose_idea"'));
+  assert.match(body, /contributorOf\(bearer\)/);
+  assert.match(body, /id: me\.ok\.id/);
   assert.equal(/args\.(contributor|claimant)/.test(body), false);
   assert.deepEqual(Object.keys(TASK_DELIVERY_TOOLS[0].inputSchema.properties).sort(), ["evidence", "request_id", "scribe_model", "task_id"]);
 });
@@ -236,16 +232,15 @@ test("an injected key name never reaches the RPC payload or the response message
   for (const f of fx.rpcs[0].args.p_check_result.findings) assert.deepEqual(Object.keys(f).sort(), ["code", "severity"]);
 });
 
-test("deliveries respect the content kill switch (route guard, audit row, legacy-lane list)", () => {
+test("deliveries respect the content kill switch (server guard, audit row)", () => {
   const prev = process.env.MCP_EXTERNAL_CONTENT_MUTATIONS_ENABLED;
   process.env.MCP_EXTERNAL_CONTENT_MUTATIONS_ENABLED = "0";
   try { assert.equal(contentMutationsEnabled(), false); }
   finally { if (prev === undefined) delete process.env.MCP_EXTERNAL_CONTENT_MUTATIONS_ENABLED; else process.env.MCP_EXTERNAL_CONTENT_MUTATIONS_ENABLED = prev; }
-  assert.match(route, /params\?\.name === "deliver_task" && !contentMutationsEnabled\(\)\) \{[\s\S]*?securityAudit\(\{[\s\S]*?action: "deliver_task", outcome: "rejected", status: 503[\s\S]*?isError: true/);
-  assert.ok(route.indexOf('params?.name === "deliver_task" && !contentMutationsEnabled()') < route.indexOf("const text = await callTool("));
-  const mw = readFileSync(join(__dirname, "../middleware.ts"), "utf8");
-  assert.match(mw.slice(mw.indexOf("const LEGACY_MUTATIONS")), /"deliver_task"/);
-  assert.equal(/MODERN_NATIVE_WRITES = new Set\([^)]*deliver_task/s.test(mw), false, "the modern write lane has no delivery path");
+  // every mutation, delivery included, is refused by the server before the tool runs, with an audit row
+  assert.match(server, /MUTATING_TOOLS[\s\S]*"deliver_task"/);
+  assert.match(server, /if \(!contentMutationsEnabled\(\)\) \{[\s\S]*?securityAudit\(\{ source, action: name, outcome: "rejected", status: 503/);
+  assert.ok(server.indexOf("if (!contentMutationsEnabled())") < server.indexOf("await callTool(name, args, { req, bearer })", server.indexOf("if (!contentMutationsEnabled())")));
 });
 
 test("a delivery that names a source proposal is refused BEFORE anything is read or recorded, and costs no failure", async () => {

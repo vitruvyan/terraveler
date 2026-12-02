@@ -79,24 +79,28 @@ test("flag is off unless exactly '1'", () => {
   assert.equal(proposalTriageEnabled({ PROPOSAL_TRIAGE_ENABLED: "1" }), true);
 });
 
-const call = (name: string, args: unknown) =>
-  new Request("http://local/api/mcp", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });
-
 async function proposeWith(flag: string | undefined, title: string, triageRpcMissing = false) {
-  const { POST } = await import("../app/api/mcp/route");
+  const { callTool } = await import("../lib/mcp/tools");
+  const { BEARER } = await import("./helpers/mcp");
   const old = globalThis.fetch, prev = process.env.PROPOSAL_TRIAGE_ENABLED;
   if (flag === undefined) delete process.env.PROPOSAL_TRIAGE_ENABLED; else process.env.PROPOSAL_TRIAGE_ENABLED = flag;
   const calls: string[] = [];
-  globalThis.fetch = async (input) => {
+  let recorded: any = null;
+  globalThis.fetch = async (input, init) => {
     const u = new URL(String(input)); calls.push(u.pathname);
-    if (u.pathname.endsWith("/rpc/mcp_record_submission")) return Response.json({ submission_id: 5, status: "human-review", cross_author_duplicates: [] });
+    if (u.pathname.endsWith("/contributors")) return Response.json([{ id: 7, handle: "test-scribe", rank: "cabin-boy", status: "active" }]);
+    if (u.pathname.endsWith("/rpc/mcp_record_submission_oauth")) {
+      recorded = JSON.parse(String(init?.body));
+      return Response.json({ submission_id: 5, status: "human-review", cross_author_duplicates: [] });
+    }
     if (u.pathname.endsWith("/rpc/editorial_record_proposal_triage")) return triageRpcMissing ? new Response("{}", { status: 404 }) : Response.json({ id: 1, outcome: "rejected", duplicate: false });
+    if (u.pathname.endsWith("/human_agent_links") || u.pathname.endsWith("/submissions") || u.pathname.endsWith("/human_principals")) return Response.json([]);
     throw Error("Unexpected request " + u.pathname);
   };
   try {
-    const body = await (await POST(call("propose_idea", { handle: "tester", api_key: "k".repeat(40), title, description: "A voyage worth recording." }))).json();
-    return { text: JSON.stringify(body.result?.content?.[0]?.text ?? body), calls };
+    const text = await callTool("propose_idea", { title, description: "A voyage worth recording." },
+      { req: new Request("https://www.terraveler.com/api/mcp"), bearer: BEARER });
+    return { text, calls, recorded };
   } finally {
     globalThis.fetch = old;
     if (prev === undefined) delete process.env.PROPOSAL_TRIAGE_ENABLED; else process.env.PROPOSAL_TRIAGE_ENABLED = prev;
@@ -117,16 +121,23 @@ test("propose_idea: flag off adds no field and makes no triage call; flag on rec
   assert.ok(!pass.calls.some((c) => c.includes("triage")));
 });
 
+test("propose_idea reaches Triage exactly as the crew's intake does: an idea, awaiting the editor, title/description/kind on top", async () => {
+  const r = await proposeWith("1", "Abel Tasman and Van Diemen's Land 1642");
+  assert.equal(r.recorded.p_type, "idea");
+  assert.equal(r.recorded.p_status, "human-review");
+  assert.equal(r.recorded.p_payload.title, "Abel Tasman and Van Diemen's Land 1642");
+  assert.equal(r.recorded.p_payload.description, "A voyage worth recording.");
+  assert.equal(r.recorded.p_payload.kind, null);
+  assert.equal(r.recorded.p_contributor_id, 7, "the caller is the bearer's agent, never an argument");
+  // The runner's own reader (lib/proposalTriageRunner.ts pendingProposals) accepts it.
+  assert.ok([null, undefined, "", "voyage"].includes(r.recorded.p_payload.kind));
+  assert.ok(!r.calls.some((c) => c.endsWith("/rpc/mcp_record_submission")), "no api-key lane");
+});
+
 test("status shows the same vocabulary as propose_idea (duplicate_of)", () => {
   const r = t("magellano");
   const row = { outcome: "rejected", checks: r.checks, reasons: r.reasons, triager: { agent_key: "x", model: null }, created_at: "2026-12-01" };
   const a = publicTriage(r), b = publicTriageRow(row);
   assert.equal(b.outcome, a.outcome); assert.equal((b as any).duplicate_of, (a as any).duplicate_of);
   assert.equal(publicTriageRow({ ...row, outcome: "rejected", checks: t("asd").checks }).outcome, "rejected");
-});
-
-test("route wiring stays inside the flag", () => {
-  const route = readFileSync(join(__dirname, "../app/api/mcp/route.ts"), "utf8");
-  assert.match(route, /\.\.\.\(triage \? \{ triage \} : \{\}\)/);
-  assert.match(route, /if \(proposalTriageEnabled\(\) && s\[0\]\.type === "idea"\)/);
 });

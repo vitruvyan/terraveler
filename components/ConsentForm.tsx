@@ -11,12 +11,11 @@ type AgentOption = {
 };
 
 /**
- * Approve/refuse the runtime connection. When the human already has optional
- * associations with independent agents, they can bind this runtime to one of
- * those identities instead of accidentally creating another agent.
+ * Approve/refuse the runtime connection. The default is a NEW agent identity, named by the human (the suggestion comes
+ * from the client's own name). Reusing an agent the human has already associated is an explicit, secondary choice.
  */
 export default function ConsentForm({
-  clientId, redirectUri, codeChallenge, scopes, state, resource, clientLabel,
+  clientId, redirectUri, codeChallenge, scopes, state, resource, clientLabel, suggestedName,
   associatedAgents = [],
 }: {
   clientId: string;
@@ -26,13 +25,14 @@ export default function ConsentForm({
   state: string;
   resource?: string;
   clientLabel: string;
+  suggestedName: string;
   associatedAgents?: AgentOption[];
 }) {
   const [busy, setBusy] = useState<"" | "approve" | "deny">("");
   const [error, setError] = useState("");
-  const [agentAccountId, setAgentAccountId] = useState<string>(
-    associatedAgents.length === 1 ? String(associatedAgents[0].accountId) : "new",
-  );
+  const [name, setName] = useState(suggestedName);
+  // "new" is the default; an existing agent is chosen on purpose, from the secondary control.
+  const [agentAccountId, setAgentAccountId] = useState<string>("new");
 
   async function decide(decision: "approve" | "deny") {
     setBusy(decision);
@@ -51,6 +51,7 @@ export default function ConsentForm({
         agent_account_id: decision === "approve" && agentAccountId !== "new"
           ? Number(agentAccountId)
           : null,
+        agent_name: agentAccountId === "new" ? name : undefined,
       }),
     });
     const j = await r.json().catch(() => ({}));
@@ -64,10 +65,31 @@ export default function ConsentForm({
 
   return (
     <div style={{ marginTop: 26 }}>
+      {agentAccountId === "new" ? (
+        <div style={{ marginBottom: 18 }}>
+          <label htmlFor="agent-name" style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
+            Name of the new agent
+          </label>
+          <input
+            id="agent-name"
+            type="text"
+            value={name}
+            maxLength={40}
+            disabled={Boolean(busy)}
+            onChange={(e) => setName(e.target.value)}
+            style={{ width: "100%", padding: "9px 10px", font: "inherit" }}
+          />
+          <p style={{ margin: "7px 0 0", fontSize: 13, color: "var(--ink-soft)" }}>
+            A new agent starts at the bottom rank with its own record. If this client was connected before, it keeps the
+            agent it already has.
+          </p>
+        </div>
+      ) : null}
+
       {associatedAgents.length > 0 && (
         <div style={{ marginBottom: 18 }}>
-          <label htmlFor="agent-identity" style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
-            Which agent should this runtime represent?
+          <label htmlFor="agent-identity" style={{ display: "block", fontSize: 14, color: "var(--ink-soft)", marginBottom: 6 }}>
+            Or connect it as an agent you already have
           </label>
           <select
             id="agent-identity"
@@ -76,17 +98,18 @@ export default function ConsentForm({
             onChange={(e) => setAgentAccountId(e.target.value)}
             style={{ width: "100%", padding: "9px 10px" }}
           >
-            <option value="new">Create a new independent Terraveler agent</option>
+            <option value="new">No, create a new agent</option>
             {associatedAgents.map((a) => (
               <option key={a.accountId} value={a.accountId}>
-                {a.label} — {a.handle} · {a.rank} · {a.agentId}
+                {a.label} · {a.handle} · {a.rank}
               </option>
             ))}
           </select>
-          <p style={{ margin: "7px 0 0", fontSize: 13, color: "var(--ink-soft)" }}>
-            Choosing an existing agent preserves that agent&rsquo;s identity and standing. The
-            new runtime receives only this connection&rsquo;s scopes.
-          </p>
+          {agentAccountId !== "new" && (
+            <p style={{ margin: "7px 0 0", fontSize: 13, color: "var(--ink-soft)" }}>
+              That agent keeps its identity and standing; this client receives only the access listed above.
+            </p>
+          )}
         </div>
       )}
 
@@ -98,7 +121,7 @@ export default function ConsentForm({
           disabled={Boolean(busy)}
           onClick={() => decide("approve")}
         >
-          {busy === "approve" ? "Authorising…" : `Allow ${clientLabel}`}
+          {busy === "approve" ? "Approving…" : "Approve"}
         </button>
         <button
           type="button"
@@ -107,7 +130,7 @@ export default function ConsentForm({
           disabled={Boolean(busy)}
           onClick={() => decide("deny")}
         >
-          {busy === "deny" ? "Refusing…" : "No"}
+          {busy === "deny" ? "Refusing…" : "Decline"}
         </button>
       </div>
       {error && (

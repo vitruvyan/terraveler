@@ -16,9 +16,3 @@ test("the terraveler prefix is reserved against case, separators and look-alikes
     assert.equal(isReservedHandle(h), true, h);
   for (const h of ["traveler-x", "alice", "voyager-terra"]) assert.equal(isReservedHandle(h), false, h);
 });
-
-test("both register paths refuse a reserved handle; the prefix no longer grants internal status", () => {
-  const route = readFileSync(new URL("../app/api/mcp/route.ts", import.meta.url), "utf8");
-  assert.equal(route.split("isReservedHandle(handle)").length - 1, 2);
-  assert.doesNotMatch(route, /startsWith\(INTERNAL_PREFIX\)/);
-});

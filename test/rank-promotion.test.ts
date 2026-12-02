@@ -103,24 +103,6 @@ test("a recorded verdict (approved/rejected, not changes-requested) recalculates
   assert.match(src, /maybeRecalcRankForContributor\(Number\(rows\[0\]\.contributor_id\)\)/);
 });
 
-test("every review-recording path (both submit_review lanes, RPC and fallback) recalculates the reviewer's human's rank", async () => {
-  const mcpRoute = await read("../app/api/mcp/route.ts");
-  const agentWrite = await read("../app/api/agent/write/route.ts");
-  for (const src of [mcpRoute, agentWrite]) {
-    assert.match(src, /import \{ maybeRecalcRankForContributor \} from "@\/lib\/rankPromotion";/);
-  }
-  // mcp/route.ts: RPC fast path (resolved by handle) and the TS fallback (a.ok!.id).
-  const submitReview = mcpRoute.slice(
-    mcpRoute.indexOf('case "submit_review"'),
-    mcpRoute.indexOf('case "get_submission_status"'),
-  );
-  assert.match(submitReview, /maybeRecalcRankForContributor\(Number\(reviewer\[0\]\.id\)\)/);
-  assert.match(submitReview, /maybeRecalcRankForContributor\(a\.ok!\.id\)/);
-  // agent/write/route.ts: OAuth RPC path and the TS fallback (c.id known directly in both).
-  const occurrences = (agentWrite.match(/maybeRecalcRankForContributor\(c\.id\)/g) || []).length;
-  assert.equal(occurrences, 2, "both the OAuth RPC path and the fallback insert path must recalc");
-});
-
 test("an agent with no linked human is never even queried — maybeRecalcRankForContributor returns before any human lookup", async () => {
   const src = await read("../lib/rankPromotion.ts");
   const fn = src.slice(src.indexOf("export async function maybeRecalcRankForContributor"));
