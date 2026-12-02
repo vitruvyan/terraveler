@@ -106,7 +106,7 @@ pipeline {
                 }
             }
         }
-        stage('MCP smoke (sign-in required)') {
+        stage('Modern MCP smoke') {
             steps {
                 sh '''
                     set -eu
