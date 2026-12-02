@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getUser, readCookie, sb } from "@/lib/deskAuth";
 import { ensureAgentForConnection, getAgentAccount, linkHumanToAgent } from "@/lib/agentIdentity";
-import { CODE_TTL_S, MCP_RESOURCE, parseScopes, redirectAllowed, secret, sha256 } from "@/lib/oauth";
+import { CODE_TTL_S, MCP_RESOURCE, canonicalResource, parseScopes, redirectAllowed, secret, sha256 } from "@/lib/oauth";
 import { resolveOAuthClient } from "@/lib/cimd";
 
 /**
@@ -44,8 +44,9 @@ export async function POST(req: Request) {
       { status: 400 },
     );
 
-  const resource = String(body?.resource ?? "").replace(/\/+$/, "");
-  if (resource && resource !== MCP_RESOURCE)
+  const named = String(body?.resource ?? "").replace(/\/+$/, "");
+  const resource = named ? canonicalResource(named) : "";
+  if (resource === null)
     return NextResponse.json(
       { error: "invalid_target", error_description: `tokens here are issued for ${MCP_RESOURCE} only` },
       { status: 400 },

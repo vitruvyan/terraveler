@@ -4,7 +4,7 @@ import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import { COOKIE, getUser, sb } from "@/lib/deskAuth";
 import { getAgentAccount } from "@/lib/agentIdentity";
-import { MCP_RESOURCE, parseScopes, redirectAllowed, type Scope } from "@/lib/oauth";
+import { MCP_RESOURCE, canonicalResource, parseScopes, redirectAllowed, type Scope } from "@/lib/oauth";
 import { resolveOAuthClient } from "@/lib/cimd";
 import ConsentForm from "@/components/ConsentForm";
 
@@ -58,7 +58,7 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
   if (method !== "S256")
     return <Refusal title="Unsupported challenge method"
       detail="This server accepts S256 only. The 'plain' method is in the specification and protects nothing." />;
-  if (resource && resource.replace(/\/+$/, "") !== MCP_RESOURCE)
+  if (resource && !canonicalResource(resource))
     return <Refusal title="Wrong resource"
       detail={`This authorization server issues tokens for ${MCP_RESOURCE} and nothing else. The request named a different one, so no code will be issued.`} />;
 
