@@ -106,7 +106,7 @@ pipeline {
                 }
             }
         }
-        stage('Modern MCP smoke') {
+        stage('MCP smoke (sign-in required)') {
             steps {
                 sh '''
                     set -eu
@@ -125,22 +125,27 @@ pipeline {
                         cat reports/next.log
                         exit 1
                     fi
-                    curl -fsS -X POST http://127.0.0.1:3000/api/mcp                       -H 'Content-Type: application/json'                       -H 'MCP-Protocol-Version: 2026-07-28'                       -H 'Mcp-Method: server/discover'                       -d '{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}'                       >reports/discover.json
-                    grep -q '2026-07-28' reports/discover.json
-                    grep -q 'io.modelcontextprotocol/serverInfo' reports/discover.json
-                    curl -fsS -X POST http://127.0.0.1:3000/api/mcp                       -H 'Content-Type: application/json'                       -H 'MCP-Protocol-Version: 2026-07-28'                       -H 'Mcp-Method: tools/list'                       -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}'                       >reports/tools.json
-                    grep -q 'get_capabilities' reports/tools.json
-                    ! grep -q '"name":"register"' reports/tools.json
-                    curl -fsS -X POST http://127.0.0.1:3000/api/mcp                       -H 'Content-Type: application/json'                       -H 'MCP-Protocol-Version: 2026-07-28'                       -H 'Mcp-Method: tools/call'                       -H 'Mcp-Name: get_capabilities'                       -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_capabilities","arguments":{},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}'                       >reports/capabilities.json
-                    grep -q 'anonymous' reports/capabilities.json
-                    grep -q 'publish' reports/capabilities.json
-                    status=$(curl -sS -o reports/challenge.json -D reports/challenge.headers -w '%{http_code}'                       -X POST http://127.0.0.1:3000/api/mcp                       -H 'Content-Type: application/json'                       -H 'MCP-Protocol-Version: 2026-07-28'                       -H 'Mcp-Method: tools/call'                       -H 'Mcp-Name: claim_gap'                       -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"claim_gap","arguments":{"gap_id":1},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}')
-                    test "$status" = '401'
-                    grep -qi '^www-authenticate:.*Bearer' reports/challenge.headers
-                    grep -q 'mcp/www_authenticate' reports/challenge.json
-                    mismatch=$(curl -sS -o reports/mismatch.json -w '%{http_code}'                       -X POST http://127.0.0.1:3000/api/mcp                       -H 'Content-Type: application/json'                       -H 'MCP-Protocol-Version: 2026-07-28'                       -H 'Mcp-Method: tools/list'                       -H 'Mcp-Name: wrong-name'                       -d '{"jsonrpc":"2.0","id":5,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}')
-                    test "$mismatch" = '400'
-                    grep -q -- '-32020' reports/mismatch.json
+                    # The one MCP server needs a sign-in from the very first request: without a bearer every
+                    # method (initialize, tools/list, server/discover) is a 401 whose WWW-Authenticate names the
+                    # protected-resource metadata. No credential is used or stored here.
+                    mcp() {
+                        method="$1"; body="$2"; shift 2
+                        status=$(curl -sS -o "reports/$method.json" -D "reports/$method.headers" -w '%{http_code}' \
+                            -X POST http://127.0.0.1:3000/api/mcp -H 'Content-Type: application/json' "$@" -d "$body")
+                        test "$status" = '401'
+                        grep -qi '^www-authenticate:.*Bearer.*resource_metadata=' "reports/$method.headers"
+                        grep -q 'oauth-protected-resource/api/mcp' "reports/$method.headers"
+                    }
+                    mcp initialize '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'
+                    mcp tools-list '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+                    mcp server-discover '{"jsonrpc":"2.0","id":3,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}' \
+                        -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: server/discover'
+                    # The protected-resource metadata the challenge points at names the one resource.
+                    curl -fsS http://127.0.0.1:3000/.well-known/oauth-protected-resource/api/mcp >reports/resource.json
+                    grep -q '"resource":"https://www.terraveler.com/api/mcp"' reports/resource.json
+                    grep -q '"scopes_supported":\["contribute","appeal"\]' reports/resource.json
+                    # No browser GET stream: anything but a browser gets 405.
+                    test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/mcp)" = '405'
                 '''
             }
         }
