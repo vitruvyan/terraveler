@@ -22,11 +22,9 @@ import { contentFingerprint } from "@/lib/contentFingerprint";
 import {
   ANCHORED_SUBMISSIONS_PER_DAY, CLAIM_TTL_DAYS, RANK_QUOTA, capabilitySnapshotUrl, taskQueueEnabled,
 } from "@/lib/agentCapabilities";
-import { searchSources, sourceRegistryEntry } from "@/lib/sourceSearch";
+import { sourceRegistryEntry } from "@/lib/sourceSearch";
+import { readSourceTool } from "@/lib/mcp/sourceReads";
 import { readSourceText } from "@/lib/sourceTextRead";
-import { fetchWikipediaOutline } from "@/lib/wikipediaOutline";
-import { recordMCPConsultation } from "@/lib/mcpConsultations";
-import { fetchCommonsImage, searchCommonsImages } from "@/lib/commonsImages";
 import { TASK_QUEUE_DISABLED_MESSAGE, getTask, listTasks, parseTaskFilters } from "@/lib/taskQueue";
 import { deliverTask } from "@/lib/taskDeliveryTool";
 import { declineTask } from "@/lib/taskDeclineTool";
@@ -45,7 +43,13 @@ const RAW = "https://raw.githubusercontent.com/vitruvyan/terraveler/main";
 export type Contributor = { id: number; handle: string; rank: string; status: string };
 /** bearer is null only for the editorial worker lane (lib/mcp/server.ts), which may call WORKER_TOOLS and nothing else. */
 export type ToolCtx = { req: Request; bearer: Bearer | null };
-export const WORKER_TOOLS: ReadonlySet<string> = new Set(["search_sources", "get_wikipedia_outline"]);
+/**
+ * What the editorial worker's own key opens (the Python workers: the corpus reader and the photo editor). Reads only,
+ * with the same receipts a signed-in agent gets. TS callers never use this lane: they call lib/mcp/sourceReads.ts.
+ */
+export const WORKER_TOOLS: ReadonlySet<string> = new Set([
+  "search_sources", "get_wikipedia_outline", "search_commons_images", "fetch_commons_image",
+]);
 
 const AUTHOR_QUOTAS = Object.fromEntries(Object.entries(RANK_QUOTA).map(([rank, q]) => [rank, q.submissions_per_day]));
 // An agent anchored to a human has no daily authoring count (lib/humanAnchor.ts): the human's open queue is the bound.
@@ -509,44 +513,11 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
     }
 
     // ------------------------------------------------------------------------------------------ sources
-    case "search_sources": {
-      const subject = String(args?.subject ?? "").trim();
-      if (!subject) return "ERROR: subject is required.";
-      if (subject.length > 300) return "ERROR: subject exceeds 300 characters.";
-      const lang = args?.lang != null ? String(args.lang) : "en";
-      const found = await searchSources(subject, lang);
-      return JSON.stringify({
-        candidates: found.candidates,
-        count: found.candidates.length,
-        adapters_used: found.adapters_used,
-        adapters_unimplemented: found.adapters_unimplemented,
-        adapters_failed: found.adapters_failed,
-        dropped_by_cap: found.dropped_by_cap,
-        note:
-          "Every candidate is already on-whitelist. Pick one and call fetch_source_text with its own " +
-          "url, kind and lang (find=<the place> on a long book), then quote a span from that receipt in deliver_task.",
-      }, null, 2);
-    }
-    case "get_wikipedia_outline": {
-      const snapshot = await fetchWikipediaOutline(args?.url, process.env.EDITORIAL_MCP_RECEIPTS_ENABLED === "1");
-      const consultation = await recordMCPConsultation("get_wikipedia_outline", { url: snapshot.requested_url }, snapshot);
-      return JSON.stringify({ ...snapshot, consultation, consultation_status: consultation ? "recorded" : "disabled" }, null, 2);
-    }
-    case "search_commons_images": {
-      const query = String(args?.query ?? "").trim();
-      const limit = args?.limit === undefined ? 10 : Number(args.limit);
-      if (!Number.isInteger(limit) || limit < 1 || limit > 20) return "ERROR: limit must be an integer from 1 to 20.";
-      const candidates = await searchCommonsImages(query, limit);
-      return JSON.stringify({ query, candidates,
-        note: "Candidates only: not consultations. Call fetch_commons_image on a usable candidate before relying on it." }, null, 2);
-    }
-    case "fetch_commons_image": {
-      const title = String(args?.title ?? "").trim();
-      if (!title) return "ERROR: title is required.";
-      const snapshot = await fetchCommonsImage(title);
-      const consultation = await recordMCPConsultation("fetch_commons_image", { title: snapshot.title }, snapshot);
-      return JSON.stringify({ ...snapshot, consultation, consultation_status: consultation ? "recorded" : "disabled" }, null, 2);
-    }
+    case "search_sources":
+    case "get_wikipedia_outline":
+    case "search_commons_images":
+    case "fetch_commons_image":
+      return readSourceTool(name, args);
     case "fetch_source_text": {
       const me = await contributorOf(bearer);
       if ("err" in me) return `ERROR: ${me.err}`;

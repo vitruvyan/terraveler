@@ -251,3 +251,43 @@ test("the editorial worker's own key opens the worker tools and nothing else; an
     { headers: { authorization: "", "x-editorial-mcp-key": "k".repeat(40) } });
   assert.equal(res.status, 401);
 });
+
+test("the worker key opens the Commons tools too (the photo editor), with the same receipts, and still no other tool", async () => {
+  const env = { EDITORIAL_MCP_CORPUS_ENABLED: "1", EDITORIAL_MCP_CORPUS_KEY: "w".repeat(40), EDITORIAL_MCP_CORPUS_WORKER_ID: "w1", EDITORIAL_MCP_RECEIPTS_ENABLED: "1" };
+  const prior = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, env);
+  const { resetRegistryCache } = await import("../lib/sourceSearch");
+  resetRegistryCache();
+  const old = globalThis.fetch; const writes: any[] = [];
+  const page = { pageid: 1, lastrevid: 9, title: "File:X.jpg", index: 1, imageinfo: [{ url: "https://upload.wikimedia.org/wikipedia/commons/a/ab/X.jpg",
+    thumburl: null, mime: "image/jpeg", width: 8, height: 6, sha1: "b".repeat(40),
+    extmetadata: { License: { value: "pd" }, LicenseShortName: { value: "Public domain" }, Artist: { value: "A" }, DateTimeOriginal: { value: "1591" } } }] };
+  globalThis.fetch = (async (input: any, init: any) => {
+    const raw = String(input.url ?? input);
+    const url = { pathname: raw.split("?")[0], hostname: /^https?:\/\/([^/]+)/.exec(raw)?.[1] ?? "", href: raw };
+    if (url.pathname.endsWith("/source_endpoints")) return Response.json([{ id: 7, institution_id: 3, host_pattern: ".wikimedia.org", match_type: "suffix", status: "active", trust_mode: "domain_trusted" }]);
+    if (url.pathname.endsWith("/source_policy_decisions")) return Response.json([{ id: 7, endpoint_id: 7, decision_outcome: "approve", rights_class: "mixed" }]);
+    if (url.hostname === "commons.wikimedia.org") return Response.json({ query: { pages: [page] } });
+    if (url.pathname.endsWith("/rpc/editorial_record_mcp_consultation")) {
+      writes.push(JSON.parse(String(init?.body)));
+      return Response.json({ id: "00000000-0000-4000-8000-000000000002", response_sha256: "a".repeat(64), arguments_sha256: "c".repeat(64), created_at: "2026-12-02T00:00:00Z" });
+    }
+    throw new Error("unexpected " + url.href);
+  }) as any;
+  const asWorker = (name: string, args: unknown, key = "w".repeat(40)) => mcp(
+    { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }, { headers: { authorization: "", "x-editorial-mcp-key": key } });
+  try {
+    const search = await (await asWorker("search_commons_images", { query: "Florida 1591 engraving" })).json();
+    assert.equal(search.result.isError, false); assert.equal(writes.length, 0, "a search is never a receipt");
+    const fetched = await (await asWorker("fetch_commons_image", { title: "File:X.jpg" })).json();
+    assert.equal(fetched.result.structuredContent.consultation_status, "recorded");
+    assert.equal(writes.length, 1); assert.equal(writes[0].p_tool, "fetch_commons_image");
+    // only the worker tools; a wrong key is a plain 401; a signed-in-only tool is not opened by the key
+    assert.equal((await asWorker("fetch_commons_image", { title: "File:X.jpg" }, "x".repeat(40))).status, 401);
+    assert.equal((await asWorker("propose_idea", { title: "t", description: "d" })).status, 401);
+    assert.equal((await asWorker("fetch_source_text", { url: "https://x", kind: "gutenberg" })).status, 401);
+  } finally {
+    globalThis.fetch = old; resetRegistryCache();
+    for (const [k, v] of Object.entries(prior)) if (v === undefined) delete process.env[k]; else process.env[k] = v as string;
+  }
+});
