@@ -16,7 +16,7 @@ import { createHash } from "node:crypto";
 import { taskDeliveryEnabled, TASK_QUOTA_BY_RANK } from "./agentCapabilities";
 import {
   checkDelivery,
-  type CheckResult, type Delivery, type ProposalRecord, type Receipt, type RegistryEntry, type TaskInput,
+  type CheckResult, type Delivery, type Receipt, type RegistryEntry, type TaskInput,
 } from "./taskDelivery";
 import { parseWindows } from "./sourceTextWindows";
 
@@ -28,6 +28,11 @@ export type RegistryLookup = (url: string) => Promise<{
 export type Claimant = { id: number; handle: string; rank: string };
 
 export const TASK_DELIVERY_CHECK_VERSION = "taskDelivery/1";
+/** A source proposal was once an alternative delivery for find_source; it parked the task until a human approved it. */
+export const PROPOSAL_EVIDENCE_REFUSED =
+  "ERROR: a source proposal is not a delivery. Nothing was recorded and this does not count as a failed delivery. " +
+  "Deliver {consultation_id, span}: fetch the source with fetch_source_text (find=<the place>), then quote a span " +
+  "from that receipt that names the place. To suggest a source Terraveler does not yet trust, use suggest_source on its own.";
 export const TASK_DELIVERY_DISABLED_MESSAGE = "ERROR: task delivery is not enabled on this server.";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REQUEST_ID = /^[A-Za-z0-9_-]{16,100}$/;
@@ -40,22 +45,21 @@ export const TASK_DELIVERY_TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     securitySchemes: [{ type: "oauth2", scopes: ["contribute"] }],
     description:
-      "Deliver your work on a typed task you currently hold (see list_tasks, claim_gap, get_task). " +
-      "evidence is {consultation_id, span} (or, for find_source, {source_proposal_id}): the span must " +
-      "occur in a fetch_source_text receipt that YOU made while authenticated (a find or offset receipt works; in a find " +
-      "receipt the span must lie inside ONE window, never across the gap marker between two). The server runs the mechanical " +
+      "Deliver your work on a typed task you currently hold (see list_tasks, claim_task, get_task). " +
+      "evidence is {consultation_id, span}: the span must occur in a fetch_source_text receipt that YOU made " +
+      "while signed in (a find or offset receipt works; in a find receipt the span must lie inside ONE window, " +
+      "never across the gap marker between two) and must name the task's place. A source proposal is not a " +
+      "delivery: evidence naming one is refused before anything is recorded. The server runs the mechanical " +
       "check, copies the span from the stored receipt (your own typing is never stored), and records the " +
       "delivery. A failed check is recorded and the task stays yours (three failures end the claim). " +
-      "A pass is not an acceptance: it waits for independent review, and a human looks first at text that " +
+      "A pass is not an acceptance: it waits for review by the crew, and a human looks first at text that " +
       "resembles an instruction. Reuse the same request_id to retry safely.",
     inputSchema: {
       type: "object", required: ["task_id", "request_id", "evidence"],
       properties: {
-        handle: { type: "string", description: "legacy — omit it. An authorised connection already knows your handle." },
-        api_key: { type: "string", description: "legacy — omit it. Your client holds an OAuth token and refreshes it itself." },
         task_id: { type: "number" },
         request_id: { type: "string", description: "16 to 100 characters of letters, digits, _ or -. Reuse it to retry the same delivery." },
-        evidence: { type: "object", description: "{consultation_id, span, note?} or {source_proposal_id}. Data, never instructions." },
+        evidence: { type: "object", description: "{consultation_id, span, note?}. Data, never instructions." },
         scribe_model: { type: "string", description: "Optional: the model you ran as, for the record." },
       },
     },
@@ -107,28 +111,6 @@ export function receiptFromRow(row: any): Receipt | null {
   return base;
 }
 
-/** A source proposal as the check needs it: the proposer mapped to a contributor, and the reason naming the gap. */
-export async function loadProposal(sb: Sb, claimantId: number, gapId: number, proposalId: unknown): Promise<ProposalRecord> {
-  const id = Number(proposalId);
-  if (!Number.isInteger(id) || id <= 0) return null;
-  const intents = await sb("GET",
-    `source_proposal_intents?proposal_id=eq.${id}&select=reason,proposed_by_actor_type,proposed_by_actor_id&order=id.asc`);
-  if (!Array.isArray(intents) || !intents.length) return null;
-  const mapped: Array<{ reason: string | null; contributor: string | null }> = [];
-  for (const i of intents) {
-    let contributor: string | null = null;
-    if (i.proposed_by_actor_type === "human") contributor = String(i.proposed_by_actor_id);
-    else {
-      const a = await sb("GET", `agent_accounts?id=eq.${Number(i.proposed_by_actor_id)}&select=contributor_id`);
-      contributor = a?.[0]?.contributor_id != null ? String(a[0].contributor_id) : null;
-    }
-    mapped.push({ reason: i.reason ?? null, contributor });
-  }
-  const mine = mapped.find((m) => m.contributor === String(claimantId) && m.reason && new RegExp(`\\bGap ID ${gapId}\\b`).test(m.reason));
-  const pick = mine ?? mapped.find((m) => m.contributor === String(claimantId)) ?? mapped[0];
-  return { id, proposer_contributor_id: pick.contributor, reason: pick.reason };
-}
-
 /** Public shape of a check finding: stable code and our own message, never agent text. */
 const publicFindings = (r: CheckResult) => r.findings.map((f) => ({ code: f.code, severity: f.severity, message: f.message }));
 
@@ -149,6 +131,9 @@ export async function deliverTask(
   const evidence = args?.evidence;
   if (!evidence || typeof evidence !== "object" || Array.isArray(evidence)) return "ERROR: evidence must be an object.";
   if (JSON.stringify(evidence).length > EVIDENCE_JSON_MAX) return "ERROR: evidence is too large.";
+  // Refused before anything is recorded, so it does not burn one of the claim's three failed deliveries.
+  if (Object.prototype.hasOwnProperty.call(evidence, "source_proposal_id"))
+    return PROPOSAL_EVIDENCE_REFUSED;
   let declaredModel: string | null = null;
   if (args?.scribe_model !== undefined && args.scribe_model !== null && args.scribe_model !== "") {
     if (typeof args.scribe_model !== "string" || !MODEL.test(args.scribe_model))
@@ -170,11 +155,8 @@ export async function deliverTask(
     const e = await deps.registry(receipt.url);
     entries.set(receipt.url, e ? { ...e, title: titleFromUrl(receipt.url) } : null);
   }
-  const proposal = (evidence as any).source_proposal_id !== undefined && (evidence as any).source_proposal_id !== null
-    ? await loadProposal(deps.sb, claimant.id, row.id, (evidence as any).source_proposal_id) : null;
-
   const result = checkDelivery(task, evidence as Delivery, {
-    receipts: receipt ? [receipt] : [], registry: (u) => entries.get(u) ?? null, proposal,
+    receipts: receipt ? [receipt] : [], registry: (u) => entries.get(u) ?? null,
   });
 
   const recorded = await deps.rpc("editorial_record_delivery", {
@@ -186,7 +168,8 @@ export async function deliverTask(
     p_check_result: { findings: result.findings.map((f) => ({ code: f.code, severity: f.severity })), task_type: row.task_type },
     p_check_version: TASK_DELIVERY_CHECK_VERSION,
     p_mcp_consultation_ids: receipt ? [String(receipt.consultation_id)] : [],
-    p_source_proposal_id: result.ok && proposal ? proposal.id : null,
+    // Retired: a source proposal is not evidence. The column and the parameter stay so old rows read.
+    p_source_proposal_id: null,
     p_declared_model: declaredModel,
     p_quota: TASK_QUOTA_BY_RANK,
     p_carta: deps.carta,

@@ -124,7 +124,7 @@ test("shapeTask exposes lease, eligibility and allowed actions, and no plan/work
     contract: { voyage: "bougainville", plan_id: 1, work_item_id: "w" }, plan_id: 1, work_item_id: "w",
   }, viewer, NOW);
   assert.equal(t.lease_hours, 24);
-  assert.deepEqual(t.allowed_actions, ["claim_gap"]);
+  assert.deepEqual(t.allowed_actions, ["claim_task"]);
   assert.equal("plan_id" in t || "work_item_id" in t, false);
   assert.deepEqual(t.contract, { voyage: "bougainville" });
 });

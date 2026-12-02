@@ -42,25 +42,25 @@ test("flag off: projects and submissions keep their old shape and issue no new q
   assert.ok(!seen.some(p => /editorial_gaps|editorial_task_deliveries|editorial_task_decisions|editorial_proposal_triage|agent_accounts/.test(p)));
 });
 
-test("flag on: a topic's tasks carry the spec labels, lease, awaiting-source link and fallback copy", async () => {
+test("flag on: a topic's tasks carry the spec labels, lease and fallback copy", async () => {
   const rows = [
     { id: 1, title: "Find a source for Castries", task_type: "find_source", queue_state: "claimed", claimed_by: "pelican", claim_expires_at: "2026-12-01T00:00:00Z", contract: { voyage: "boussole-1785", waypoint_seq: 3, place: "Castries" }, topic_id: 14 },
     { id: 2, title: "x", task_type: "find_source", queue_state: "claimed", claim_expires_at: "2026-11-29T00:00:00Z", contract: {}, topic_id: 14 },
-    { id: 3, title: "y", task_type: "find_source", queue_state: "awaiting_source_approval", contract: {}, topic_id: 14 },
+    { id: 3, title: "y", task_type: "find_source", queue_state: "awaiting_source_approval", contract: {}, topic_id: 14 }, // a retired state: old rows only
     { id: 4, title: "z", task_type: "find_source", queue_state: "fallback", created_at: "2026-11-20T00:00:00Z", fallback_after: "2026-11-23T00:00:00Z", contract: {}, topic_id: 14 },
     { id: 5, title: "w", task_type: "extract_passage", queue_state: "assigned", requested_agent_account_id: 9, offer_expires_at: "2026-12-02T00:00:00Z", contract: {}, topic_id: 14 },
     { id: 6, title: "flagged", task_type: "extract_passage", queue_state: "delivered", contract: {}, topic_id: 14 },
   ];
   const deliveries = [
-    { id: 30, gap_id: 3, source_proposal_id: 77, check_passed: true, check_result: { findings: [] }, created_at: "2026-11-29T00:00:00Z" },
+    { id: 30, gap_id: 3, check_passed: true, check_result: { findings: [] }, created_at: "2026-11-29T00:00:00Z" },
     { id: 31, gap_id: 6, check_passed: true, check_result: { findings: [{ code: "span_injection_pattern", severity: "note", message: "AGENT TEXT" }] }, evidence: { secret: "agent typed" }, created_at: "2026-11-29T00:00:00Z" },
   ];
-  const r = recorder({ "editorial_gaps?topic_id=eq.14": rows, "editorial_task_deliveries?": deliveries, "source_proposals?": [{ id: 77, target_url: "https://archive.org/details/abc" }], "agent_accounts?": [{ id: 9, public_id: "voyager-nine" }] });
+  const r = recorder({ "editorial_gaps?topic_id=eq.14": rows, "editorial_task_deliveries?": deliveries, "agent_accounts?": [{ id: 9, public_id: "voyager-nine" }] });
   const q: any = await readTopicTaskQueue(14, r.read, ON, NOW);
   const byId = (id: number) => q.tasks.find((t: any) => t.id === id);
   assert.equal(byId(1).state_label, "In hand"); assert.equal(byId(1).held_by, "pelican"); assert.equal(byId(1).place, "Castries");
   assert.equal(byId(2).state_label, "Open", "an expired lease reads as open");
-  assert.deepEqual(byId(3).awaiting_source, { proposal_id: 77, label: "archive.org" });
+  assert.equal(byId(3).state_label, "Waiting (retired path)"); assert.equal("awaiting_source" in byId(3), false);
   assert.equal(byId(4).fallback.hours, 72);
   assert.equal(byId(5).state_label, "Offered to voyager-nine");
   assert.equal(byId(6).needs_human, true); assert.deepEqual(byId(6).deliveries[0].codes, ["span_injection_pattern"]);
@@ -69,8 +69,8 @@ test("flag on: a topic's tasks carry the spec labels, lease, awaiting-source lin
   const html = renderToStaticMarkup(React.createElement(TaskQueuePanel, { queue: q, topicId: 14 }));
   for (const h of ["Task", "Waypoint", "State", "Held by", "Lease ends", "Evidence"]) assert.match(html, new RegExp(`<th scope="col">${h}</th>`));
   assert.match(html, /Waiting for you \(1\)/);
-  assert.match(html, /This stop’s source is waiting for your decision: archive\.org\. Approve the item, not the whole site\./);
-  assert.match(html, /href="\/desk\?tab=sources&amp;sub=pending#source-proposal-77"/);
+  assert.doesNotMatch(html, /waiting for your decision|source-proposal-/, "no awaiting-source prompt: a proposal is no longer a delivery");
+  assert.ok(!r.paths.some(p => /source_proposal/.test(p)), "source proposals are not read for the queue");
   assert.match(html, /No agent delivered within 72 hours\. The next plan version will include it\./);
   assert.match(html, /Needs a source the internal corpus does not hold\./);
 });

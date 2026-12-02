@@ -32,7 +32,6 @@ export function TaskQueuePanel({ queue, topicId }: { queue: TopicTaskQueue; topi
     return <section className="tq-panel" aria-labelledby={`tq-title-${topicId}`}><h3 id={`tq-title-${topicId}`}>Task queue</h3><p className="ec-error" role="alert">{queue.error}</p></section>;
   const { tasks, new_evidence } = queue;
   const human = tasks.filter(t => t.needs_human);
-  const awaiting = tasks.filter(t => t.awaiting_source);
   const fallback = tasks.filter(t => t.fallback);
   return <section className="tq-panel" aria-labelledby={`tq-title-${topicId}`}>
     <h3 id={`tq-title-${topicId}`}>Task queue</h3>
@@ -42,7 +41,6 @@ export function TaskQueuePanel({ queue, topicId }: { queue: TopicTaskQueue; topi
       <p>These deliveries were held back because the source text matched an injection pattern. They stay here until you have looked at them; nothing moves on its own.</p>
       <ul>{human.map(t => <li key={t.id}><strong>Task #{t.id}</strong> · {t.type_label}{t.place ? ` · ${t.place}` : ""}<Evidence deliveries={t.deliveries} /></li>)}</ul>
     </div>}
-    {awaiting.map(t => <p key={t.id} className="ec-notice">{`Task #${t.id}: This stop’s source is waiting for your decision: ${t.awaiting_source!.label}. Approve the item, not the whole site. `}<a href={`/desk?tab=sources&sub=pending#source-proposal-${t.awaiting_source!.proposal_id}`}>Open source proposal #{t.awaiting_source!.proposal_id}</a></p>)}
     {fallback.map(t => <p key={t.id} className="ec-meta">{`Task #${t.id}: No agent delivered within ${t.fallback!.hours ?? "the allowed number of"} hours. The next plan version will include it.`}{t.fallback!.needs_corpus_source ? " Needs a source the internal corpus does not hold." : ""}</p>)}
     {tasks.length === 0 ? <p>No tasks yet. Tasks appear here when a compile leaves a stop without a source.</p> : <div className="tq-scroll"><table className="tq-table">
       <thead><tr><th scope="col">Task</th><th scope="col">Waypoint</th><th scope="col">State</th><th scope="col">Held by</th><th scope="col">Lease ends</th><th scope="col">Evidence</th></tr></thead>

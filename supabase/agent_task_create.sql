@@ -77,7 +77,10 @@ begin
               'topic_id', p_topic_id, 'voyage', p_voyage, 'waypoint_seq', seq,
               'place_historical', hist, 'place_modern', modern, 'arrival_date', arrival,
               'language_hints', hints,
-              'search_guidance', format('Search in the voyage''s original language first. Period spellings and long-s OCR are expected: 18th-century print shows s as f. On a long source, call fetch_source_text with find="%s" (case-insensitive; each s also matches f), then offset=<source_offset> to read around a hit.', left(hist, 80)))),
+              'search_guidance', format('Search in the voyage''s original language first. Period spellings and long-s OCR are expected: 18th-century print shows s as f. On a long source, call fetch_source_text with find="%s" (case-insensitive; each s also matches f), then offset=<source_offset> to read around a hit.',
+                -- the short name a book prints: what precedes the first comma or parenthesis (lib/taskQueue.ts shortPlaceName).
+                -- The app rebuilds this text at read time (it also lists the words the span check accepts).
+                left(coalesce(nullif(btrim(regexp_replace(split_part(split_part(hist, ',', 1), '(', 1), '\s+', ' ', 'g')), ''), hist), 80)))),
             'voyage_waypoint', p_voyage, seq, hist)
     on conflict (dedupe_key) where dedupe_key is not null do nothing
     returning id into new_id;

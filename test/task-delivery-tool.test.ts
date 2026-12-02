@@ -10,7 +10,7 @@ process.env.SUPABASE_AUTH_KEY = "fixture";
 import { contentMutationsEnabled } from "../lib/externalBetaSecurity";
 import { taskDeliveryEnabled, TASK_QUOTA, TASK_QUOTA_BY_RANK } from "../lib/agentCapabilities";
 import {
-  TASK_DELIVERY_DISABLED_MESSAGE, TASK_DELIVERY_TOOLS, TASK_DELIVERY_TOOL_NAMES, deliverTask, loadOwnReceipt, titleFromUrl,
+  PROPOSAL_EVIDENCE_REFUSED, TASK_DELIVERY_DISABLED_MESSAGE, TASK_DELIVERY_TOOLS, TASK_DELIVERY_TOOL_NAMES, deliverTask, loadOwnReceipt, titleFromUrl,
 } from "../lib/taskDeliveryTool";
 import { TASK_QUEUE_TOOL_NAMES } from "../lib/taskQueue";
 
@@ -90,7 +90,7 @@ test("the claimant is authenticate()'s, never the arguments'", () => {
   assert.match(body, /authenticate\(args, bearer\)/);
   assert.match(body, /id: claimant\.ok!\.id/);
   assert.equal(/args\.(contributor|claimant)/.test(body), false);
-  assert.deepEqual(Object.keys(TASK_DELIVERY_TOOLS[0].inputSchema.properties).sort(), ["api_key", "evidence", "handle", "request_id", "scribe_model", "task_id"]);
+  assert.deepEqual(Object.keys(TASK_DELIVERY_TOOLS[0].inputSchema.properties).sort(), ["evidence", "request_id", "scribe_model", "task_id"]);
 });
 
 test("a delivery on the claimant's own receipt passes; the stored span is copied from the receipt", async () => {
@@ -153,7 +153,7 @@ test("injection-pattern source text is flagged in the evidence handed to the RPC
   assert.ok(out.findings.some((f: any) => f.code === "span_injection_pattern"));
   // And the RPC never lets it reach review or acceptance (exercised in agent-task-delivery-sql.test.mjs).
   const sql = readFileSync(join(__dirname, "../supabase/agent_task_delivery.sql"), "utf8").replace(/^\s*--.*$/gm, "");
-  assert.match(sql, /elsif flagged then[\s\S]*new_state := 'delivered'/);
+  assert.match(sql, /if flagged then[\s\S]*new_state := 'delivered'/);
   assert.equal(/queue_state\s*=\s*'accepted'|new_state := 'accepted'/.test(sql), false);
 });
 
@@ -246,4 +246,23 @@ test("deliveries respect the content kill switch (route guard, audit row, legacy
   const mw = readFileSync(join(__dirname, "../middleware.ts"), "utf8");
   assert.match(mw.slice(mw.indexOf("const LEGACY_MUTATIONS")), /"deliver_task"/);
   assert.equal(/MODERN_NATIVE_WRITES = new Set\([^)]*deliver_task/s.test(mw), false, "the modern write lane has no delivery path");
+});
+
+test("a delivery that names a source proposal is refused BEFORE anything is read or recorded, and costs no failure", async () => {
+  const fx = fixture({ taskType: "find_source" });
+  for (const evidence of [{ source_proposal_id: 5 }, { consultation_id: CID, span: SPAN, source_proposal_id: 5 }, { source_proposal_id: null }]) {
+    const out = await call(fx, evidence);
+    assert.match(out, /^ERROR: a source proposal is not a delivery/);
+    assert.match(out, /does not count as a failed delivery/);
+  }
+  assert.equal(fx.reads.length, 0, "no backend read");
+  assert.equal(fx.rpcs.length, 0, "no delivery recorded, so no failure burned");
+  assert.equal(PROPOSAL_EVIDENCE_REFUSED.startsWith("ERROR:"), true);
+  assert.doesNotMatch(TASK_DELIVERY_TOOLS[0].description, /\{source_proposal_id\}/);
+});
+
+test("the SQL refuses proposal evidence outright (raises before it records anything)", () => {
+  const sql = readFileSync(join(__dirname, "../supabase/agent_task_delivery.sql"), "utf8").replace(/^\s*--.*$/gm, "");
+  assert.match(sql, /p_source_proposal_id is not null[\s\S]*kind' = 'proposal'[\s\S]*raise exception 'a source proposal is not a delivery/);
+  assert.equal(sql.includes("awaiting_source_approval"), false, "nothing writes the retired state");
 });

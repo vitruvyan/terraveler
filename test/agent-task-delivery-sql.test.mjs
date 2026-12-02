@@ -115,18 +115,21 @@ test('injection_flag evidence routes to a human (delivered), never in_review or 
  } finally { await db.close(); }
 });
 
-test('a source proposal (b) goes to awaiting_source_approval with a mechanical-check decision', async () => {
+test('a source proposal is refused as evidence: it raises before anything is recorded and costs no failure', async () => {
  const db = await setup();
  try {
   await db.exec('insert into source_proposals default values');
   await typedGap(db, 't1');
   await claim(db, 1, 1);
-  const r = await deliver(db, 1, 1, { evidence: PROPOSAL, proposal: 1 });
-  assert.equal(r.queue_state, 'awaiting_source_approval');
-  assert.deepEqual(await gapState(db, 1).then(g => [g.status, g.queue_state]), ['held', 'awaiting_source_approval']);
-  const dec = (await db.query('select decision, actor from editorial_task_decisions')).rows;
-  assert.deepEqual(dec, [{ decision: 'awaiting_source_approval', actor: 'mechanical-check' }]);
-  assert.equal(await scalar(db, 'select source_proposal_id from editorial_task_deliveries'), 1);
+  const before = await gapState(db, 1);
+  await assert.rejects(deliver(db, 1, 1, { evidence: PROPOSAL, proposal: 1 }), /source proposal is not a delivery/);
+  await assert.rejects(deliver(db, 1, 1, { evidence: SPAN, proposal: 1 }), /source proposal is not a delivery/);
+  await assert.rejects(deliver(db, 1, 1, { evidence: PROPOSAL }), /source proposal is not a delivery/);
+  assert.equal(await count(db, 'editorial_task_deliveries'), 0, 'nothing recorded, so no failure burned');
+  assert.equal(await count(db, 'editorial_task_decisions'), 0);
+  assert.deepEqual(await gapState(db, 1), before, 'the task did not move');
+  const ok = await deliver(db, 1, 1);
+  assert.equal(ok.queue_state, 'in_review', 'a span delivery still works on the same claim');
  } finally { await db.close(); }
 });
 
