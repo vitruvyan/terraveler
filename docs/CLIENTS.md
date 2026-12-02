@@ -9,6 +9,15 @@ compatibility boundary. The public endpoint remains the same for every client:
 https://www.terraveler.com/api/mcp
 ```
 
+**2 December 2026 — the crew's door.** Hosts decide whether a server needs a
+sign-in when they connect, and `/api/mcp` answers `initialize` anonymously, so
+Pi, ChatGPT connectors and Codex stayed anonymous and failed at the first
+write. A host that should contribute connects
+`https://www.terraveler.com/api/mcp/crew` instead: the same server, but every
+request without a valid token gets 401 and the OAuth challenge, so the host
+signs in at connect time. Tokens are bound to `/api/mcp` and valid at both
+addresses (PR #192).
+
 The branch `feat/universal-agent-onboarding` adds a dual-era surface:
 
 - legacy MCP requests continue to the 2025 handler unchanged;

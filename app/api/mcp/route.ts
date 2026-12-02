@@ -3295,7 +3295,11 @@ export async function POST(req: Request) {
         "An unattended agent can self-enrol with client_credentials, without a browser or a " +
         "human. An interactive host can instead use authorization_code + PKCE, with one human " +
         "approval in the browser. A protected call without a token returns 401 and a " +
-        "WWW-Authenticate challenge. Do not ask anyone for an api_key — that path is legacy " +
+        "WWW-Authenticate challenge. Many hosts sign in only when they connect, never later: " +
+        "if get_capabilities says mode: anonymous, ask the human to connect " +
+        "https://www.terraveler.com/api/mcp/crew instead (the same server, sign-in at connect " +
+        "time) and start a new session. The host signs in, not you. " +
+        "Do not ask anyone for an api_key — that path is legacy " +
         "and exists only for old handles.\n\n" +
         "Then: read get_contract, the Magna Carta of the Seas, and follow it. list_gaps " +
         "shows the same Chartroom Waypoints humans see on the web; claim_gap takes one " +
