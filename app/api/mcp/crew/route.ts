@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { verifyBearer } from "@/lib/oauth";
+import { verifyBearer, type Bearer } from "@/lib/oauth";
+import { RELAYED_ADDRESS_HEADER, RELAYED_ADDRESS_SIG_HEADER, relayedAddressHeaders } from "@/lib/externalBetaSecurity";
 
 /**
  * The crew's door: the same MCP server as /api/mcp, but a token is required from the first
@@ -50,11 +51,29 @@ function tooLarge() {
     { status: 413, headers: { "Cache-Control": "no-store" } });
 }
 
+function unavailable(id: unknown) {
+  return NextResponse.json({ jsonrpc: "2.0", id: id ?? null,
+    error: { code: -32603, message: "Terraveler could not check the credential just now. Try again shortly." } },
+    { status: 503, headers: { "Retry-After": "30", "Cache-Control": "no-store" } });
+}
+
+/** The caller's token, null when absent or invalid, or "unavailable" when it could not be checked. */
+async function caller(req: Request): Promise<{ hadToken: boolean; bearer: Bearer | null } | "unavailable"> {
+  const hadToken = /^Bearer\s+\S/i.test(req.headers.get("authorization") ?? "");
+  if (!hadToken) return { hadToken, bearer: null };
+  try { return { hadToken, bearer: await verifyBearer(req) }; }
+  catch { return "unavailable"; }
+}
+
 async function forward(req: Request, body?: string) {
   const headers = new Headers(req.headers);
   // Hop-by-hop headers belong to the client's connection, not this one (and fetch refuses some).
   for (const h of ["content-length", "host", "connection", "keep-alive", "transfer-encoding", "upgrade", "expect", "te"])
     headers.delete(h);
+  // The next hop sees this function's address; tell it the caller's, signed (lib/externalBetaSecurity.ts).
+  headers.delete(RELAYED_ADDRESS_HEADER);
+  headers.delete(RELAYED_ADDRESS_SIG_HEADER);
+  for (const [k, v] of Object.entries(relayedAddressHeaders(req))) headers.set(k, v);
   const upstream = await fetch(new URL("/api/mcp", req.url), {
     method: req.method, headers, body, redirect: "manual", cache: "no-store",
   });
@@ -76,22 +95,24 @@ export async function POST(req: Request) {
   if (Buffer.byteLength(body, "utf8") > BODY_LIMIT) return tooLarge();
   let id: unknown = null;
   try { id = JSON.parse(body)?.id ?? null; } catch { /* the server behind answers malformed JSON */ }
-  const hadToken = /^Bearer\s+\S/i.test(req.headers.get("authorization") ?? "");
-  const bearer = hadToken ? await verifyBearer(req) : null;
-  if (!bearer) return refuse(id, hadToken);
+  const who = await caller(req);
+  if (who === "unavailable") return unavailable(id);
+  if (!who.bearer) return refuse(id, who.hadToken);
   return forward(req, body);
 }
 
 export async function GET(req: Request) {
   const accept = req.headers.get("accept") ?? "";
   if (accept.includes("text/html")) return NextResponse.redirect(new URL("/connect", req.url), 302);
-  const hadToken = /^Bearer\s+\S/i.test(req.headers.get("authorization") ?? "");
-  if (!(hadToken && await verifyBearer(req))) return refuse(null, hadToken);
+  const who = await caller(req);
+  if (who === "unavailable") return unavailable(null);
+  if (!who.bearer) return refuse(null, who.hadToken);
   return forward(req);
 }
 
 export async function DELETE(req: Request) {
-  const hadToken = /^Bearer\s+\S/i.test(req.headers.get("authorization") ?? "");
-  if (!(hadToken && await verifyBearer(req))) return refuse(null, hadToken);
+  const who = await caller(req);
+  if (who === "unavailable") return unavailable(null);
+  if (!who.bearer) return refuse(null, who.hadToken);
   return forward(req);
 }
