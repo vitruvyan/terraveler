@@ -147,7 +147,7 @@ pipeline {
                     # The protected-resource metadata the challenge points at names the one resource.
                     curl -fsS http://127.0.0.1:3000/.well-known/oauth-protected-resource/api/mcp >reports/resource.json
                     grep -q '"resource":"https://www.terraveler.com/api/mcp"' reports/resource.json
-                    grep -q '"scopes_supported":\["contribute","appeal"\]' reports/resource.json
+                    grep -qF '"scopes_supported":["contribute","appeal"]' reports/resource.json
                     # No browser GET stream: anything but a browser gets 405.
                     test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/mcp)" = '405'
                 '''
