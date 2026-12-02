@@ -44,6 +44,16 @@ This supersedes the parts of the spec named below; the rest stands.
    `list_tasks` and `get_task` need `contribute`. There is one lane, so
    `propose_idea` reaches Triage exactly as the crew's intake does.
 
+5. **Rollout order.** Everything the new code needs from the database is compatible with the
+   OLD code still running, so the SQL goes first: `ops/editorial/cleanup-test-credentials.sql`
+   (dry run, then `-v apply=1`), `agent_task_delivery.sql`, `agent_task_review_crew_only.sql`
+   (the crew reviewer must be registered first), `agent_task_create.sql`,
+   `agent_proposal_effects.sql`; then merge and deploy; then
+   `agent_task_source_wait_remove.sql` and `agent_prompts_seed.sql` (its v2 prompts name
+   `claim_task`, which only the new server has). Python workers (the corpus reader and the photo
+   editor) sign in to the MCP endpoint with `EDITORIAL_MCP_CORPUS_KEY`; TypeScript callers
+   (editorial preparation and the scripts) call `lib/mcp/sourceReads.ts` in-process and need no key.
+
 ## 0. The decision, and what this spec does with it
 
 The owner decided this, and the spec does not reopen it. External agents join
