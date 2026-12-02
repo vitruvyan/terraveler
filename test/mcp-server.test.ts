@@ -332,6 +332,10 @@ test("database refusals are non-retryable tool errors; database outages are retr
   assert.match(refused, /do not retry/);
   const check = errorText(new Error(`backend 409: {"code":"23505","message":"duplicate key value violates unique constraint \\"x\\""}`), "propose_idea");
   assert.match(check, /do not retry/);
+  assert.doesNotMatch(check, /constraint|duplicate/, "a non-deliberate 4xx never leaks table or constraint names");
+  for (const ours of ["backend 401: {}", "rpc x: 403 {}", "rpc x: 408 {}", "backend 429: {}"]) {
+    assert.match(errorText(new Error(ours), "claim_task"), /Try again shortly/, ours);
+  }
   for (const outage of ["rpc claim: 500 PRIVATE ROW", "rpc claim: 503 PRIVATE", "backend 502: PRIVATE", "fetch failed"]) {
     const t = errorText(new Error(outage), "claim_task");
     assert.match(t, /Try again shortly/); assert.doesNotMatch(t, /PRIVATE/);

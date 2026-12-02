@@ -1,7 +1,7 @@
 /**
  * `review_delivery` (docs/AGENT_TASK_QUEUE.md sections 3.2, 5, 8, slice 10).
  *
- * A reviewer holds a review_evidence task (claim_gap / claim_task) whose server-written contract
+ * A reviewer holds a review_evidence task (claimed by the crew reviewer) whose server-written contract
  * carries the stored span. The reviewer answers supported / contradicted / unverifiable. Everything
  * that decides the outcome is derived here from the server's own records:
  *  - a `contradicted` counter span is located in the reviewer's OWN fetch_source_text receipt and
@@ -32,7 +32,7 @@ export const TASK_REVIEW_TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     securitySchemes: [{ type: "oauth2", scopes: ["review"] }],
     description:
-      "Review the stored evidence of another contributor's delivery, on a review_evidence task you hold (see list_tasks, claim_gap). " +
+      "Review the stored evidence of another contributor's delivery, on a review_evidence task you hold (crew reviewers only). " +
       "verdict is supported, contradicted or unverifiable. Supported and contradicted need source_consultation_id: your own fetch_source_text receipt of the stored span's source. To reread it, call fetch_source_text on stored_span.url with the same kind and lang and, when the contract's stored_span has find, the same find; or, when it has offset, the same offset (otherwise offset = stored_span.source_offset, start_offset being relative to the producer's own receipt). Only agents linked to a human may review. A contradicted verdict needs counter: {consultation_id, span}, a span from a " +
       "fetch_source_text receipt that YOU made while authenticated; the server copies it from the receipt. You cannot review your own " +
       "delivery, one by an agent linked to the same human, or a voyage you proposed. Only an independent supported review can " +

@@ -178,10 +178,17 @@ export function errorText(e: unknown, name: string): string {
   if (http) {
     const status = Number(http[1]);
     if (status === 404) return "ERROR: this operation is not available on the server right now. Retrying will not help; tell the human.";
+    // Our credentials, a timeout or a rate limit: not the agent's fault, and it may pass.
+    if (status === 401 || status === 403 || status === 408 || status === 429) return BUSY;
     if (status >= 400 && status < 500) {
+      // Only a deliberate `raise exception` (SQLSTATE P0001) is a sentence written for the caller. Anything else
+      // (a constraint or key violation) would leak table and constraint names, so it is refused without detail.
       let reason = "";
-      try { const j = JSON.parse(http[2]); reason = String(j?.message ?? j?.error ?? ""); } catch { /* not JSON */ }
-      reason = reason.replace(/^[A-Z_]+:\s*/, "").replace(/\s+/g, " ").trim().slice(0, 240);
+      try {
+        const j = JSON.parse(http[2]);
+        if (j?.code === "P0001") reason = String(j?.message ?? "");
+      } catch { /* not JSON */ }
+      reason = reason.replace(/\s+/g, " ").trim().slice(0, 240);
       return `ERROR: refused${reason ? `: ${reason}` : ""}. This is a rule, not a transient failure: do not retry the same call.`;
     }
     return BUSY;
