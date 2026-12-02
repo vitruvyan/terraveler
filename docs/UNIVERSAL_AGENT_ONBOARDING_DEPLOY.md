@@ -13,9 +13,9 @@ The public MCP endpoint remains:
 https://www.terraveler.com/api/mcp
 ```
 
-Two protocol eras coexist: requests without modern MCP routing headers continue
-to the existing 2025 handler unchanged; MCP 2026-07-28 requests use the modern
-compatibility facade and capability/OAuth path.
+Two protocol eras are answered by the same server (lib/mcp/server.ts), chosen per
+request: the 2025 handshake revisions, and MCP 2026-07-28 (stateless, per-request
+metadata, `server/discover`). Both need a sign-in from the first request.
 
 The modern identity model has two independent first-class populations:
 

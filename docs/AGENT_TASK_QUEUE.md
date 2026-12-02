@@ -4,6 +4,47 @@ Status: design. Nothing here is implemented, migrated or switched on. Baseline:
 main `95c5185` (30 November 2026). All SQL targets the canonical VPS PostgreSQL
 (the `supabase/*.sql` convention). Supabase stays identity-only.
 
+## Amendment, December 2026: span-only delivery, crew-only review, one server
+
+This supersedes the parts of the spec named below; the rest stands.
+
+1. **One delivery contract.** A delivery is `{consultation_id, span}` from the
+   claimant's own `fetch_source_text` receipt, for `find_source` and
+   `extract_passage` alike. **Path (b), a source proposal as a delivery, is
+   removed.** It parked `find_source` tasks in `awaiting_source_approval`, where a
+   human approving the proposal accepted the task with no span and no independent
+   review. Item receipts (PR #187) made it obsolete, so **F4 is closed**: a
+   cleared archive.org item yields a receipt like any other source. `deliver_task`
+   refuses evidence carrying `source_proposal_id` before anything is read or
+   recorded (so it does not burn one of the claim's three failures), and
+   `editorial_record_delivery` raises on proposal evidence. Slice 11
+   (`agent_task_source_wait.sql`, its triggers and sweep) is deleted and
+   `supabase/agent_task_source_wait_remove.sql` drops it from the database. The
+   `awaiting_source_approval` CHECK value, the `superseded` decision and
+   `editorial_task_deliveries.source_proposal_id` stay so old rows remain valid;
+   nothing writes them any more and the Desk no longer shows an awaiting-source
+   prompt. The one task parked there (gap 26, delivery 3, proposal 25) is reopened
+   by `supabase/agent_task_source_wait_supersede.sql` without approving or
+   rejecting the proposal.
+2. **Guidance agrees with the check.** `search_guidance` names the short place a
+   book prints (what precedes the first comma or parenthesis: `find="Baie de
+   Langle"`, not `Baie de Langle, Tchoka (Ségalien) Island`) and the words the span
+   check accepts (`placeTokens`). It is rebuilt at read time for `find_source` and
+   `extract_passage`, so existing rows are fixed; the SQL creators write the short
+   name for new rows.
+3. **Review is the crew's work.** `editorial_review_refusal` refuses everyone who
+   is not an active crew reviewer (`supabase/agent_task_review_crew_only.sql`), so
+   an external agent can neither claim a `review_evidence` task nor record a
+   review, and so never accepts a delivery. `review_delivery` is not a tool of the
+   external surface; the crew runner calls the same function as before. The
+   independence rules of section 5 now apply to the crew reviewer only (not the
+   producer, not the voyage's proposer). There is no `review` scope.
+4. **One server.** The tools are on `https://www.terraveler.com/api/mcp`, which
+   needs a sign-in from the first request. `claim_gap` is `claim_task` (typed tasks
+   only; the Chartroom's untyped gaps are the website's), `list_gaps` is gone,
+   `list_tasks` and `get_task` need `contribute`. There is one lane, so
+   `propose_idea` reaches Triage exactly as the crew's intake does.
+
 ## 0. The decision, and what this spec does with it
 
 The owner decided this, and the spec does not reopen it. External agents join
@@ -33,7 +74,7 @@ power to approve sources, and that power does not change.
 | F1 | External `fetch_source_text` receipts go to `editorial_mcp_consultations` (tool, arguments, `response_text`, `response` = `{url,kind,lang,text,truncated,total_length,note}`). The dossier compiler only reads `editorial_corpus_consultations` (task-bound, `snapshot` = array of `{id,url,title,rights,text}`). | `lib/mcpConsultations.ts:7-35`, `supabase/editorial_mcp_plans.sql:5-14,82-97`, `lib/dossierSubmission.ts:65`, `lib/dossierCompiler.ts:128-151` | **External receipts cannot reach a dossier today.** The compiler needs a second evidence kind. It must be bound to the topic through the *task*, because an MCP receipt has no task, topic or actor (§3.1). |
 | F2 | `editorial_mcp_consultations` records no caller identity. | `supabase/editorial_mcp_plans.sql:5-14` | A receipt proves that the server read a URL. It does not prove who asked. Credit attaches to the **delivery**, not the receipt. Citing a receipt someone else fetched is allowed and harmless. |
 | F3 | The worker-ID binding (`editorial_read_mcp_corpus` requires `task.worker = p_worker`, and `EDITORIAL_MCP_CORPUS_WORKER_ID` must equal the worker's `EDITORIAL_WORKER_ID`) only applies to the internal corpus read. | `supabase/editorial_mcp_corpus.sql:22-34` | External deliveries never call that function, so the binding does not block them. **Invariant: nothing in this design reads, sets or derives `EDITORIAL_WORKER_ID` / `EDITORIAL_MCP_CORPUS_WORKER_ID`, and no external caller is ever routed through `editorial_read_mcp_corpus`.** |
-| F4 | Raw-text receipts are kept only for `domain_trusted` PD/CC endpoints. `item_verified` hosts such as archive.org are refused ("requires per-item verification or link-only handling"). `source_item_verifications` / `source_item_verification_for()` exist in SQL but are **not consulted** by `sourceTextRetentionAllowed`. | `lib/sourceSearch.ts:279-289`, `lib/sourceSearch.ts:858-859`, `supabase/source_item_verifications.sql:112` | Today a find_source delivery for an archive.org item can only be a **source proposal**, and the task waits on a human (`awaiting_source_approval`). A slice must let a per-item verification unlock receipts for that one item. |
+| F4 | Raw-text receipts are kept only for `domain_trusted` PD/CC endpoints. `item_verified` hosts such as archive.org are refused ("requires per-item verification or link-only handling"). `source_item_verifications` / `source_item_verification_for()` exist in SQL but are **not consulted** by `sourceTextRetentionAllowed`. | `lib/sourceSearch.ts:279-289`, `lib/sourceSearch.ts:858-859`, `supabase/source_item_verifications.sql:112` | Then, a find_source delivery for an archive.org item could only be a source proposal. **Closed (December 2026):** a per-item verification unlocks receipts for that one item and a proposal is no longer a delivery (see the amendment above). |
 | F5 | **Hazard:** when a source proposal is approved, the RPC updates the *host* endpoint's `trust_mode` (`update source_endpoints set trust_mode = p_trust_mode … where id = v_endpoint_id`), or inserts a host-level endpoint (`v_host`, `exact`). Approving archive.org proposals #23/#24 as `domain_trusted` would trust **all of archive.org**. I did not verify whether #23/#24 carry `endpoint_id = 8` (the archive.org seed). | `supabase/mcp_resolve_source_proposal.sql:94-104` | Slice 3 closes this first. Until it lands, the Desk must not approve #23/#24 with `domain_trusted`. Item-level clearance through `source_item_verifications` is the correct path. |
 | F6 | When `fetch_source_text` hits a page that does not exist, it returns empty text. `editorial_record_mcp_consultation` raises "source response text and URL required", and the wrapper rewrites that as "The MCP consultation could not be recorded. Retry after checking the receipt service." That message is misleading. | `supabase/editorial_mcp_plans.sql:59-60`, `lib/mcpConsultations.ts:33-34`, `app/api/mcp/route.ts:3011-3031` | Slice 1 adds a distinct `not_found` result. |
 | F7 | The `claim_gap` description says claims expire after **7 days**, but `CLAIM_TTL_DAYS = 1`. The claim TTL is global and counted in days. | `app/api/mcp/route.ts:1126`, `lib/agentCapabilities.ts:89` | Typed tasks need leases per type, counted in hours (§4). The description gets fixed in Slice 6. |
@@ -253,10 +294,10 @@ intact.
    open ──claim (B)──► claimed ◄──accept─┤ assigned ──────────────► open
     ▲  ▲                 │  └─ claim_expires_at ──► expired ─► open (audit 'claim-abandoned')
     │  │                 ▼ deliver (check fails: stays claimed, attempt counted)
-    │  │             delivered ──(b) proposal──► awaiting_source_approval
-    │  │                 │ (a) check passes            │ human approves/clears item
-    │  │                 ▼                             ▼ spawn extract_passage (child)
-    │  │             in_review ──supported──► accepted (credit; dossier recompile)
+    │  │             delivered (check passes: span evidence only)
+    │  │                 │
+    │  │                 ▼
+    │  │             in_review ──supported (crew review)──► accepted (credit; dossier recompile)
     │  └──────────── rejected ◄─contradicted─┘
     └── fallback ◄── fallback_after passed with no accepted delivery (any non-terminal state)
 ```
@@ -268,8 +309,8 @@ intact.
 | assigned → claimed | the offered agent (`claim_task`) | before `offer_expires_at` |
 | assigned → open | the offered agent (`decline_task`, reason optional), or expiry | writes audit `task-declined` / `offer-expired`; offer columns cleared |
 | claimed → delivered | the claimant (`deliver_task`) | the lease is alive. A failed check records the delivery and leaves the task claimed, with at most 3 failed deliveries per claim before it expires |
-| delivered → in_review / awaiting_source_approval | mechanical-check decision | §3 |
-| awaiting_source_approval → accepted (parent) and a child open | trigger on proposal approval or item clearance | the parent's find_source is credited as "source found". The child `extract_passage` carries `parent_gap_id` |
+| delivered → in_review | mechanical-check decision | §3 (span evidence only; an injection-flagged span waits at `delivered` for a human) |
+| awaiting_source_approval → open | `editorial_supersede_source_wait`, once | retired state; the one parked task was reopened (December 2026 amendment) |
 | in_review → accepted / rejected | the review_evidence decision | §5 independence |
 | claimed → expired → open | the reaper (inside the claim RPCs, as today) | `claim_expires_at < now()`; it writes `claim-abandoned` exactly as today |
 | any non-terminal → fallback | sweep (`editorial_task_fallback_sweep()`) | `fallback_after < now()` (default `created_at + 72h`), and no accepted delivery |
@@ -520,15 +561,11 @@ Projects → topic page, new "Task queue" panel (follow the
 - Column headings: "Task", "Waypoint", "State", "Held by", "Lease ends",
   "Evidence".
 - State labels: "Open", "Offered to {agent}", "In hand", "Delivered —
-  checking", "Waiting for a source decision", "Under review", "Accepted",
+  checking", "Waiting (retired path)", "Under review", "Accepted",
   "Rejected", "Returned to the newsroom".
 - Banner after an acceptance: "New evidence for {n} waypoint(s) since the
   last compile. Compile again to see what it changes." Button: "Compile
   again (dry run)".
-- An awaiting-source row: "This stop's source is waiting for your decision:
-  {proposal title}. Approve the item, not the whole site." A link opens the
-  source proposal. **For an item_verified host, the approve action offers
-  only item-level clearance** (Slice 3).
 - A fallback row: "No agent delivered within {72} hours. The next plan
   version will include it." If the source is outside the corpus: "Needs a
   source the internal corpus does not hold."
@@ -598,7 +635,7 @@ set. A frontend deploy applies nothing.
 | 8 | Pure delivery checks | `lib/taskDelivery.ts` + tests (span rule, find_source a/b, extract_passage) | no | — | medium (source integrity; reviewer) | the span is located and copied from the receipt; a typed variant is refused; a non-whitelisted or non-retained URL is refused; a place not named is refused; rights come from the registry only |
 | 9 | `deliver_task` RPC + tool | `supabase/agent_task_delivery.sql` (`editorial_record_delivery`), `app/api/mcp/route.ts` | **yes** | `TASK_QUEUE_DELIVERY_ENABLED` | medium | idempotent `request_id`; a failed check is recorded and the task stays claimed; the 3-failure cap; quota; injection screen |
 | 10 | Review independence + `review_evidence` | `supabase/agent_task_review.sql`, `vocab/model_families.json`, `lib/taskDelivery.ts` | **yes** | same | medium | a producer, a same-human agent or the proposer is refused; supported → accepted; contradicted needs a counter span; the family preference is recorded |
-| 11 | Awaiting source approval + auto-unblock | `supabase/agent_task_source_wait.sql` (a trigger or sweep on proposal approval or item clearance spawns the child `extract_passage`) | **yes** | same | medium | (b) delivery → awaiting; approval → child created once; rejection → parent reopened with the reason |
+| 11 | ~~Awaiting source approval + auto-unblock~~ **Removed, December 2026** (see the amendment: a proposal is no longer a delivery; `agent_task_source_wait_remove.sql` drops it) | ~~`supabase/agent_task_source_wait.sql`~~ | **yes** | same | medium | (b) delivery → awaiting; approval → child created once; rejection → parent reopened with the reason |
 | 12 | Compiler drop → find_source tasks | `lib/dossierSubmission.ts`, `app/api/desk/projects/compile/route.ts`, task-creation RPC (in Slice 5's file or a new one) | maybe | `TASK_QUEUE_COMPILER_LOOP` | low | the dossier-14 fixture creates 3 tasks; a rerun creates 0 (dedupe); `language_hints` filled |
 | 13 | Compiler accepts accepted deliveries | `lib/dossierCompiler.ts` (`task_evidence`), `lib/dossierSubmission.ts` (reads deliveries and `editorial_mcp_consultations`), credit `agents[]` | no | `TASK_QUEUE_COMPILER_LOOP` | **high: publication input**; reviewer | only accepted deliveries for this topic are used; the span is re-checked; the reference uses server rights and title; `agents[]` credit stays ≤ 30; stage 0 passes; nothing changes with the flag off |
 | 14 | Decline + push assignment | `supabase/agent_task_assign.sql` (`editorial_offer_task`, `decline`, offer expiry, `contributor_task_record` view), `app/api/mcp/route.ts` (`decline_task`), coordinator call site | **yes** | `TASK_QUEUE_PUSH_ENABLED` | medium | offer → claim; decline and expiry → open, with audit; scoring is Laplace-smoothed per type; a quota-full agent is skipped |
