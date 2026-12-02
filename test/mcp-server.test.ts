@@ -291,3 +291,58 @@ test("the worker key opens the Commons tools too (the photo editor), with the sa
     for (const [k, v] of Object.entries(prior)) if (v === undefined) delete process.env[k]; else process.env[k] = v as string;
   }
 });
+
+// ------------------------------------------------------------------------------------------------ review tasks are the crew's
+test("review tasks are shown as not claimable by non-crew callers, with the reason; the crew may take them", async () => {
+  const { taskEligibility, shapeTask, REVIEW_IS_CREW_WORK } = await import("../lib/taskQueue");
+  const viewer = { rank: "cabin-boy", heldClaims: 0, limit: 3, agentAccountId: 5 };
+  for (const task_type of ["review_evidence", "review_section"]) {
+    const row = { task_type, queue_state: "open" };
+    const e = taskEligibility(row, viewer);
+    assert.equal(e.eligible, false, task_type); assert.equal(e.reason, REVIEW_IS_CREW_WORK);
+    assert.equal(taskEligibility(row, { ...viewer, crew: true }).eligible, true, "the crew's own reviewer");
+    assert.deepEqual((shapeTask({ ...row, id: 1, contract: {} }, viewer) as any).allowed_actions, []);
+  }
+  assert.equal(taskEligibility({ task_type: "find_source", queue_state: "open" }, viewer).eligible, true);
+});
+
+test("claim_task on a review task is a plain, non-retryable refusal and never reaches the claim RPC", async () => {
+  const { callTool: run } = await import("../lib/mcp/tools");
+  const prior = process.env.TASK_QUEUE_ENABLED; process.env.TASK_QUEUE_ENABLED = "1";
+  const old = globalThis.fetch; const hits: string[] = [];
+  globalThis.fetch = (async (input: any) => {
+    const raw = String(input.url ?? input); hits.push(raw.replace(/^.*\/rest\/v1\//, "").split("?")[0]);
+    if (raw.includes("/contributors")) return Response.json([{ id: 7, handle: "test-scribe", rank: "cabin-boy", status: "active" }]);
+    if (raw.includes("/editorial_gaps")) return Response.json([{ id: 9, task_type: "review_evidence" }]);
+    if (raw.includes("/editorial_crew_reviewers")) return Response.json([]);
+    throw new Error("unexpected " + raw);
+  }) as any;
+  try {
+    const out = await run("claim_task", { task_id: 9 }, { req: new Request("https://www.terraveler.com/api/mcp"), bearer: BEARER });
+    assert.match(out, /^ERROR: this task cannot be claimed by you: reviewing and accepting deliveries is the crew's work/);
+    assert.match(out, /will not become claimable/); assert.doesNotMatch(out, /try again|Try again/);
+    assert.ok(!hits.some((h) => h.includes("mcp_claim_gap_oauth")), "the RPC was not called");
+  } finally { globalThis.fetch = old; if (prior === undefined) delete process.env.TASK_QUEUE_ENABLED; else process.env.TASK_QUEUE_ENABLED = prior; }
+});
+
+test("database refusals are non-retryable tool errors; database outages are retryable; neither leaks internals", async () => {
+  const { errorText } = await import("../lib/mcp/server");
+  const refused = errorText(new Error(`rpc mcp_claim_gap_oauth: 400 {"code":"P0001","message":"review claim refused: Review is done by the editorial crew only"}`), "claim_task");
+  assert.match(refused, /^ERROR: refused: review claim refused: Review is done by the editorial crew only\./);
+  assert.match(refused, /do not retry/);
+  const check = errorText(new Error(`backend 409: {"code":"23505","message":"duplicate key value violates unique constraint \\"x\\""}`), "propose_idea");
+  assert.match(check, /do not retry/);
+  for (const outage of ["rpc claim: 500 PRIVATE ROW", "rpc claim: 503 PRIVATE", "backend 502: PRIVATE", "fetch failed"]) {
+    const t = errorText(new Error(outage), "claim_task");
+    assert.match(t, /Try again shortly/); assert.doesNotMatch(t, /PRIVATE/);
+  }
+  assert.match(errorText(new Error("rpc nope: 404 {}"), "x"), /not available/);
+  assert.equal(errorText(new Error("licence-non-commercial"), "fetch_commons_image"), "ERROR: licence-non-commercial");
+});
+
+test("every tool that writes a row is a mutation: kill switch, limits, lease and audit", async () => {
+  const { MUTATING_TOOLS } = await import("../lib/mcp/server");
+  for (const name of ["claim_task", "decline_task", "deliver_task", "propose_idea", "suggest_source", "suggest_feature", "appeal", "fetch_source_text", "create_human_link_token"])
+    assert.ok(MUTATING_TOOLS.has(name), name);
+  for (const name of ["search_atlas", "get_audit", "list_tasks", "get_task", "geocode_place"]) assert.equal(MUTATING_TOOLS.has(name), false, name);
+});

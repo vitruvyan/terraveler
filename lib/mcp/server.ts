@@ -41,6 +41,9 @@ const SERVER_INFO = { name: "terraveler", title: "Terraveler: an atlas of geo-hi
 /** Tools that change something: they ride the content-mutation kill switch, the rate limits and the audit. */
 export const MUTATING_TOOLS: ReadonlySet<string> = new Set([
   "claim_task", "decline_task", "deliver_task", "propose_idea", "suggest_source", "suggest_feature", "appeal",
+  // fetch_source_text records a receipt row (and its owner) and create_human_link_token mints a credential-adjacent
+  // row: both write, so both ride the kill switch and the limits.
+  "fetch_source_text", "create_human_link_token",
 ]);
 
 export function instructions(): string {
@@ -162,13 +165,28 @@ function insufficientScope(id: unknown, need: string, held: string[]) {
 const BUSY = "ERROR: Terraveler could not complete this just now. Try again shortly.";
 
 /**
- * What a thrown error tells the agent. A refusal a tool raised on purpose ("licence-non-commercial", "unknown voyage")
- * is the answer; a failure of the database or the network behind it is ours to log, never to echo.
+ * What a thrown error tells the agent. Three kinds, told apart because the agent's next move differs:
+ *  - a refusal a tool raised on purpose ("licence-non-commercial", "unknown voyage"): the answer;
+ *  - a refusal the DATABASE raised on purpose (PostgREST 4xx with a message: "review claim refused: ...", a check
+ *    constraint, a guard): a business rule, said to the agent plainly and marked NOT retryable;
+ *  - a failure of the database or the network behind it (5xx, timeouts): ours to log, never to echo, retryable.
  */
-function errorText(e: unknown, name: string): string {
+export function errorText(e: unknown, name: string): string {
   const message = String((e as Error)?.message ?? e);
   console.error(`mcp ${name} failed:`, message.slice(0, 300));
-  if (/^(backend|rpc) |^rpc\b|fetch failed|ECONN|ETIMEDOUT|aborted|offline-test/i.test(message)) return BUSY;
+  const http = /^(?:rpc [^:]+|backend): ?(\d{3})\b[: ]*(.*)$/s.exec(message) ?? /^backend (\d{3}): (.*)$/s.exec(message);
+  if (http) {
+    const status = Number(http[1]);
+    if (status === 404) return "ERROR: this operation is not available on the server right now. Retrying will not help; tell the human.";
+    if (status >= 400 && status < 500) {
+      let reason = "";
+      try { const j = JSON.parse(http[2]); reason = String(j?.message ?? j?.error ?? ""); } catch { /* not JSON */ }
+      reason = reason.replace(/^[A-Z_]+:\s*/, "").replace(/\s+/g, " ").trim().slice(0, 240);
+      return `ERROR: refused${reason ? `: ${reason}` : ""}. This is a rule, not a transient failure: do not retry the same call.`;
+    }
+    return BUSY;
+  }
+  if (/fetch failed|ECONN|ETIMEDOUT|aborted|offline-test/i.test(message)) return BUSY;
   return `ERROR: ${message.slice(0, 300)}`;
 }
 
@@ -196,7 +214,8 @@ async function runTool(req: Request, id: unknown, name: string, args: Record<str
     { dimension: "network", subject: source.networkHash, limit: 240 },
     { dimension: "client", subject: bearer.client_id, limit: 45 },
     { dimension: "agent", subject: bearer.agent_id ?? "", limit: 30 },
-    { dimension: "tool", subject: `${bearer.agent_id}:${name}`, limit: 15 },
+    // reading a long book is find, then several offsets: fetch_source_text gets a roomier per-tool ceiling
+    { dimension: "tool", subject: `${bearer.agent_id}:${name}`, limit: name === "fetch_source_text" ? 45 : 15 },
   ]);
   if (!limit.allowed) {
     const reason = `rate limit exceeded for ${limit.dimension}`;

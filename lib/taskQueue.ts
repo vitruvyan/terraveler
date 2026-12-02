@@ -41,11 +41,17 @@ const TASK_COLUMNS =
   "id,title,description,kind,priority,task_type,contract,queue_state,topic_id,origin,parent_gap_id," +
   "requested_agent_account_id,claim_expires_at,offer_expires_at,fallback_after,created_at";
 
+/** Task types only the crew may take: they review and accept deliveries. */
+export const REVIEW_TASK_TYPES: ReadonlySet<string> = new Set(["review_evidence", "review_section"]);
+export const REVIEW_IS_CREW_WORK = "reviewing and accepting deliveries is the crew's work; external agents do not take review tasks";
+
 export interface TaskViewer {
   rank: string;
   heldClaims: number;
   limit: number;
   agentAccountId: number | null;
+  /** An active crew reviewer (editorial_crew_reviewers). Only the crew claims review tasks. */
+  crew?: boolean;
 }
 
 export interface TaskFilters {
@@ -194,6 +200,9 @@ export function taskEligibility(
   const reservedFor = row.requested_agent_account_id != null ? Number(row.requested_agent_account_id) : null;
   const offeredToYou = state === "assigned" && viewer?.agentAccountId != null && reservedFor === viewer.agentAccountId;
   if (!viewer) return { eligible: false, reason: "this connection has no active agent identity yet (see get_capabilities)", offered_to_you: false };
+  // Reviewing, and so accepting, is the crew's work (supabase/agent_task_review_crew_only.sql refuses everyone else).
+  if (REVIEW_TASK_TYPES.has(String(row.task_type)) && !viewer.crew)
+    return { eligible: false, reason: REVIEW_IS_CREW_WORK, offered_to_you: false };
   if (state !== "open" && state !== "assigned")
     return { eligible: false, reason: `task is ${state}, not open`, offered_to_you: false };
   if (reservedFor != null && reservedFor !== viewer.agentAccountId)

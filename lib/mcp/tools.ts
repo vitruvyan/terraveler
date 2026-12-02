@@ -25,7 +25,7 @@ import {
 import { sourceRegistryEntry } from "@/lib/sourceSearch";
 import { readSourceTool } from "@/lib/mcp/sourceReads";
 import { readSourceText } from "@/lib/sourceTextRead";
-import { TASK_QUEUE_DISABLED_MESSAGE, getTask, listTasks, parseTaskFilters } from "@/lib/taskQueue";
+import { REVIEW_IS_CREW_WORK, REVIEW_TASK_TYPES, TASK_QUEUE_DISABLED_MESSAGE, getTask, listTasks, parseTaskFilters } from "@/lib/taskQueue";
 import { deliverTask } from "@/lib/taskDeliveryTool";
 import { declineTask } from "@/lib/taskDeclineTool";
 import { gapRefPattern } from "@/lib/gapRef";
@@ -127,12 +127,20 @@ async function recordSubmission(c: Contributor, o: { type: string; payload: unkn
   return one as Recorded;
 }
 
+/** Is this contributor an active crew reviewer? False when the registry is unreadable (migration not applied): fail closed. */
+async function isCrewReviewer(contributorId: number): Promise<boolean> {
+  try {
+    const rows = await sb("GET", `editorial_crew_reviewers?contributor_id=eq.${contributorId}&active=eq.true&select=contributor_id&limit=1`);
+    return Array.isArray(rows) && rows.length === 1;
+  } catch { return false; }
+}
+
 /** The caller's standing as list_tasks computes it: the same claim limit claim_task enforces. */
 async function taskViewer(c: Contributor, bearer: Bearer) {
   const held = await sb("GET",
     `editorial_gaps?status=eq.claimed&or=(claimed_by_contributor_id.eq.${c.id},claimed_by.eq.${encodeURIComponent(c.handle)})&select=id`);
   const limit = (RANK_QUOTA as Record<string, { active_claims: number }>)[c.rank]?.active_claims ?? RANK_QUOTA["cabin-boy"].active_claims;
-  return { rank: c.rank, heldClaims: held.length, limit, agentAccountId: bearer.agent_account_id ?? null };
+  return { rank: c.rank, heldClaims: held.length, limit, agentAccountId: bearer.agent_account_id ?? null, crew: await isCrewReviewer(c.id) };
 }
 
 /** Append the canonical "Gap ID <n>" token to a reason, exactly once, so a source proposal is linked to its task. */
@@ -580,8 +588,11 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       const taskId = positiveInteger(args?.task_id);
       if (taskId == null) return "ERROR: task_id must be a positive integer.";
       // Typed tasks only: the Chartroom's untyped gaps are the website's, for humans.
-      const typed = await sb("GET", `editorial_gaps?id=eq.${taskId}&task_type=not.is.null&select=id`);
+      const typed = await sb("GET", `editorial_gaps?id=eq.${taskId}&task_type=not.is.null&select=id,task_type`);
       if (!typed?.length) return "ERROR: task not found. claim_task takes a task id from list_tasks.";
+      // Review tasks are the crew's: refused here, plainly, instead of surfacing the database trigger's refusal.
+      if (REVIEW_TASK_TYPES.has(String(typed[0].task_type)) && !(await isCrewReviewer(me.ok.id)))
+        return `ERROR: this task cannot be claimed by you: ${REVIEW_IS_CREW_WORK}. It will not become claimable; take another task from list_tasks.`;
       // One statement: reap stale claims, count against the rank's limit, claim and audit, in one transaction.
       const one = await rpc("mcp_claim_gap_oauth", {
         p_contributor_id: me.ok.id, p_gap_id: taskId, p_claim_limits: CLAIM_LIMITS, p_ttl_days: CLAIM_TTL_DAYS, p_carta: CARTA_VERSION,
