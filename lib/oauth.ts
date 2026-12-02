@@ -34,6 +34,21 @@ export const REUSE_GRACE_MS = 10_000;
 /** The one resource tokens from this server may be spent at. */
 export const MCP_RESOURCE = "https://www.terraveler.com/api/mcp";
 
+/**
+ * The contributor door to the same server. It differs from MCP_RESOURCE in one way: it demands a
+ * token on the very first request instead of at the first write, so a client decides to sign in
+ * when it connects (most decide only then). A client derives the resource from the URL it was
+ * given, so it may ask for this one by name; it is an alias, and every token is still bound to
+ * MCP_RESOURCE, so a token is valid at both doors and nothing else.
+ */
+export const MCP_CREW_RESOURCE = `${MCP_RESOURCE}/crew`;
+
+/** The canonical resource a request named, or null when it named one this server does not serve. */
+export function canonicalResource(raw: unknown): string | null {
+  const r = String(raw ?? "").replace(/\/+$/, "");
+  return r === MCP_RESOURCE || r === MCP_CREW_RESOURCE ? MCP_RESOURCE : null;
+}
+
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 export const secret = () => randomBytes(32).toString("base64url");
 

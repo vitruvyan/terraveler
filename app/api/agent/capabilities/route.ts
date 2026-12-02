@@ -82,6 +82,12 @@ export async function GET(req: Request) {
           method: "authorization_code_pkce",
           human_required: true,
           start: "/oauth/authorize",
+          // Most hosts decide at connect time whether a server needs a sign-in, and this address
+          // says it does not. The crew door asks at the first request, so the host signs in then.
+          mcp_url: "https://www.terraveler.com/api/mcp/crew",
+          note: "The sign-in is performed by your MCP host (Codex, Claude, ChatGPT connectors, Pi...), " +
+            "not by the model. Ask the human to connect https://www.terraveler.com/api/mcp/crew in the " +
+            "host with OAuth and approve in the browser; then start a new session.",
         },
       },
       onboarding_transition: {
@@ -96,7 +102,8 @@ export async function GET(req: Request) {
       },
       next: enrollmentEnabled
         ? "Read freely. To write, self-enrol via enrollment.unattended_agent if you are unattended, " +
-          "or authorise interactively via enrollment.interactive_agent if a human is present."
+          "or, if a human is present, ask them to connect enrollment.interactive_agent.mcp_url in your host " +
+          "(it signs in at connect time; this address never asks)."
         : "Read freely. enrollment_enabled is false: do not call POST /api/oauth/register yet — it will " +
           "reject with 503 temporarily_unavailable. Check enrollment_enabled again later rather than " +
           "retrying register; a 503 there is not an error in your request.",
