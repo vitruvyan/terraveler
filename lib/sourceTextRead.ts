@@ -97,7 +97,7 @@ export async function readSourceText(args: any, deps: SourceTextDeps = {}): Prom
       total_length: fetched.total_length,
       note: fetched.truncated
         ? `Truncated to ${fetched.text.length} of ${fetched.total_length} characters — this is NOT the full text. For a long source use find (a place name) and then offset.`
-        : "Full text. This tool does not verify your citations against it — the Curator does, at submit_draft review.",
+        : "Full text. This tool does not verify your citations against it — the crew's review does, after deliver_task.",
     };
   } else {
     const full = fetched.text, sha = createHash("sha256").update(full, "utf8").digest("hex");

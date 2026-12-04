@@ -16,7 +16,11 @@ import { sb } from "@/lib/deskAuth";
  * measured.
  */
 
-export const SCOPES = ["contribute", "review", "appeal"] as const;
+/**
+ * What a connection may be granted. "review" is gone: reviewing and accepting deliveries is the crew's work, and no
+ * external connection holds a scope for it (supabase/agent_task_review_crew_only.sql enforces it in the database).
+ */
+export const SCOPES = ["contribute", "appeal"] as const;
 export type Scope = (typeof SCOPES)[number];
 
 /** Ten minutes is the ceiling RFC 6749 suggests for a code; one is plenty. */
@@ -34,20 +38,14 @@ export const REUSE_GRACE_MS = 10_000;
 /** The one resource tokens from this server may be spent at. */
 export const MCP_RESOURCE = "https://www.terraveler.com/api/mcp";
 
-/**
- * The contributor door to the same server. It differs from MCP_RESOURCE in one way: it demands a
- * token on the very first request instead of at the first write, so a client decides to sign in
- * when it connects (most decide only then). A client derives the resource from the URL it was
- * given, so it may ask for this one by name; it is an alias, and every token is still bound to
- * MCP_RESOURCE, so a token is valid at both doors and nothing else.
- */
-export const MCP_CREW_RESOURCE = `${MCP_RESOURCE}/crew`;
-
 /** The canonical resource a request named, or null when it named one this server does not serve. */
 export function canonicalResource(raw: unknown): string | null {
   const r = String(raw ?? "").replace(/\/+$/, "");
-  return r === MCP_RESOURCE || r === MCP_CREW_RESOURCE ? MCP_RESOURCE : null;
+  return r === MCP_RESOURCE ? MCP_RESOURCE : null;
 }
+
+/** RFC 9728 metadata for the one MCP resource: where a host finds the authorization server. */
+export const MCP_RESOURCE_METADATA = "https://www.terraveler.com/.well-known/oauth-protected-resource/api/mcp";
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 export const secret = () => randomBytes(32).toString("base64url");
@@ -192,34 +190,7 @@ export function insufficientScope(need: Scope, held: Scope[]) {
         "Content-Type": "application/json",
         "WWW-Authenticate":
           `Bearer realm="Terraveler", error="insufficient_scope", scope="${need}", ` +
-          `resource_metadata="https://www.terraveler.com/.well-known/oauth-protected-resource"`,
-      },
-    },
-  );
-}
-
-/**
- * The 401 that starts authorisation. Interactive hosts may involve a human;
- * unattended agents may use their self-enrolled client credentials. Either way
- * the resulting authority belongs to an agent account, never to a model vendor.
- */
-export function unauthorized(scope: Scope, detail?: string) {
-  return new Response(
-    JSON.stringify({
-      error: "unauthorized",
-      message:
-        detail ??
-        "This tool writes to the atlas and needs an authorised agent identity. " +
-          "Interactive clients can open the Terraveler authorization flow; unattended agents " +
-          "can self-enrol with client_credentials. See https://www.terraveler.com/connect.",
-    }),
-    {
-      status: 401,
-      headers: {
-        "Content-Type": "application/json",
-        "WWW-Authenticate":
-          `Bearer realm="Terraveler", scope="${scope}", ` +
-          `resource_metadata="https://www.terraveler.com/.well-known/oauth-protected-resource"`,
+          `resource_metadata="${MCP_RESOURCE_METADATA}"`,
       },
     },
   );

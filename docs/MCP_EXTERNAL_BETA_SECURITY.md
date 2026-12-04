@@ -117,7 +117,7 @@ separately so an operator can change either without touching the other.
 | | governs | env var |
 | --- | --- | --- |
 | Enrollment | new OAuth client registration (interactive DCR or `client_credentials`), and lazily completing an agent identity for an orphaned client at the token endpoint | `MCP_EXTERNAL_ENROLLMENT_ENABLED` |
-| Content mutations | `claim_gap`, `propose_idea`, `submit_draft`, `submit_review`, `appeal`, `suggest_content`, `suggest_feature`, and (jointly with `MCP_LEGACY_MUTATIONS_ENABLED`) the legacy MCP 2025 write lane | `MCP_EXTERNAL_CONTENT_MUTATIONS_ENABLED` |
+| Content mutations | `claim_task`, `decline_task`, `deliver_task`, `propose_idea`, `suggest_source`, `suggest_feature` and `appeal`, all on the one MCP server (the API-key lane and `MCP_LEGACY_MUTATIONS_ENABLED` no longer exist) | `MCP_EXTERNAL_CONTENT_MUTATIONS_ENABLED` |
 
 Both require a dedicated `MCP_SECURITY_PEPPER` (≥32 chars) and default to
 disabled if their variable is absent, malformed, or the pepper is missing.

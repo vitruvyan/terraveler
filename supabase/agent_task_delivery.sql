@@ -22,7 +22,10 @@
 --                          expires the claim (reopens the task, audited, no rank penalty)
 --   check passes, span  -> in_review (held). Evidence flagged injection_flag=true is routed
 --                          to a human instead: queue_state 'delivered' (held), never in_review.
---   check passes, (b)   -> awaiting_source_approval (held) + a mechanical-check decision row
+--   check passes, a source proposal as evidence -> REFUSED (raises before anything is recorded). A proposal
+--                          was once a find_source delivery that parked the task until a human approved it, with
+--                          no span and no review; item receipts made that obsolete (PR #187). The column
+--                          source_proposal_id and the state value stay so old rows read; nothing writes them.
 begin;
 
 -- Preflight. PL/pgSQL bodies are not checked at create time: fail the whole transaction now
@@ -119,7 +122,6 @@ declare
   a record; g record; d public.editorial_task_deliveries; prior public.editorial_task_deliveries;
   cap int := public.editorial_task_failure_cap();
   lim int; used int; failures int; flagged boolean; new_state text; new_status text; nxt text; agent bigint;
-  is_proposal boolean;
 begin
   if p_request_id is null or p_request_id !~ '^[A-Za-z0-9_-]{16,100}$' then
     return jsonb_build_object('error', 'request_id must be 16 to 100 characters of letters, digits, _ or -.');
@@ -127,6 +129,14 @@ begin
   if p_evidence is null or jsonb_typeof(p_evidence) <> 'object'
      or p_check_result is null or p_check_passed is null or coalesce(p_check_version, '') = '' then
     return jsonb_build_object('error', 'invalid delivery record.');
+  end if;
+
+  -- A source proposal is not evidence. Refused before anything is written, so it cannot burn one of the
+  -- claim's failed deliveries or move the task.
+  if p_source_proposal_id is not null
+     or exists (select 1 from jsonb_array_elements(case when jsonb_typeof(p_evidence -> 'items') = 'array' then p_evidence -> 'items' else '[]'::jsonb end) e
+                 where e ->> 'kind' = 'proposal') then
+    raise exception 'a source proposal is not a delivery: deliver a span from a fetch_source_text receipt';
   end if;
 
   select * into a from mcp_contributor(p_contributor_id);
@@ -208,21 +218,15 @@ begin
   if jsonb_typeof(p_evidence -> 'items') is distinct from 'array' or jsonb_array_length(p_evidence -> 'items') = 0 then
     raise exception 'a passed delivery needs evidence items';
   end if;
-  is_proposal := exists (select 1 from jsonb_array_elements(p_evidence -> 'items') e where e ->> 'kind' = 'proposal');
   flagged := exists (select 1 from jsonb_array_elements(p_evidence -> 'items') e where (e ->> 'injection_flag') = 'true');
 
-  if is_proposal then
-    new_state := 'awaiting_source_approval'; new_status := 'held';
-    nxt := 'A human approves the proposed source; the follow-up extract_passage task is then opened.';
-    insert into public.editorial_task_decisions(delivery_id, decision, actor, reason)
-      values (d.id, 'awaiting_source_approval', 'mechanical-check', 'Source proposal passed the mechanical check; waiting for a human to approve the source.');
-  elsif flagged then
+  if flagged then
     -- Source text that matches an injection pattern is never auto-routed to review: a human looks first.
     new_state := 'delivered'; new_status := 'held';
     nxt := 'The span matched an injection pattern. A human reviews this delivery first.';
   else
     new_state := 'in_review'; new_status := 'held';
-    nxt := 'Awaiting independent review. Nothing is accepted until a reviewer supports the span.';
+    nxt := 'Awaiting review by the crew. Nothing is accepted until a reviewer supports the span.';
   end if;
 
   update editorial_gaps set status = new_status, queue_state = new_state, claim_expires_at = null where id = g.id;

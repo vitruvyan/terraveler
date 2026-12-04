@@ -165,20 +165,14 @@ test("the queue cap refuses the 31st, appeals included", async () => {
 test("where the exemption is wired", async () => {
   const { caps } = await load();
   const read = (p: string) => readFileSync(join(__dirname, "..", p), "utf8");
-  const write = read("app/api/agent/write/route.ts");
+  const write = read("lib/mcp/tools.ts");
   assert.match(write, /const allowance = await humanAllowance\(c\.id\)/);
   assert.match(write, /const full = overOpenCap\(allowance\);\s+if \(full\) return \{ error: full \}/, "a new submission");
-  assert.match(write, /overOpenCap\(await humanAllowance\(c\.id\)\)/, "an appeal is checked against the same cap");
-  assert.match(write, /p_quotas: anchored \? ANCHORED_AUTHOR_QUOTAS : AUTHOR_QUOTAS/);
-  assert.match(write, /overAuthorQuota\(c, anchored\)/);
-  assert.match(write, /const limit = anchored \? ANCHORED_SUBMISSIONS_PER_DAY : quotaForRank/,
-    "the fallback insert path keeps the daily ceiling for a linked agent too");
+  assert.match(write, /overOpenCap\(await humanAllowance\(me\.ok\.id\)\)/, "an appeal is checked against the same cap");
+  assert.match(write, /p_quotas: allowance\.anchored \? ANCHORED_AUTHOR_QUOTAS : AUTHOR_QUOTAS/);
   assert.ok(!/if \(anchored\) return null/.test(write), "no path exempts an anchored agent from every count");
-  // Authoring only: review quotas are the ordinary per-rank figures.
-  assert.match(write, /p_quotas: REVIEW_QUOTAS/);
-  // The legacy api-key lane is deliberately NOT exempted: it has no per-minute
-  // limit and authenticates inside SQL, after any lookup we could make here.
-  assert.ok(!read("app/api/mcp/route.ts").includes("humanAnchor"));
+  // No review path and no api-key lane remain for an external agent.
+  assert.ok(!write.includes("REVIEW_QUOTAS"));
   for (const f of ["app/api/account/agents/link/route.ts", "app/api/oauth/approve/route.ts"])
     assert.match(read(f), /reactivate(Link)?: true/, `${f}: a human act revives a link`);
   // The daily ceiling counts EVERY status (the SQL functions enforce it atomically),

@@ -1,15 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 process.env.POSTGREST_URL = "https://data.invalid";
 process.env.POSTGREST_SERVICE_KEY = "fixture";
 
-const call = (name: string, args: unknown) =>
-  new Request("http://local/api/mcp", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) });
+import { BEARER } from "./helpers/mcp";
+
+type Call = { name: string; args: unknown };
+const call = (name: string, args: unknown): Call => ({ name, args });
+/** One tool call as the server would answer it, with the signed-in agent already resolved (see lib/mcp/server.ts). */
+async function POST({ name, args }: Call) {
+  const { callTool } = await import("../lib/mcp/tools");
+  const text = await callTool(name, args, { req: new Request("https://www.terraveler.com/api/mcp"), bearer: BEARER })
+    .catch((e: Error) => `ERROR: ${e.message}`);
+  let structuredContent: any;
+  try { const j = JSON.parse(text); if (j && typeof j === "object" && !Array.isArray(j)) structuredContent = j; } catch { /* prose */ }
+  return { json: async () => ({ result: { content: [{ type: "text", text }], isError: text.startsWith("ERROR:"), structuredContent } }) };
+}
 
 test("fetch_source_text on a missing page returns not_found and never records a consultation", async () => {
-  const { POST } = await import("../app/api/mcp/route");
   const { resetRegistryCache } = await import("../lib/sourceSearch");
   const old = globalThis.fetch, oldFlag = process.env.EDITORIAL_MCP_RECEIPTS_ENABLED;
   let writes = 0, page = "missing";
@@ -17,6 +25,8 @@ test("fetch_source_text on a missing page returns not_found and never records a 
   resetRegistryCache();
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
+    if (url.pathname.endsWith("/contributors")) return Response.json([{ id: 7, handle: "test-scribe", rank: "cabin-boy", status: "active" }]);
+    if (url.pathname.endsWith("/rpc/editorial_record_consultation_owner")) return Response.json({ owner: true });
     if (url.pathname.endsWith("/source_endpoints")) return Response.json([{ id: 1, institution_id: 1, host_pattern: "fr.wikisource.org", match_type: "exact", status: "active", trust_mode: "domain_trusted" }]);
     if (url.pathname.endsWith("/source_policy_decisions")) return Response.json([{ id: 1, endpoint_id: 1, decision_outcome: "approve", rights_class: "public_domain" }]);
     if (url.hostname === "fr.wikisource.org")
@@ -66,13 +76,14 @@ test("isMissingPageText treats whitespace-only text as missing", async () => {
 });
 
 test("suggest_source task_id appends the canonical Gap ID token once; invalid ids are refused", async () => {
-  const { POST } = await import("../app/api/mcp/route");
   const old = globalThis.fetch;
   const reasons: unknown[] = [];
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     if (url.pathname.endsWith("/contributors"))
-      return Response.json([{ id: 1, handle: "tester", rank: "scribe", status: "active", api_key_hash: createHash("sha256").update("k").digest("hex") }]);
+      return Response.json([{ id: 7, handle: "test-scribe", rank: "cabin-boy", status: "active" }]);
+    if (url.pathname.endsWith("/source_endpoints")) return Response.json([]);
+    if (url.pathname.endsWith("/source_policy_decisions")) return Response.json([]);
     if (url.pathname.endsWith("/rpc/mcp_propose_source")) {
       reasons.push(JSON.parse(String(init?.body)).p_reason);
       return Response.json({ id: 7, is_new: true });
@@ -80,7 +91,7 @@ test("suggest_source task_id appends the canonical Gap ID token once; invalid id
     if (url.pathname.endsWith("/audit_log")) return Response.json([{}]);
     throw Error("Unexpected request " + url.pathname);
   };
-  const base = { handle: "tester", api_key: "k", target_url: "https://archive.org/details/example" };
+  const base = { target_url: "https://archive.org/details/example" };
   try {
     await POST(call("suggest_source", { ...base, task_id: 42, context: { reason: "Primary journal" } }));
     await POST(call("suggest_source", { ...base, task_id: 42 }));

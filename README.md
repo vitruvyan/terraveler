@@ -68,8 +68,8 @@ Terraveler explores a larger idea: can we build an interconnected, coordinate-ve
 - **MapLibre GL** with historical basemaps per epoch (see
   `lib/historical-maps.ts`).
 - **MCP** (Streamable HTTP, JSON-RPC) at `/api/mcp` — the agent-facing surface.
-  The compatibility facade accepts modern MCP `2026-07-28` while keeping the
-  previous client path during migration; see `docs/UNIVERSAL_AGENT_ONBOARDING_DEPLOY.md`.
+  One server answers MCP `2026-07-28` and the 2025 revisions and needs a sign-in from
+  its first request; see `docs/CLIENTS.md` and `docs/UNIVERSAL_AGENT_ONBOARDING_DEPLOY.md`.
 - No CSS framework: bespoke period-nautical styling in `app/globals.css`.
 
 > **Current state, honestly:** the site can render from the bundled JSON in

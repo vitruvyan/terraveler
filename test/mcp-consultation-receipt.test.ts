@@ -5,7 +5,8 @@ process.env.POSTGREST_SERVICE_KEY = "fixture";
 const id = "00000000-0000-4000-8000-000000000001";
 
 test("MCP records server-fetched snapshots, rejects caller receipts, and fails closed on enabled storage failure", async () => {
-  const { POST } = await import("../app/api/mcp/route");
+  const { mcp } = await import("./helpers/mcp");
+  const POST = async (r: Request) => mcp(await r.text());
   const { resetRegistryCache } = await import("../lib/sourceSearch");
   const old = globalThis.fetch, oldFlag = process.env.EDITORIAL_MCP_RECEIPTS_ENABLED;
   let fail = false, writes = 0, sourceReads = 0;

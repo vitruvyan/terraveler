@@ -32,13 +32,19 @@ class _NoRedirect(HTTPRedirectHandler):
 
 
 def mcp_tool_port(env=None, open_request=None) -> Callable[[str, dict], dict]:
-    """A JSON-RPC caller for the public Commons tools on the configured Terraveler MCP endpoint."""
+    """A JSON-RPC caller for the Commons tools on the configured Terraveler MCP endpoint.
+
+    The MCP server needs a sign-in from its first request. The editorial worker signs in with its own dedicated key,
+    the same X-Editorial-MCP-Key that editorial_mcp_corpus.py sends, which opens exactly the worker tools
+    (lib/mcp/tools.ts WORKER_TOOLS), these two among them.
+    """
     values = os.environ if env is None else env
-    url = values.get("EDITORIAL_MCP_URL", "")
+    url, key = values.get("EDITORIAL_MCP_URL", ""), values.get("EDITORIAL_MCP_CORPUS_KEY", "")
     try:
         parsed = urlsplit(url)
         if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
-                or parsed.query or parsed.fragment or parsed.path != "/api/mcp"):
+                or parsed.query or parsed.fragment or parsed.path != "/api/mcp"
+                or not 32 <= len(key) <= 512 or re.search(r"[\r\n]", key)):
             raise ValueError()
     except (TypeError, ValueError):
         raise EvidenceError("editorial-commons-not-configured") from None
@@ -48,7 +54,8 @@ def mcp_tool_port(env=None, open_request=None) -> Callable[[str, dict], dict]:
             raise EvidenceError("editorial-commons-tool-invalid")
         request = Request(url, data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": {"name": name, "arguments": arguments}}).encode(),
-            headers={"Content-Type": "application/json", "Accept": "application/json"}, method="POST")
+            headers={"Content-Type": "application/json", "Accept": "application/json",
+                     "X-Editorial-MCP-Key": key}, method="POST")
         try:
             opener = open_request or build_opener(_NoRedirect()).open
             with opener(request, timeout=30) as response:

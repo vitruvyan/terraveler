@@ -29,7 +29,7 @@ export function GET() {
       registration_endpoint: `${SITE}/api/oauth/register`,
       client_id_metadata_document_supported: true,
       revocation_endpoint: `${SITE}/api/oauth/revoke`,
-      scopes_supported: ["contribute", "review", "appeal"],
+      scopes_supported: ["contribute", "appeal"],
       response_types_supported: ["code"],
       grant_types_supported: ["authorization_code", "refresh_token", "client_credentials"],
       code_challenge_methods_supported: ["S256"],

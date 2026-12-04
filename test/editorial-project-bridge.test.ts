@@ -27,7 +27,7 @@ test("public project exposes an explicit whitelist and no execution/publication 
  const read=async(_method:string,path:string)=>fixture(path);
  const project=await getPublicProject(24,read);assert.ok(project);
  assert.equal(project.topic_id,1);assert.equal(project.gap_id,24);assert.equal(project.publication,"not-established-by-work-state");
- assert.match(project.next_step,/only if eligible/);assert.equal(project.public_api,"https://www.terraveler.com/api/projects/24");
+ assert.match(project.next_step,/claim_task if eligible/);assert.doesNotMatch(project.next_step,/list_gaps|claim_gap/);assert.equal(project.public_api,"https://www.terraveler.com/api/projects/24");
  assert.doesNotMatch(JSON.stringify(project),/PRIVATE|SECRET|objective|lease_token|allowed_actions|plan/);
  assert.deepEqual(await getSubmissionProject(111,read),project);
  assert.equal(await getPublicProject(24,async(_m,p)=>fixture(p,true)),null,"revoked origin is not public");

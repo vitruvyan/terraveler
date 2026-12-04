@@ -78,6 +78,7 @@ test('find_source tasks: typed rows from validated places, deduplicated, audited
   const g = (await db.query("select task_type,queue_state,status,origin,contract,context_voyage from editorial_gaps order by id")).rows;
   assert.equal(g.length, 2); assert.equal(g[0].task_type, 'find_source'); assert.equal(g[0].queue_state, 'open'); assert.equal(g[0].origin, 'triage');
   assert.equal(g[0].contract.place_historical, 'Port Desire'); assert.equal(g[0].context_voyage, 'a-voyage');
+  assert.match(g[0].contract.search_guidance, /find="Port Desire"/); assert.doesNotMatch(g[0].contract.search_guidance, /Caftries/);
   assert.equal((await db.query("select count(*)::int n from audit_log where action='task-created'")).rows[0].n, 2);
   await assert.rejects(mk(["x'; drop table editorial_gaps;--"]), /invalid place name/);
   await assert.rejects(mk([]), /invalid proposal find_source task request/);

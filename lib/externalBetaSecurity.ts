@@ -1,4 +1,4 @@
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { rpc, sb } from "@/lib/deskAuth";
 import { sha256 } from "@/lib/oauth";
 
@@ -68,37 +68,7 @@ function edgeAddress(req: Request): string {
     .split(",")[0].trim().toLowerCase() || "unknown";
 }
 
-/**
- * A route that relays a request to its own origin (/api/mcp/crew -> /api/mcp) reaches it from the
- * function's outbound address, and the platform overwrites the forwarding headers on that hop: every
- * relayed caller would share one source hash and one per-address limit. The relay states the
- * caller's address in a header and signs it with the pepper; only a valid signature is believed,
- * so a client cannot claim an address by sending the header itself.
- */
-export const RELAYED_ADDRESS_HEADER = "x-terraveler-relayed-for";
-export const RELAYED_ADDRESS_SIG_HEADER = "x-terraveler-relayed-sig";
-
-function relaySignature(ip: string): string | null {
-  const key = pepper();
-  return key ? createHmac("sha256", key).update(`relayed-for:${ip}`).digest("hex") : null;
-}
-
-/** Headers a same-origin relay adds so the next hop attributes the request to the real caller. */
-export function relayedAddressHeaders(req: Request): Record<string, string> {
-  const ip = sourceAddress(req);
-  const sig = relaySignature(ip);
-  return sig ? { [RELAYED_ADDRESS_HEADER]: ip, [RELAYED_ADDRESS_SIG_HEADER]: sig } : {};
-}
-
 function sourceAddress(req: Request): string {
-  const relayed = req.headers.get(RELAYED_ADDRESS_HEADER);
-  const given = req.headers.get(RELAYED_ADDRESS_SIG_HEADER);
-  if (relayed && given) {
-    const expected = relaySignature(relayed);
-    const a = Buffer.from(given, "utf8");
-    const b = Buffer.from(expected ?? "", "utf8");
-    if (expected && a.length === b.length && timingSafeEqual(a, b)) return relayed;
-  }
   return edgeAddress(req);
 }
 
@@ -152,8 +122,8 @@ export function requestSource(req: Request): RequestSource {
  * already vetted it.
  *
  * `contentMutationsEnabled` governs ordinary editorial writes by an already
- * -authenticated agent: claim_gap, propose_idea, submit_draft, submit_review,
- * appeal, suggest_content, suggest_feature, and the legacy MCP write lane.
+ * -authenticated agent: claim_task, deliver_task, decline_task, propose_idea, suggest_source,
+ * suggest_feature and appeal.
  *
  * Deliberately not one env var behind two names: an operator must be able to
  * reopen enrollment without reopening editorial writes, and vice versa.

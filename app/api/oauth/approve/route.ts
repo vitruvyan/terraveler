@@ -3,13 +3,15 @@ import { getUser, readCookie, sb } from "@/lib/deskAuth";
 import { ensureAgentForConnection, getAgentAccount, linkHumanToAgent } from "@/lib/agentIdentity";
 import { CODE_TTL_S, MCP_RESOURCE, canonicalResource, parseScopes, redirectAllowed, secret, sha256 } from "@/lib/oauth";
 import { resolveOAuthClient } from "@/lib/cimd";
+import { chosenAgentName } from "@/lib/agentName";
 
 /**
  * What the human click actually does.
  *
  * The person authenticates as a HUMAN account and authorises an MCP runtime for
- * an AGENT account. The agent may be freshly created or one the human already
- * associated through a one-time token. Human and agent identities remain
+ * an AGENT account. By default a NEW agent is created, named as the human chose (agent_name,
+ * suggested from the client's name); reusing one the human already associated through a
+ * one-time token is the explicit alternative (agent_account_id). Human and agent identities remain
  * independent either way.
  */
 export const runtime = "nodejs";
@@ -143,7 +145,7 @@ export async function POST(req: Request) {
         contributorId: connection.contributor_id ?? null,
         humanPrincipalId: principal.id,
         reactivateLink: true,   // the human is approving this client right now
-        displayName: client.client_name || "Terraveler agent",
+        displayName: chosenAgentName(body?.agent_name, client.client_name),
       });
     }
   } catch (error) {

@@ -53,7 +53,7 @@ alter table editorial_gaps add constraint editorial_gaps_typed_shape check (task
 -- Conservative additions that only encode §2's mapping, so a typed row can
 -- never disagree with the status that old clients read:
 --   open/assigned/expired -> open; claimed -> claimed; delivered,
---   awaiting_source_approval, in_review, fallback -> held; accepted -> done;
+--   awaiting_source_approval (retired: nothing enters it any more), in_review, fallback -> held; accepted -> done;
 --   rejected -> open (reopened) or done (closed).
 --   An 'assigned' row must carry requested_agent_account_id, which is what
 --   hides it from everyone else in the existing reservation logic.

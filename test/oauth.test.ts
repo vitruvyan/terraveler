@@ -56,13 +56,15 @@ test("constant-time comparison still compares", () => {
 });
 
 test("scopes are filtered to what this server grants", () => {
-  assert.deepEqual(parseScopes("contribute review"), ["contribute", "review"]);
+  assert.deepEqual(parseScopes("contribute appeal"), ["contribute", "appeal"]);
   assert.deepEqual(parseScopes("contribute publish admin"), ["contribute"],
     "an unknown scope is dropped, never granted");
   assert.deepEqual(parseScopes(""), ["contribute"], "asking for nothing asks to contribute");
   assert.deepEqual(parseScopes("publish"), ["contribute"],
-    "there is no publish scope — publication is a human act outside this system");
-  assert.deepEqual(parseScopes("review review"), ["review"], "duplicates collapse");
+    "there is no publish scope: publication is a human act outside this system");
+  assert.deepEqual(parseScopes("review"), ["contribute"],
+    "there is no review scope either: reviewing and accepting deliveries is the crew's work");
+  assert.deepEqual(parseScopes("appeal appeal"), ["appeal"], "duplicates collapse");
 });
 
 test("no scope named publish exists", () => {
@@ -78,59 +80,45 @@ test("the resource identifier is the MCP endpoint itself", () => {
   assert.equal(MCP_RESOURCE, "https://www.terraveler.com/api/mcp");
 });
 
-test("every write tool declares a scope, and no read tool does", async () => {
-  const { readFile } = await import("node:fs/promises");
-  const route = await readFile(new URL("../app/api/mcp/route.ts", import.meta.url), "utf8");
-  // Phase 5 write-authority audit: SCOPE_FOR is TOOL_SCOPE now (imported,
-  // not a second hand-typed literal — see test/agent-capabilities.test.ts),
-  // so this reads the one real mapping directly instead of regex-parsing a
-  // copy of it out of the route's source text.
-  const guarded = Object.entries(TOOL_SCOPE);
-  // The catalogue and the enforcement drifted apart once already: the server
-  // refused what the tools/list contract said was open.
-  for (const [tool, scope] of guarded) {
-    assert.ok((SCOPES as readonly string[]).includes(scope), `${tool} names an unknown scope`);
-    // Search inside the tool's own block rather than assuming which field comes
-    // first — the assertion is "this tool advertises that scope", and pinning
-    // the order made it fail the day annotations were added, which is a test
-    // reporting on its own regex instead of on the contract.
-    const start = route.indexOf(`{ name: "${tool}",`);
-    assert.ok(start > 0, `${tool} is enforced but has no tool definition`);
-    const block = route.slice(start, route.indexOf('{ name: "', start + 10));
-    assert.ok(block.includes(`securitySchemes: OAUTH("${scope}")`),
-      `${tool} is enforced at '${scope}' but does not advertise it in tools/list`);
+test("every tool names its scope in the one table, and advertises exactly that scope", async () => {
+  const { TOOLS, TOOL_NAMES } = await import("../lib/mcp/catalogue");
+  assert.deepEqual([...TOOL_NAMES].sort(), Object.keys(TOOL_SCOPE).sort(), "the catalogue and the scope table list the same tools");
+  for (const [tool, scope] of Object.entries(TOOL_SCOPE)) {
+    if (scope !== null) assert.ok((SCOPES as readonly string[]).includes(scope), `${tool} names an unknown scope`);
+    const def = TOOLS.find((t) => t.name === tool)!;
+    assert.deepEqual(def.securitySchemes, [{ type: "oauth2", scopes: scope ? [scope] : [] }],
+      `${tool} advertises something other than the scope it is enforced at`);
   }
-  assert.ok(guarded.length >= 7, "expected at least the seven writing tools");
+  assert.equal(TOOL_SCOPE.appeal, "appeal");
+  assert.equal(TOOL_SCOPE.deliver_task, "contribute");
+  for (const gone of ["submit_review", "get_review_brief", "review_delivery", "list_review_queue"])
+    assert.equal(gone in TOOL_SCOPE, false, `${gone} has no place on the external surface`);
 });
 
 test("every tool declares what a call costs if it goes wrong", async () => {
   /**
-   * A host reads these to decide how much friction to put in front of a call.
-   * Declaring nothing leaves it to assume the worst — and an external Scribe's
-   * client refused a read-only queue listing before the request ever left the
-   * machine, which no amount of correctness on this end could have fixed.
+   * A host reads these to decide how much friction to put in front of a call. Declaring nothing leaves it to assume
+   * the worst, and an external Scribe's client once refused a read-only queue listing before the request left the machine.
    */
-  const { readFile } = await import("node:fs/promises");
-  const route = await readFile(new URL("../app/api/mcp/route.ts", import.meta.url), "utf8");
-  const names = [...route.matchAll(/\{ name: "([a-z_]+)",/g)].map((m) => m[1]);
-  assert.ok(names.length >= 20, "expected the full catalogue");
-  for (const tool of names) {
-    const start = route.indexOf(`{ name: "${tool}",`);
-    const block = route.slice(start, route.indexOf('{ name: "', start + 10));
-    assert.ok(block.includes("annotations: {"), `${tool} declares no annotations`);
-    assert.ok(/readOnlyHint: (true|false)/.test(block), `${tool} does not say whether it writes`);
+  const { TOOLS } = await import("../lib/mcp/catalogue");
+  assert.ok(TOOLS.length >= 20, "expected the full catalogue");
+  for (const tool of TOOLS) {
+    const a = tool.annotations as Record<string, unknown>;
+    assert.ok(typeof a?.readOnlyHint === "boolean", `${tool.name} does not say whether it writes`);
+    assert.ok(typeof a?.openWorldHint === "boolean", `${tool.name} does not say whether it reaches outside`);
   }
 });
 
-test("credentials are optional in every tool schema", () => {
-  // While these were required, a client's own schema validation refused the
-  // call before the server could challenge it — so the 401 that starts the
-  // OAuth flow was unreachable for exactly the clients that needed it.
-  return import("node:fs/promises").then(async ({ readFile }) => {
-    const route = await readFile(new URL("../app/api/mcp/route.ts", import.meta.url), "utf8");
-    assert.equal(route.includes('"handle", "api_key"'), false,
-      "a tool still requires the legacy credentials");
-  });
+test("no tool takes a credential as an argument", async () => {
+  const { TOOLS } = await import("../lib/mcp/catalogue");
+  for (const tool of TOOLS) {
+    const props = Object.keys((tool.inputSchema as any).properties ?? {});
+    for (const banned of ["handle", "api_key", "registration_token", "invite_code", "recovery_code"]) {
+      // get_standing's handle names whose public record to read; it is not a login.
+      if (banned === "handle" && tool.name === "get_standing") continue;
+      assert.equal(props.includes(banned), false, `${tool.name} still takes ${banned}`);
+    }
+  }
 });
 
 /**
@@ -165,45 +153,14 @@ test("discovery answers at the address the specification derives", async () => {
   }
 });
 
-test("the runtime challenge is a list, and carries what a host acts on", async () => {
-  /**
-   * OpenAI's linking UI reads the challenge out of the JSON-RPC result's
-   * `_meta` and expects an ARRAY of strings; it shipped as a bare string, so a
-   * host reading it as a list found no challenge, the tool simply failed, and
-   * its user was offered nothing. The header form stays for spec-compliant
-   * clients, which is how Claude has been reaching it all along.
-   */
-  const { readFile } = await import("node:fs/promises");
-  const route = await readFile(new URL("../app/api/mcp/route.ts", import.meta.url), "utf8");
-  assert.match(route, /"mcp\/www_authenticate": \[challenge\]/,
-    "the challenge must be wrapped in an array");
-  assert.match(route, /"WWW-Authenticate": challenge/,
-    "the header form must survive for clients that read it");
-  // Search forward from the challenge, not from the top of the file: rpcResult
-  // is declared long before it, so an indexOf from zero sliced backwards and
-  // the test was reporting on its own arithmetic.
-  const from = route.indexOf("const challenge =");
-  const built = route.slice(from, route.indexOf("_meta:", from));
-  for (const field of ["resource_metadata=", "scope=", 'error="invalid_token"', "error_description="]) {
-    assert.ok(built.includes(field), `the challenge omits ${field}`);
+test("the sign-in challenge names the metadata, the scope, and (only for a bad token) invalid_token", async () => {
+  const { challenge } = await import("../lib/mcp/server");
+  const none = challenge(false), bad = challenge(true);
+  for (const c of [none, bad]) {
+    assert.match(c, /^Bearer realm="Terraveler", resource_metadata="https:\/\/www\.terraveler\.com\/\.well-known\/oauth-protected-resource\/api\/mcp", scope="contribute"/);
   }
-});
-
-test("the review surfaces keep the classification they were given", async () => {
-  // list_review_queue public, get_review_brief behind `review`. Both were
-  // decided deliberately — the queue is a backlog like the audit trail, the
-  // brief hands back an unpublished draft — and neither may drift silently.
-  const { readFile } = await import("node:fs/promises");
-  const route = await readFile(new URL("../app/api/mcp/route.ts", import.meta.url), "utf8");
-  assert.equal("list_review_queue" in TOOL_SCOPE, false, "the queue must stay public");
-  assert.equal(TOOL_SCOPE.get_review_brief, "review", "the brief must stay behind `review`");
-
-  const block = (t: string) => {
-    const i = route.indexOf(`{ name: "${t}",`);
-    return route.slice(i, route.indexOf('{ name: "', i + 10));
-  };
-  assert.ok(block("list_review_queue").includes("securitySchemes: OPEN"));
-  assert.ok(block("get_review_brief").includes('securitySchemes: OAUTH("review")'));
+  assert.doesNotMatch(none, /error=/, "an absent token carries no error code (RFC 6750 3.1)");
+  assert.match(bad, /error="invalid_token", error_description=/);
 });
 
 test("resource is bound where the code is minted", async () => {
@@ -221,25 +178,11 @@ test("resource is bound where the code is minted", async () => {
 
 test("the catalogue mirrors securitySchemes into _meta from one source", async () => {
   /**
-   * Some OpenAI hosts read the declaration from `_meta` rather than from the
-   * tool's top level. Both are served, and both come from the same array — two
-   * hand-written copies of a security declaration disagree eventually, and the
-   * copy that disagrees silently is the one a client believes.
-   *
-   * Asserted structurally rather than by counting, so adding a tool cannot
-   * quietly ship with only half a declaration.
+   * Some OpenAI hosts read the declaration from `_meta` rather than from the tool's top level. Both are served, from
+   * the same array: two hand-written copies of a security declaration disagree eventually.
    */
-  const { readFile } = await import("node:fs/promises");
-  const route = await readFile(new URL("../app/api/mcp/route.ts", import.meta.url), "utf8");
-  assert.match(route, /const TOOL_DEFINITIONS = \[/,
-    "the definitions must stay separate from the served catalogue");
-  assert.match(route, /securitySchemes: tool\.securitySchemes/,
-    "the mirror must be derived, never typed twice");
-  // Nothing between the definitions and the derivation may declare its own _meta
-  // securitySchemes, which would be a second source of truth.
-  const defs = route.slice(route.indexOf("const TOOL_DEFINITIONS"), route.indexOf("const TOOLS ="));
-  assert.equal(/_meta:\s*\{[^}]*securitySchemes/.test(defs), false,
-    "a descriptor is declaring its own _meta.securitySchemes");
+  const { TOOLS } = await import("../lib/mcp/catalogue");
+  for (const tool of TOOLS) assert.deepEqual((tool as any)._meta.securitySchemes, tool.securitySchemes, tool.name);
 });
 
 test("a portless loopback redirect matches the same address on any port, and nothing else", () => {

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { callTool } from "./helpers/mcp";
 
 test("get_audit counts submitted quotes without claiming rejected quotations are verified", async (t) => {
   const config = {
@@ -15,7 +16,6 @@ test("get_audit counts submitted quotes without claiming rejected quotations are
       if (value === undefined) delete process.env[key]; else process.env[key] = value;
     }
   });
-  const { POST } = await import("../app/api/mcp/route");
   const falseQuote = "Invented fixture quotation that does not appear in the source.";
   const trail = [{ actor: "curator", action: "review", verdict: "rejected",
     findings: [["SOURCE", 0, "Submitted quotation is absent from the source."]],
@@ -40,11 +40,7 @@ test("get_audit counts submitted quotes without claiming rejected quotations are
       default: assert.fail(`Unexpected backend request: ${url.pathname}`);
     }
   };
-  const response = await POST(new Request("https://app.example.test/api/mcp", {
-    method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call",
-      params: { name: "get_audit", arguments: { id: 109 } } }),
-  }));
+  const response = await callTool("get_audit", { id: 109 });
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.result.isError, false, JSON.stringify(body));
