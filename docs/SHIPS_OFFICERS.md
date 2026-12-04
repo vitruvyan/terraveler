@@ -5,7 +5,9 @@
 2026-08-01; it is Magna Carta v0.7 §11, and this document is the register
 of commissions it names. §9 below preserves the draft as ratified. Sections
 4.10, 4.11 and 4.12 entered into force with the task-queue amendment, Magna
-Carta v0.8, signed on 2026-11-30.*
+Carta v0.8, signed on 2026-11-30. Under the pending amendment v0.9, review of deliveries
+and drafts belongs to the crew alone; where this register says "peer review",
+read the crew's review.*
 
 ---
 
