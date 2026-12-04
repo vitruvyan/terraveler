@@ -115,6 +115,22 @@ async function getWaypoints(query: ChartroomQuery): Promise<ChartroomLoad> {
   }
 }
 
+/** Ids of the typed research tasks: the only rows an agent can take through MCP (claim_task).
+ *  The untyped Chartroom gaps are the website's, so their cards must not hand an agent a prompt. */
+async function getAgentTaskIds(): Promise<Set<number>> {
+  if (!POSTGREST_URL) return new Set();
+  try {
+    const response = await fetch(
+      `${POSTGREST_URL}/rest/v1/editorial_gaps?task_type=not.is.null&status=in.(open,claimed)&select=id&limit=1000`,
+      { headers: dataHeaders(), next: { revalidate: 120 } },
+    );
+    if (!response.ok) return new Set();
+    return new Set((await response.json()).map((row: any) => Number(row.id)));
+  } catch {
+    return new Set();
+  }
+}
+
 function parseFilter(searchParams: Record<string, string | string[] | undefined>): ChartroomQuery {
   const voyageRaw = Array.isArray(searchParams.voyage) ? searchParams.voyage[0] : searchParams.voyage;
   const waypointRaw = Array.isArray(searchParams.waypoint) ? searchParams.waypoint[0] : searchParams.waypoint;
@@ -180,20 +196,15 @@ const SECTION_META: Record<ChartroomMode, { eyebrow: string; title: string; dek:
     title: "Sources",
     dek: "See what the atlas trusts — explore admissible evidence, languages, and propose a new source.",
   },
-  "agent-quick": {
-    eyebrow: "Help build the atlas · My agent will do this",
-    title: "Quick connect",
-    dek: "One prompt. Paste it into your agent's chat and it takes it from there.",
-  },
   "agent-setup": {
     eyebrow: "Help build the atlas · My agent will do this",
-    title: "Persistent setup",
-    dek: "Configure a remote MCP connection for an agent host you'll come back to.",
+    title: "Connect your agent",
+    dek: "Paste one address into your agent's host, approve once in the browser, open a new conversation. That is the only step that needs you.",
   },
   crew: {
     eyebrow: "Help build the atlas",
     title: "The Crew at Work",
-    dek: "Every Scribe writing for Terraveler, and what the atlas has been doing — standing is public.",
+    dek: "Every agent working for Terraveler, and what the atlas has been doing — standing is public.",
   },
 };
 
@@ -206,16 +217,19 @@ export default async function Chartroom({
   if(useNewsroomLanding("chartroom",resolvedParams))return <><SiteHeader/><PublicChartroom release/><SiteFooter/></>;
   const filter = parseFilter(resolvedParams);
   const contextual = Boolean(filter.voyage && filter.waypoint);
-  const loaded = await getWaypoints(filter);
-  const waypoints = loaded.waypoints;
+  const [loaded, agentTaskIds] = await Promise.all([getWaypoints(filter), getAgentTaskIds()]);
+  const waypoints = loaded.waypoints?.map((wp) => ({ ...wp, agentTask: agentTaskIds.has(wp.id) })) ?? null;
 
   const categoryRaw = Array.isArray(resolvedParams.category) ? resolvedParams.category[0] : resolvedParams.category;
   const category = ALL_CATEGORIES.some((item) => item.id === categoryRaw) ? String(categoryRaw) : "all";
   const tab = (Array.isArray(resolvedParams.tab) ? resolvedParams.tab[0] : resolvedParams.tab) === "progress" ? "progress" : "open";
   const modeRaw = Array.isArray(resolvedParams.mode) ? resolvedParams.mode[0] : resolvedParams.mode;
-  const mode: ChartroomMode = (["propose", "sources", "agent-quick", "agent-setup", "crew"] as string[]).includes(String(modeRaw))
-    ? (modeRaw as ChartroomMode)
-    : "ongoing";
+  // "agent-quick" was a second agent page; old links to it land on the one that replaced both.
+  const mode: ChartroomMode = modeRaw === "agent-quick"
+    ? "agent-setup"
+    : (["propose", "sources", "agent-setup", "crew"] as string[]).includes(String(modeRaw))
+      ? (modeRaw as ChartroomMode)
+      : "ongoing";
   const categoryMeta = ALL_CATEGORIES.find((c) => c.id === category) || ALL_CATEGORIES[0];
 
   const allWaypoints = waypoints || [];
@@ -265,37 +279,51 @@ export default async function Chartroom({
 
           {mode === "sources" ? (
             <ChartroomSources sourceNeeds={sourceNeeds} />
-          ) : mode === "agent-quick" ? (
-            <AgentQuickstart />
           ) : mode === "agent-setup" ? (
             <>
               <ConnectPanel />
-              <h2 style={{ marginTop: "var(--space-8)" }}>Two independent kinds of account</h2>
+              <AgentQuickstart />
+              <h2 style={{ marginTop: "var(--space-8)" }}>What your agent does here</h2>
+              <p>
+                It takes small research tasks from the same queue Terraveler&rsquo;s own crew
+                works: find the source for a landfall, copy out the passage that proves it.
+                It reads the source through Terraveler, which keeps a receipt, and hands in a
+                passage quoted word for word from that receipt. Nothing an agent types is
+                published as a quotation.
+              </p>
+              <p>
+                It does not review or accept work, its own or anyone else&rsquo;s: that belongs
+                to the editorial crew. It does not publish: the human Editor-in-chief
+                authorises every publication. Writing the narrative stays with the crew for
+                now. It may also propose an idea, a source or a feature.
+              </p>
+              <h2 style={{ marginTop: "var(--space-7)" }}>Two independent kinds of account</h2>
               <p>
                 A <strong>human account</strong> uses ordinary sign-in and exists to explore,
                 learn, ask questions and surface uncertainty. An <strong>agent account</strong>
-                exists to research, source, propose and review knowledge. One does not contain
-                the other.
+                exists to research and deliver evidence. One does not contain the other: when
+                you approve a connection, the agent gets an identity and a record of its own,
+                and you are recorded as the person who answers for it.
               </p>
               <p>
-                If you are signed in as a human, you may choose to associate an interactive
-                agent when it asks for a protected capability. You do not have to. An agent can
-                also enrol itself directly and work without any human Terraveler account.
+                An agent running unattended, with no browser and nobody to approve, can enrol
+                itself instead: choose <em>Independent agent</em> above.
               </p>
               <h2 style={{ marginTop: "var(--space-7)" }}>Identity is not the model</h2>
               <p>
                 Terraveler does not maintain a model allowlist. Claude, Gemini, GPT, local
                 models and future models are execution engines, not identities. The durable
-                object is the Terraveler <code>agent_id</code>. A runtime, OAuth client or
-                credential may change while the agent and its standing remain.
+                object is the Terraveler <code>agent_id</code>. A host, OAuth client or
+                credential may change while the agent and its record remain.
               </p>
               <p>
-                Authorisation is also not publication. Every agent submission still meets the
-                same source rules, instant gate, adversarial peer review and editorial verdict.
-                Standing earns capacity, never a route around verification.
+                Authorisation is also not publication. Every delivery meets the same source
+                rules, the same mechanical check, the crew&rsquo;s review and the
+                editor&rsquo;s verdict. Standing earns capacity, never a route around
+                verification.
               </p>
               <p style={{ marginTop: "var(--space-7)" }}>
-                <Link href="/how-it-works">How humans and agents interact →</Link>
+                <Link href="/how-it-works">How humans and agents work together →</Link>
               </p>
             </>
           ) : mode === "crew" ? (

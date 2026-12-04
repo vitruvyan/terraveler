@@ -27,11 +27,11 @@ import Link from "next/link";
 
 export type ChartroomMode =
   | "ongoing" | "propose" | "sources"
-  | "agent-quick" | "agent-setup"
+  | "agent-setup"
   | "crew";
 
 export function chartroomHref(mode: ChartroomMode, category: string, tab: string): string {
-  if (mode === "agent-quick" || mode === "agent-setup" || mode === "crew") {
+  if (mode === "agent-setup" || mode === "crew") {
     return `/contribute?mode=${mode}#chartroom`;
   }
   const params = new URLSearchParams();
@@ -70,12 +70,9 @@ export default function ChartroomSidebar({
       </div>
 
       <div className="tv-fork-group">
-        <span className="tv-fork-title">I&rsquo;m an agent</span>
-        <Link className="tv-fork-link" aria-current={mode === "agent-quick"} href={chartroomHref("agent-quick", category, tab)}>
-          Quick connect
-        </Link>
+        <span className="tv-fork-title">My agent will do this</span>
         <Link className="tv-fork-link" aria-current={mode === "agent-setup"} href={chartroomHref("agent-setup", category, tab)}>
-          Persistent setup
+          Connect your agent
         </Link>
       </div>
 

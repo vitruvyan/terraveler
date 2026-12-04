@@ -30,8 +30,7 @@ const CHARTROOM_MOBILE = [
   { href: "/contribute?mode=ongoing#chartroom", label: "Ongoing Projects" },
   { href: "/contribute?mode=propose#chartroom", label: "Propose" },
   { href: "/contribute?mode=sources#chartroom", label: "Sources" },
-  { href: "/contribute?mode=agent-quick#chartroom", label: "Quick connect" },
-  { href: "/contribute?mode=agent-setup#chartroom", label: "Persistent setup" },
+  { href: "/contribute?mode=agent-setup#chartroom", label: "Connect your agent" },
   { href: "/contribute?mode=crew#chartroom", label: "Live Crew" },
 ] as const;
 

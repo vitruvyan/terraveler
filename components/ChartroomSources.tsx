@@ -404,7 +404,7 @@ export default function ChartroomSources({ sourceNeeds }: { sourceNeeds: Chartro
                   className="welcome-btn primary"
                   onClick={() => {
                     navigator.clipboard?.writeText(sourceProposalText(draft));
-                    setMessage("Source proposal copied. Human submission wiring remains intentionally separate from the agent MCP path for this UX pass.");
+                    setMessage("Source proposal copied. Sending it from this page is not available yet: paste it to your connected agent, which can file it for the editor.");
                   }}
                 >
                   Copy proposal

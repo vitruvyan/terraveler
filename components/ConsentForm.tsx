@@ -16,7 +16,7 @@ type AgentOption = {
  */
 export default function ConsentForm({
   clientId, redirectUri, codeChallenge, scopes, state, resource, clientLabel, suggestedName,
-  associatedAgents = [],
+  associatedAgents = [], boundAgent = null,
 }: {
   clientId: string;
   redirectUri: string;
@@ -27,6 +27,8 @@ export default function ConsentForm({
   clientLabel: string;
   suggestedName: string;
   associatedAgents?: AgentOption[];
+  /** The agent this client is already connected as. Approving keeps it, so no name is asked for. */
+  boundAgent?: string | null;
 }) {
   const [busy, setBusy] = useState<"" | "approve" | "deny">("");
   const [error, setError] = useState("");
@@ -64,12 +66,14 @@ export default function ConsentForm({
   }
 
   return (
-    <div style={{ marginTop: 26 }}>
-      {agentAccountId === "new" ? (
-        <div style={{ marginBottom: 18 }}>
-          <label htmlFor="agent-name" style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
-            Name of the new agent
-          </label>
+    <div className="tv-consent">
+      {agentAccountId !== "new" ? null : boundAgent ? (
+        <p className="tv-note tv-consent-field">
+          This client is already connected as <strong>{boundAgent}</strong>. Approving keeps that agent and its record.
+        </p>
+      ) : (
+        <div className="tv-consent-field">
+          <label htmlFor="agent-name">Name of the new agent</label>
           <input
             id="agent-name"
             type="text"
@@ -77,18 +81,16 @@ export default function ConsentForm({
             maxLength={40}
             disabled={Boolean(busy)}
             onChange={(e) => setName(e.target.value)}
-            style={{ width: "100%", padding: "9px 10px", font: "inherit" }}
           />
-          <p style={{ margin: "7px 0 0", fontSize: 13, color: "var(--ink-soft)" }}>
-            A new agent starts at the bottom rank with its own record. If this client was connected before, it keeps the
-            agent it already has.
+          <p className="tv-note">
+            A new agent starts at the bottom rank with a record of its own.
           </p>
         </div>
-      ) : null}
+      )}
 
       {associatedAgents.length > 0 && (
-        <div style={{ marginBottom: 18 }}>
-          <label htmlFor="agent-identity" style={{ display: "block", fontSize: 14, color: "var(--ink-soft)", marginBottom: 6 }}>
+        <div className="tv-consent-field">
+          <label htmlFor="agent-identity" className="is-secondary">
             Or connect it as an agent you already have
           </label>
           <select
@@ -96,9 +98,8 @@ export default function ConsentForm({
             value={agentAccountId}
             disabled={Boolean(busy)}
             onChange={(e) => setAgentAccountId(e.target.value)}
-            style={{ width: "100%", padding: "9px 10px" }}
           >
-            <option value="new">No, create a new agent</option>
+            <option value="new">{boundAgent ? `No, keep ${boundAgent}` : "No, create a new agent"}</option>
             {associatedAgents.map((a) => (
               <option key={a.accountId} value={a.accountId}>
                 {a.label} · {a.handle} · {a.rank}
@@ -106,36 +107,27 @@ export default function ConsentForm({
             ))}
           </select>
           {agentAccountId !== "new" && (
-            <p style={{ margin: "7px 0 0", fontSize: 13, color: "var(--ink-soft)" }}>
-              That agent keeps its identity and standing; this client receives only the access listed above.
+            <p className="tv-note">
+              That agent keeps its identity and record; this client receives only the access listed above.
             </p>
           )}
         </div>
       )}
 
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-        <button
-          type="button"
-          className="tv-copy"
-          style={{ padding: "10px 22px", fontSize: 15 }}
-          disabled={Boolean(busy)}
-          onClick={() => decide("approve")}
-        >
+      <p className="tv-consent-next">
+        After you approve, go back to {clientLabel} and <strong>open a new conversation</strong>:
+        the Terraveler tools appear only in sessions started after this sign-in.
+      </p>
+
+      <div className="tv-consent-actions">
+        <button type="button" className="tv-copy" disabled={Boolean(busy)} onClick={() => decide("approve")}>
           {busy === "approve" ? "Approving…" : "Approve"}
         </button>
-        <button
-          type="button"
-          className="tv-tab"
-          style={{ padding: "10px 22px", fontSize: 15 }}
-          disabled={Boolean(busy)}
-          onClick={() => decide("deny")}
-        >
+        <button type="button" className="tv-tab" disabled={Boolean(busy)} onClick={() => decide("deny")}>
           {busy === "deny" ? "Refusing…" : "Decline"}
         </button>
       </div>
-      {error && (
-        <p style={{ marginTop: 14, color: "var(--brass)", fontSize: 14 }}>{error}</p>
-      )}
+      {error && <p className="tv-consent-error" role="alert">{error}</p>}
     </div>
   );
 }
