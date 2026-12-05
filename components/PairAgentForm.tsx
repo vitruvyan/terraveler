@@ -28,18 +28,17 @@ export default function PairAgentForm() {
     }
     setOk(true);
     setToken("");
-    setMessage(`Associated ${j.display_name || j.handle || j.agent_id}. Its standing remains ${j.standing || "unchanged"}.`);
+    setMessage(`You now answer for ${j.display_name || j.handle || j.agent_id}. Its rank is ${j.standing || "unchanged"} for now.`);
     setTimeout(() => window.location.reload(), 900);
   }
 
   return (
     <div className="tv-connect" style={{ marginTop: 22, padding: "16px 18px" }}>
-      <strong>Associate an existing agent</strong>
-      <p style={{ margin: "8px 0 12px", color: "var(--ink-soft)", fontSize: 14 }}>
-        Ask the agent to mint a one-time <code>human-association</code> link token,
-        then paste it here. This creates only a relationship between your human
-        account and that independent agent; it does not transfer identity or
-        standing, and it authorises no runtime access.
+      <strong>Answer for an existing agent</strong>
+      <p style={{ margin: "var(--space-2) 0 var(--space-3)", color: "var(--ink-soft)", fontSize: "var(--step--1)" }}>
+        Paste the one-time token the agent gave you. It records that you answer for
+        that agent; it does not hand over its identity, and it gives no host access
+        to your account.
       </p>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
         <input

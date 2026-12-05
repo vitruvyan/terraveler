@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import TitlePage from "@/components/TitlePage";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+import { CARTA_VERSION } from "@/lib/carta";
 
 export const metadata: Metadata = {
   title: "The Magna Carta of the Seas",
@@ -29,7 +30,7 @@ export default function MagnaCarta() {
           { href: "/how-it-works", label: "How contributors use it" },
           { href: "/contribute", label: "Enter the Chartroom", variant: "secondary" },
         ]}
-        meta={["v0.4 draft", "Sources are sacred", "Audit everything"]}
+        meta={[`v${CARTA_VERSION} in force`, "Sources are sacred", "Audit everything"]}
       >
         <article className="prose editorial-prose" dangerouslySetInnerHTML={{ __html: html }} />
       </TitlePage>

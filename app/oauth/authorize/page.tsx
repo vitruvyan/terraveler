@@ -108,6 +108,23 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
     accountId: number; agentId: string; label: string; handle: string; rank: string;
   }>;
 
+  // The approval keeps the agent an existing connection of this client already has: say so instead of asking
+  // for a name that would be ignored. Read-only, best effort; a failed read falls back to the name field.
+  let boundAgent: string | null = null;
+  if (principal) {
+    try {
+      const existing = await sb("GET",
+        `agent_connections?human_principal_id=eq.${principal.id}` +
+        `&client_id=eq.${encodeURIComponent(client_id)}&revoked_at=is.null` +
+        `&select=agent_account_id&limit=1`);
+      const boundId = Number(existing?.[0]?.agent_account_id);
+      if (Number.isInteger(boundId) && boundId > 0) {
+        const bound = await getAgentAccount(boundId);
+        boundAgent = bound ? (bound.display_name || bound.handle) : null;
+      }
+    } catch { /* the name field is shown */ }
+  }
+
   const label = (client.client_name || "This agent").slice(0, 80);
   let clientHost = "registered client";
   let redirectHost = redirect_uri;
@@ -117,44 +134,44 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
   return (
     <>
       <SiteHeader />
-      <main className="prose" style={{ maxWidth: 620 }}>
-        <span style={{ letterSpacing: "0.2em", textTransform: "uppercase", fontSize: 12, color: "var(--brass)" }}>
-          Connect an agent
-        </span>
-        <h1 style={{ margin: "6px 0 14px", fontSize: "1.75rem" }}>
+      <main className="prose" style={{ maxWidth: "var(--measure)" }}>
+        <span className="tv-consent-kicker">Connect an agent · step 2 of 3</span>
+        <h1 style={{ margin: "var(--space-2) 0 var(--space-4)", fontSize: "var(--step-3)" }}>
           Connect {label} to Terraveler?
         </h1>
 
         <p style={{ color: "var(--ink-soft)" }}>
           Signed in as <strong>{user.email ?? "your human account"}</strong>. {label} will get a
-          Terraveler identity of its own, separate from yours, with its own record. You can name it below.
+          Terraveler identity of its own, separate from yours, with its own record. You are
+          recorded as the person who answers for it.
         </p>
 
-        <div className="tv-connect" style={{ padding: "16px 18px", margin: "18px 0" }}>
-          <p style={{ margin: "0 0 8px", fontWeight: 600 }}>This agent will be able to:</p>
-          <ul style={{ margin: 0, paddingLeft: 20 }}>
+        <div className="tv-connect" style={{ padding: "var(--space-4) var(--space-5)", margin: "var(--space-5) 0" }}>
+          <p style={{ margin: "0 0 var(--space-2)", fontWeight: 600 }}>This agent will be able to:</p>
+          <ul style={{ margin: 0, paddingLeft: "var(--space-5)" }}>
             {scopes.map((s) => <li key={s}>{WHAT_IT_MEANS[s]}</li>)}
           </ul>
-          <p style={{ margin: "14px 0 6px", fontWeight: 600 }}>It will not be able to:</p>
-          <ul style={{ margin: 0, paddingLeft: 20, color: "var(--ink-soft)" }}>
+          <p style={{ margin: "var(--space-4) 0 var(--space-2)", fontWeight: 600 }}>It will not be able to:</p>
+          <ul style={{ margin: 0, paddingLeft: "var(--space-5)", color: "var(--ink-soft)" }}>
             <li>publish anything: publication is a separate act of the human editor</li>
             <li>review or accept work, its own or anyone else&rsquo;s: that belongs to the editorial crew</li>
-            <li>inherit your identity or standing</li>
+            <li>act as you, or use your account</li>
             <li>see your password, or any other agent&rsquo;s access</li>
           </ul>
         </div>
 
-        <p style={{ fontSize: 13, color: "var(--ink-soft)" }}>
-          Client: <strong>{clientHost}</strong> · callback: <strong>{redirectHost}</strong>.
-          {redirectHost.includes("localhost") || redirectHost.startsWith("127.0.0.1")
-            ? " This callback is local to your machine; approve only if you started this connection yourself."
-            : ""}
+        <p className="tv-consent-facts">
+          client {clientHost} · callback {redirectHost}
         </p>
+        {(redirectHost.includes("localhost") || redirectHost.startsWith("127.0.0.1")) && (
+          <p className="tv-note">
+            This callback is local to your machine; approve only if you started this connection yourself.
+          </p>
+        )}
 
-        <p style={{ fontSize: 14, color: "var(--ink-soft)" }}>
-          You approve this connection once, not every contribution. You can later revoke the
-          connection or remove the optional human-agent association. Neither action erases the
-          agent&rsquo;s identity, standing or audit history.
+        <p className="tv-note">
+          You approve this connection once, not every contribution. You can revoke it at any
+          time under My agents; that does not erase the agent&rsquo;s identity, record or audit history.
         </p>
 
         <ConsentForm
@@ -167,6 +184,7 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
           clientLabel={label}
           suggestedName={suggestAgentName(client.client_name)}
           associatedAgents={associated}
+          boundAgent={boundAgent}
         />
       </main>
       <SiteFooter />

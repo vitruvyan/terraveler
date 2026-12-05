@@ -140,10 +140,10 @@ export default function AccountWorkspace({
         <p>
           {associatedCount
             ? `${associatedCount} independent agent${associatedCount === 1 ? " is" : "s are"} associated with this account.`
-            : "No agents are associated with this account."} Association is not authorisation,
-          and their standing never becomes yours.
+            : "No agents are associated with this account."} Each keeps an identity
+          and a record of its own.
         </p>
-        <Link href="/account/agents">Manage agent associations and runtime authorisations</Link>
+        <Link href="/account/agents">Manage your agents and their connections</Link>
       </section>
     </div>
   );

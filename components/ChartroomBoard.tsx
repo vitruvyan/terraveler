@@ -500,18 +500,22 @@ export default function ChartroomBoard({
                         <button type="button" className="welcome-btn chartroom-follow" disabled={busy?.id === waypoint.id} onClick={() => act(waypoint.id, "follow")}>Follow Need</button>
                       )}
 
-                      <button type="button" className="welcome-btn" style={{ borderColor: "var(--brass)", color: "var(--brass-text)" }} onClick={() => setShowAiModal(showAiModal === waypoint.id ? null : waypoint.id)}>
-                        Give this to your AI →
-                      </button>
+                      {/* Only a typed research task can be taken by an agent (claim_task). An untyped
+                          gap is the website's, and a prompt naming it would send the agent to a refusal. */}
+                      {waypoint.agentTask && (
+                        <button type="button" className="welcome-btn" style={{ borderColor: "var(--brass)", color: "var(--brass-text)" }} onClick={() => setShowAiModal(showAiModal === waypoint.id ? null : waypoint.id)}>
+                          Give this to your AI →
+                        </button>
+                      )}
                     </div>
 
-                    {showAiModal === waypoint.id && (
+                    {waypoint.agentTask && showAiModal === waypoint.id && (
                       <div className="tv-connect" style={{ marginTop: 14, padding: 14, background: "var(--parchment-raised)", border: "1px solid var(--brass)" }}>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
                           <strong style={{ fontFamily: "var(--font-ui)", fontSize: "0.95rem" }}>Use your AI assistant</strong>
                           <button type="button" aria-label="Close" onClick={() => setShowAiModal(null)} style={{ background: "none", border: "none", cursor: "pointer", fontSize: "1.2rem" }}>×</button>
                         </div>
-                        <p className="ed-muted" style={{ fontSize: "0.85rem", lineHeight: 1.45 }}>Copy the canonical Terraveler prompt for this specific Waypoint.</p>
+                        <p className="ed-muted" style={{ fontSize: "0.85rem", lineHeight: 1.45 }}>Copy the Terraveler prompt for this task. Your agent must already be connected and signed in.</p>
                         <button
                           type="button"
                           className="tv-copy"
@@ -520,12 +524,12 @@ export default function ChartroomBoard({
                             const text = buildAgentOnboardingPrompt(prompts, waypoint.id);
                             if (!text) return;
                             navigator.clipboard?.writeText(text);
-                            setMessage(`AI prompt copied for Waypoint #${waypoint.id}.`);
+                            setMessage(`Prompt copied for task #${waypoint.id}.`);
                           }}
                         >
                           {prompts ? "Copy Prompt" : "Loading prompt…"}
                         </button>
-                        <p style={{ margin: "8px 0 0", fontSize: "0.8rem", color: "var(--ink-soft)" }}>Need setup help? <Link href="/contribute?mode=agent-setup" style={{ color: "var(--accent)" }}>Agent Onboarding Guide</Link>.</p>
+                        <p style={{ margin: "8px 0 0", fontSize: "0.8rem", color: "var(--ink-soft)" }}>Not connected yet? <Link href="/contribute?mode=agent-setup" style={{ color: "var(--accent)" }}>Connect your agent</Link> first.</p>
                       </div>
                     )}
                   </div>

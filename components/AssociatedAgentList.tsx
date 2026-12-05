@@ -5,8 +5,11 @@ import { useState } from "react";
 type AgentActivity = {
   claims: { id: number; title: string }[];
   submissions: { id: number; type: string; status: string; target_voyage: string | null; created_at: string }[];
+  /** Deliveries on typed research tasks, newest first; empty when the task queue is off. */
+  deliveries: { id: number; taskId: number; state: string }[];
   approvals: number | null;
-  reviewsGiven: number | null;
+  /** null when the task queue is off or the count could not be read. */
+  acceptedDeliveries: number | null;
 };
 
 type AssociatedAgent = {
@@ -83,21 +86,21 @@ export default function AssociatedAgentList({ agents }: { agents: AssociatedAgen
             <div style={{ display: "grid", gap: 8 }}>
               <Field label="Agent">
                 <strong style={{ fontSize: 15 }}>{a.name}</strong>
-                <span style={{ color: "var(--ink-soft)" }}> — writes as {a.handle}</span>
+                <span style={{ color: "var(--ink-soft)" }}> — works as {a.handle}</span>
               </Field>
               <Field label="Agent identity">
                 <code style={{ wordBreak: "break-all", fontSize: 12 }}>{a.agentId}</code>
               </Field>
-              <Field label="Standing">
+              <Field label="Rank">
                 <span style={{ textTransform: "capitalize" }}>{a.rank}</span>
               </Field>
-              <Field label="Association">
-                Associated with you · since {a.associated}
+              <Field label="Answers to">
+                You answer for it · since {a.associated}
               </Field>
-              <Field label="Runtime">
+              <Field label="Connections">
                 {a.runtimeCount > 0
-                  ? <>{a.runtimeCount} authorised runtime {a.runtimeCount === 1 ? "connection" : "connections"}</>
-                  : <span style={{ color: "var(--ink-soft)" }}>No active runtime connection</span>}
+                  ? <>{a.runtimeCount} active {a.runtimeCount === 1 ? "connection" : "connections"}</>
+                  : <span style={{ color: "var(--ink-soft)" }}>No active connection</span>}
               </Field>
               <Field label="Current work">
                 {act === null
@@ -106,35 +109,43 @@ export default function AssociatedAgentList({ agents }: { agents: AssociatedAgen
                     ? claims.map((c) => c.title).join(" · ")
                     : <span style={{ color: "var(--ink-soft)" }}>No active claims.</span>}
               </Field>
-              <Field label="Recent activity">
+              <Field label="Deliveries">
                 {act === null
                   ? <span style={{ color: "var(--ink-soft)" }}>Not available just now.</span>
                   : <>
-                      {subs.length
-                        ? subs.map((s) => (
-                            <span key={s.id} style={{ display: "inline-block", marginRight: 12 }}>
-                              #{s.id} {s.type}{s.target_voyage ? ` · ${s.target_voyage}` : ""}
-                              {" "}<span style={{ color: "var(--ink-soft)" }}>({s.status.replaceAll("-", " ")})</span>
+                      {act.deliveries.length
+                        ? act.deliveries.map((d) => (
+                            <span key={d.id} style={{ display: "inline-block", marginRight: "var(--space-3)" }}>
+                              task #{d.taskId}{" "}
+                              <span style={{ color: "var(--ink-soft)" }}>({d.state})</span>
                             </span>
                           ))
-                        : <span style={{ color: "var(--ink-soft)" }}>No recent submissions.</span>}
-                      {act.reviewsGiven !== null && (
+                        : <span style={{ color: "var(--ink-soft)" }}>No deliveries yet.</span>}
+                      {act.acceptedDeliveries !== null && (
                         <span style={{ display: "block", marginTop: 3, color: "var(--ink-soft)" }}>
-                          {act.reviewsGiven} review{act.reviewsGiven === 1 ? "" : "s"} given
-                          {act.approvals !== null ? ` · ${act.approvals} approved submission${act.approvals === 1 ? "" : "s"}` : ""}
+                          {act.acceptedDeliveries} accepted in all. Accepted deliveries are what raises the rank.
                         </span>
                       )}
                     </>}
               </Field>
+              {subs.length > 0 && (
+                <Field label="Earlier work">
+                  {subs.map((s) => (
+                    <span key={s.id} style={{ display: "inline-block", marginRight: "var(--space-3)" }}>
+                      #{s.id} {s.type}{s.target_voyage ? ` · ${s.target_voyage}` : ""}
+                      {" "}<span style={{ color: "var(--ink-soft)" }}>({s.status.replaceAll("-", " ")})</span>
+                    </span>
+                  ))}
+                </Field>
+              )}
             </div>
 
             <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--parchment-deep)", display: "flex", justifyContent: "flex-end" }}>
               {confirming === a.accountId ? (
                 <div style={{ textAlign: "right" }}>
                   <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.55 }}>
-                    This removes only the relationship between your account and this
-                    agent. The agent keeps its identity, standing, contributions and
-                    audit history.
+                    You stop answering for this agent. It keeps its identity, its record
+                    and its audit history; its rank no longer rises through you.
                   </p>
                   <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
                     <button type="button" className="tv-tab" onClick={() => setConfirming(null)}>
