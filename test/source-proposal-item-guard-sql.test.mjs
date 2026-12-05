@@ -127,6 +127,24 @@ test('ordinary approvals and rejections behave as before',async()=>{
  }finally{await db.close();}
 });
 
+test('a proposal approval cannot narrow a domain_trusted host (the .wikisource.org incident)',async()=>{
+ const db=await database(true);try{
+  await db.exec("insert into source_endpoints(host_pattern,match_type,status,trust_mode) values('.wikisource.org','suffix','active','domain_trusted')");
+  const ep=(await db.query("select id from source_endpoints where host_pattern='.wikisource.org'")).rows[0].id;
+  for(const m of ['item_verified','link_only','collection_trusted']){
+   const id=await proposal(db,'https://fr.wikisource.org/wiki/Some_page',ep);
+   const r=await resolve(db,id,'approve',m);
+   assert.match(r.error,/domain_trusted: this URL is already admitted/);
+   assert.equal(await mode(db,'.wikisource.org'),'domain_trusted');
+   assert.equal((await db.query('select status from source_proposals where id=$1',[id])).rows[0].status,'submitted');
+  }
+  assert.equal(await decisions(db),0);
+  const id=await proposal(db,'https://fr.wikisource.org/wiki/Other',ep);
+  assert.equal((await resolve(db,id,'approve','domain_trusted')).status,'approved');
+  assert.equal(await mode(db,'.wikisource.org'),'domain_trusted');
+ }finally{await db.close();}
+});
+
 test('the migration is re-runnable and keeps the original grants',async()=>{
  const db=await database(true);try{
   await db.exec(guardSql);

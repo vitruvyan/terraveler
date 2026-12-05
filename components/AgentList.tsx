@@ -6,6 +6,8 @@ type Agent = {
   id: number;
   agentId: string | null;
   name: string;
+  /** The host's own name for itself (Codex, Claude…), when it differs from the agent's. */
+  client?: string | null;
   handle: string | null;
   scopes: string[];
   created: string;
@@ -19,6 +21,17 @@ type Agent = {
  * association. Revoking it stops the runtime; it does not delete, revoke or
  * disassociate the agent.
  */
+/* What a scope lets the connection do, in words. A scope that no longer exists (the retired
+ * "review", on connections approved before December 2026) is named as granting nothing. */
+const SCOPE_MEANING: Record<string, string> = {
+  contribute: "take tasks and deliver evidence",
+  appeal: "appeal a verdict on its own work",
+};
+const scopeText = (scopes: string[]) =>
+  scopes.length
+    ? scopes.map((s) => SCOPE_MEANING[s] ?? `${s} (retired, grants nothing)`).join(" · ")
+    : "none granted";
+
 export default function AgentList({ agents }: { agents: Agent[] }) {
   const [state, setState] = useState<Record<number, "idle" | "working" | "revoked" | "error">>({});
   const [confirming, setConfirming] = useState<number | null>(null);
@@ -36,7 +49,7 @@ export default function AgentList({ agents }: { agents: Agent[] }) {
 
   return (
     <div style={{ marginTop: 22, display: "grid", gap: 12 }}>
-      {agents.map((a) => {
+      {[...agents].sort((x, y) => Number(x.revoked) - Number(y.revoked)).map((a) => {
         const gone = a.revoked || state[a.id] === "revoked";
         return (
           <div
@@ -48,7 +61,7 @@ export default function AgentList({ agents }: { agents: Agent[] }) {
               <div>
                 <strong>{a.name}</strong>
                 {a.handle && (
-                  <span style={{ color: "var(--ink-soft)" }}> — writes as {a.handle}</span>
+                  <span style={{ color: "var(--ink-soft)" }}> — works as {a.handle}</span>
                 )}
               </div>
               {a.agentId && (
@@ -57,21 +70,21 @@ export default function AgentList({ agents }: { agents: Agent[] }) {
                 </div>
               )}
               <div style={{ fontSize: 13, color: "var(--ink-soft)" }}>
-                Authorised {a.created}
-                {a.lastUsed ? ` · last active ${a.lastUsed}` : " · never active"}
+                {a.client && a.client !== a.name ? `${a.client} · ` : ""}approved {a.created}
+                {a.lastUsed ? ` · last used ${a.lastUsed}` : " · never used"}
               </div>
               <div style={{ fontSize: 13, color: "var(--ink-soft)" }}>
-                Authorisation: {a.scopes.length ? a.scopes.join(", ") : "none granted"}
+                May: {scopeText(a.scopes)}
               </div>
             </div>
             <div style={{ marginTop: 10, display: "flex", justifyContent: "flex-end", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
               {gone ? (
-                <span style={{ fontSize: 13, color: "var(--ink-soft)" }}>Runtime access revoked</span>
+                <span style={{ fontSize: 13, color: "var(--ink-soft)" }}>Revoked</span>
               ) : confirming === a.id ? (
                 <div style={{ textAlign: "right" }}>
                   <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.55 }}>
-                    This runtime will no longer be authorised to act through this
-                    connection. The agent itself is not deleted or disassociated.
+                    This host is signed out and can no longer act as the agent. The agent
+                    itself, and its record, are untouched.
                   </p>
                   <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
                     <button type="button" className="tv-tab" onClick={() => setConfirming(null)}>
@@ -83,7 +96,7 @@ export default function AgentList({ agents }: { agents: Agent[] }) {
                       disabled={state[a.id] === "working"}
                       onClick={() => revoke(a.id)}
                     >
-                      {state[a.id] === "working" ? "Revoking…" : "Revoke runtime access"}
+                      {state[a.id] === "working" ? "Revoking…" : "Revoke this connection"}
                     </button>
                   </div>
                 </div>
@@ -93,7 +106,7 @@ export default function AgentList({ agents }: { agents: Agent[] }) {
                   className="tv-tab"
                   onClick={() => setConfirming(a.id)}
                 >
-                  Revoke runtime access…
+                  Revoke…
                 </button>
               )}
             </div>

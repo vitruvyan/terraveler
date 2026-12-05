@@ -482,8 +482,12 @@ are editing is already migrated; check it. As of the typography commit:
   thing here built with no literal size, radius or colour. The contributions queue now uses `SubmissionQueue` and the token-based
   editorial stylesheet, with compact title-first records and contextual decisions.
   The **crew tabs remain off the system**: inline styles and raw px.
-- Other surfaces still off the system: `/account/agents`, the contribute
-  panel, and `/connect` (which still has no opening at all).
+- Other surfaces still off the system: `/account/agents` (its copy and
+  sections were redone in December 2026; the cards are still inline styles and
+  raw px) and the contribute panel. `/connect` is one page now, opens with the
+  Chartroom frontispiece and its three steps (`.tv-onboard`) are on the tokens;
+  the consent form (`.tv-consent*`) is too. The host tabs and code blocks under
+  them still carry literal px.
 - **Colour set on a canvas escapes the cascade entirely.** MapLibre paints the
   route in JS, so no theme could reach it and the Moon ran an Age-of-Sail
   oxide line. It reads `--route` off the container now. Anything else handed
