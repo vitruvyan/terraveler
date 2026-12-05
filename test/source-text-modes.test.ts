@@ -9,7 +9,8 @@ import {
 import { parseReadMode, readSourceText } from "../lib/sourceTextRead";
 import { receiptFromRow } from "../lib/taskDeliveryTool";
 import { checkDelivery } from "../lib/taskDelivery";
-import { findSourceGuidance, publicContract } from "../lib/taskQueue";
+import { acceptedPlaceWords, findSourceGuidance, publicContract, shortPlaceName } from "../lib/taskQueue";
+import { chooseExcerpt, placeTokens } from "../lib/dossierCompiler";
 import { MAX_FETCHED_TEXT_CHARS } from "../lib/sourceSearch";
 
 const sha = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
@@ -323,13 +324,41 @@ test("default receipt: source_offset equals start_offset (the text is the head o
 // ------------------------------------------------------------------------------------------ guidance
 test("search_guidance is generated from the task's own place, never one fixed example", () => {
   const g = findSourceGuidance("Baie de Castries");
-  assert.match(g, /find="Baie de Castries"/); assert.match(g, /"Castries" as "Caftries"/); assert.match(g, /offset=/); assert.match(g, /long-s/);
+  assert.match(g, /find="Baie de Castries"/); assert.match(g, /"castries" as "caftries"/); assert.match(g, /offset=/); assert.match(g, /long-s/);
   const other = findSourceGuidance("Port Jackson");
   assert.ok(!other.includes("Caftries")); assert.match(other, /find="Port Jackson"/);
   assert.ok(!findSourceGuidance("Lima").includes("as \""), "no invented OCR spelling when the name has no inner s");
-  assert.match(findSourceGuidance(null), /find=<the historical place name>/);
-  assert.ok(findSourceGuidance("x".repeat(500)).length <= 600);
-  // A task row made before this carries the fixed example; it is replaced when read.
-  const legacy = publicContract({ place_historical: "Port Jackson", search_guidance: "Search in the voyage's original language first; period spellings and long-s OCR ('Caftries') are expected" });
+  assert.match(findSourceGuidance(null), /find=<the place name as the book prints it>/);
+  assert.ok(findSourceGuidance("x".repeat(500)).length <= 900);
+});
+test("search_guidance names the SHORT place, the way a book prints it, and the words the span check accepts", () => {
+  // The whole place_historical string never occurs in a book.
+  const long = "Baie de Langle, Tchoka (Ségalien) Island";
+  assert.equal(shortPlaceName(long), "Baie de Langle");
+  const g = findSourceGuidance(long, "Chekhov, Sakhalin, Russia");
+  assert.match(g, /find="Baie de Langle"/);
+  assert.ok(!g.includes("Tchoka"), "nothing after the first comma or parenthesis reaches find=");
+  assert.match(g, /find="langle"/, "a single word to fall back on");
+  assert.equal(shortPlaceName("Maouna (Opoun) Island"), "Maouna");
+  assert.match(findSourceGuidance("Maouna (Opoun) Island"), /find="Maouna"/);
+  // Agreement with the span check: every word offered is a placeTokens() token, and nothing generic is.
+  for (const place of [long, "Maouna (Opoun) Island", "Baie de Castries", "Port Jackson", "Low's Harbour"]) {
+    const words = acceptedPlaceWords(place);
+    assert.deepEqual(words, placeTokens(place));
+    for (const w of words) assert.match(findSourceGuidance(place), new RegExp(`\\b${w}\\b`));
+  }
+  assert.ok(!acceptedPlaceWords(long).includes("baie") && !acceptedPlaceWords(long).includes("island"));
+  // A passage the guidance sends an agent to is one chooseExcerpt accepts.
+  assert.ok(chooseExcerpt("We anchored in the bay of Langle on the 12th.", { place_historical: long, place_modern: null, arrival_date: null }));
+});
+test("a stored search_guidance is regenerated at read time for find_source and extract_passage", () => {
+  const stored = { place_historical: "Baie de Langle, Tchoka (Ségalien) Island",
+    search_guidance: 'Search in the voyage\'s original language first. On a long source, call fetch_source_text with find="Baie de Langle, Tchoka (Ségalien) Island" ...' };
+  for (const type of ["find_source", "extract_passage"]) {
+    const out = String(publicContract(stored, type).search_guidance);
+    assert.match(out, /find="Baie de Langle"/); assert.ok(!out.includes("Tchoka"));
+  }
+  assert.equal(publicContract(stored, "find_image").search_guidance, stored.search_guidance, "other types keep what they stored");
+  const legacy = publicContract({ place_historical: "Port Jackson", search_guidance: "Search ... ('Caftries') are expected" }, "find_source");
   assert.match(String(legacy.search_guidance), /find="Port Jackson"/); assert.ok(!String(legacy.search_guidance).includes("Caftries"));
 });

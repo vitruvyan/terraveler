@@ -1,15 +1,17 @@
 import { NextResponse } from "next/server";
 import { getUser, readCookie, sb } from "@/lib/deskAuth";
 import { ensureAgentForConnection, getAgentAccount, linkHumanToAgent } from "@/lib/agentIdentity";
-import { CODE_TTL_S, MCP_RESOURCE, parseScopes, redirectAllowed, secret, sha256 } from "@/lib/oauth";
+import { CODE_TTL_S, MCP_RESOURCE, canonicalResource, parseScopes, redirectAllowed, secret, sha256 } from "@/lib/oauth";
 import { resolveOAuthClient } from "@/lib/cimd";
+import { chosenAgentName } from "@/lib/agentName";
 
 /**
  * What the human click actually does.
  *
  * The person authenticates as a HUMAN account and authorises an MCP runtime for
- * an AGENT account. The agent may be freshly created or one the human already
- * associated through a one-time token. Human and agent identities remain
+ * an AGENT account. By default a NEW agent is created, named as the human chose (agent_name,
+ * suggested from the client's name); reusing one the human already associated through a
+ * one-time token is the explicit alternative (agent_account_id). Human and agent identities remain
  * independent either way.
  */
 export const runtime = "nodejs";
@@ -44,8 +46,9 @@ export async function POST(req: Request) {
       { status: 400 },
     );
 
-  const resource = String(body?.resource ?? "").replace(/\/+$/, "");
-  if (resource && resource !== MCP_RESOURCE)
+  const named = String(body?.resource ?? "").replace(/\/+$/, "");
+  const resource = named ? canonicalResource(named) : "";
+  if (resource === null)
     return NextResponse.json(
       { error: "invalid_target", error_description: `tokens here are issued for ${MCP_RESOURCE} only` },
       { status: 400 },
@@ -112,9 +115,18 @@ export async function POST(req: Request) {
   let createdConnection = false;
 
   if (connection) {
-    const merged = [...new Set([...(connection.scopes ?? []), ...scopes])];
-    await sb("PATCH", `agent_connections?id=eq.${connection.id}`,
-      { scopes: merged, revoked_at: null });
+    // A re-approval is a fresh grant: the scopes are exactly what the human
+    // approves now, never a union with scopes the server no longer offers.
+    // A revoked connection keeps its row (one per human and client) but not
+    // its past: it was revoked to sever that identity, so it loses its agent
+    // binding and the human's choice on this page decides the agent again.
+    const fresh: Record<string, unknown> = { scopes, revoked_at: null };
+    if (connection.revoked_at) {
+      fresh.agent_account_id = null;
+      fresh.contributor_id = null;
+      connection = { ...connection, agent_account_id: null, contributor_id: null };
+    }
+    await sb("PATCH", `agent_connections?id=eq.${connection.id}`, fresh);
   } else {
     connection = (await sb("POST", "agent_connections", {
       human_principal_id: principal.id,
@@ -142,7 +154,7 @@ export async function POST(req: Request) {
         contributorId: connection.contributor_id ?? null,
         humanPrincipalId: principal.id,
         reactivateLink: true,   // the human is approving this client right now
-        displayName: client.client_name || "Terraveler agent",
+        displayName: chosenAgentName(body?.agent_name, client.client_name),
       });
     }
   } catch (error) {

@@ -373,20 +373,12 @@ test("Source Governance Domain Model", async (t) => {
   });
 
   await t.test("public source proposals tool does not leak internal database PKs", () => {
-    const mcpRoutePath = join(__dirname, "../app/api/mcp/route.ts");
-    const mcpRoute = readFileSync(mcpRoutePath, "utf8");
-    
-    // Assert that we map or explicitly strip proposed_by_actor_id from list_source_proposals
-    assert.match(
-      mcpRoute,
-      /case\s+"list_source_proposals":\s*\{[\s\S]*?select=id,target_url,proposed_by_actor_type,status/i,
-      "list_source_proposals MUST NOT select or return proposed_by_actor_id"
-    );
-    assert.match(
-      mcpRoute,
-      /case\s+"get_source_proposal":\s*\{[\s\S]*?select=id,target_url,proposed_by_actor_type,status/i,
-      "get_source_proposal MUST NOT select or return proposed_by_actor_id"
-    );
+    // The proposal listings left the MCP surface altogether (the crew's Desk reads them); what an agent may do is
+    // suggest_source, which returns only the proposal row the RPC produced and never a proposer's database id.
+    const tools = readFileSync(join(__dirname, "../lib/mcp/tools.ts"), "utf8");
+    for (const gone of ["list_source_proposals", "get_source_proposal", "list_sources", "get_source"])
+      assert.equal(tools.includes(`case "${gone}"`), false, `${gone} is not an external tool`);
+    assert.equal(/select=[^`"]*proposed_by_actor_id/.test(tools), false, "no external tool selects proposed_by_actor_id");
   });
 
   await t.test("Shadow Mode A/B Fixture Parity", () => {

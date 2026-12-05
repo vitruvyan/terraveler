@@ -99,13 +99,14 @@ test("long-s 'Caftries' passage is accepted for Baie de Castries and the excerpt
   assert.match(ev.excerpt, /Caftries/);
 });
 
-test("find_source (b): proposal must exist, carry the Gap ID, and be the claimant's", () => {
+test("a source proposal is no longer a delivery: the pure check refuses the field and never passes it", () => {
   const t = task("find_source", { gap_id: 12 });
-  const p = { id: 5, proposer_contributor_id: "c1", reason: "Found it. Gap ID 12" };
-  assert.equal(checkDelivery(t, { source_proposal_id: 5 }, ctx([], { proposal: p })).ok, true);
-  assert.deepEqual(codes(checkDelivery(t, { source_proposal_id: 5 }, ctx([], { proposal: null }))), ["proposal_not_found"]);
-  assert.deepEqual(codes(checkDelivery(t, { source_proposal_id: 5 }, ctx([], { proposal: { ...p, reason: "Gap ID 123" } }))), ["proposal_gap_mismatch"]);
-  assert.deepEqual(codes(checkDelivery(t, { source_proposal_id: 5 }, ctx([], { proposal: { ...p, proposer_contributor_id: "c2" } }))), ["proposal_not_yours"]);
+  for (const d of [{ source_proposal_id: 5 }, { consultation_id: 7, span: "Baie de Castries", source_proposal_id: 5 }]) {
+    const r = checkDelivery(t, d as any, ctx());
+    assert.equal(r.ok, false);
+    assert.deepEqual(codes(r), ["unknown_field"]);
+    assert.deepEqual(r.evidence, []);
+  }
 });
 
 test("extract_passage: receipt URL must equal the contract source_url", () => {
@@ -153,12 +154,4 @@ test("padding between matched words cannot inflate the stored slice", () => {
   const marks = "Baie de Castries" + "́".repeat(50_000) + " anchored here";
   const r2 = checkDelivery(task("find_source"), { consultation_id: 7, span: "Baie de Castrieś anchored here" }, ctx([receipt({ response_text: marks })]));
   assert.equal(r2.ok, false);
-});
-
-test("proposal reason must reference exactly one gap id, the task's", () => {
-  const t = task("find_source", { gap_id: 4 });
-  const p = (reason: string) => ({ id: 5, proposer_contributor_id: "c1", reason });
-  for (const ok of ["Gap ID 4", "see gap #4", "GAP_ID-04"]) assert.equal(checkDelivery(t, { source_proposal_id: 5 }, ctx([], { proposal: p(ok) })).ok, true, ok);
-  for (const bad of ["Gap ID 4 Gap ID 5 Gap ID 6", "Gap ID 5", "Gap ID 41", "no ref"])
-    assert.deepEqual(codes(checkDelivery(t, { source_proposal_id: 5 }, ctx([], { proposal: p(bad) }))), ["proposal_gap_mismatch"], bad);
 });

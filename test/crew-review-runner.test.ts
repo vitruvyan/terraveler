@@ -282,7 +282,7 @@ test("wiring: the script reads the model only from the registry, gates on the fl
   assert.match(script, /CREW_REVIEW_ENABLED/); assert.match(script, /taskDeliveryEnabled\(\)/); assert.match(script, /CREW_REVIEWER_HANDLE/);
   assert.equal(/process\.env\.\w*MODEL/.test(script), false);
   assert.match(script, /readSourceText/);
-  const route = readFileSync(join(__dirname, "../app/api/mcp/route.ts"), "utf8");
+  const route = readFileSync(join(__dirname, "../lib/mcp/tools.ts"), "utf8");
   assert.match(route, /readSourceText\(args/);
   assert.equal(/recordMCPConsultation\("fetch_source_text"/.test(route), false);
   const node = readFileSync(join(__dirname, "../orchestration/motus/nodes/crew_review.py"), "utf8");

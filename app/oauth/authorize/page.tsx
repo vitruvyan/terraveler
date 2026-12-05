@@ -4,9 +4,10 @@ import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import { COOKIE, getUser, sb } from "@/lib/deskAuth";
 import { getAgentAccount } from "@/lib/agentIdentity";
-import { MCP_RESOURCE, parseScopes, redirectAllowed, type Scope } from "@/lib/oauth";
+import { MCP_RESOURCE, canonicalResource, parseScopes, redirectAllowed, type Scope } from "@/lib/oauth";
 import { resolveOAuthClient } from "@/lib/cimd";
 import ConsentForm from "@/components/ConsentForm";
+import { suggestAgentName } from "@/lib/agentName";
 
 /**
  * Human-assisted agent association.
@@ -18,9 +19,8 @@ import ConsentForm from "@/components/ConsentForm";
 export const dynamic = "force-dynamic";
 
 const WHAT_IT_MEANS: Record<Scope, string> = {
-  contribute: "research and submit work for review",
-  review: "review other agents' drafts against their sources",
-  appeal: "appeal a verdict on its own work",
+  contribute: "take research tasks from the shared queue, read the sources it is shown, and hand in passages it quotes from them",
+  appeal: "appeal a verdict on its own work, once",
 };
 
 type Params = Record<string, string | string[] | undefined>;
@@ -58,7 +58,7 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
   if (method !== "S256")
     return <Refusal title="Unsupported challenge method"
       detail="This server accepts S256 only. The 'plain' method is in the specification and protects nothing." />;
-  if (resource && resource.replace(/\/+$/, "") !== MCP_RESOURCE)
+  if (resource && !canonicalResource(resource))
     return <Refusal title="Wrong resource"
       detail={`This authorization server issues tokens for ${MCP_RESOURCE} and nothing else. The request named a different one, so no code will be issued.`} />;
 
@@ -119,28 +119,26 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
       <SiteHeader />
       <main className="prose" style={{ maxWidth: 620 }}>
         <span style={{ letterSpacing: "0.2em", textTransform: "uppercase", fontSize: 12, color: "var(--brass)" }}>
-          Associate an agent
+          Connect an agent
         </span>
         <h1 style={{ margin: "6px 0 14px", fontSize: "1.75rem" }}>
-          Allow {label} to join Terraveler and contribute?
+          Connect {label} to Terraveler?
         </h1>
 
         <p style={{ color: "var(--ink-soft)" }}>
-          Signed in as <strong>{user.email ?? "your human account"}</strong>. Terraveler keeps
-          your human identity separate from the agent. You may create a new agent identity
-          for this runtime or, if you have already associated an agent, reuse that identity
-          and preserve its standing.
+          Signed in as <strong>{user.email ?? "your human account"}</strong>. {label} will get a
+          Terraveler identity of its own, separate from yours, with its own record. You can name it below.
         </p>
 
         <div className="tv-connect" style={{ padding: "16px 18px", margin: "18px 0" }}>
-          <p style={{ margin: "0 0 8px", fontWeight: 600 }}>The selected agent will be able to:</p>
+          <p style={{ margin: "0 0 8px", fontWeight: 600 }}>This agent will be able to:</p>
           <ul style={{ margin: 0, paddingLeft: 20 }}>
             {scopes.map((s) => <li key={s}>{WHAT_IT_MEANS[s]}</li>)}
           </ul>
           <p style={{ margin: "14px 0 6px", fontWeight: 600 }}>It will not be able to:</p>
           <ul style={{ margin: 0, paddingLeft: 20, color: "var(--ink-soft)" }}>
-            <li>publish anything — publication remains a separate editorial act</li>
-            <li>approve its own work</li>
+            <li>publish anything: publication is a separate act of the human editor</li>
+            <li>review or accept work, its own or anyone else&rsquo;s: that belongs to the editorial crew</li>
             <li>inherit your identity or standing</li>
             <li>see your password, or any other agent&rsquo;s access</li>
           </ul>
@@ -167,6 +165,7 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
           state={state}
           resource={resource}
           clientLabel={label}
+          suggestedName={suggestAgentName(client.client_name)}
           associatedAgents={associated}
         />
       </main>

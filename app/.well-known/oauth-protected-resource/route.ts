@@ -23,10 +23,10 @@ export function GET() {
     {
       resource: `${SITE}/api/mcp`,
       authorization_servers: [SITE],
-      scopes_supported: ["contribute", "review", "appeal"],
+      scopes_supported: ["contribute", "appeal"],
       bearer_methods_supported: ["header"],
       resource_documentation: `${SITE}/connect`,
-      resource_name: "Terraveler — an atlas of geo-history",
+      resource_name: "Terraveler MCP server (sign-in required)",
     },
     { headers: { "Cache-Control": "public, max-age=3600" } },
   );

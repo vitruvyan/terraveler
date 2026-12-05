@@ -48,7 +48,7 @@ export async function GET(req: Request) {
       return NextResponse.json({
         error: "invalid_token",
         onboarding_transition: { state: "authentication-failed", credential_bound: false, permissions_current: false },
-        next: "The presented credential could not be authenticated. Obtain a valid access token; public reads remain available without an Authorization header.",
+        next: "The presented credential could not be authenticated. Obtain a valid access token (see /connect). Public reads remain available over plain HTTP, for example GET /api/atlas.",
       }, { status: 401, headers: { ...NO_STORE_HEADERS, "WWW-Authenticate": 'Bearer realm="Terraveler", error="invalid_token"' } });
     }
     return NextResponse.json({
@@ -58,7 +58,7 @@ export async function GET(req: Request) {
       handle: null,
       scopes: [],
       allowed: ["read"],
-      not_allowed: ["contribute", "review", "appeal", "publish"],
+      not_allowed: ["contribute", "appeal", "publish"],
       publish: AGENT_CAN_PUBLISH,
       external_mutations_enabled: writesEnabled,
       enrollment_enabled: enrollmentEnabled,
@@ -82,6 +82,11 @@ export async function GET(req: Request) {
           method: "authorization_code_pkce",
           human_required: true,
           start: "/oauth/authorize",
+          // The one MCP address asks for the sign-in at the first request, which is when hosts decide to offer it.
+          mcp_url: "https://www.terraveler.com/api/mcp",
+          note: "The sign-in is performed by your MCP host (Codex, Claude, ChatGPT connectors, Pi...), " +
+            "not by the model. Ask the human to connect https://www.terraveler.com/api/mcp in the " +
+            "host with OAuth and approve in the browser; then start a new session.",
         },
       },
       onboarding_transition: {
@@ -95,9 +100,10 @@ export async function GET(req: Request) {
         },
       },
       next: enrollmentEnabled
-        ? "Read freely. To write, self-enrol via enrollment.unattended_agent if you are unattended, " +
-          "or authorise interactively via enrollment.interactive_agent if a human is present."
-        : "Read freely. enrollment_enabled is false: do not call POST /api/oauth/register yet — it will " +
+        ? "The MCP server needs a sign-in from its first request. Self-enrol via enrollment.unattended_agent if you are " +
+          "unattended, or, if a human is present, ask them to connect enrollment.interactive_agent.mcp_url in your host " +
+          "(the host signs in when it connects). Public reading without a sign-in: GET /api/atlas."
+        : "enrollment_enabled is false: do not call POST /api/oauth/register yet — it will " +
           "reject with 503 temporarily_unavailable. Check enrollment_enabled again later rather than " +
           "retrying register; a 503 there is not an error in your request.",
     }, { headers: NO_STORE_HEADERS });
@@ -112,7 +118,7 @@ export async function GET(req: Request) {
       agent_id: null,
       scopes: bearer.scopes,
       allowed: ["read"],
-      not_allowed: ["contribute", "review", "appeal", "publish"],
+      not_allowed: ["contribute", "appeal", "publish"],
       publish: AGENT_CAN_PUBLISH,
       external_mutations_enabled: false,
       enrollment_enabled: false,
@@ -155,7 +161,7 @@ export async function GET(req: Request) {
     human_linked: bearer.human_principal_id != null,
     scopes,
     allowed,
-    not_allowed: writesEnabled ? deniedCapabilities(scopes) : ["contribute", "review", "appeal", "publish"],
+    not_allowed: writesEnabled ? deniedCapabilities(scopes) : ["contribute", "appeal", "publish"],
     publish: AGENT_CAN_PUBLISH,
     external_mutations_enabled: writesEnabled,
     enrollment_enabled: enrollmentEnabled,

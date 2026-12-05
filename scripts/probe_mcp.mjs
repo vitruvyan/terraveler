@@ -3,6 +3,8 @@
 import { createHash } from "node:crypto";
 
 const endpoint = process.env.MCP_PROBE_URL || "https://www.terraveler.com/api/mcp";
+// The server needs a sign-in from the first request. Pass a bearer you obtained the usual way (never paste one into a log).
+const token = process.env.MCP_PROBE_TOKEN || "";
 const startedAt = new Date().toISOString();
 let requestId = 0;
 let protocolVersion = null;
@@ -17,6 +19,7 @@ async function post(payload, label) {
     headers: {
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...(protocolVersion ? { "mcp-protocol-version": protocolVersion } : {}),
     },
     body: JSON.stringify(payload),

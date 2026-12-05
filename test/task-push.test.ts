@@ -10,8 +10,6 @@ import { taskPushEnabled } from "../lib/agentCapabilities";
 import { CLAIM_LIMITS, offerOpenTasks, offerTask, pickBest, scoreCandidate } from "../lib/taskCoordinator";
 import { TASK_DECLINE_TOOLS, TASK_DECLINE_TOOL_NAMES, declineTask } from "../lib/taskDeclineTool";
 
-const route = readFileSync(join(__dirname, "../app/api/mcp/route.ts"), "utf8");
-const mw = readFileSync(join(__dirname, "../middleware.ts"), "utf8");
 
 function withFlags<T>(queue: string | undefined, push: string | undefined, fn: () => T): T {
   const prev = [process.env.TASK_QUEUE_ENABLED, process.env.TASK_QUEUE_PUSH_ENABLED];
@@ -104,20 +102,17 @@ test("offerOpenTasks expires lapsed offers, then offers each open unreserved tas
 test("decline_task: hidden and refused with the flag off; contribute scope; legacy lane; content kill switch", async () => {
   assert.deepEqual([...TASK_DECLINE_TOOL_NAMES], ["decline_task"]);
   assert.deepEqual(TASK_DECLINE_TOOLS[0].securitySchemes, [{ type: "oauth2", scopes: ["contribute"] }]);
-  assert.deepEqual(Object.keys(TASK_DECLINE_TOOLS[0].inputSchema.properties).sort(), ["api_key", "handle", "reason", "task_id"]);
+  assert.deepEqual(Object.keys(TASK_DECLINE_TOOLS[0].inputSchema.properties).sort(), ["reason", "task_id"]);
   const calls: any[] = [];
   const rpc = async (n: string, a: any) => { calls.push([n, a]); return { declined: { id: 5 } }; };
   const off = await withFlags("1", undefined, () => declineTask({ rpc, carta: "c" }, 2, { task_id: 5 }));
   assert.match(off, /not enabled/); assert.equal(calls.length, 0);
-  // the route: refused before the switch with the flag off, listed only with the flag on, scope + kill switch + middleware
-  assert.match(route, /TASK_DECLINE_TOOL_NAMES\.has\(name\) && !taskPushEnabled\(\)\) return TASK_DECLINE_DISABLED_MESSAGE/);
-  assert.match(route, /method === "tools\/list" && taskPushEnabled\(\)\)\s*return rpcResult\(id, \{ tools: \[[^\n]*TASK_DECLINE_TOOLS/);
-  assert.match(route, /TASK_DECLINE_TOOL_NAMES\.has\(String\(params\?\.name\)\) \? "contribute"/);
-  assert.match(route, /TASK_DECLINE_TOOL_NAMES\.has\(String\(params\?\.name\)\) && taskPushEnabled\(\) && !contentMutationsEnabled\(\)\) \{[\s\S]*?securityAudit/);
-  assert.match(mw.slice(mw.indexOf("const LEGACY_MUTATIONS")), /"decline_task"/);
-  assert.equal(/MODERN_NATIVE_WRITES = new Set\([^)]*decline_task/s.test(mw), false);
-  const body = route.slice(route.indexOf('case "decline_task"'), route.indexOf('case "deliver_task"'));
-  assert.match(body, /authenticate\(args, bearer\)/);
+  // The server: always listed, refused with the flag off inside the tool, scope + kill switch in lib/mcp/server.ts.
+  const server = readFileSync(join(__dirname, "../lib/mcp/server.ts"), "utf8");
+  assert.match(server, /"decline_task"/, "a mutation: behind the content kill switch, limits and audit");
+  const tools = readFileSync(join(__dirname, "../lib/mcp/tools.ts"), "utf8");
+  const body = tools.slice(tools.indexOf('case "decline_task"'), tools.indexOf('case "deliver_task"'));
+  assert.match(body, /contributorOf\(bearer\)/);
   assert.equal(/args\.(contributor|claimant)/.test(body), false);
 });
 

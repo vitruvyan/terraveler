@@ -6,7 +6,7 @@
 --
 -- editorial_task_fallback_sweep() returns stale typed tasks to the newsroom: every typed row
 -- whose fallback_after (default created_at + 72h) has passed, with no accepted delivery, and
--- that is open, assigned, expired or claimed (delivered, in_review and awaiting_source_approval
+-- that is open, assigned, expired or claimed (delivered and in_review, and the retired awaiting_source_approval,
 -- wait for a human or a decision and never fall back; accepted/fallback/closed are final), moves to queue_state 'fallback' (status 'held'
 -- per the slice-5 map) and writes one 'task-fallback' audit_log row in the same statement.
 -- Legacy rows (task_type is null) are never touched. It does NOT insert into editorial_tasks:

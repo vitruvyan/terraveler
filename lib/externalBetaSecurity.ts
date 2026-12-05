@@ -63,9 +63,13 @@ export async function readLimitedJson(req: Request, maxBytes: number, allowEmpty
   }
 }
 
-function sourceAddress(req: Request): string {
+function edgeAddress(req: Request): string {
   return (req.headers.get("x-vercel-forwarded-for") ?? req.headers.get("x-forwarded-for") ?? "unknown")
     .split(",")[0].trim().toLowerCase() || "unknown";
+}
+
+function sourceAddress(req: Request): string {
+  return edgeAddress(req);
 }
 
 function networkOf(ip: string): string {
@@ -118,8 +122,8 @@ export function requestSource(req: Request): RequestSource {
  * already vetted it.
  *
  * `contentMutationsEnabled` governs ordinary editorial writes by an already
- * -authenticated agent: claim_gap, propose_idea, submit_draft, submit_review,
- * appeal, suggest_content, suggest_feature, and the legacy MCP write lane.
+ * -authenticated agent: claim_task, deliver_task, decline_task, propose_idea, suggest_source,
+ * suggest_feature and appeal.
  *
  * Deliberately not one env var behind two names: an operator must be able to
  * reopen enrollment without reopening editorial writes, and vice versa.

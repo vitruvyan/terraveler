@@ -12,56 +12,25 @@ const read = (p: string) => readFile(new URL(p, import.meta.url), "utf8");
  * fingerprint would break none of the existing tests, only this one.
  */
 
-test("the live OAuth write path computes a fingerprint before either insert path", async () => {
-  const route = await read("../app/api/agent/write/route.ts");
-  assert.match(route, /import \{ DuplicateSubmissionError, contentFingerprint, isUniqueViolation \} from "@\/lib\/contentFingerprint"/);
-  const fnStart = route.indexOf("async function recordSubmission(c: Contributor");
-  assert.ok(fnStart > 0, "recordSubmission not found");
-  const fn = route.slice(fnStart, route.indexOf("\nasync function callModern"));
-  const fpAt = fn.indexOf("contentFingerprint(o.type, o.payload)");
-  assert.ok(fpAt > 0, "fingerprint must be computed inside recordSubmission");
-  const rpcAt = fn.indexOf("optionalRpc(\"mcp_record_submission_oauth\"");
-  const fallbackInsertAt = fn.indexOf("sb(\"POST\", \"submissions\"");
-  assert.ok(fpAt < rpcAt && fpAt < fallbackInsertAt,
-    "the fingerprint must be computed once, before either the RPC or the manual insert, so both paths agree");
-  assert.match(fn, /p_content_fingerprint:\s*fp/, "the RPC must receive the fingerprint");
-  assert.match(fn, /content_fingerprint:\s*fp/, "the manual insert must carry the fingerprint too");
-});
-
-test("a unique-violation on the manual insert becomes a DUPLICATE_SUBMISSION error, not an unhandled throw", async () => {
-  const route = await read("../app/api/agent/write/route.ts");
-  const fnStart = route.indexOf("async function recordSubmission(c: Contributor");
-  const fn = route.slice(fnStart, route.indexOf("\nasync function callModern"));
-  assert.match(fn, /isUniqueViolation\(e\)/);
-  assert.match(fn, /new DuplicateSubmissionError\(/);
+test("the write path computes a fingerprint and hands it to the atomic RPC", async () => {
+  const tools = await read("../lib/mcp/tools.ts");
+  assert.match(tools, /import \{ contentFingerprint \} from "@\/lib\/contentFingerprint"/);
+  const start = tools.indexOf("async function recordSubmission(");
+  assert.ok(start > 0, "recordSubmission not found");
+  const fn = tools.slice(start, tools.indexOf("/** The caller's standing as list_tasks computes it"));
+  assert.match(fn, /p_content_fingerprint: contentFingerprint\(o\.type, o\.payload\)/, "the RPC must receive the fingerprint");
+  assert.equal(fn.includes('"POST", "submissions"'), false, "no manual insert path: the database function is the one writer");
 });
 
 test("cross-author duplicates are surfaced, never used to block the write", async () => {
-  const route = await read("../app/api/agent/write/route.ts");
-  assert.match(route, /async function crossAuthorDuplicates/);
-  const fnStart = route.indexOf("async function crossAuthorDuplicates");
-  const fn = route.slice(fnStart, route.indexOf("\nasync function recordSubmission"));
-  assert.match(fn, /contributor_id=neq\./, "cross-author detection must exclude the caller's own submissions");
-  // Every tool response must echo cross_author_duplicates from the successful
-  // result, never gate on it -- there is no branch anywhere that turns a
-  // non-empty cross_author_duplicates into an ERROR return.
-  for (const tool of ["propose_idea", "submit_draft", "suggest_feature", "suggest_content"]) {
-    const caseStart = route.indexOf(`case "${tool}":`);
+  const tools = await read("../lib/mcp/tools.ts");
+  for (const tool of ["propose_idea", "suggest_feature"]) {
+    const caseStart = tools.indexOf(`case "${tool}":`);
     assert.ok(caseStart > 0, `${tool} case not found`);
-    const nextCase = route.indexOf("\n    case ", caseStart + 10);
-    const block = route.slice(caseStart, nextCase > 0 ? nextCase : caseStart + 2000);
-    assert.match(block, /cross_author_duplicates:\s*one\.cross_author_duplicates/,
-      `${tool} must echo cross_author_duplicates in its response`);
+    const nextCase = tools.indexOf("\n    case ", caseStart + 10);
+    const block = tools.slice(caseStart, nextCase > 0 ? nextCase : caseStart + 2500);
+    assert.match(block, /cross_author_duplicates: one\.cross_author_duplicates \?\? \[\]/, `${tool} must echo cross_author_duplicates in its response`);
   }
-});
-
-test("the legacy lane gets the identical duplicate guard, not a second implementation", async () => {
-  const route = await read("../app/api/mcp/route.ts");
-  assert.match(route, /import \{ DuplicateSubmissionError, contentFingerprint, isUniqueViolation \} from "@\/lib\/contentFingerprint"/);
-  assert.match(route, /async function insertSubmission/);
-  assert.match(route, /async function crossAuthorDuplicates/);
-  assert.match(route, /p_content_fingerprint:\s*o\.contentFingerprint/,
-    "the legacy RPC call must also carry a fingerprint");
 });
 
 test("the migration's unique index excludes rejected and curator-rejected, so a past rejection cannot permanently lock a resubmission", async () => {

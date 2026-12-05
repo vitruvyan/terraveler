@@ -234,30 +234,6 @@ async function submit(flag: string | undefined, handle = "outsider") {
   }
 }
 
-test("submit_draft: flag off is the legacy path (a draft for peer review)", async () => {
-  const off = await submit(undefined);
-  assert.equal(off.rec.length, 1); assert.equal(off.rec[0].p_type, "voyage"); assert.equal(off.rec[0].p_status, "peer-review");
-  assert.doesNotMatch(off.text, /recorded_as|PROPOSAL/);
-  const zero = await submit("0");
-  assert.equal(zero.rec[0].p_status, "peer-review");
-});
-
-test("submit_draft: flag on records an idea for triage and says so; internal handles keep the legacy path", async () => {
-  assert.equal(submitDraftAsProposalEnabled({ SUBMIT_DRAFT_AS_PROPOSAL: "1" }), true);
-  const on = await submit("1");
-  assert.equal(on.rec.length, 1); assert.equal(on.rec[0].p_type, "idea"); assert.equal(on.rec[0].p_status, "human-review");
-  assert.deepEqual(Object.keys(on.rec[0].p_payload).sort(), ["claims", "description", "kind", "origin", "title"]); // the rest of the draft is not kept
-  const out = JSON.parse(on.text);
-  assert.equal(out.recorded_as, "proposal"); assert.equal(out.discarded_claims, 1); assert.equal(out.claims_kept, 0); assert.match(out.note, /recorded as a PROPOSAL/);
-  const internal = await submit("1", "terraveler-pipeline");
-  assert.equal(internal.rec[0].p_status, "peer-review");
-});
-
-test("route wiring stays inside the flag and the diff is the submit_draft branch only", () => {
-  const route = readFileSync(join(__dirname, "../app/api/mcp/route.ts"), "utf8");
-  assert.match(route, /if \(!fails\.length && submitDraftAsProposalEnabled\(\) && isNewVoyageDraft\(/);
-});
-
 test("runner pages past a full page of triaged rows (no starvation)", async () => {
   const all = Array.from({ length: 250 }, (_, i) => ({ id: i + 1, payload: { kind: "voyage" } }));
   const read = async (_m: string, p: string) => {

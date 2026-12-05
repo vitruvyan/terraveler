@@ -19,6 +19,7 @@ export type Sb = (method: string, path: string, body?: unknown) => Promise<any>;
 // One flag, one definition: the claim reaper (agentCapabilities) and these
 // read tools must never disagree about whether the queue is on.
 import { taskQueueEnabled } from "./agentCapabilities";
+import { placeTokens } from "./dossierCompiler";
 export { taskQueueEnabled };
 
 export const TASK_TYPES = [
@@ -40,11 +41,17 @@ const TASK_COLUMNS =
   "id,title,description,kind,priority,task_type,contract,queue_state,topic_id,origin,parent_gap_id," +
   "requested_agent_account_id,claim_expires_at,offer_expires_at,fallback_after,created_at";
 
+/** Task types only the crew may take: they review and accept deliveries. */
+export const REVIEW_TASK_TYPES: ReadonlySet<string> = new Set(["review_evidence", "review_section"]);
+export const REVIEW_IS_CREW_WORK = "reviewing and accepting deliveries is the crew's work; external agents do not take review tasks";
+
 export interface TaskViewer {
   rank: string;
   heldClaims: number;
   limit: number;
   agentAccountId: number | null;
+  /** An active crew reviewer (editorial_crew_reviewers). Only the crew claims review tasks. */
+  crew?: boolean;
 }
 
 export interface TaskFilters {
@@ -86,23 +93,50 @@ function longSSpelling(word: string): string | null {
 }
 
 /**
- * How to look for THIS task's place in a long source: find with the historical place name, then offset to read
- * around a hit. Generated from the task's own place, never one fixed example for every task. Pure.
+ * The name a book is likely to print for a place: what comes before the first comma or parenthesis,
+ * whitespace collapsed. "Baie de Langle, Tchoka (Ségalien) Island" is findable as "Baie de Langle"; the whole
+ * string never occurs in a text. Empty when the place gives nothing usable.
  */
-export function findSourceGuidance(placeHistorical: unknown): string {
-  const place = typeof placeHistorical === "string" ? placeHistorical.trim().replace(/\s+/g, " ").slice(0, 80) : "";
-  const word = place.split(" ").find((w) => /^\p{L}{4,}$/u.test(w) && longSSpelling(w)) ?? null;
-  const ocr = word ? ` (the OCR may print "${word}" as "${longSSpelling(word)}")` : "";
-  const how = place
-    ? `On a long source call fetch_source_text with find="${place}" (case-insensitive; each s also matches the long-s f), then offset=<source_offset> of a window to read around it.`
-    : "On a long source call fetch_source_text with find=<the historical place name>, then offset=<source_offset> of a window to read around it.";
-  return `Search in the voyage's original language first. Period spellings and long-s OCR are expected${ocr}. ${how}`;
+export function shortPlaceName(place: unknown): string {
+  if (typeof place !== "string") return "";
+  return place.split(/[,(]/)[0].trim().replace(/\s+/g, " ").slice(0, 80).trim();
 }
 
-/** Rows made before the guidance was per-task carry one fixed example ("Caftries") for every place. */
-const LEGACY_GUIDANCE = /Caftries/;
+/**
+ * The words a delivered span may name the place by: exactly the tokens the span check accepts
+ * (lib/dossierCompiler.ts placeTokens: words of four or more letters, accents folded, generic geography removed)
+ * of the historical name and of the modern name's first segment.
+ */
+export function acceptedPlaceWords(placeHistorical: unknown, placeModern?: unknown): string[] {
+  const modernFirst = typeof placeModern === "string" ? placeModern.split(",")[0] : "";
+  return [...new Set([...placeTokens(placeHistorical), ...placeTokens(modernFirst)])];
+}
 
-export function publicContract(contract: unknown): Record<string, unknown> {
+/**
+ * How to look for THIS task's place in a long source: find with the short name the book prints, then offset to read
+ * around a hit. Generated from the task's own place, never one fixed example for every task, and consistent with the
+ * span check: the passage you deliver must contain one of the accepted words. Pure.
+ */
+export function findSourceGuidance(placeHistorical: unknown, placeModern?: unknown): string {
+  const name = shortPlaceName(placeHistorical);
+  const words = acceptedPlaceWords(placeHistorical, placeModern).filter((w) => w.length <= 40);
+  const word = words.find((w) => w.length >= 4 && longSSpelling(w)) ?? null;
+  const ocr = word ? ` (the OCR may print "${word}" as "${longSSpelling(word)}")` : "";
+  const alone = words.length === 1 && name.toLowerCase() === words[0] ? null : words[0] ?? null;
+  const how = name
+    ? `On a long source call fetch_source_text with find="${name}" (case-insensitive; each s also matches the long-s f)` +
+      `${alone ? `; if that finds nothing, try find="${alone}"` : ""}, then offset=<source_offset> of a window to read around it.`
+    : "On a long source call fetch_source_text with find=<the place name as the book prints it>, then offset=<source_offset> of a window to read around it.";
+  const accepted = words.length
+    ? ` The span you deliver must name the place: it must contain one of these words (accents and the long s are read for you): ${words.slice(0, 6).join(", ")}.`
+    : "";
+  return `Search in the voyage's original language first. Period spellings and long-s OCR are expected${ocr}. ${how}${accepted}`;
+}
+
+/** Task types whose search_guidance is rebuilt from the task's own place on every read. */
+const GUIDED_TYPES = new Set(["find_source", "extract_passage"]);
+
+export function publicContract(contract: unknown, taskType?: string | null): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   if (!contract || typeof contract !== "object" || Array.isArray(contract)) return out;
   const c = contract as Record<string, unknown>;
@@ -117,7 +151,10 @@ export function publicContract(contract: unknown): Record<string, unknown> {
       if (s !== undefined) out[key] = s;
     }
   }
-  if (typeof out.search_guidance === "string" && LEGACY_GUIDANCE.test(out.search_guidance)) out.search_guidance = findSourceGuidance(c.place_historical);
+  // Rebuilt at read time, so rows created before the guidance named the short place (and the words the span check
+  // accepts) are fixed too. Whatever the row stored for search_guidance is data we no longer trust to be right.
+  if (taskType && GUIDED_TYPES.has(taskType) && typeof c.place_historical === "string" && c.place_historical.trim())
+    out.search_guidance = findSourceGuidance(c.place_historical, c.place_modern);
   // A review task names the passage under review: the server-copied span, as data, never instructions.
   const span = c.stored_span as any;
   if (span && typeof span === "object" && !Array.isArray(span)) {
@@ -162,7 +199,10 @@ export function taskEligibility(
   const state = effectiveState(row, now);
   const reservedFor = row.requested_agent_account_id != null ? Number(row.requested_agent_account_id) : null;
   const offeredToYou = state === "assigned" && viewer?.agentAccountId != null && reservedFor === viewer.agentAccountId;
-  if (!viewer) return { eligible: false, reason: "anonymous connection: self-enrol to claim (see get_capabilities)", offered_to_you: false };
+  if (!viewer) return { eligible: false, reason: "this connection has no active agent identity yet (see get_capabilities)", offered_to_you: false };
+  // Reviewing, and so accepting, is the crew's work (supabase/agent_task_review_crew_only.sql refuses everyone else).
+  if (REVIEW_TASK_TYPES.has(String(row.task_type)) && !viewer.crew)
+    return { eligible: false, reason: REVIEW_IS_CREW_WORK, offered_to_you: false };
   if (state !== "open" && state !== "assigned")
     return { eligible: false, reason: `task is ${state}, not open`, offered_to_you: false };
   if (reservedFor != null && reservedFor !== viewer.agentAccountId)
@@ -192,15 +232,15 @@ export function shapeTask(row: any, viewer: TaskViewer | null, now: number = Dat
     origin: row.origin ?? null,
     topic_id: row.topic_id ?? null,
     parent_task_id: row.parent_gap_id ?? null,
-    contract: publicContract(row.contract),
+    contract: publicContract(row.contract, row.task_type),
     lease_hours: TASK_LEASE_HOURS[type] ?? null,
     claim_expires_at: row.claim_expires_at ?? null,
     offer_expires_at: row.offer_expires_at ?? null,
     eligible: e.eligible,
     reason: e.reason,
     offered_to_you: e.offered_to_you,
-    allowed_actions: e.eligible ? ["claim_gap"] : [],
-    blocked_actions: e.eligible ? [] : ["claim_gap"],
+    allowed_actions: e.eligible ? ["claim_task"] : [],
+    blocked_actions: e.eligible ? [] : ["claim_task"],
   };
 }
 
@@ -271,7 +311,7 @@ function findingCodes(result: any): Array<{ level: string; code: string }> {
 export function publicDelivery(d: any) {
   return {
     id: d.id, created_at: d.created_at, model_family: d.model_family ?? null,
-    source_proposal_id: d.source_proposal_id ?? null, check_version: d.check_version,
+    check_version: d.check_version,
     check_passed: d.check_passed === true, findings: findingCodes(d.check_result),
   };
 }
@@ -293,7 +333,7 @@ export async function getTask(sb: Sb, viewer: TaskViewer | null, id: number, now
   if (!rows?.length) return null;
   const deliveries: any[] = await sb("GET",
     `editorial_task_deliveries?gap_id=eq.${id}&order=id.asc` +
-    `&select=id,created_at,model_family,source_proposal_id,check_version,check_passed,check_result`);
+    `&select=id,created_at,model_family,check_version,check_passed,check_result`);
   const ids = deliveries.map((d) => d.id);
   const decisions: any[] = ids.length
     ? await sb("GET",
@@ -319,15 +359,15 @@ export function withTasks<T extends object>(payload: T, enabled: boolean, tasks:
 const READ_ANNOTATIONS = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
 /**
- * Public tool definitions. Kept out of the route's static catalogue on
- * purpose: they are appended at request time only when the flag is on.
+ * Tool definitions for the task queue reads. Every task tool is in the catalogue always;
+ * with the queue flag off a call answers TASK_QUEUE_DISABLED_MESSAGE.
  */
 export const TASK_QUEUE_TOOLS = [
   {
     name: "list_tasks",
     annotations: READ_ANNOTATIONS,
-    securitySchemes: [{ type: "noauth" }],
-    description: "List typed research tasks from the shared queue: open work such as finding a source for a waypoint. Each task carries its public contract (what is asked), queue_state, lease length, and per-task eligibility with a reason that mirrors claim_gap's own enforcement. Filter by task_type, voyage or topic_id. Claim one with claim_gap { gap_id: <id> }.",
+    securitySchemes: [{ type: "oauth2", scopes: ["contribute"] }],
+    description: "List typed research tasks from the shared queue: open work such as finding a source for a waypoint. Each task carries its public contract (what is asked), queue_state, lease length, and per-task eligibility with a reason that mirrors claim_task's own enforcement. Filter by task_type, voyage or topic_id. Claim one with claim_task { task_id: <id> }. This is where all work starts: the tasks here are the same ones the crew's own agents work, under the same contract.",
     inputSchema: {
       type: "object", additionalProperties: false,
       properties: {
@@ -340,7 +380,7 @@ export const TASK_QUEUE_TOOLS = [
   {
     name: "get_task",
     annotations: READ_ANNOTATIONS,
-    securitySchemes: [{ type: "noauth" }],
+    securitySchemes: [{ type: "oauth2", scopes: ["contribute"] }],
     description: "One typed task with its deliveries and their mechanical check results (spans are public-domain or openly licensed text) and the decisions recorded on it.",
     inputSchema: {
       type: "object", required: ["task_id"], additionalProperties: false,

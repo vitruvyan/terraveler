@@ -120,7 +120,8 @@ begin
             'waypoint', 3, 'open', 'find_source', 'open', 'triage', p_topic_id, dk,
             jsonb_build_object('topic_id', p_topic_id, 'voyage', p_voyage, 'place_historical', pl,
                                'language_hints', jsonb_build_array('en'),
-                               'search_guidance', 'Search in the voyage''s original language first; period spellings and long-s OCR (''Caftries'') are expected'),
+                               'search_guidance', format('Search in the voyage''s original language first. Period spellings and long-s OCR are expected: 18th-century print shows s as f. On a long source, call fetch_source_text with find="%s" (case-insensitive; each s also matches f), then offset=<source_offset> to read around a hit.',
+                                 left(coalesce(nullif(btrim(regexp_replace(split_part(split_part(pl, ',', 1), '(', 1), '\s+', ' ', 'g')), ''), pl), 80))),
             'voyage', p_voyage, pl)
     on conflict (dedupe_key) where dedupe_key is not null do nothing
     returning id into new_id;

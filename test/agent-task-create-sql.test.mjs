@@ -59,6 +59,7 @@ test('creates typed find_source rows, deduplicates a rerun, audits each creation
    assert.deepEqual(Object.keys(r.contract).sort(), r.contract.place_modern ? ['arrival_date', 'language_hints', 'place_historical', 'place_modern', 'search_guidance', 'topic_id', 'voyage', 'waypoint_seq'] : ['arrival_date', 'language_hints', 'place_historical', 'search_guidance', 'topic_id', 'voyage', 'waypoint_seq']);
    assert.deepEqual(r.contract.language_hints, ['fr', 'en']); assert.equal(r.contract.voyage, 'boussole-1785');
    assert.match(r.contract.search_guidance, /original language first.*long-s OCR/);
+   assert.ok(r.contract.search_guidance.includes(`find="${r.contract.place_historical}"`), 'a short place name is searched as it stands');
   }
   const again = await call(db, 14, WP);
   assert.equal(again.created, 0); assert.equal(again.existing, 3);
@@ -92,5 +93,20 @@ test('only public task data reaches the contract; bad input is refused; grants a
     has_function_privilege('authenticated','editorial_create_find_source_tasks(bigint,text,jsonb,text)','execute') u`)).rows[0];
   assert.deepEqual(g, { s: true, a: false, u: false });
   await db.exec(create); // re-runnable
+ } finally { await db.close(); }
+});
+
+test('the search guidance names the SHORT place: nothing after the first comma or parenthesis reaches find=', async () => {
+ const db = await setup();
+ try {
+  await db.exec(create);
+  await call(db, 14, [
+   { seq: 14, place_historical: 'Baie de Langle, Tchoka (Ségalien) Island', arrival_date: '1787-07-12', language_hints: ['fr'] },
+   { seq: 16, place_historical: 'Maouna (Opoun) Island', arrival_date: '1787-12-06', language_hints: ['fr'] },
+  ]);
+  const g = (await db.query(`select contract->>'place_historical' as p, contract->>'search_guidance' as g from editorial_gaps where task_type='find_source' order by id`)).rows;
+  assert.match(g[0].g, /find="Baie de Langle"/); assert.ok(!g[0].g.includes('Tchoka'));
+  assert.match(g[1].g, /find="Maouna"/); assert.ok(!g[1].g.includes('Opoun'));
+  assert.equal(g[0].p, 'Baie de Langle, Tchoka (Ségalien) Island', 'the contract still carries the whole place');
  } finally { await db.close(); }
 });

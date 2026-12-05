@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { sb, rpc } from "@/lib/deskAuth";
 import { createAgentAccount, getAgentAccount } from "@/lib/agentIdentity";
 import {
-  ACCESS_TTL_S, MCP_RESOURCE, REUSE_GRACE_MS, constantTimeEqual, issueTokens, parseScopes,
+  ACCESS_TTL_S, MCP_RESOURCE, REUSE_GRACE_MS, canonicalResource, constantTimeEqual, issueTokens, parseScopes,
   pkceMatches, secret, sha256,
 } from "@/lib/oauth";
 import {
@@ -48,7 +48,7 @@ async function detonate(connectionId: number, why: string) {
 function resourceOk(given: string | undefined, bound: string | null): boolean {
   if (!bound) return true;
   if (!given) return true;
-  return given.replace(/\/+$/, "") === bound.replace(/\/+$/, "");
+  return canonicalResource(given) === bound.replace(/\/+$/, "");
 }
 
 async function authorizationCode(p: Record<string, string>) {
@@ -122,7 +122,11 @@ async function refresh(p: Record<string, string>) {
   const granted = asked.filter((s) => (tok.scopes ?? []).includes(s));
   const scopes = granted.length ? granted : tok.scopes;
 
-  const tokens = await issueTokens(tok.connection_id, scopes, p.resource || MCP_RESOURCE);
+  // A refresh may name the resource; it must be one this server serves, and the token is bound
+  // to the canonical one. An unchecked value used to be stored verbatim.
+  if (p.resource && !canonicalResource(p.resource))
+    return fail("invalid_target", `tokens here are issued for ${MCP_RESOURCE} only`);
+  const tokens = await issueTokens(tok.connection_id, scopes, MCP_RESOURCE);
   const fresh = await sb("GET", `oauth_tokens?token_hash=eq.${sha256(tokens.refresh_token)}&select=id`);
   await sb("PATCH", `oauth_tokens?id=eq.${tok.id}`, { rotated_to: fresh?.[0]?.id ?? null });
 

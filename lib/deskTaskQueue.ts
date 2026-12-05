@@ -27,7 +27,8 @@ export const TASK_STATE_LABEL: Readonly<Record<string, string>> = Object.freeze(
   assigned: "Offered",
   claimed: "In hand",
   delivered: "Delivered — checking",
-  awaiting_source_approval: "Waiting for a source decision",
+  // A retired state: no new row enters it (a source proposal is no longer a delivery); old rows stay readable.
+  awaiting_source_approval: "Waiting (retired path)",
   in_review: "Under review",
   accepted: "Accepted",
   rejected: "Rejected",
@@ -55,8 +56,6 @@ export type DeskTask = {
   held_by: string | null; lease_ends: string | null;
   parent_task_id: number | null;
   deliveries: DeskDelivery[];
-  /** Set only for an awaiting-source row: the proposal the editor must decide on. */
-  awaiting_source: { proposal_id: number; label: string } | null;
   /** Set only for a fallback row. */
   fallback: { hours: number | null; needs_corpus_source: boolean } | null;
   /** A delivery is held for a human: injection flag, or 'delivered' without a mechanical pass. */
@@ -85,10 +84,6 @@ const label = (v: unknown, max = 160) => (typeof v === "string" ? v.replace(/\s+
 const ids = (rows: any[], key: string) =>
   [...new Set(rows.map((r) => Number(r?.[key])).filter((n) => Number.isSafeInteger(n) && n > 0))];
 
-function hostOf(url: unknown): string {
-  try { return new URL(String(url)).host.replace(/^www\./, ""); } catch { return label(url, 80); }
-}
-
 /** The lease or offer end that applies to the row now, or null. */
 function leaseEnds(row: any, state: string): string | null {
   if (state === "claimed" || state === "fallback") return typeof row.claim_expires_at === "string" ? row.claim_expires_at : null;
@@ -98,7 +93,7 @@ function leaseEnds(row: any, state: string): string | null {
 
 /** Pure shaping, so the labels and the human-attention rule are testable without a backend. */
 export function shapeDeskTasks(
-  rows: any[], deliveries: any[], decisions: any[], proposals: Map<number, { target_url: string }>,
+  rows: any[], deliveries: any[], decisions: any[],
   accounts: Map<number, string>, now: number = Date.now(),
 ): DeskTask[] {
   const byGap = new Map<number, any[]>();
@@ -116,13 +111,6 @@ export function shapeDeskTasks(
     // Held for a human: the delivery RPC routes an injection-flagged span to 'delivered' instead of
     // 'in_review'. A 'delivered' row with a flagged delivery that nobody has ruled on is the queue.
     const needsHuman = state === "delivered" && mine.some((d) => d.out.injection_flag && !decided.has(d.out.id));
-    let awaiting: DeskTask["awaiting_source"] = null;
-    if (state === "awaiting_source_approval") {
-      const withProposal = [...mine].reverse().find((d) => d.raw.source_proposal_id != null);
-      const pid = Number(withProposal?.raw.source_proposal_id);
-      if (Number.isSafeInteger(pid) && pid > 0)
-        awaiting = { proposal_id: pid, label: hostOf(proposals.get(pid)?.target_url) || `Proposal #${pid}` };
-    }
     let fallback: DeskTask["fallback"] = null;
     if (state === "fallback") {
       const start = Date.parse(String(r.created_at)), end = Date.parse(String(r.fallback_after));
@@ -139,7 +127,7 @@ export function shapeDeskTasks(
       state, state_label: stateLabel,
       held_by: state === "claimed" || state === "fallback" ? (label(r.claimed_by, 60) || null) : null,
       lease_ends: leaseEnds(r, state), parent_task_id: r.parent_gap_id ?? null,
-      deliveries: mine.map((d) => d.out), awaiting_source: awaiting, fallback, needs_human: needsHuman,
+      deliveries: mine.map((d) => d.out), fallback, needs_human: needsHuman,
     };
   });
 }
@@ -193,26 +181,20 @@ export async function readTopicTaskQueue(
     if (!rows.length) return { tasks: [], new_evidence: 0 };
     const gapIds = ids(rows, "id");
     const deliveries = await read("GET",
-      `editorial_task_deliveries?gap_id=in.(${gapIds.join(",")})&order=id.asc&select=id,gap_id,created_at,model_family,source_proposal_id,check_version,check_passed,check_result`);
+      `editorial_task_deliveries?gap_id=in.(${gapIds.join(",")})&order=id.asc&select=id,gap_id,created_at,model_family,check_version,check_passed,check_result`);
     if (!Array.isArray(deliveries)) throw new Error("Invalid delivery response");
     const deliveryIds = ids(deliveries, "id");
     const decisions = deliveryIds.length
       ? await read("GET", `editorial_task_decisions?delivery_id=in.(${deliveryIds.join(",")})&order=id.asc&select=id,delivery_id,decision,actor,created_at`)
       : [];
     if (!Array.isArray(decisions)) throw new Error("Invalid decision response");
-    const proposalIds = ids(deliveries, "source_proposal_id");
-    const proposals = new Map<number, { target_url: string }>();
-    if (proposalIds.length) {
-      const p = await read("GET", `source_proposals?id=in.(${proposalIds.join(",")})&select=id,target_url`);
-      if (Array.isArray(p)) for (const x of p) proposals.set(Number(x.id), { target_url: x.target_url });
-    }
     const accountIds = ids(rows, "requested_agent_account_id");
     const accounts = new Map<number, string>();
     if (accountIds.length) {
       const a = await read("GET", `agent_accounts?id=in.(${accountIds.join(",")})&select=id,public_id`);
       if (Array.isArray(a)) for (const x of a) accounts.set(Number(x.id), label(x.public_id, 60));
     }
-    return { tasks: shapeDeskTasks(rows, deliveries, decisions, proposals, accounts, now), new_evidence: await newEvidence(rows, decisions, read) };
+    return { tasks: shapeDeskTasks(rows, deliveries, decisions, accounts, now), new_evidence: await newEvidence(rows, decisions, read) };
   } catch {
     return { error: "The task queue could not be read. Check that the task queue migrations are applied on the canonical database." };
   }

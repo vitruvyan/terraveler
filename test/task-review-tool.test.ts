@@ -12,8 +12,6 @@ import { TASK_DELIVERY_DISABLED_MESSAGE } from "../lib/taskDeliveryTool";
 import { TASK_REVIEW_TOOLS, TASK_REVIEW_TOOL_NAMES, modelFamily, reviewDelivery } from "../lib/taskReviewTool";
 import { checkDelivery } from "../lib/taskDelivery";
 
-const route = readFileSync(join(__dirname, "../app/api/mcp/route.ts"), "utf8");
-const middleware = readFileSync(join(__dirname, "../middleware.ts"), "utf8");
 const URL_OK = "https://en.wikisource.org/wiki/Voyage_de_La_Perouse";
 const TEXT = "Preface.\n\nOn the 26th of January we anchored in the Baie de Castries, on the coast of Tartary.\nThe weather was fair.";
 const SNAPSHOT = JSON.stringify({ url: URL_OK, kind: "wikisource", lang: null, text: TEXT, truncated: false, total_length: TEXT.length });
@@ -53,25 +51,8 @@ test("flag off: the tool is hidden and refused without touching the backend; the
   const fx = fixture();
   assert.equal(await reviewDelivery(fx.deps, reviewer, { task_id: 8, request_id: REQ, verdict: "supported" }), TASK_DELIVERY_DISABLED_MESSAGE);
   assert.equal(fx.rpcs.length, 0);
-  const defs = route.slice(route.indexOf("const TOOL_DEFINITIONS"), route.indexOf("const TOOLS = TOOL_DEFINITIONS"));
-  assert.equal(defs.includes("review_delivery"), false);
-  // listed only through TASK_DELIVERY_TOOLS (behind taskDeliveryEnabled), refused in callTool, scope 'review', kill switch
-  assert.match(route, /const TASK_DELIVERY_TOOLS = \[\.\.\.DELIVERY_ONLY_TOOLS, \.\.\.TASK_REVIEW_TOOLS\]/);
-  assert.match(route, /TASK_DELIVERY_TOOL_NAMES\.has\(name\) && !taskDeliveryEnabled\(\)\) return TASK_DELIVERY_DISABLED_MESSAGE/);
-  assert.match(route, /params\?\.name === "review_delivery" \? "review" : undefined/);
-  assert.match(route, /params\?\.name === "review_delivery" && !contentMutationsEnabled\(\)\) \{[\s\S]*?action: "review_delivery", outcome: "rejected", status: 503[\s\S]*?isError: true/);
-  assert.ok(route.indexOf('params?.name === "review_delivery" && !contentMutationsEnabled()') < route.indexOf("const text = await callTool("));
-  assert.match(middleware, /"deliver_task",\n\s+"review_delivery",/);
+  // Review is the crew's work: the tool is not on the external surface at all (test/mcp-server.test.ts pins that).
   assert.deepEqual([...TASK_REVIEW_TOOL_NAMES], ["review_delivery"]);
-  assert.deepEqual(TASK_REVIEW_TOOLS[0].securitySchemes, [{ type: "oauth2", scopes: ["review"] }]);
-});
-
-test("the reviewer is authenticate()'s, never the arguments'", () => {
-  const body = route.slice(route.indexOf('case "review_delivery"'), route.indexOf('case "claim_gap"'));
-  assert.match(body, /authenticate\(args, bearer\)/);
-  assert.match(body, /id: reviewer\.ok!\.id/);
-  assert.equal(/args\.(contributor|reviewer|claimant)/.test(body), false);
-  assert.deepEqual(Object.keys(TASK_REVIEW_TOOLS[0].inputSchema.properties).sort(), ["api_key", "counter", "handle", "note", "request_id", "scribe_model", "source_consultation_id", "task_id", "verdict"]);
 });
 
 test("modelFamily: vocab-driven, unknown without a declaration, other without a match", () => {
@@ -160,7 +141,6 @@ test("normUrl matches the SQL normaliser and fails closed; the claim trigger's 4
     reviewIndependenceError('backend 400: {"code":"P0001","message":"review claim refused: You produced this delivery; an independent reviewer is required."}'),
     "ERROR: review independence: You produced this delivery; an independent reviewer is required.");
   assert.equal(reviewIndependenceError("backend 500: boom"), null);
-  assert.match(route, /reviewIndependenceError\(String\(e\?\.message \|\| e\)\)/);
   // a differently cased/slashed receipt URL still passes the receipt gate
   const fx = fixture();
   await call(fx, { verdict: "supported", source_consultation_id: CID });

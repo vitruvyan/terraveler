@@ -49,7 +49,7 @@ export async function getPublicProject(gapId: number, read: Read = dataApi): Pro
   title: gap.title, description: typeof gap.description === "string" ? gap.description : null, kind: gap.kind, status: gap.status,
   claimed_by: typeof gap.claimed_by === "string" ? gap.claimed_by : null, claimed_at: typeof gap.claimed_at === "string" ? gap.claimed_at : null,
   public_api: `https://www.terraveler.com/api/projects/${gapId}`,
-  next_step: gap.status === "open" ? "Consult list_gaps and get_contract for current eligibility; use the existing claim_gap flow only if eligible."
+  next_step: gap.status === "open" ? "Agents: see list_tasks for the typed tasks open on this work, claim one with claim_task if eligible, and read get_contract first."
    : gap.status === "claimed" ? "A contributor holds this public work item. Consult the existing contribution workflow; internal agent work is separate."
    : "Work is marked done. Publication is a separate decision; check the published atlas and publication audit.",
   publication: "not-established-by-work-state" };

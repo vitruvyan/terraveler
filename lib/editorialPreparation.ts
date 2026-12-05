@@ -98,18 +98,25 @@ async function boundedJson(url:string, init:RequestInit, fetcher:typeof fetch, t
 }
 type Mcp = (name:"search_sources"|"get_wikipedia_outline",args:Record<string,unknown>)=>Promise<any>;
 type Generate = (agent:Agent,stage:"plan"|"review",material:unknown)=>Promise<unknown>;
-function mcpClient(env:Env, fetcher:typeof fetch):Mcp {
-  let endpoint:URL;
-  try{endpoint=new URL(env.EDITORIAL_MCP_URL??"");if(endpoint.protocol!=="https:"||endpoint.username||endpoint.password||endpoint.search||endpoint.hash||endpoint.pathname!=="/api/mcp")throw Error();}
-  catch{throw new PreparationError("mcp-not-configured");}
+/**
+ * The orientation reads (search_sources, get_wikipedia_outline) are the MCP server's own functions
+ * (lib/mcp/sourceReads.ts), called in-process: no HTTP hop, no sign-in, no key. The consultation receipt is recorded
+ * exactly as when an agent makes the call. Python workers, which cannot import them, use the MCP endpoint instead.
+ */
+type McpRead = (name:"search_sources"|"get_wikipedia_outline",args:Record<string,unknown>)=>Promise<string>;
+function mcpClient(read:McpRead):Mcp {
   return async(name,args)=>{
-    const envelope=await boundedJson(endpoint.href,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json, text/event-stream"},
-      body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}})},fetcher,20000,2500000,"mcp-unavailable");
-    if(envelope?.jsonrpc!=="2.0"||envelope.id!==1)throw new PreparationError("mcp-unavailable",[],"mcp-protocol-invalid");
-    if(envelope.error)throw new PreparationError("mcp-unavailable",[],"mcp-rpc-error");
-    if(envelope.result?.isError)throw new PreparationError("mcp-unavailable",[],"mcp-tool-error");
-    if(!object(envelope.result?.structuredContent))throw new PreparationError("mcp-unavailable",[],"mcp-structured-content-required");
-    return envelope.result.structuredContent;
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    let text:string;
+    try{
+      text=await Promise.race([read(name,args),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error("timeout")),20000);})]);
+    }catch{throw new PreparationError("mcp-unavailable",[],"transport-failed");}
+    finally{if(timer)clearTimeout(timer);}
+    if(typeof text!=="string"||text.startsWith("ERROR:"))throw new PreparationError("mcp-unavailable",[],"mcp-tool-error");
+    let body:unknown;
+    try{body=JSON.parse(text);}catch{throw new PreparationError("mcp-unavailable",[],"mcp-structured-content-required");}
+    if(!object(body))throw new PreparationError("mcp-unavailable",[],"mcp-structured-content-required");
+    return body;
   };
 }
 /** Accept only one JSON value, optionally enclosed in a single Markdown JSON fence.
@@ -229,7 +236,7 @@ function generator(env:Env,fetcher:typeof fetch,onResponse:(agent:Agent,envelope
     return parsePreparationModelResponse(envelope,stage);
   };
 }
-type Ports={env?:Env;read?:Read;rpc?:Rpc;fetcher?:typeof fetch;mcp?:Mcp;generate?:Generate;observe?:Observe;attemptId?:string};
+type Ports={env?:Env;read?:Read;rpc?:Rpc;fetcher?:typeof fetch;mcp?:Mcp;mcpRead?:McpRead;generate?:Generate;observe?:Observe;attemptId?:string};
 /** Synchronous bounded preparation attempt. Durable success/rejection is one SQL transaction.
  * Failed or timed-out attempts never dispatch work; retries may repeat external reads/inference. */
 export async function prepareEditorialPlan(input:PreparationRequest,ports:Ports={}){
@@ -285,7 +292,7 @@ export async function prepareEditorialPlan(input:PreparationRequest,ports:Ports=
       if(planner.agent_key===reviewer.agent_key)throw new PreparationError("reviewer-selection-required");
       return {planner,reviewer};
     });
-    const mcp=ports.mcp??mcpClient(env,ports.fetcher??fetch);
+    const mcp=ports.mcp??mcpClient(ports.mcpRead??(async(name,args)=>(await import("@/lib/mcp/sourceReads")).readSourceTool(name,args)));
     const generate=ports.generate??generator(env,ports.fetcher??fetch,(agent,envelope,response_request_id,http_status)=>{
       const choice=object(envelope)&&Array.isArray(envelope.choices)?envelope.choices[0]:null;
       const content=object(choice)&&typeof choice.message?.content==="string"?choice.message.content:null;

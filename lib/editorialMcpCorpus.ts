@@ -6,13 +6,23 @@ const positive=(v:unknown)=>Number.isSafeInteger(v)&&Number(v)>0;
 export const QUERY_EMBEDDING_DIMENSIONS=768;
 const queryEmbedding=(v:unknown)=>Array.isArray(v)&&v.length===QUERY_EMBEDDING_DIMENSIONS&&
  v.every(x=>typeof x==="number"&&Number.isFinite(x)&&Math.abs(x)<=1000);
+/**
+ * Is this the editorial worker's dedicated key? The one credential, besides an OAuth bearer, the MCP server accepts:
+ * it authenticates the crew's own worker (corpus reads, and the editorial preparation's two source reads), never an
+ * external agent. Constant-time; false when the lane is not configured or enabled.
+ */
+export function editorialWorkerKeyValid(header:string|null|undefined,env:Record<string,string|undefined>=process.env):boolean{
+ const secret=env.EDITORIAL_MCP_CORPUS_KEY,worker=env.EDITORIAL_MCP_CORPUS_WORKER_ID;
+ if(env.EDITORIAL_MCP_CORPUS_ENABLED!=="1"||!secret||secret.length<32||secret.length>512||!worker||worker.length>120)return false;
+ if(!header||header.length>512)return false;
+ const actual=Buffer.from(header),expected=Buffer.from(secret);
+ return actual.length===expected.length&&timingSafeEqual(actual,expected);
+}
 export async function editorialMcpCorpus(args:unknown,header:string|null,env:Record<string,string|undefined>=process.env,rpc= dataRpc){
  const secret=env.EDITORIAL_MCP_CORPUS_KEY,worker=env.EDITORIAL_MCP_CORPUS_WORKER_ID;
  if(env.EDITORIAL_MCP_CORPUS_ENABLED!=="1"||!secret||secret.length<32||secret.length>512||!worker||worker.length>120)
   return {error:"corpus-unavailable"};
- if(!header||header.length>512)return {error:"corpus-unauthorized"};
- const actual=Buffer.from(header),expected=Buffer.from(secret);
- if(actual.length!==expected.length||!timingSafeEqual(actual,expected))return {error:"corpus-unauthorized"};
+ if(!editorialWorkerKeyValid(header,env))return {error:"corpus-unauthorized"};
  if(!args||typeof args!=="object"||Array.isArray(args))return {error:"invalid-corpus-request"};
  const a=args as Record<string,unknown>;
  if(Object.keys(a).some(k=>!["task_id","attempt","query_embedding"].includes(k))||!positive(a.task_id)||!positive(a.attempt)||Number(a.attempt)>5

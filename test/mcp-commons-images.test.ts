@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { callTool } from "./helpers/mcp";
 process.env.POSTGREST_URL = "https://data.invalid";
 process.env.POSTGREST_SERVICE_KEY = "fixture";
 const id = "00000000-0000-4000-8000-000000000002";
@@ -11,7 +12,6 @@ const page = (title: string, licence: Record<string, string>) => ({
 });
 
 test("Commons tools: candidates are not receipts; a fetched usable file is recorded under its own tool; refused files write nothing", async () => {
-  const { POST } = await import("../app/api/mcp/route");
   const { resetRegistryCache } = await import("../lib/sourceSearch");
   const old = globalThis.fetch, oldFlag = process.env.EDITORIAL_MCP_RECEIPTS_ENABLED;
   const writes: any[] = [];
@@ -29,9 +29,7 @@ test("Commons tools: candidates are not receipts; a fetched usable file is recor
     }
     throw Error("Unexpected request " + url.href);
   };
-  const call = async (name: string, args: unknown) => (await (await POST(new Request("http://local/api/mcp", { method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) }))).json());
+  const call = async (name: string, args: unknown) => (await callTool(name, args)).json();
   try {
     pages = [page("File:De Bry Florida.jpg", { License: "pd", LicenseShortName: "Public domain" }),
       { ...page("File:Reenactment.jpg", { License: "cc-by-nc-2.0", LicenseShortName: "CC BY-NC 2.0" }), index: 2 }];

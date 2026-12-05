@@ -12,14 +12,13 @@
 //     never to automatic review acceptance.
 import { createHash } from "node:crypto";
 import { INJECTION } from "@/lib/gate";
-import { gapRefIds, gapRefPattern } from "@/lib/gapRef";
 import { chooseExcerpt } from "@/lib/dossierCompiler";
 import { WINDOW_GAP_MARKER, type TextWindow } from "@/lib/sourceTextWindows";
 
 export const SPAN_MIN = 8, SPAN_MAX = 600, TEXT_FIELD_MAX = 1000;
 /** Delivery keys each task type may carry; anything else is refused. Values must be scalars. */
 export const DELIVERY_KEYS: Record<string, string[]> = {
-  find_source: ["consultation_id", "span", "source_proposal_id", "note"],
+  find_source: ["consultation_id", "span", "note"],
   extract_passage: ["consultation_id", "span", "note"],
   review_evidence: ["verdict", "note", "counter"],
 };
@@ -49,10 +48,9 @@ export type RegistryEntry = {
   whitelisted: boolean; retained: boolean; rights_class: string | null; decision_id: string | number | null; title: string | null;
 };
 export type SourceRegistry = (url: string) => RegistryEntry | null;
-export type ProposalRecord = { id: string | number; proposer_contributor_id: string | null; reason: string | null } | null;
 
-export type Delivery = { consultation_id?: string | number; span?: string; source_proposal_id?: string | number; [k: string]: unknown };
-export type CheckContext = { receipts: Receipt[]; registry: SourceRegistry; proposal?: ProposalRecord };
+export type Delivery = { consultation_id?: string | number; span?: string; [k: string]: unknown };
+export type CheckContext = { receipts: Receipt[]; registry: SourceRegistry };
 
 export type Finding = { code: string; severity: "fail" | "note"; message: string };
 export type Evidence = {
@@ -63,7 +61,7 @@ export type Evidence = {
   source_offset: number | null; receipt_mode: "default" | "find" | "offset"; source_total_length: number | null; full_text_sha256: string | null;
   rights_class: string | null; rights_decision_id: string | number | null; title: string | null;
   excerpt: string | null; injection_flag: boolean;
-} | { kind: "proposal"; source_proposal_id: string | number };
+};
 export type CheckResult = { ok: boolean; findings: Finding[]; evidence: Evidence[] };
 
 export const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
@@ -206,21 +204,6 @@ export function checkDelivery(task: TaskInput, delivery: Delivery, ctx: CheckCon
   if (fields.length) return { ok: false, findings: fields, evidence: [] };
 
   if (task.type === "find_source") {
-    if (delivery.source_proposal_id !== undefined && delivery.source_proposal_id !== null) {
-      const p = ctx.proposal;
-      const f: Finding[] = [];
-      if (!p || String(p.id) !== String(delivery.source_proposal_id)) f.push(fail("proposal_not_found", "The source proposal does not exist."));
-      else {
-        const gap = Number(task.contract.gap_id);
-        const refs = gapRefIds(p.reason ?? "");
-        if (!Number.isInteger(gap) || refs.length !== 1 || refs[0] !== gap || !gapRefPattern(gap).test(p.reason ?? ""))
-          f.push(fail("proposal_gap_mismatch", "The proposal's reason must reference exactly one Gap ID, this task's."));
-        if (!task.claimant_contributor_id || p.proposer_contributor_id !== task.claimant_contributor_id)
-          f.push(fail("proposal_not_yours", "The proposal was not made by this contributor."));
-      }
-      return f.length ? { ok: false, findings: f, evidence: [] }
-        : { ok: true, findings: [], evidence: [{ kind: "proposal", source_proposal_id: delivery.source_proposal_id }] };
-    }
     return spanCheck(task, delivery, ctx, null);
   }
   if (task.type === "review_evidence") return reviewCheck(task, delivery, ctx);

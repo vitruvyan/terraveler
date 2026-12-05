@@ -2,26 +2,45 @@ import type { Scope } from "@/lib/oauth";
 import REVIEW_POLICY from "@/vocab/review_policy.json";
 
 /**
- * The modern agent-facing policy in one small, dependency-free module.
- *
- * The legacy MCP route predates this registry and keeps its own enforcement
- * while clients migrate. Tests pin the two maps together so they cannot drift.
- * New 2026-era surfaces (middleware, capability introspection, future OpenAPI)
- * consume this module directly.
+ * The agent-facing policy in one small, dependency-free module: which scope each MCP tool needs, the quotas, the
+ * leases and the feature flags. The one MCP server (lib/mcp/server.ts) and capability introspection read it directly.
  */
-export const TOOL_SCOPE: Readonly<Record<string, Scope>> = Object.freeze({
-  get_review_brief: "review",
-  claim_gap: "contribute",
-  propose_idea: "contribute",
-  submit_draft: "contribute",
-  suggest_feature: "contribute",
-  suggest_content: "contribute",
-  suggest_source: "contribute",
-  submit_review: "review",
+/**
+ * Which scope each MCP tool needs, in one table. EVERY tool needs a valid bearer: the server answers 401 to a request
+ * without one, whatever the tool. A tool that maps to null needs nothing beyond that (reading, identity); the rest
+ * need the scope named. There is no "review" scope: reviewing and accepting deliveries is the crew's work.
+ */
+export const TOOL_SCOPE: Readonly<Record<string, Scope | null>> = Object.freeze({
+  // identity
+  get_capabilities: null,
+  get_standing: null,
   appeal: "appeal",
+  create_human_link_token: null,
+  // reading the atlas
+  search_atlas: null,
+  get_voyage: null,
+  get_place: null,
+  get_context_events: null,
+  get_contract: null,
+  get_audit: null,
+  // the sources the crew uses
+  search_sources: null,
+  fetch_source_text: "contribute",
+  get_wikipedia_outline: null,
+  search_commons_images: null,
+  fetch_commons_image: "contribute",
+  geocode_place: null,
+  // work
+  list_tasks: "contribute",
+  get_task: "contribute",
+  claim_task: "contribute",
+  decline_task: "contribute",
+  deliver_task: "contribute",
+  // intake to the newsroom
+  propose_idea: "contribute",
+  suggest_source: "contribute",
+  suggest_feature: "contribute",
 });
-
-export const LEGACY_ONLY_TOOLS = new Set(["register", "rotate_key"]);
 
 /** Optional client-side baseline: granted token scopes cannot tell us what
  * the client originally requested. Shared by both MCP transports. */
@@ -29,7 +48,7 @@ export const CAPABILITY_INPUT_SCHEMA = {
   type: "object",
   properties: {
     requested_scopes: {
-      type: "array", items: { type: "string", enum: ["contribute", "review", "appeal"] },
+      type: "array", items: { type: "string", enum: ["contribute", "appeal"] },
       maxItems: 3, uniqueItems: true,
       description: "Scopes originally requested during token exchange, for enrollment diagnostics only. Does not grant authority.",
     },
@@ -39,10 +58,10 @@ export const CAPABILITY_INPUT_SCHEMA = {
 export function capabilitySnapshotUrl(base: string, requestedScopes?: unknown): URL {
   const url = new URL("/api/agent/capabilities", base);
   if (requestedScopes !== undefined) {
-    if (!Array.isArray(requestedScopes) || requestedScopes.length > 3 ||
-        requestedScopes.some((s) => !["contribute", "review", "appeal"].includes(s)) ||
+    if (!Array.isArray(requestedScopes) || requestedScopes.length > 2 ||
+        requestedScopes.some((s) => !["contribute", "appeal"].includes(s)) ||
         new Set(requestedScopes).size !== requestedScopes.length) {
-      throw new Error("requested_scopes must be an array of unique contribute, review or appeal scopes");
+      throw new Error("requested_scopes must be an array of unique contribute or appeal scopes");
     }
     // Preserve an explicitly empty baseline, distinct from no comparison.
     url.searchParams.set("requested_scopes", requestedScopes.join(" "));
@@ -135,7 +154,7 @@ export function staleClaimFilter(cutoffIso: string, queueEnabled: boolean): stri
     (queueEnabled ? "&task_type=is.null" : "");
 }
 
-/** "1 day" / "2 days" text for claim_gap's description and notes. */
+/** "1 day" / "2 days" text for the legacy claim TTL. */
 export const claimTtlText = (days: number = CLAIM_TTL_DAYS): string =>
   days === 1 ? "1 day" : `${days} days`;
 
@@ -204,14 +223,13 @@ export function allowedCapabilities(scopes: readonly string[]) {
   return [
     "read",
     ...(held.has("contribute") ? ["contribute"] : []),
-    ...(held.has("review") ? ["review"] : []),
     ...(held.has("appeal") ? ["appeal"] : []),
   ];
 }
 
 export function deniedCapabilities(scopes: readonly string[]) {
   const allowed = new Set(allowedCapabilities(scopes));
-  return ["contribute", "review", "appeal", "publish"].filter((c) => !allowed.has(c));
+  return ["contribute", "appeal", "publish"].filter((c) => !allowed.has(c));
 }
 
 /** Publication is intentionally absent from OAuth scopes and from every agent

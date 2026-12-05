@@ -341,19 +341,14 @@ test("the coverage report exists and is machine-readable", () => {
  * exposes is READ access plus the existing proposal flow — never a write tool
  * into the catalogue. These assertions pin that boundary.
  */
-test("the MCP exposes contextual events and coverage as read-only tools", () => {
-  const route = read("app/api/mcp/route.ts");
-  for (const name of ["get_context_events", "list_event_gaps"]) {
-    assert.match(route, new RegExp(`name: "${name}"`), `${name} is not defined`);
-  }
-  // Neither is a scoped write tool: TOOL_SCOPE is the write authority map.
-  const scopes = read("lib/agentCapabilities.ts");
-  assert.doesNotMatch(scopes, /get_context_events|list_event_gaps/);
-  // Both are declared read-only and unauthenticated.
-  const block = route.slice(route.indexOf('name: "get_context_events"'), route.indexOf('name: "get_contract"'));
-  assert.match(block, /name: "get_context_events"[\s\S]*?readOnlyHint: true/);
-  assert.match(block, /name: "list_event_gaps"[\s\S]*?readOnlyHint: true/);
-  assert.match(block, /securitySchemes: OPEN/);
+test("the MCP exposes contextual events as a read-only tool that needs only the sign-in", async () => {
+  const { TOOL_BY_NAME } = await import("../lib/mcp/catalogue");
+  const { TOOL_SCOPE } = await import("../lib/agentCapabilities");
+  const tool = TOOL_BY_NAME.get("get_context_events")!;
+  assert.ok(tool, "get_context_events is not defined");
+  assert.equal((tool.annotations as any).readOnlyHint, true);
+  assert.equal(TOOL_SCOPE.get_context_events, null, "reading needs a sign-in but no scope");
+  assert.equal(TOOL_BY_NAME.has("list_event_gaps"), false, "coverage planning is the crew's, not an external tool");
 });
 
 test("the MCP tool outputs are grounded in the checked-in catalogue", () => {

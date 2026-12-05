@@ -1,5 +1,6 @@
 """Offline Photo editor contract: fake MCP tools and model; no network or database."""
 import copy
+import io
 import json
 import unittest
 
@@ -261,3 +262,43 @@ class CaptionTests(unittest.TestCase):
         iconography(self.task, self.config, call_tool=lambda n, a: {"candidates": []}, generator=generate)
         self.assertEqual(seen[0]["research_summary"]["findings"], ["The survivors reached the Timucua."])
         self.assertNotIn("dependency_research", seen[0])
+
+
+class McpToolPortTests(unittest.TestCase):
+    """The MCP server needs a sign-in from its first request: the worker signs in with its dedicated key."""
+
+    def setUp(self):
+        from orchestration.editorial_iconography import mcp_tool_port
+        self.port = mcp_tool_port
+        self.env = {"EDITORIAL_MCP_URL": "https://www.terraveler.com/api/mcp", "EDITORIAL_MCP_CORPUS_KEY": "x" * 40}
+        self.ok = {"jsonrpc": "2.0", "id": 1, "result": {"structuredContent": {"query": "q", "candidates": []}}}
+
+    def test_every_call_carries_the_worker_key_and_names_only_the_commons_tools(self):
+        seen = []
+
+        def opener(request, timeout):
+            seen.append((json.loads(request.data)["params"]["name"], request.get_header("X-editorial-mcp-key"),
+                         request.get_header("Authorization")))
+            return io.BytesIO(json.dumps(self.ok).encode())
+        call = self.port(self.env, open_request=opener)
+        self.assertEqual(call("search_commons_images", {"query": "q"}), {"query": "q", "candidates": []})
+        call("fetch_commons_image", {"title": "File:X.jpg"})
+        self.assertEqual(seen, [("search_commons_images", "x" * 40, None), ("fetch_commons_image", "x" * 40, None)])
+        with self.assertRaises(EvidenceError):
+            call("fetch_source_text", {})
+
+    def test_missing_or_malformed_key_never_reaches_the_network(self):
+        for env in ({"EDITORIAL_MCP_URL": self.env["EDITORIAL_MCP_URL"]},
+                    {**self.env, "EDITORIAL_MCP_CORPUS_KEY": "short"},
+                    {**self.env, "EDITORIAL_MCP_CORPUS_KEY": "x" * 39 + "\n"}):
+            with self.assertRaises(EvidenceError):
+                self.port(env, open_request=lambda *a, **k: self.fail("unexpected call"))
+
+    def test_a_refused_file_is_a_bounded_outcome_and_a_401_is_unavailable(self):
+        refused = {"jsonrpc": "2.0", "id": 1, "result": {"isError": True, "content": []}}
+        call = self.port(self.env, open_request=lambda r, timeout: io.BytesIO(json.dumps(refused).encode()))
+        self.assertEqual(call("fetch_commons_image", {"title": "File:X.jpg"}), {"refused": True})
+        unauthorized = {"jsonrpc": "2.0", "id": 1, "error": {"code": -32001, "message": "Sign-in required"}}
+        call = self.port(self.env, open_request=lambda r, timeout: io.BytesIO(json.dumps(unauthorized).encode()))
+        with self.assertRaises(EvidenceError):
+            call("search_commons_images", {"query": "q"})
