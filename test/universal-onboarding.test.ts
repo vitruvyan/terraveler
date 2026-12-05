@@ -138,3 +138,12 @@ test("model and runtime are provenance, never the durable identity", async () =>
   assert.equal(identity.includes("model:"), false,
     "agent account creation must not key identity off a model name");
 });
+
+test("re-approving a client is a fresh grant; a revoked connection forgets its agent", async () => {
+  const approve = await read("../app/api/oauth/approve/route.ts");
+  assert.equal(/\.\.\.\(connection\.scopes \?\? \[\]\)/.test(approve), false,
+    "scopes must not be unioned with a past grant the server may no longer offer");
+  assert.match(approve, /const fresh: Record<string, unknown> = \{ scopes, revoked_at: null \}/);
+  assert.match(approve, /if \(connection\.revoked_at\) \{\s*fresh\.agent_account_id = null;\s*fresh\.contributor_id = null;/,
+    "a revoked connection must not silently reattach to the agent it was revoked from");
+});
