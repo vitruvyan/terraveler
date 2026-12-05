@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { briefing, crewState, orderDecisions, stageCells, waited, type DeskDecision, type DeskHomeData } from "../lib/deskHome";
+
+const decision = (kind: DeskDecision["kind"], id: string, waiting_since: string): DeskDecision =>
+  ({ kind, id, title: id, question: "", record: "", waiting_since, href: "/desk", action: "Open" });
+const base: DeskHomeData = {
+  checked_at: "2026-12-05T09:00:00Z",
+  decisions: [decision("source", "s", "2026-12-05T04:00:00Z"), decision("verdict", "v", "2026-12-03T08:00:00Z"), decision("appeal", "a", "2026-12-04T19:00:00Z")],
+  works: [
+    { id: 1, title: "One", stage: "research", next_step: "", running: 1, href: "/desk/projects" },
+    { id: 2, title: "Two", stage: "review", next_step: "", running: 0, href: "/desk/projects" },
+  ],
+  proposed: 4, published: 18, crew: [], gateway: { status: "ready", models: 3 }, execution_configured: true, errors: [],
+};
+
+test("the opening sentence is derived from the queue it sits above", () => {
+  assert.deepEqual(briefing(base), { headline: "Three decisions wait for you.", detail: "Two works are moving on their own. One task is recorded as running." });
+  assert.equal(briefing({ ...base, decisions: [base.decisions![0]] }).headline, "One decision waits for you.");
+  assert.equal(briefing({ ...base, decisions: Array.from({ length: 14 }, (_, i) => decision("verdict", `v${i}`, "2026-12-01T00:00:00Z")) }).headline, "14 decisions wait for you.");
+});
+
+test("a zero is said out loud, and an unread queue is never called empty", () => {
+  assert.deepEqual(briefing({ ...base, decisions: [], works: [] }), { headline: "Nothing waits for you.", detail: "No work is in progress. No task is recorded as running." });
+  const unread = briefing({ ...base, decisions: null, works: null });
+  assert.equal(unread.headline, "The decision queue could not be read.");
+  assert.match(unread.detail, /not an empty queue/);
+  assert.doesNotMatch(unread.headline, /Nothing/);
+});
+
+test("an appeal goes first, then whoever has waited longest", () => {
+  assert.deepEqual(orderDecisions(base.decisions!).map(d => d.id), ["a", "v", "s"]);
+  assert.deepEqual(base.decisions!.map(d => d.id), ["s", "v", "a"], "the input is not reordered in place");
+});
+
+test("the stage with the editor counts works, not every decision", () => {
+  const cells = Object.fromEntries(stageCells(base).map(c => [c.key, c.value]));
+  assert.deepEqual(cells, { proposed: 4, research: 1, draft: 0, review: 1, yours: 2, published: 18 });
+  const unread = Object.fromEntries(stageCells({ ...base, works: null, decisions: null, proposed: null }).map(c => [c.key, c.value]));
+  assert.deepEqual(unread, { proposed: null, research: null, draft: null, review: null, yours: null, published: 18 });
+});
+
+test("waiting time uses the coarsest unit that is still true", () => {
+  assert.equal(waited("2026-12-05T08:30:00Z", "2026-12-05T09:00:00Z"), "under an hour");
+  assert.equal(waited("2026-12-05T08:00:00Z", "2026-12-05T09:00:00Z"), "1 hour");
+  assert.equal(waited("2026-12-04T10:00:00Z", "2026-12-05T09:00:00Z"), "23 hours");
+  assert.equal(waited("2026-12-03T08:00:00Z", "2026-12-05T09:00:00Z"), "2 days");
+  assert.equal(waited("not a date", "2026-12-05T09:00:00Z"), "time unknown");
+  assert.equal(waited("2026-12-06T09:00:00Z", "2026-12-05T09:00:00Z"), "time unknown");
+});
+
+test("a paused agent is paused even when a lease is still recorded", () => {
+  const member = { key: "k", name: "n", role: "writer", model: "m", version: 1, last: null };
+  assert.equal(crewState({ ...member, enabled: false, running: 1 }), "paused");
+  assert.equal(crewState({ ...member, enabled: true, running: 1 }), "working");
+  assert.equal(crewState({ ...member, enabled: true, running: 0 }), "ready");
+});
