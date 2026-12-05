@@ -115,9 +115,18 @@ export async function POST(req: Request) {
   let createdConnection = false;
 
   if (connection) {
-    const merged = [...new Set([...(connection.scopes ?? []), ...scopes])];
-    await sb("PATCH", `agent_connections?id=eq.${connection.id}`,
-      { scopes: merged, revoked_at: null });
+    // A re-approval is a fresh grant: the scopes are exactly what the human
+    // approves now, never a union with scopes the server no longer offers.
+    // A revoked connection keeps its row (one per human and client) but not
+    // its past: it was revoked to sever that identity, so it loses its agent
+    // binding and the human's choice on this page decides the agent again.
+    const fresh: Record<string, unknown> = { scopes, revoked_at: null };
+    if (connection.revoked_at) {
+      fresh.agent_account_id = null;
+      fresh.contributor_id = null;
+      connection = { ...connection, agent_account_id: null, contributor_id: null };
+    }
+    await sb("PATCH", `agent_connections?id=eq.${connection.id}`, fresh);
   } else {
     connection = (await sb("POST", "agent_connections", {
       human_principal_id: principal.id,
