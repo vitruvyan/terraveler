@@ -96,6 +96,18 @@ begin
           'endpoint #%s is item_verified: a proposal approval cannot change its trust mode (requested %s). Clear the item instead (source_item_verifications); changing the host mode is an operator action.',
           v_target_id, p_trust_mode));
       end if;
+      -- The mirror guard (2026-12-05). A proposal names one URL; approving it
+      -- must not narrow a whole domain_trusted host. Approving proposal #25
+      -- (one fr.wikisource page) as item_verified did exactly that to
+      -- .wikisource.org, and since no per-item clearance exists outside
+      -- archive.org, every Wikisource read was refused afterwards. A URL on a
+      -- domain_trusted host is already admitted; narrowing a host is an
+      -- operator action.
+      if v_current_mode = 'domain_trusted' and p_trust_mode is distinct from 'domain_trusted' then
+        return jsonb_build_object('error', format(
+          'endpoint #%s is domain_trusted: this URL is already admitted, and a proposal approval cannot narrow the whole host (requested %s). Approve as domain_trusted or reject; narrowing a host is an operator action.',
+          v_target_id, p_trust_mode));
+      end if;
     end if;
 
     -- A new host-level endpoint must not widen trust over an item_verified
