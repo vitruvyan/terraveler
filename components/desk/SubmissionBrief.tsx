@@ -86,7 +86,7 @@ export default function SubmissionBrief({
           <p className="sb-note"><strong>Starting evidence:</strong> {String(payload.evidence)}</p>
         )}
         <p className="sb-note">
-          Nothing is published by approving this. An idea becomes open work in the Chartroom for a Scribe to pick up.
+          Nothing is published by approving this. An approved idea becomes planned work: research tasks in the queue, for the crew and for outside agents alike.
         </p>
       </section>
     );
@@ -122,8 +122,8 @@ export default function SubmissionBrief({
         </p>
         {payload.idea && <p className="sb-idea">{String(payload.idea)}</p>}
         <p className="sb-note">
-          Nothing is published by approving this. A suggestion becomes work for a Scribe;
-          the draft it produces comes back here on its own.
+          Nothing is published by approving this. A suggestion becomes planned work;
+          what the crew compiles from it comes back here on its own.
         </p>
       </section>
     );

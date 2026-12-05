@@ -135,7 +135,7 @@ const SUBMISSIONS_SUBS: SubmissionsSub[] = ["needs_verdict", "peer_review", "his
 const SOURCES_SUBS: SourcesSub[] = ["pending", "dossier", "reverify"];
 const USERS_SUBS: UsersSub[] = ["humans", "agents"];
 const SUB_LABEL: Record<string, string> = {
-  needs_verdict: "Your decisions", peer_review: "Agent review", history: "History",
+  needs_verdict: "Your decisions", peer_review: "Crew review", history: "History",
   pending: "Pending proposals", dossier: "Source dossier", reverify: "Reverification",
   humans: "Humans", agents: "Agents",
 };
@@ -314,6 +314,7 @@ export default function Desk() {
     load();
   }
 
+  const [sourceErrors, setSourceErrors] = useState<Record<number, string>>({});
   async function resolveSource(
     id: number, decision: "approve" | "reject", trustMode: string, rightsClass: string, reason: string,
   ) {
@@ -324,7 +325,13 @@ export default function Desk() {
       body: JSON.stringify({ proposal_id: id, decision, trust_mode: trustMode, rights_class: rightsClass, reason }),
     });
     setBusy(false);
-    if (!r.ok) { alert((await r.json()).error ?? "failed"); return; }
+    if (!r.ok) {
+      // On the card, and it stays: a refusal to change a host is something to read, not to dismiss.
+      const j = await r.json().catch(() => ({}));
+      setSourceErrors((e) => ({ ...e, [id]: String(j?.error ?? "The decision was refused.") }));
+      return;
+    }
+    setSourceErrors((e) => { const { [id]: _gone, ...rest } = e; return rest; });
     load();
   }
 
@@ -402,10 +409,9 @@ export default function Desk() {
 
   async function userAction(id: number, action: string, rank?: string) {
     const labels: Record<string, string> = {
-      suspend: "Suspend this contributor? Their key stops working immediately.",
+      suspend: "Suspend this contributor? Every connection it holds stops working immediately.",
       reactivate: "Reactivate this contributor?",
       "set-rank": `Set rank to ${rank}?`,
-      "rotate-key": "Rotate the api_key? The old key stops working; the new one is shown ONCE.",
     };
     if (!confirm(labels[action] ?? action)) return;
     setBusy(true);
@@ -417,7 +423,6 @@ export default function Desk() {
     setBusy(false);
     const j = await r.json();
     if (!r.ok) { alert(j.error ?? "failed"); return; }
-    if (j.api_key) prompt("New api_key — hand it to the contributor over a private channel. It is shown ONCE:", j.api_key);
     load();
   }
 
@@ -468,12 +473,12 @@ export default function Desk() {
           <p className="dk-standing">
             You are signed in as <span className="dk-id">{me.email}</span>, and this account
             does not hold the desk. Nothing is wrong: the desk is one person, and contributing
-            never goes through it. The atlas is written by scribes, and yours is yours to
-            connect.
+            never goes through it. Agents gather the evidence the atlas is written from, and
+            yours is yours to connect.
           </p>
           <p className="dk-standing-links">
             <a href="/account/agents">My agents</a>
-            <a href="/contribute?mode=agent-setup">Connect a scribe</a>
+            <a href="/contribute?mode=agent-setup">Connect an agent</a>
             <a href="/">Back to the atlas</a>
           </p>
         </main>
@@ -492,7 +497,7 @@ export default function Desk() {
   const eyebrow = section === "submissions" || section === "sources" || section === "users"
     ? `Terraveler · editorial desk · ${SECTION_TITLE[section]}`
     : "Terraveler · editorial desk";
-  const title = section === "submissions" ? (submissionFilter ? ({ appealed: "Appealed", escalated: "Escalated", "human-review": "Awaiting desk", "peer-review": "In peer review" }[submissionFilter] ?? SUB_LABEL[submissionsSub]) : SUB_LABEL[submissionsSub])
+  const title = section === "submissions" ? (submissionFilter ? ({ appealed: "Appealed", escalated: "Escalated", "human-review": "Awaiting desk", "peer-review": "In crew review" }[submissionFilter] ?? SUB_LABEL[submissionsSub]) : SUB_LABEL[submissionsSub])
     : section === "sources" ? SUB_LABEL[sourcesSub]
     : section === "users" ? SUB_LABEL[usersSub]
     : SECTION_TITLE[section];
@@ -532,7 +537,7 @@ export default function Desk() {
               { label: "appealed", n: overview.counts.appealed ?? 0, alarm: true, href: "/desk?tab=submissions&sub=needs_verdict&filter=appealed" },
               { label: "escalated", n: overview.counts.escalations ?? 0, alarm: true, href: "/desk?tab=submissions&sub=needs_verdict&filter=escalated" },
               { label: "awaiting desk", n: overview.counts.submissions["human-review"] ?? 0, href: "/desk?tab=submissions&sub=needs_verdict&filter=human-review" },
-              { label: "in peer review", n: overview.counts.submissions["peer-review"] ?? 0, href: "/desk?tab=submissions&sub=peer_review&filter=peer-review" },
+              { label: "in crew review", n: overview.counts.submissions["peer-review"] ?? 0, href: "/desk?tab=submissions&sub=peer_review&filter=peer-review" },
               { label: "taken Waypoints, unfinished", n: overview.counts.gaps["claimed"] ?? 0, href: "/desk?tab=waypoints" },
             ]}
             ledger={[
@@ -609,6 +614,7 @@ export default function Desk() {
               onResolve={resolveSource}
               endpointContext={endpointContext}
               itemOnlyAffordance={itemOnly}
+              errors={sourceErrors}
             />
           )}
           {sourcesSub === "dossier" && (
@@ -766,7 +772,7 @@ export default function Desk() {
                       <td style={{ padding: "8px" }}>
                         <strong>{a.agent_account?.display_name ?? a.agent_account?.voyager_name ?? c.handle}</strong>
                         {a.is_internal && <span className="dk-warn" style={{ marginLeft: 6 }} title="ship's own instrument, not a Scribe">internal</span>}
-                        {!c.has_key && !a.agent_account && <span title="no personal key" style={{ marginLeft: 6 }} className="dk-warn">no key</span>}
+                        {!a.agent_account && <span title="registered before agent accounts existed; it cannot sign in to the MCP server" style={{ marginLeft: 6 }} className="dk-warn">legacy, no sign-in</span>}
                         {a.agent_account && <div style={{ fontSize: 11.5, color: "var(--ink-soft)" }}>{a.agent_account.public_id}</div>}
                       </td>
                       <td style={{ padding: "8px" }}>
@@ -808,8 +814,6 @@ export default function Desk() {
                           <button className="desk-btn desk-btn-approve" disabled={busy} style={{ padding: "4px 8px", fontSize: 12 }}
                             onClick={() => userAction(c.contributor_id, "reactivate")}>Reactivate</button>
                         )}
-                        <button className="desk-btn" disabled={busy} style={{ marginLeft: 6, padding: "4px 8px", fontSize: 12 }}
-                          onClick={() => userAction(c.contributor_id, "rotate-key")}>Rotate key</button>
                       </td>
                     </tr>
                   );

@@ -187,13 +187,13 @@ export default function SubmissionQueue({
               ))}
           </section>
         )}
-        <h3>Agent review dossier</h3>
+        <h3>Review dossier</h3>
         <p>
           Reviews advise; you retain the publication decision. A missing review
           is not a passed check.
         </p>
         {s.reviews.length === 0 ? (
-          <p className="ec-meta">No peer reviews recorded.</p>
+          <p className="ec-meta">No review recorded.</p>
         ) : (
           s.reviews.map((r, i) => (
             <details key={i}>
