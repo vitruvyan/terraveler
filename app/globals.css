@@ -6627,3 +6627,131 @@ a.dk-demand:focus-visible { outline: 2px solid var(--accent); outline-offset: va
 /* Editorial shortcuts lead; personal contribution tools stay available on demand. */
 .acct-contributor-tools { border-top: 1px solid var(--rule-mid); margin-top: var(--space-3); }
 .acct-contributor-tools summary { font-family: var(--font-ui); color: var(--ink-soft); cursor: pointer; min-height: var(--tap-min); align-content: center; }
+
+/* The scope of a source decision, said before the verdict: which host it rules
+   on and what the chosen mode does to it. A change to a host that already has a
+   mode takes the alarm rule and a confirmation, because the editor is looking
+   at one URL and deciding about every URL beside it. */
+.src-scope {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3) var(--space-4);
+  max-width: var(--measure);
+  border-left: 2px solid var(--brass);
+  background: var(--parchment-raised);
+  font-family: var(--font-ui);
+  font-size: var(--step--1);
+  line-height: 1.5;
+}
+.src-scope p { margin: 0; }
+.src-scope p + p,
+.src-scope p + label { margin-top: var(--space-2); }
+.src-scope-head { font-size: var(--step-0); color: var(--ink); }
+.src-scope.is-change { border-left-color: var(--state-alarm); }
+.src-scope-alarm { color: var(--state-alarm); }
+.src-scope-confirm {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+/* --- /connect: the three steps, said once before any host-specific detail ---
+   The only part of the agent flow that needs a human, so it is the first thing
+   on the page and reads at a glance: a figure in the machine voice, the act in
+   the institution's, one line of narration under it. */
+.tv-onboard {
+  list-style: none;
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--rule-hair);
+  border-bottom: 1px solid var(--rule-hair);
+}
+.tv-onboard > li {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+  padding: var(--space-4) var(--space-4) var(--space-4) 0;
+  margin: 0;
+}
+.tv-onboard > li + li {
+  padding-left: var(--space-4);
+  border-left: 1px solid var(--rule-hair);
+}
+.tv-onboard-n {
+  font-family: var(--font-mono);
+  font-size: var(--step--2);
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--brass-text);
+}
+.tv-onboard strong {
+  font-family: var(--font-ui);
+  font-size: var(--step-1);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.tv-onboard li > span:last-child {
+  font-size: var(--step--1);
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+[data-layout="phone"] .tv-onboard { grid-template-columns: 1fr; }
+[data-layout="phone"] .tv-onboard > li + li {
+  padding-left: 0;
+  border-left: 0;
+  border-top: 1px solid var(--rule-hair);
+}
+.tv-connect-after {
+  margin-top: var(--space-5);
+  font-size: var(--step--1);
+  color: var(--ink-soft);
+}
+
+/* --- the consent page and My agents: labels, notes and rows on the scale --- */
+.tv-consent { margin-top: var(--space-5); }
+.tv-consent-field { margin-bottom: var(--space-5); }
+.tv-consent-field > label {
+  display: block;
+  font-family: var(--font-ui);
+  font-weight: 600;
+  margin-bottom: var(--space-2);
+}
+.tv-consent-field > label.is-secondary { font-weight: 400; font-size: var(--step--1); color: var(--ink-soft); }
+.tv-consent-field input,
+.tv-consent-field select {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  background: var(--parchment-raised);
+  border: 1px solid var(--rule-hair);
+  border-radius: var(--radius-1);
+  color: var(--ink);
+}
+.tv-note {
+  margin: var(--space-2) 0 0;
+  font-size: var(--step--1);
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+.tv-consent-next {
+  margin: var(--space-5) 0;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--brass);
+  font-size: var(--step-0);
+}
+.tv-consent-actions { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.tv-consent-actions button { padding: var(--space-2) var(--space-5); font-size: var(--step-0); }
+.tv-consent-error { margin-top: var(--space-4); color: var(--state-no); font-size: var(--step--1); }
+.tv-consent-kicker {
+  font-family: var(--font-ui);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  font-size: var(--step--2);
+  color: var(--brass-text);
+}
+.tv-consent-facts {
+  font-family: var(--font-mono);
+  font-size: var(--step--2);
+  color: var(--ink-soft);
+}

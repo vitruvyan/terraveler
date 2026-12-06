@@ -17,7 +17,7 @@ const GROUPS: { title: string; links: NavLink[] }[] = [
     { href: "/desk?tab=sources&sub=dossier", label: "Source registry", icon: "antiquity" },
     { href: "/desk?tab=sources&sub=pending", label: "Source proposals", icon: "record" },
     { href: "/desk?tab=sources&sub=reverify", label: "Source checks", icon: "lens" },
-    { href: "/desk?tab=submissions&sub=peer_review", label: "Agent reviews", icon: "check" },
+    { href: "/desk?tab=submissions&sub=peer_review", label: "Crew review", icon: "check" },
   ] },
   { title: "Contributors", links: [
     { href: "/desk?tab=users&sub=humans", label: "Human contributors", icon: "mariner" },

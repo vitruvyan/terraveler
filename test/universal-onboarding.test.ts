@@ -45,6 +45,28 @@ test("connect copy describes hosts rather than privileging one model vendor", as
   assert.match(page, /does not maintain a model allowlist/);
 });
 
+test("/connect is one page: the host sign-in comes before the prompt, and the copy matches the server", async () => {
+  const config = await read("../next.config.mjs");
+  const page = await read("../app/contribute/page.tsx");
+  const panel = await read("../components/ConnectPanel.tsx");
+  const quick = await read("../components/AgentQuickstart.tsx");
+  const board = await read("../components/ChartroomBoard.tsx");
+  const consent = await read("../components/ConsentForm.tsx");
+  assert.match(config, /source: "\/connect", destination: "\/contribute\?mode=agent-setup"/,
+    "every document sends a human to /connect for the host steps, so it must land on them");
+  assert.ok(page.indexOf("<ConnectPanel />") < page.indexOf("<AgentQuickstart />"),
+    "the prompt is useless before the host has signed in");
+  assert.match(page, /modeRaw === "agent-quick"\s*\?\s*"agent-setup"/, "old quick-connect links still land");
+  assert.match(panel, /Open a new conversation/);
+  assert.match(consent, /open a new conversation/, "the consent page says what to do after approving");
+  for (const [name, text] of [["page", page], ["panel", panel], ["quickstart", quick]] as const) {
+    assert.doesNotMatch(text, /peer review|submit(s)? a draft|API key|review knowledge/i,
+      `${name}: external agents deliver evidence; they do not draft, review or hold keys`);
+  }
+  assert.match(board, /waypoint\.agentTask && \(/,
+    "an untyped Chartroom gap cannot be claimed through MCP, so its card offers no agent prompt");
+});
+
 test("human and agent identities are first-class and independent in the schema", async () => {
   const migration = await read("../supabase/agent_identity.sql");
   assert.match(migration, /create table if not exists agent_accounts/);

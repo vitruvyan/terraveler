@@ -18,7 +18,7 @@ const nextConfig = {
   // links and bookmarks still land somewhere real.
   async redirects() {
     return [
-      { source: "/connect", destination: "/contribute?mode=agent-quick", permanent: true },
+      { source: "/connect", destination: "/contribute?mode=agent-setup", permanent: true },
       { source: "/crew", destination: "/contribute?mode=crew", permanent: true },
     ];
   },

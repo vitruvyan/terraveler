@@ -143,10 +143,10 @@ export type MaterialDrift = {
 };
 
 const TRUST_MODES = [
-  { value: "domain_trusted", label: "domain trusted — the whole domain" },
-  { value: "collection_trusted", label: "collection trusted — one collection within it" },
-  { value: "item_verified", label: "item verified — checked per item at use" },
-  { value: "link_only", label: "link only — cite, never ingest" },
+  { value: "domain_trusted", label: "domain trusted — every page on the host" },
+  { value: "collection_trusted", label: "collection trusted — one collection on the host" },
+  { value: "item_verified", label: "item verified — the host, one item at a time" },
+  { value: "link_only", label: "link only — the host is cited, never ingested" },
 ];
 
 const RIGHTS_CLASSES = [
@@ -171,6 +171,21 @@ function host(u: string): string {
   try { return new URL(u).host.replace(/^www\./, ""); } catch { return u; }
 }
 
+/* What a trust mode does to the HOST it is set on. A decision is recorded on the endpoint, so it
+ * governs every URL the endpoint's pattern covers and not the one URL the proposal named: on
+ * 2026-12-04 a proposal for one Wikisource page, resolved as item_verified, narrowed all of
+ * .wikisource.org. The sentence is printed beside the choice so the scope is read before the click. */
+const MODE_EFFECT: Record<string, string> = {
+  domain_trusted: "every page on it may be read and its text kept",
+  collection_trusted: "one collection within it may be read and kept; the rest stays out",
+  item_verified: "nothing on it is read until that single item has been cleared, one decision per item",
+  link_only: "nothing on it is ever ingested; it may only be linked and briefly quoted",
+};
+/** The pattern a decision lands on: the endpoint's own when the proposal is deduped onto one, else the URL's host. */
+export function decisionScope(targetUrl: string, ctx?: EndpointContext): string {
+  return ctx?.host_pattern || host(targetUrl);
+}
+
 /* What is actually being proposed, derived rather than printed: who is
  * asking, for what domain, and why — the agent's own stated reason is
  * prose it wrote, so it reads in the narrator's voice, not the machine's.
@@ -183,7 +198,7 @@ function ProposalBrief({ p, endpointContext }: { p: PendingProposal; endpointCon
   return (
     <section className="sb">
       <p className="sb-lede">
-        <span className="sb-verb">Proposes trusting</span>{" "}
+        <span className="sb-verb">Proposes a source on</span>{" "}
         <span className="dk-id">{host(p.target_url)}</span>
         {" — suggested by "}
         <span className="dk-id">
@@ -226,8 +241,7 @@ function ProposalBrief({ p, endpointContext }: { p: PendingProposal; endpointCon
 
       {/* S1c, made visible before the verdict rather than discoverable
           after one: the proposal is deduped onto a domain the desk already
-          has standing on, and approving here with a different trust_mode
-          changes that standing for the whole domain, not just this URL. */}
+          has standing on, and a decision here rules on that whole domain. */}
       {endpointContext && (
         <p className="sb-note src-context">
           <span className="dk-id">{endpointContext.host_pattern}</span> is already{" "}
@@ -239,8 +253,7 @@ function ProposalBrief({ p, endpointContext }: { p: PendingProposal; endpointCon
           {endpointContext.last_decision && (
             <> since {new Date(endpointContext.last_decision.timestamp).toLocaleDateString()}</>
           )}
-          . Approving with a different trust_mode would change it for the entire domain, not
-          only this proposal.
+          . A decision here rules on the entire domain, not only this proposal.
         </p>
       )}
     </section>
@@ -254,10 +267,13 @@ function ProposalBrief({ p, endpointContext }: { p: PendingProposal; endpointCon
  * one. Starting the form from what the agent already wrote gives the
  * editor something to confirm or correct instead of type from nothing.
  * Only sound when there is exactly one intent to default from. */
-function defaultForm(p: PendingProposal): { trustMode: string; rightsClass: string; reason: string } {
+function defaultForm(p: PendingProposal, ctx?: EndpointContext): { trustMode: string; rightsClass: string; reason: string } {
   const intent = p.source_proposal_intents?.length === 1 ? p.source_proposal_intents[0] : undefined;
   return {
-    trustMode: intent?.suggested_trust_mode ?? TRUST_MODES[0].value,
+    // A host the desk already ruled on keeps its mode unless the editor changes it on purpose: the agent's
+    // suggestion describes one URL and must not become the default for the whole host. With no suggestion
+    // and no standing there is no default at all, so the widest mode is never chosen by not choosing.
+    trustMode: ctx?.trust_mode ?? intent?.suggested_trust_mode ?? "",
     rightsClass: intent?.suggested_rights_class ?? RIGHTS_CLASSES[4].value,
     reason: intent?.reason ?? "",
   };
@@ -269,6 +285,7 @@ export function PendingSourceProposals({
   onResolve,
   endpointContext,
   itemOnlyAffordance = false,
+  errors,
 }: {
   proposals: PendingProposal[];
   busy: boolean;
@@ -280,7 +297,11 @@ export function PendingSourceProposals({
   endpointContext?: Record<string, EndpointContext>;
   /** Slice 19: with the task queue on, an item-verified host offers item-level clearance only. */
   itemOnlyAffordance?: boolean;
+  /** The backend's refusal of the last decision on a proposal, by proposal id, shown on its card. */
+  errors?: Record<number, string>;
 }) {
+  // Changing a host that already has a mode is confirmed per proposal, for the mode confirmed.
+  const [confirmed, setConfirmed] = useState<Record<number, string>>({});
   const [form, setForm] = useState<Record<number, { trustMode: string; rightsClass: string; reason: string }>>({});
 
   function set(
@@ -301,10 +322,17 @@ export function PendingSourceProposals({
         const multiIntent = (p.source_proposal_intents?.length ?? 0) > 1;
         const ctx = p.endpoint_id != null ? endpointContext?.[String(p.endpoint_id)] : undefined;
         const itemOnly = itemOnlyAffordance && isItemOnlyHost(p.target_url, ctx);
-        const d0 = defaultForm(p);
+        const d0 = defaultForm(p, ctx);
         const d = itemOnly && !ITEM_ONLY_MODES.includes(d0.trustMode) ? { ...d0, trustMode: "item_verified" } : d0;
         const f = form[p.id] ?? d;
         const modes = itemOnly ? TRUST_MODES.filter((t) => ITEM_ONLY_MODES.includes(t.value)) : TRUST_MODES;
+        const scope = decisionScope(p.target_url, ctx);
+        const current = ctx?.trust_mode ?? null;
+        // An item-only clearance touches one item; everything else rules on the host.
+        const changesHost = !itemOnly && current != null && f.trustMode !== "" && f.trustMode !== current;
+        const narrows = changesHost && current === "domain_trusted";
+        const needsConfirm = changesHost && confirmed[p.id] !== f.trustMode;
+        const blocked = busy || multiIntent || !f.reason.trim();
         return (
           <div key={p.id} id={`source-proposal-${p.id}`} className="src-card">
             <div className="src-card-head">
@@ -329,6 +357,46 @@ export function PendingSourceProposals({
               </p>
             )}
 
+            {!itemOnly && !multiIntent && (
+              <div className={`src-scope${changesHost ? " is-change" : ""}`} role="note">
+                <p className="src-scope-head">
+                  Applies to <span className="dk-id">{scope}</span>: the whole host, not only the URL above.
+                </p>
+                {f.trustMode === "" ? (
+                  <p>Choose a trust mode to see what it does to this host.</p>
+                ) : changesHost ? (
+                  <>
+                    <p>
+                      <span className="dk-id">{current}</span> → <span className="dk-id">{f.trustMode}</span>.
+                      From then on, on <span className="dk-id">{scope}</span>, {MODE_EFFECT[f.trustMode] ?? "this mode applies"}.
+                    </p>
+                    {narrows && (
+                      <p className="src-scope-alarm">
+                        This narrows a trusted host. Reads that work today will be refused, for every
+                        voyage that cites it. The database may refuse the change.
+                      </p>
+                    )}
+                    <label className="src-scope-confirm">
+                      <input
+                        type="checkbox"
+                        checked={confirmed[p.id] === f.trustMode}
+                        onChange={(e) => setConfirmed((c) => ({ ...c, [p.id]: e.target.checked ? f.trustMode : "" }))}
+                      />
+                      <span>I am changing all of {scope}, not this one URL.</span>
+                    </label>
+                  </>
+                ) : current != null ? (
+                  <p>
+                    It stays <span className="dk-id">{current}</span>: the decision is recorded and nothing changes for the host.
+                  </p>
+                ) : (
+                  <p>
+                    As <span className="dk-id">{f.trustMode}</span>, {MODE_EFFECT[f.trustMode] ?? "this mode applies"}.
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="src-verdict">
               <label className="src-field">
                 <span>trust mode</span>
@@ -338,6 +406,7 @@ export function PendingSourceProposals({
                   disabled={multiIntent}
                   onChange={(e) => set(p.id, { trustMode: e.target.value }, d)}
                 >
+                  {f.trustMode === "" && <option value="">choose…</option>}
                   {modes.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                 </select>
               </label>
@@ -361,19 +430,22 @@ export function PendingSourceProposals({
               />
               <button
                 className="desk-btn desk-btn-approve"
-                disabled={busy || multiIntent || !f.reason.trim()}
+                disabled={blocked || f.trustMode === "" || needsConfirm}
                 onClick={() => onResolve?.(p.id, "approve", f.trustMode, f.rightsClass, f.reason)}
               >
-                Approve
+                {itemOnly ? "Approve this one item" : `Approve for all of ${scope}`}
               </button>
               <button
                 className="desk-btn desk-btn-reject"
-                disabled={busy || multiIntent || !f.reason.trim()}
-                onClick={() => onResolve?.(p.id, "reject", f.trustMode, f.rightsClass, f.reason)}
+                disabled={blocked}
+                onClick={() => onResolve?.(p.id, "reject", f.trustMode || current || "link_only", f.rightsClass, f.reason)}
               >
                 Reject
               </button>
             </div>
+            {errors?.[p.id] && (
+              <p className="src-refusal" role="alert">Not recorded. {errors[p.id]}</p>
+            )}
           </div>
         );
       })}

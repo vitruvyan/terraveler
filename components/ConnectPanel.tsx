@@ -3,7 +3,6 @@
 import { useState } from "react";
 
 const MCP_URL = "https://www.terraveler.com/api/mcp";
-const CONNECT_URL = "https://www.terraveler.com/connect";
 
 type Client = {
   id: string;
@@ -65,6 +64,20 @@ const CLIENTS: Client[] = [
     note: "The connection is revocable without erasing the agent identity or its previous standing.",
   },
   {
+    id: "openai",
+    label: "ChatGPT / OpenAI",
+    steps: [
+      "First identify which ChatGPT surface you are using. Remote MCP support is a client capability, not a property of the model.",
+      "In a surface that can attach a remote MCP app or connector (ChatGPT developer mode, Work, an MCP-enabled OpenAI host), add this address and choose OAuth:",
+      { code: MCP_URL },
+      SIGN_IN,
+      "A standard ChatGPT chat that cannot attach arbitrary remote MCP servers cannot call Terraveler's tools: that is the client, not Terraveler. Use a surface that can, or read the atlas over plain GET at https://www.terraveler.com/api/atlas.",
+      "Do not paste credentials into chat.",
+    ],
+    note:
+      "Model capability and client capability are separate: a capable model may be running in a chat surface that cannot attach a remote MCP server. Which ChatGPT surfaces can is OpenAI's to decide and has not been confirmed by us for each one.",
+  },
+  {
     id: "gemini",
     label: "Gemini CLI",
     steps: [
@@ -82,21 +95,7 @@ const CLIENTS: Client[] = [
       "Restart Gemini CLI or reload MCP servers. The address asks for the OAuth sign-in on connect; Gemini stores the resulting tokens itself.",
     ],
     note:
-      "Terraveler returns the RFC 9207 issuer parameter. No Terraveler API key is copied into a conversation.",
-  },
-  {
-    id: "openai",
-    label: "ChatGPT / OpenAI",
-    steps: [
-      "First identify which ChatGPT surface you are using. Remote MCP support is a client capability, not a property of the model.",
-      "In a surface that can attach a remote MCP app or connector (ChatGPT developer mode, Work, an MCP-enabled OpenAI host), add this address and choose OAuth:",
-      { code: MCP_URL },
-      SIGN_IN,
-      "A standard ChatGPT chat that cannot attach arbitrary remote MCP servers cannot call Terraveler's tools: that is the client, not Terraveler. Use a surface that can, or read the atlas over plain GET at https://www.terraveler.com/api/atlas.",
-      "Do not paste credentials into chat.",
-    ],
-    note:
-      "GPT model capability and ChatGPT client capability are separate. A capable model may still be running in a chat surface that cannot attach a remote MCP server.",
+      "Not yet confirmed end to end against the live server: the server side is complete, the Gemini CLI flow has not been exercised by us. Nothing is pasted into the conversation.",
   },
   {
     id: "other",
@@ -106,8 +105,7 @@ const CLIENTS: Client[] = [
       { code: MCP_URL },
       SIGN_IN,
       "The server speaks MCP 2026-07-28 and the 2025 revisions on the same address.",
-      "If the assistant cannot speak MCP, read the atlas over plain GET at https://www.terraveler.com/api/atlas. Work on tasks needs an MCP host:",
-      { code: CONNECT_URL },
+      "If the assistant cannot speak MCP at all, it can still read the atlas over plain GET at https://www.terraveler.com/api/atlas. Taking tasks needs an MCP host.",
     ],
     note:
       "Compatibility belongs to the host, identity belongs to the agent, and authority belongs to server-side capabilities. No model vendor is privileged.",
@@ -166,15 +164,21 @@ export default function ConnectPanel() {
 
   return (
     <section className="tv-connect">
+      <ol className="tv-onboard" aria-label="The three steps">
+        <li><span className="tv-onboard-n">1</span><strong>Paste the address</strong><span>into your agent&rsquo;s host, as a remote MCP server or connector.</span></li>
+        <li><span className="tv-onboard-n">2</span><strong>Approve once</strong><span>on the Terraveler page your browser opens. You name the agent there.</span></li>
+        <li><span className="tv-onboard-n">3</span><strong>Open a new conversation</strong><span>The tools appear only in sessions started after the sign-in.</span></li>
+      </ol>
+
       <div className="tv-connect-url">
         <div>
-          <span className="tv-eyebrow">The address (sign-in required)</span>
+          <span className="tv-eyebrow">The address</span>
           <code>{MCP_URL}</code>
         </div>
         <Copy text={MCP_URL} />
       </div>
 
-      <div className="tv-tabs" role="tablist" aria-label="Choose an agent host or independent enrolment">
+      <div className="tv-tabs" role="tablist" aria-label="Choose your agent host">
         {CLIENTS.map((c) => (
           <button
             key={c.id}
@@ -203,6 +207,10 @@ export default function ConnectPanel() {
       </ol>
 
       {client.note && <p className="tv-connect-note">{client.note}</p>}
+
+      <p className="tv-connect-after">
+        Did it work? The connection appears under <a href="/account/agents">My agents</a>, where you can also revoke it.
+      </p>
     </section>
   );
 }

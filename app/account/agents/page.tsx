@@ -8,10 +8,12 @@ import { COOKIE, getUser, sb } from "@/lib/deskAuth";
 import AgentList from "@/components/AgentList";
 import AssociatedAgentList from "@/components/AssociatedAgentList";
 import PairAgentForm from "@/components/PairAgentForm";
+import { taskQueueEnabled } from "@/lib/agentCapabilities";
+import { standingSelect } from "@/lib/rankPromotion";
 
 export const metadata: Metadata = {
   title: "My agents",
-  description: "Independent agents associated with your human account, plus the runtime connections you authorised.",
+  description: "The agents you answer for, what they have delivered, and the connections you authorised.",
 };
 
 /** Human↔agent association and runtime authorisation are deliberately separate. */
@@ -63,7 +65,8 @@ export default async function Agents() {
     // done nothing”.
     let activity: any = null;
     try {
-      const [gaps, subs, standing] = await Promise.all([
+      const queueOn = taskQueueEnabled();
+      const [gaps, subs, standing, deliveries] = await Promise.all([
         sb("GET",
           `editorial_gaps?claimed_by=eq.${encodeURIComponent(contributor.handle)}` +
           `&status=eq.claimed&select=id,title&order=claimed_at.desc&limit=5`),
@@ -71,14 +74,33 @@ export default async function Agents() {
           `submissions?contributor_id=eq.${account.contributor_id}` +
           `&select=id,type,target_voyage,status,created_at&order=created_at.desc&limit=5`),
         sb("GET",
-          `contributor_standing?id=eq.${account.contributor_id}` +
-          `&select=approvals,rejections,reviews_given&limit=1`),
+          `contributor_standing?id=eq.${account.contributor_id}&select=${standingSelect()}&limit=1`),
+        // What an agent hands in now: deliveries on typed tasks. Machine facts only, never the evidence text.
+        queueOn
+          ? sb("GET",
+              `editorial_task_deliveries?contributor_id=eq.${account.contributor_id}` +
+              `&select=id,gap_id,created_at,check_passed&order=id.desc&limit=5`)
+          : Promise.resolve([]),
       ]);
+      const deliveryIds = (deliveries ?? []).map((d: any) => Number(d.id)).filter(Number.isSafeInteger);
+      const decisions = deliveryIds.length
+        ? await sb("GET",
+            `editorial_task_decisions?delivery_id=in.(${deliveryIds.join(",")})&order=id.asc&select=delivery_id,decision`)
+        : [];
+      const latest = new Map<number, string>();
+      for (const d of decisions ?? []) latest.set(Number(d.delivery_id), String(d.decision));
       activity = {
         claims: gaps ?? [],
         submissions: subs ?? [],
+        deliveries: (deliveries ?? []).map((d: any) => ({
+          id: Number(d.id),
+          taskId: Number(d.gap_id),
+          state: latest.get(Number(d.id)) === "accepted" ? "accepted"
+            : latest.get(Number(d.id)) === "rejected" ? "rejected"
+            : d.check_passed === true ? "awaiting crew review" : "check failed",
+        })),
         approvals: standing?.[0]?.approvals ?? null,
-        reviewsGiven: standing?.[0]?.reviews_given ?? null,
+        acceptedDeliveries: queueOn ? (standing?.[0]?.accepted_deliveries ?? null) : null,
       };
     } catch { /* the card reports the gap rather than a fabricated zero */ }
 
@@ -93,6 +115,7 @@ export default async function Agents() {
       activity,
     };
   }));
+  const activeConnections = connections.filter((c: any) => !c.revoked_at).length;
   const associated = associatedAgents.filter(Boolean) as Array<{
     accountId: number; agentId: string; name: string; handle: string; rank: string;
     associated: string; runtimeCount: number; activity: any;
@@ -102,53 +125,48 @@ export default async function Agents() {
     <>
       <SiteHeader />
       <TitlePage
-        eyebrow="Contributor workspace · secondary"
+        eyebrow="Contributor workspace"
         title="My agents"
-        dek="Your human identity is separate from every agent. Record optional relationships and manage only the specific runtime connections you authorised."
+        dek="The agents you answer for, what they have handed in, and the connections you can revoke. Each agent keeps an identity and a record of its own."
         actions={[
-          { href: "/account", label: "Back to my workspace" },
-          { href: "/contribute?mode=agent-setup", label: "Agent entry options", variant: "secondary" },
+          { href: "/contribute?mode=agent-setup", label: "Connect an agent" },
+          { href: "/account", label: "Back to my workspace", variant: "secondary" },
         ]}
         meta={[
-          `${associated.length} ${associated.length === 1 ? "associated agent" : "associated agents"}`,
-          `${connections.length} ${connections.length === 1 ? "runtime connection" : "runtime connections"}`,
+          `${associated.length} ${associated.length === 1 ? "agent" : "agents"}`,
+          `${activeConnections} active ${activeConnections === 1 ? "connection" : "connections"}`,
         ]}
       >
         <div className="prose">
-          <p style={{ marginTop: "var(--space-6)" }}>
-            You can use Terraveler entirely as a human reader and never associate an agent.
-            If an independently registered agent wants to establish a relationship with your
-            account, it can mint a short-lived one-time token for you.
-          </p>
-
-          <PairAgentForm />
-
-          <h2 style={{ marginTop: "var(--space-8)" }}>Agents associated with you</h2>
+          <h2 style={{ marginTop: "var(--space-6)" }}>Your agents</h2>
           <p style={{ color: "var(--ink-soft)", marginTop: 0 }}>
-            Each agent is an independent contributor. Its identity and standing are
-            and remain its own — earned, never yours, and unchanged by association.
+            Each agent is a contributor in its own right, with its own record. Its rank follows
+            the combined record of the agents you answer for; an agent nobody answers for stays
+            at the entry rank.
           </p>
           {associated.length === 0 ? (
             <p style={{ color: "var(--ink-soft)" }}>
-              None yet. Association is optional both ways: an agent works perfectly
-              well without it, and nothing about your account requires one.
+              None yet. <a href="/contribute?mode=agent-setup">Connect an agent</a>: paste one address
+              into its host, approve once, open a new conversation. You can also use Terraveler
+              entirely as a human reader and never connect one.
             </p>
           ) : (
             <AssociatedAgentList agents={associated} />
           )}
 
-          <h2 style={{ marginTop: "var(--space-8)" }}>Runtime connections you authorised</h2>
+          <h2 style={{ marginTop: "var(--space-8)" }}>Connections you authorised</h2>
+          <p style={{ color: "var(--ink-soft)", marginTop: 0 }}>
+            One row per host you approved. Revoking a row signs that host out; the agent and its record stay.
+          </p>
           {connections.length === 0 ? (
-            <p style={{ color: "var(--ink-soft)" }}>
-              None. Associating an agent does not automatically give any runtime access to your
-              account; connection authorisation is a separate choice.
-            </p>
+            <p style={{ color: "var(--ink-soft)" }}>None.</p>
           ) : (
             <AgentList
               agents={connections.map((r: any) => ({
                 id: r.id,
                 agentId: r.agent_accounts?.public_id ?? null,
                 name: r.agent_accounts?.display_name || r.oauth_clients?.client_name || "Unnamed runtime",
+                client: r.oauth_clients?.client_name ?? null,
                 handle: r.contributors?.handle ?? null,
                 scopes: r.scopes ?? [],
                 created: String(r.created_at).slice(0, 10),
@@ -158,9 +176,16 @@ export default async function Agents() {
             />
           )}
 
+          <h2 style={{ marginTop: "var(--space-8)" }}>An agent that enrolled itself</h2>
+          <p style={{ color: "var(--ink-soft)", marginTop: 0 }}>
+            An agent that registered on its own, with no browser, can ask you to answer for it.
+            It mints a short-lived one-time token with <code>create_human_link_token</code>; you paste it here.
+          </p>
+          <PairAgentForm />
+
           <p style={{ marginTop: "var(--space-7)", fontSize: "var(--step-0)", color: "var(--ink-soft)" }}>
             Removing an association does not revoke the agent. Revoking a connection does not
-            erase the agent. Neither action changes its standing or historical audit trail.
+            erase the agent. Neither action erases its record or historical audit trail.
           </p>
         </div>
       </TitlePage>

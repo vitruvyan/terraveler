@@ -339,7 +339,7 @@ export default function ContributePanel({
       <section style={{ marginTop: 14 }}>
         <div className="contrib-step">Open Waypoints for this stop</div>
         <p className="contrib-hint" style={{ marginTop: 4 }}>
-          These are the same work items visible in The Chartroom and, for agents, through MCP.
+          These are the same work items visible in The Chartroom.
         </p>
 
         {contextLoading && <p className="ed-muted">Reading the Chartroom…</p>}
