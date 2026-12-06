@@ -9,6 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 // escape hatch, not a stylistic choice.
 import {
   PendingSourceProposals,
+  decisionScope,
   SourceDossier,
   describeEndpoint,
   ReverificationStatus,
@@ -124,6 +125,44 @@ test("PendingSourceProposals — endpoint_context (bug S1c)", async (t) => {
     assert.match(html, /already/);
     assert.match(html, /item_verified/);
     assert.match(html, /entire domain/i);
+  });
+
+  await t.test("the scope of the decision is the endpoint's whole pattern, and the host's mode is the default", () => {
+    const wikisource: PendingProposal = {
+      ...deduped, id: 25, target_url: "https://fr.wikisource.org/wiki/Voyage_de_La_Perouse",
+      source_proposal_intents: [{ ...deduped.source_proposal_intents[0], suggested_trust_mode: "item_verified" }],
+    };
+    const trusted: Record<string, EndpointContext> = {
+      "10": { host_pattern: ".wikisource.org", trust_mode: "domain_trusted", status: "active", last_decision: null },
+    };
+    assert.equal(decisionScope(wikisource.target_url, trusted["10"]), ".wikisource.org");
+    const html = renderToStaticMarkup(h(PendingSourceProposals, {
+      proposals: [wikisource], busy: false, endpointContext: trusted,
+    }));
+    assert.match(html, /Applies to <span class="dk-id">\.wikisource\.org<\/span>: the whole host, not only the URL above/);
+    assert.match(html, /Approve for all of \.wikisource\.org/, "the button names what it rules on");
+    // The agent suggested item_verified for one page; the form must not turn that into the host's default.
+    assert.match(html, /<option value="domain_trusted" selected="">/);
+    assert.match(html, /It stays <span class="dk-id">domain_trusted<\/span>/);
+    assert.doesNotMatch(html, /type="checkbox"/, "no confirmation is asked while nothing changes");
+  });
+
+  await t.test("a refusal from the backend is printed on the card", () => {
+    const html = renderToStaticMarkup(h(PendingSourceProposals, {
+      proposals: [deduped], busy: false, endpointContext: ctx, errors: { 4: "a domain_trusted host cannot be narrowed" },
+    }));
+    assert.match(html, /role="alert">Not recorded\. a domain_trusted host cannot be narrowed/);
+  });
+
+  await t.test("with no standing and no suggestion nothing is preselected, so the widest mode is never a default", () => {
+    const bare: PendingProposal = {
+      ...deduped, id: 6, endpoint_id: null, target_url: "https://example.org/a",
+      source_proposal_intents: [{ ...deduped.source_proposal_intents[0], suggested_trust_mode: null }],
+    };
+    const html = renderToStaticMarkup(h(PendingSourceProposals, { proposals: [bare], busy: false }));
+    assert.match(html, /<option value="" selected="">choose…<\/option>/);
+    const approveIdx = html.indexOf("Approve for all of example.org");
+    assert.match(html.slice(html.lastIndexOf("<button", approveIdx), approveIdx), /disabled=""/);
   });
 
   await t.test("absent endpoint_context leaves behaviour unchanged (no crash, no notice)", () => {
