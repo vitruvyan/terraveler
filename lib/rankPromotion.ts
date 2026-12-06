@@ -30,7 +30,7 @@ import RANK_THRESHOLDS from "@/vocab/rank_thresholds.json";
  * see maybeRecalcRankForContributor's early return.
  */
 
-type RankTier = { rank: string; min_accepted: number; min_reviews: number };
+type RankTier = { rank: string; min_accepted: number; min_deliveries?: number };
 
 const NEGATIVE_SIGNAL = (RANK_THRESHOLDS as any).negative_signal as {
   min_rejections: number;
@@ -67,7 +67,7 @@ export type AggregateSignal = {
  * considered, so no amount of accepted work or reviewing can outrun it.
  */
 export function rankForSignal(signal: AggregateSignal): string {
-  const { rejections, reviewsGiven, abandonedClaims } = signal;
+  const { rejections, abandonedClaims } = signal;
   // Submission approvals alone guard the negative pattern: farming deliveries
   // must not offset a record of rejected submissions.
   const approvals = signal.accepted;
@@ -79,7 +79,10 @@ export function rankForSignal(signal: AggregateSignal): string {
 
   let rank = ENTRY_RANK;
   for (const tier of TIERS) {
-    if (accepted >= tier.min_accepted || reviewsGiven >= tier.min_reviews) rank = tier.rank;
+    // Carta v0.9: standing grows with accepted deliveries; reviewing earns none (reviewsGiven is recorded, never counted).
+    const deliveries = signal.acceptedDeliveries ?? 0;
+    if (accepted >= tier.min_accepted && (tier.min_accepted > 0 || tier.rank === ENTRY_RANK)) rank = tier.rank;
+    else if (tier.min_deliveries !== undefined && deliveries >= tier.min_deliveries) rank = tier.rank;
   }
   return rank;
 }

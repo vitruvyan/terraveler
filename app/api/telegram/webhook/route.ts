@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 /**
  * Answers the buttons on a source-proposal or escalated-submission notification.
  * A source proposal can be rejected here but never approved: an approval rules on
- * a whole host and is decided on the Desk (the "Decide on the desk" button is a
+ * a whole host and is decided on the Desk (the "Decidi sul desk" button is a
  * plain URL button that never reaches here; an old "src:approve" is refused).
  *
  * Callback data is "<domain>:<action>:<id>" — "src:approve:123" or
@@ -34,7 +34,7 @@ async function handleSourceCallback(action: "approve" | "reject", proposalId: nu
   // Messages sent before this change may still carry the old button, so it is answered, never acted on.
   if (action === "approve") {
     return {
-      toast: "Approving a source rules on a whole host, so it is decided on the Desk, where the scope is shown. Use the Review button.",
+      toast: "Approvare una fonte vale per un intero host: si decide sul desk, dove e mostrato l'ambito. Usa il bottone Decidi sul desk.",
       alert: true, outcome: "approval is a Desk decision",
     };
   }

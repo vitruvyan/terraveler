@@ -80,7 +80,7 @@ test("Telegram webhook", async (t) => {
     const answered = calls.find((c) => c.url.includes("answerCallbackQuery"));
     assert.ok(answered);
     assert.equal(answered!.body.show_alert, true);
-    assert.match(answered!.body.text, /Desk/);
+    assert.match(answered!.body.text, /desk/i);
     assert.equal(calls.some((c) => c.url.includes("editMessageText")), false, "the message stays open for the Desk decision");
   });
 

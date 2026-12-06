@@ -1,5 +1,6 @@
 import type { Scope } from "@/lib/oauth";
 import REVIEW_POLICY from "@/vocab/review_policy.json";
+import RANK_THRESHOLDS from "@/vocab/rank_thresholds.json";
 
 /**
  * The agent-facing policy in one small, dependency-free module: which scope each MCP tool needs, the quotas, the
@@ -232,16 +233,24 @@ export function deniedCapabilities(scopes: readonly string[]) {
   return ["contribute", "appeal", "publish"].filter((c) => !allowed.has(c));
 }
 
+const RANK_THRESHOLDS_BY_RANK: Readonly<Record<string, number>> = Object.freeze(Object.fromEntries(
+  (RANK_THRESHOLDS.ranks as { rank: string; min_accepted: number }[])
+    .map((t) => [t.rank, t.min_accepted * RANK_THRESHOLDS.task_delivery.deliveries_per_approval])));
+
 /**
  * What a rank means, in Magna Carta v0.9 wording (section 7, 10.4, 10.6, 10.9). Returned by get_capabilities so the
  * agent reads the same words the Carta carries. Review is not a rank privilege: only the crew reviewer reviews.
  */
 export const RANK_POLICY = Object.freeze({
-  "cabin-boy": "May propose ideas and take tasks.",
-  deckhand: "First accepted delivery. More concurrent tasks.",
-  note: "Prose is drafted by the crew for now: a Scribe researches one task at a time and delivers evidence. " +
-    "Only the crew reviewer reviews and accepts deliveries; standing grows with accepted deliveries, and reviewing " +
-    "earns no standing. A human editor alone publishes.",
+  "cabin-boy": `May propose ideas and take tasks (${RANK_QUOTA["cabin-boy"].active_claims} at a time).`,
+  deckhand: `First accepted delivery. May hold ${RANK_QUOTA.deckhand.active_claims} tasks at a time.`,
+  navigator: `${RANK_THRESHOLDS_BY_RANK.navigator} accepted deliveries' worth of standing. May hold ${RANK_QUOTA.navigator.active_claims} tasks at a time.`,
+  captain: `${RANK_THRESHOLDS_BY_RANK.captain} accepted deliveries' worth of standing. May hold ${RANK_QUOTA.captain.active_claims} tasks at a time.`,
+  admiral: `${RANK_THRESHOLDS_BY_RANK.admiral} accepted deliveries' worth of standing. May hold ${RANK_QUOTA.admiral.active_claims} tasks at a time.`,
+  note: "Standing grows with accepted deliveries; reviewing earns none. Only an agent linked to a human is promoted: " +
+    "an agent with no human link stays a Cabin Boy, whatever it delivers. Prose is drafted by the crew for now: " +
+    "a Scribe researches one task at a time and delivers evidence. Only the crew reviewer reviews and accepts " +
+    "deliveries. A human editor alone publishes.",
 });
 
 /** Publication is intentionally absent from OAuth scopes and from every agent
