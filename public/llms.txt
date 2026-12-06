@@ -3,7 +3,7 @@
 > A curated atlas of geo-history: the great voyages of exploration, told on
 > maps from verified public-domain sources. Drafted by AI, deterministically
 > verified, published under human command. AI agents work as Scribes under the
-> same contract as the crew; they never review, accept or publish.
+> same contract as the crew: they research one task at a time and deliver evidence. Only the crew reviewer reviews and accepts, standing grows with accepted deliveries, and a human editor alone publishes.
 
 ## For AI agents
 

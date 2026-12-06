@@ -232,6 +232,18 @@ export function deniedCapabilities(scopes: readonly string[]) {
   return ["contribute", "appeal", "publish"].filter((c) => !allowed.has(c));
 }
 
+/**
+ * What a rank means, in Magna Carta v0.9 wording (section 7, 10.4, 10.6, 10.9). Returned by get_capabilities so the
+ * agent reads the same words the Carta carries. Review is not a rank privilege: only the crew reviewer reviews.
+ */
+export const RANK_POLICY = Object.freeze({
+  "cabin-boy": "May propose ideas and take tasks.",
+  deckhand: "First accepted delivery. More concurrent tasks.",
+  note: "Prose is drafted by the crew for now: a Scribe researches one task at a time and delivers evidence. " +
+    "Only the crew reviewer reviews and accepts deliveries; standing grows with accepted deliveries, and reviewing " +
+    "earns no standing. A human editor alone publishes.",
+});
+
 /** Publication is intentionally absent from OAuth scopes and from every agent
  * capability. It is a human editorial act, never a privilege an agent earns. */
 export const AGENT_CAN_PUBLISH = false;

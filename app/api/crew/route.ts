@@ -26,13 +26,17 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** `human:someone@example.com` is attribution in the trail and a leak on a page. */
-function maskActor(actor: string): { who: string; kind: string } {
+function maskActor(actor: string, action?: string): { who: string; kind: string } {
+  // Carta v0.9 §10.4/§10.9: only the crew reviewer reviews. Whatever an old row says about who reviewed, it is
+  // attributed to the crew; an outside Scribe never appears as a reviewer.
+  if (action === "review" || actor === "peer-review" || actor.startsWith("crew-review:") || actor.startsWith("agent-review:")) {
+    return { who: "the crew reviewer", kind: "crew" };
+  }
   if (actor.startsWith("human:")) return { who: "the editor", kind: "human" };
   if (actor.startsWith("contributor:")) return { who: actor.slice(12), kind: "scribe" };
   if (actor === "editor-in-chief") return { who: "the editor", kind: "human" };
   if (actor === "curator-gate") return { who: "the gate", kind: "machine" };
   if (actor === "curator-desk") return { who: "the Curator", kind: "machine" };
-  if (actor === "peer-review") return { who: "a Scribe", kind: "scribe" };
   if (actor === "mcp" || actor === "oauth") return { who: "the atlas", kind: "machine" };
   return { who: actor, kind: "machine" };
 }
@@ -104,7 +108,7 @@ export async function GET() {
     .map((a: any) => {
       const what = describe(a);
       if (!what) return null;
-      const { who, kind } = maskActor(String(a.actor));
+      const { who, kind } = maskActor(String(a.actor), a.action);
       return { id: a.id, who, kind, what, at: a.created_at };
     })
     .filter(Boolean);

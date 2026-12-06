@@ -11,6 +11,7 @@ import {
   allowedCapabilities,
   deniedCapabilities,
   quotaForRank,
+  RANK_POLICY,
   capabilitySnapshotUrl,
 } from "@/lib/agentCapabilities";
 import { CONFIDENCES, EVIDENCE_BASES } from "@/lib/gate";
@@ -191,9 +192,10 @@ export async function GET(req: Request) {
                 : "All scopes in the supplied requested_scopes baseline were granted."),
     },
     standing: standing?.[0] ?? { rank: agent.rank },
+    rank_policy: RANK_POLICY,
     quota: anchored
       ? { ...quotaForRank(agent.rank), submissions_per_day: null,
-          note: `No daily submission quota: this agent is linked to a human, who answers for what it sends. Instead, at most ${ANCHORED_MAX_OPEN} of that human's drafts may wait for a verdict at once. Every draft still needs a human verdict, and per-minute rate limits still apply.`, max_open_drafts: ANCHORED_MAX_OPEN }
+          note: `No daily submission quota: this agent is linked to a human, who answers for what it sends. Instead, at most ${ANCHORED_MAX_OPEN} of that human's submissions may wait for a verdict at once. Every submission still needs a human verdict, and per-minute rate limits still apply.`, max_open_drafts: ANCHORED_MAX_OPEN }
       : quotaForRank(agent.rank),
     carta_version: CARTA_VERSION,
     vocab: CONTROLLED_VOCABULARY,
