@@ -16,10 +16,12 @@ export const DESK_RAIL: { id: DeskPlace; href: string; label: string; icon: Icon
   { id: "ledger", href: "/desk?tab=submissions&sub=history", label: "Ledger", icon: "hourglass" },
 ];
 
-export default function DeskRail({ active, waiting = {}, children }: {
+export default function DeskRail({ active, waiting = {}, deskHref = "/desk", children }: {
   active: DeskPlace;
   /** Decisions waiting per place. Zero and absent both print nothing: a figure here is a request. */
   waiting?: Partial<Record<DeskPlace, number>>;
+  /** Where "Desk" leads. The preview route passes its own address while the current desk still owns /desk. */
+  deskHref?: string;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -32,7 +34,7 @@ export default function DeskRail({ active, waiting = {}, children }: {
       <div className="admin-nav-scroll" id={menuId}>
         <div className="admin-nav-group">{DESK_RAIL.map(place => {
           const n = waiting[place.id] ?? 0;
-          return <a key={place.id} href={place.href} aria-current={active === place.id ? "page" : undefined} aria-label={n ? `${place.label}, ${n} waiting for you` : place.label}>
+          return <a key={place.id} href={place.id === "desk" ? deskHref : place.href} aria-current={active === place.id ? "page" : undefined} aria-label={n ? `${place.label}, ${n} waiting for you` : place.label}>
             <Icon name={place.icon} /><span className="admin-nav-label">{place.label}</span>{n > 0 && <span className="desk-rail-count" aria-hidden="true">{n}</span>}
           </a>;
         })}</div>

@@ -3,7 +3,7 @@
    A projection that could not be read is `null`, never an empty list: an
    unread queue is unknown, not healthy. */
 
-export type DecisionKind = "appeal" | "verdict" | "draft" | "delivery" | "source" | "claim";
+export type DecisionKind = "appeal" | "verdict" | "draft" | "blocked" | "brief" | "delivery" | "source" | "claim";
 
 export type DeskDecision = {
   kind: DecisionKind;
@@ -26,7 +26,8 @@ export type DeskCrewMember = {
   key: string; name: string; role: string; model: string; version: number; enabled: boolean;
   /** Tasks holding a running lease. A lease is a record, not a health check. */
   running: number;
-  last: { at: string; what: string } | null;
+  /** `null` is a finding: no result on record. `undefined` is unread: the results could not be read. */
+  last?: { at: string; what: string } | null;
 };
 
 export type DeskHomeData = {
@@ -43,11 +44,11 @@ export type DeskHomeData = {
 };
 
 export const DECISION_LABEL: Record<DecisionKind, string> = {
-  appeal: "Appeal", verdict: "Verdict", draft: "Draft", delivery: "Delivery", source: "Source", claim: "Overdue claim",
+  appeal: "Appeal", verdict: "Verdict", draft: "Draft", blocked: "Blocked", brief: "No brief", delivery: "Delivery", source: "Source", claim: "Overdue claim",
 };
 
 /** Kinds that are a work standing at the editor's stage. A source proposal or an overdue claim is a decision, not a work. */
-const WORK_KINDS: DecisionKind[] = ["appeal", "verdict", "draft", "delivery"];
+const WORK_KINDS: DecisionKind[] = ["appeal", "verdict", "draft", "blocked", "brief", "delivery"];
 
 /** An appeal is the one alarm (Carta §5); after it, whoever has waited longest. */
 export function orderDecisions(list: DeskDecision[]): DeskDecision[] {
