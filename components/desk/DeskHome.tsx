@@ -22,6 +22,7 @@ const utc = (iso: string, options: Intl.DateTimeFormatOptions) => {
   return Number.isNaN(date.getTime()) ? "time unknown" : new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...options }).format(date);
 };
 const day = (iso: string) => utc(iso, { weekday: "long", day: "numeric", month: "long" });
+const stamp = (iso: string) => `${utc(iso, { day: "numeric", month: "short" })}, ${clock(iso)}`;
 const clock = (iso: string) => `${utc(iso, { hour: "2-digit", minute: "2-digit", hour12: false })} UTC`;
 
 export function DeskHomeView({ data, now = data.checked_at, refresh, idPrefix = "desk-home" }: { data: DeskHomeData; now?: string; refresh?: () => void; idPrefix?: string }) {
@@ -72,7 +73,7 @@ export function DeskHomeView({ data, now = data.checked_at, refresh, idPrefix = 
             <div>
               <h3 className="desk-crew-name">{member.name}</h3>
               <p className="ec-meta">{ROLE[member.role] ?? member.role} · {member.model} · v{member.version}</p>
-              <p className="ec-meta">{member.last ? `Last result ${clock(member.last.at)} · ${member.last.what}` : "No result recorded"}</p>
+              <p className="ec-meta">{member.last ? `Last result ${stamp(member.last.at)} · ${member.last.what}` : member.last === null ? "No result recorded" : "Last result could not be read"}</p>
             </div>
             <span className="desk-crew-state" data-state={state}>{CREW[state]}</span>
           </li>;
