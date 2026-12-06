@@ -41,7 +41,6 @@ export const TASK_REVIEW_TOOLS = [
       type: "object", required: ["task_id", "request_id", "verdict"],
       properties: {
         handle: { type: "string", description: "legacy — omit it. An authorised connection already knows your handle." },
-        api_key: { type: "string", description: "legacy — omit it. Your client holds an OAuth token and refreshes it itself." },
         task_id: { type: "number", description: "The review_evidence task you hold." },
         request_id: { type: "string", description: "16 to 100 characters of letters, digits, _ or -. Reuse it to retry the same review." },
         verdict: { type: "string", enum: ["supported", "contradicted", "unverifiable"] },

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Push a Telegram message — with Accept/Reject/Review buttons — for every
+"""Push a Telegram message — with Decide-on-desk and Reject buttons — for every
 new source proposal.
 
     python3 scripts/notify_source_proposals.py
@@ -14,14 +14,11 @@ Telegram message at all, buttoned or not, since the Sources tab shipped.
 An agent could propose a source and the only way to know was to open the
 desk and look.
 
-The buttons close the loop the desk's own Approve/Reject already does: the
-agent that proposed a source already researched it enough to suggest a
-trust_mode and rights_class (source_proposal_intents.suggested_trust_mode /
-.suggested_rights_class), so Accept can be a genuine one-tap action rather
-than a shortcut to a form. The webhook at app/api/telegram/webhook/route.ts
-answers the tap; Review is a plain URL button straight to the desk, no
-webhook involved, for whenever a proposal needs an actual look before a
-verdict.
+There is no one-tap approve. An approval applies its trust mode to the WHOLE
+host (2026-12-04: one narrowed all of .wikisource.org), and the Desk is the
+only place that shows that scope. The message names the host the decision would
+rule on and links to the Desk; Reject stays one tap (the webhook at
+app/api/telegram/webhook/route.ts answers it) because refusing widens nothing.
 
 Deliberately excluded: propose_source_additional. It attaches new intent to
 an EXISTING pending proposal rather than creating one — nothing new to
@@ -185,16 +182,19 @@ def describe(p: dict) -> str:
         lines.append(f"\nClassificazione suggerita dall'agente: {classification}")
     else:
         lines.append("\n(l'agente non ha suggerito una classificazione — richiede scelta manuale)")
+    lines.append(
+        f"\nLa decisione vale per l'INTERO host {host(p['target_url'])} (non solo questa pagina). "
+        "Si decide sul desk, dove e mostrato l'ambito; da qui si puo solo rifiutare.")
     return "\n".join(lines)
 
 
 def buttons(p: dict) -> dict:
+    # No one-tap approve: an approval rules on the whole host and is decided on the desk, with the scope warning.
     row1 = [
-        {"text": "✅ Accetta", "callback_data": f"src:approve:{p['id']}"},
+        {"text": "🔍 Decidi sul desk", "url": DESK_SOURCES_URL},
         {"text": "❌ Rifiuta", "callback_data": f"src:reject:{p['id']}"},
     ]
-    row2 = [{"text": "🔍 Rivedi sul desk", "url": DESK_SOURCES_URL}]
-    return {"inline_keyboard": [row1, row2]}
+    return {"inline_keyboard": [row1]}
 
 
 def main() -> int:

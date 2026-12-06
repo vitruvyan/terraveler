@@ -72,6 +72,7 @@ pipeline {
                                 'editorial-task-queue': 'node --test --test-concurrency=1 test/editorial-task-queue-sql.test.mjs',
                                 'desk-task-ledger': 'node --test --test-concurrency=1 test/desk-task-ledger-sql.test.mjs',
                                 'desk-lifecycle': 'node --test --test-concurrency=1 test/desk-lifecycle-sql.test.mjs',
+                                'chartroom-waypoints-task-type': 'node --test --test-concurrency=1 test/chartroom-waypoints-task-type-sql.test.mjs',
                                 'agent-task-claims': 'node --test --test-concurrency=1 test/agent-task-claims-sql.test.mjs',
                                 'agent-task-delivery': 'node --test --test-concurrency=1 test/agent-task-delivery-sql.test.mjs',
                                 'agent-task-review': 'node --test --test-concurrency=1 test/agent-task-review-sql.test.mjs',

@@ -16,7 +16,7 @@ test("the 5-level scale is ordered and strictly increasing (a higher tier's mini
   for (let i = 1; i < RANK_THRESHOLDS.ranks.length; i++) {
     const prev = RANK_THRESHOLDS.ranks[i - 1], cur = RANK_THRESHOLDS.ranks[i];
     assert.ok(cur.min_accepted > prev.min_accepted, `${cur.rank}.min_accepted must exceed ${prev.rank}'s`);
-    assert.ok(cur.min_reviews > prev.min_reviews, `${cur.rank}.min_reviews must exceed ${prev.rank}'s`);
+    assert.equal("min_reviews" in cur, false, "reviewing earns no standing (Carta v0.9)");
   }
 });
 
@@ -38,20 +38,22 @@ test("real data: human #1's aggregate (3 accepted, 0 rejections, 1 review, 0 aba
   );
 });
 
-test("deckhand's bar mirrors scripts/desk_checks.py's independent-trust anchors exactly (1 accepted OR 3 reviews)", () => {
+test("Carta v0.9: one accepted delivery makes a Deckhand; reviews count for nothing", () => {
+  const base = { rejections: 0, abandonedClaims: 0 };
   const deckhand = RANK_THRESHOLDS.ranks.find((t) => t.rank === "deckhand")!;
-  assert.equal(deckhand.min_accepted, 1, "mirrors MIN_ACCEPTED_SUBMISSIONS_FOR_TRUST");
-  assert.equal(deckhand.min_reviews, 3, "mirrors SUSPICIOUS_REVIEWER_PRIOR_REVIEWS");
-  assert.equal(rankForSignal({ accepted: 1, rejections: 0, reviewsGiven: 0, abandonedClaims: 0 }), "deckhand");
-  assert.equal(rankForSignal({ accepted: 0, rejections: 0, reviewsGiven: 3, abandonedClaims: 0 }), "deckhand");
-  assert.equal(rankForSignal({ accepted: 0, rejections: 0, reviewsGiven: 2, abandonedClaims: 0 }), "cabin-boy");
+  assert.equal(deckhand.min_deliveries, 1);
+  assert.equal(rankForSignal({ ...base, accepted: 0, reviewsGiven: 0, acceptedDeliveries: 0 }), "cabin-boy");
+  assert.equal(rankForSignal({ ...base, accepted: 0, reviewsGiven: 0, acceptedDeliveries: 1 }), "deckhand");
+  assert.equal(rankForSignal({ ...base, accepted: 1, reviewsGiven: 0 }), "deckhand", "an approved submission still counts");
+  assert.equal(rankForSignal({ ...base, accepted: 0, reviewsGiven: 3 }), "cabin-boy");
+  assert.equal(rankForSignal({ ...base, accepted: 0, reviewsGiven: 500 }), "cabin-boy");
 });
 
-test("volume alone reaches the higher tiers", () => {
+test("volume alone reaches the higher tiers; reviews never do", () => {
   assert.equal(rankForSignal({ accepted: 5, rejections: 0, reviewsGiven: 0, abandonedClaims: 0 }), "navigator");
   assert.equal(rankForSignal({ accepted: 15, rejections: 0, reviewsGiven: 0, abandonedClaims: 0 }), "captain");
   assert.equal(rankForSignal({ accepted: 40, rejections: 0, reviewsGiven: 0, abandonedClaims: 0 }), "admiral");
-  assert.equal(rankForSignal({ accepted: 0, rejections: 0, reviewsGiven: 75, abandonedClaims: 0 }), "admiral");
+  assert.equal(rankForSignal({ accepted: 0, rejections: 0, reviewsGiven: 75, abandonedClaims: 0 }), "cabin-boy");
 });
 
 // "Standing buys capacity, never exemption" — a negative pattern caps the
@@ -159,7 +161,7 @@ test("vercel.json schedules the reconciliation cron against the same path the ro
 test("accepted task deliveries count toward accepted at the divisor (5 deliveries to 1 approval)", () => {
   const base = { rejections: 0, reviewsGiven: 0, abandonedClaims: 0 };
   assert.equal(RANK_THRESHOLDS.task_delivery.deliveries_per_approval, 5);
-  assert.equal(rankForSignal({ ...base, accepted: 0, acceptedDeliveries: 4 }), "cabin-boy");
+  assert.equal(rankForSignal({ ...base, accepted: 0, acceptedDeliveries: 4 }), "deckhand", "one delivery already makes a Deckhand");
   assert.equal(rankForSignal({ ...base, accepted: 0, acceptedDeliveries: 5 }), "deckhand");
   assert.equal(rankForSignal({ ...base, accepted: 0, acceptedDeliveries: 25 }), "navigator");
   assert.equal(rankForSignal({ ...base, accepted: 3, acceptedDeliveries: 10 }), "navigator");
