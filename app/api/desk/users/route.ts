@@ -1,6 +1,5 @@
 import { editorRevokeMarker } from "@/lib/agentIdentity";
 import { NextResponse } from "next/server";
-import { createHash, randomBytes } from "crypto";
 import { requireEditor, sb } from "@/lib/deskAuth";
 import { CARTA_VERSION } from "@/lib/carta";
 
@@ -102,7 +101,7 @@ export async function GET(req: Request) {
 }
 
 /**
- * Admin actions. suspend | reactivate | set-rank | rotate-key operate on a
+ * Admin actions. suspend | reactivate | set-rank operate on a
  * contributor — human or agent, same action, same accountability, since an
  * agent's standing already lives in its own dedicated contributor row and
  * never the human it happens to be linked to (supabase/agent_identity.sql).
@@ -149,7 +148,6 @@ export async function POST(req: Request) {
     const handle = rows[0].handle;
 
     let detail = "";
-    let newKey: string | undefined;
     switch (action) {
       case "suspend":
         await sb("PATCH", `contributors?id=eq.${cid}`, { status: "suspended" });
@@ -166,15 +164,8 @@ export async function POST(req: Request) {
         await sb("PATCH", `contributors?id=eq.${cid}`, { rank: body.rank });
         detail = `'${handle}' rank set to ${body.rank}`;
         break;
-      case "rotate-key":
-        newKey = randomBytes(24).toString("hex");
-        await sb("PATCH", `contributors?id=eq.${cid}`, {
-          api_key_hash: createHash("sha256").update(newKey).digest("hex"),
-        });
-        detail = `'${handle}' api_key rotated`;
-        break;
       default:
-        return NextResponse.json({ error: "action must be suspend | reactivate | set-rank | rotate-key | revoke-link" }, { status: 400 });
+        return NextResponse.json({ error: "action must be suspend | reactivate | set-rank | revoke-link" }, { status: 400 });
     }
 
     await sb("POST", "audit_log", {
@@ -185,7 +176,7 @@ export async function POST(req: Request) {
       findings: [["INFO", 5, detail]],
       carta_version: CARTA_VERSION,
     });
-    return NextResponse.json({ ok: true, detail, ...(newKey ? { api_key: newKey } : {}) });
+    return NextResponse.json({ ok: true, detail });
   } catch (e: any) {
     return NextResponse.json({ error: String(e?.message || e) }, { status: 500 });
   }

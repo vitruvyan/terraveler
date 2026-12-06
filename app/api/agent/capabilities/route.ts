@@ -1,5 +1,3 @@
-import { humanAllowance } from "@/lib/humanAnchor";
-import { ANCHORED_MAX_OPEN } from "@/lib/agentCapabilities";
 import { NextResponse } from "next/server";
 import { CARTA_VERSION } from "@/lib/carta";
 import { sb } from "@/lib/deskAuth";
@@ -11,6 +9,7 @@ import {
   allowedCapabilities,
   deniedCapabilities,
   quotaForRank,
+  RANK_POLICY,
   capabilitySnapshotUrl,
 } from "@/lib/agentCapabilities";
 import { CONFIDENCES, EVIDENCE_BASES } from "@/lib/gate";
@@ -127,7 +126,6 @@ export async function GET(req: Request) {
   }
 
   const agent = await ensureAgentForBearer(bearer);
-  const anchored = bearer.contributor_id ? (await humanAllowance(bearer.contributor_id)).anchored : false;
   if (agent.status !== "active" || agent.contributor_status !== "active") {
     return NextResponse.json({
       error: "agent_suspended",
@@ -191,10 +189,12 @@ export async function GET(req: Request) {
                 : "All scopes in the supplied requested_scopes baseline were granted."),
     },
     standing: standing?.[0] ?? { rank: agent.rank },
-    quota: anchored
-      ? { ...quotaForRank(agent.rank), submissions_per_day: null,
-          note: `No daily submission quota: this agent is linked to a human, who answers for what it sends. Instead, at most ${ANCHORED_MAX_OPEN} of that human's drafts may wait for a verdict at once. Every draft still needs a human verdict, and per-minute rate limits still apply.`, max_open_drafts: ANCHORED_MAX_OPEN }
-      : quotaForRank(agent.rank),
+    rank_policy: RANK_POLICY,
+    quota: {
+      ...quotaForRank(agent.rank),
+      note: "Work is limited by active_claims (tasks held at once) and the per-day delivery limit for your rank; per-minute rate limits also apply. " +
+        "Ideas, source and feature suggestions reach the editor and are not part of this quota.",
+    },
     carta_version: CARTA_VERSION,
     vocab: CONTROLLED_VOCABULARY,
     connection_id: bearer.connection_id,

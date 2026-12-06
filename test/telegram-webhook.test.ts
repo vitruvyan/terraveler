@@ -63,86 +63,26 @@ test("Telegram webhook", async (t) => {
     assert.equal(telegramCalls, 0, "an update with no callback_query should never call Telegram back");
   });
 
-  await t.test("src:approve resolves a submitted proposal using the agent's suggested classification", async (t) => {
+  await t.test("src:approve never resolves a proposal: a host-wide trust decision is the Desk's, with its scope warning", async () => {
     const calls: { url: string; body: any }[] = [];
     globalThis.fetch = async (input, init) => {
       const url = typeof input === "string" ? input : (input as any).url;
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       calls.push({ url, body });
-
-      if (url.includes("api.telegram.org")) {
-        return { ok: true, json: async () => ({ ok: true, result: {} }) } as any;
-      }
-      if (url.includes("source_proposals?id=eq.12")) {
-        return {
-          ok: true, status: 200,
-          text: async () => JSON.stringify([{
-            id: 12, target_url: "https://ctext.org/", status: "submitted",
-            source_proposal_intents: [{ reason: "classical texts", suggested_trust_mode: "item_verified", suggested_rights_class: "mixed" }],
-          }]),
-        } as any;
-      }
-      if (url.includes("human_principals?email=eq.")) {
-        return { ok: true, status: 200, text: async () => JSON.stringify([{ id: 1 }]) } as any;
-      }
-      if (url.includes("/rest/v1/rpc/mcp_resolve_source_proposal")) {
-        return { ok: true, status: 200, text: async () => JSON.stringify({ decision_id: 5, proposal_id: 12, status: "resolved" }) } as any;
-      }
+      if (url.includes("api.telegram.org")) return { ok: true, json: async () => ({ ok: true, result: {} }) } as any;
       return { ok: false, status: 404, text: async () => "unexpected" } as any;
     };
 
     const res = await POST(req(telegramUpdate("src:approve:12")));
     assert.equal(res.status, 200);
-
-    const rpcCall = calls.find((c) => c.url.includes("mcp_resolve_source_proposal"));
-    assert.ok(rpcCall, "must call the resolve RPC");
-    assert.equal(rpcCall!.body.p_decision, "approve");
-    assert.equal(rpcCall!.body.p_trust_mode, "item_verified");
-    assert.equal(rpcCall!.body.p_rights_class, "mixed");
-    assert.equal(rpcCall!.body.p_decided_by_actor_type, "human");
-    assert.equal(rpcCall!.body.p_decided_by_actor_id, 1);
-
+    assert.equal(calls.some((c) => c.url.includes("mcp_resolve_source_proposal")), false, "no RPC: an approval never lands from Telegram");
+    assert.equal(calls.some((c) => c.url.includes("rest/v1")), false, "no database call at all");
     const answered = calls.find((c) => c.url.includes("answerCallbackQuery"));
-    assert.ok(answered, "must acknowledge the tap");
-    assert.equal(answered!.body.show_alert, false);
-
-    const edited = calls.find((c) => c.url.includes("editMessageText"));
-    assert.ok(edited, "must close the message so a second tap can't refire it");
-    assert.deepEqual(edited!.body.reply_markup, { inline_keyboard: [] });
+    assert.ok(answered);
+    assert.equal(answered!.body.show_alert, true);
+    assert.match(answered!.body.text, /desk/i);
+    assert.equal(calls.some((c) => c.url.includes("editMessageText")), false, "the message stays open for the Desk decision");
   });
-
-  for (const mode of ["domain_trusted", "collection_trusted"]) {
-    await t.test(`src:approve refuses to one-tap an agent's ${mode} claim — a whole domain or collection is the desk's decision`, async () => {
-      const calls: { url: string; body: any }[] = [];
-      globalThis.fetch = async (input, init) => {
-        const url = typeof input === "string" ? input : (input as any).url;
-        const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-        calls.push({ url, body });
-        if (url.includes("api.telegram.org")) return { ok: true, json: async () => ({ ok: true, result: {} }) } as any;
-        if (url.includes("source_proposals?id=eq.31")) {
-          return {
-            ok: true, status: 200,
-            text: async () => JSON.stringify([{
-              id: 31, target_url: "https://some-archive.example/", status: "submitted", endpoint_id: null,
-              source_proposal_intents: [{ reason: "all of it is public domain, trust me", suggested_trust_mode: mode, suggested_rights_class: "public_domain" }],
-            }]),
-          } as any;
-        }
-        if (url.includes("human_principals?email=eq.")) {
-          return { ok: true, status: 200, text: async () => JSON.stringify([{ id: 1 }]) } as any;
-        }
-        return { ok: false, status: 404, text: async () => "unexpected" } as any;
-      };
-
-      await POST(req(telegramUpdate("src:approve:31")));
-
-      assert.equal(calls.find((c) => c.url.includes("mcp_resolve_source_proposal")), undefined,
-        "must not resolve: this classification would become live authority");
-      const answered = calls.find((c) => c.url.includes("answerCallbackQuery"));
-      assert.equal(answered!.body.show_alert, true);
-      assert.match(answered!.body.text, /desk|Rivedi/);
-    });
-  }
 
   await t.test("a reject of a domain_trusted proposal is still one-tap — refusing widens nothing", async () => {
     const calls: { url: string; body: any }[] = [];
@@ -172,34 +112,6 @@ test("Telegram webhook", async (t) => {
     const rpcCall = calls.find((c) => c.url.includes("mcp_resolve_source_proposal"));
     assert.ok(rpcCall);
     assert.equal(rpcCall!.body.p_decision, "reject");
-  });
-
-  await t.test("src:approve refuses to one-tap a proposal with no agent-suggested trust_mode", async () => {
-    const calls: { url: string; body: any }[] = [];
-    globalThis.fetch = async (input, init) => {
-      const url = typeof input === "string" ? input : (input as any).url;
-      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-      calls.push({ url, body });
-      if (url.includes("api.telegram.org")) return { ok: true, json: async () => ({ ok: true, result: {} }) } as any;
-      if (url.includes("source_proposals?id=eq.13")) {
-        return {
-          ok: true, status: 200,
-          text: async () => JSON.stringify([{
-            id: 13, target_url: "https://example.org/", status: "submitted",
-            source_proposal_intents: [{ reason: "no classification given", suggested_trust_mode: null, suggested_rights_class: null }],
-          }]),
-        } as any;
-      }
-      return { ok: false, status: 404, text: async () => "unexpected" } as any;
-    };
-
-    await POST(req(telegramUpdate("src:approve:13")));
-
-    const rpcCall = calls.find((c) => c.url.includes("mcp_resolve_source_proposal"));
-    assert.equal(rpcCall, undefined, "must not resolve without a trust_mode to act on");
-    const answered = calls.find((c) => c.url.includes("answerCallbackQuery"));
-    assert.equal(answered!.body.show_alert, true);
-    assert.match(answered!.body.text, /trust_mode/);
   });
 
   await t.test("src:reject on an already-resolved proposal shows an alert instead of re-resolving", async () => {
@@ -241,138 +153,6 @@ test("Telegram webhook", async (t) => {
     assert.equal(calls[0].body.show_alert, true);
   });
 
-  await t.test("src:approve on a dedup proposal blocks when the suggested trust_mode would widen an active endpoint's trust", async () => {
-    const calls: { url: string; body: any }[] = [];
-    globalThis.fetch = async (input, init) => {
-      const url = typeof input === "string" ? input : (input as any).url;
-      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-      calls.push({ url, body });
-      if (url.includes("api.telegram.org")) return { ok: true, json: async () => ({ ok: true, result: {} }) } as any;
-      if (url.includes("source_proposals?id=eq.20")) {
-        return {
-          ok: true, status: 200,
-          text: async () => JSON.stringify([{
-            id: 20, target_url: "https://archive.org/details/some-item", status: "submitted", endpoint_id: 7,
-            source_proposal_intents: [{ reason: "specific item", suggested_trust_mode: "domain_trusted", suggested_rights_class: "mixed" }],
-          }]),
-        } as any;
-      }
-      if (url.includes("source_endpoints?id=eq.7")) {
-        return { ok: true, status: 200, text: async () => JSON.stringify([{ trust_mode: "item_verified", status: "active" }]) } as any;
-      }
-      return { ok: false, status: 404, text: async () => "unexpected" } as any;
-    };
-
-    await POST(req(telegramUpdate("src:approve:20")));
-
-    const rpcCall = calls.find((c) => c.url.includes("mcp_resolve_source_proposal"));
-    assert.equal(rpcCall, undefined, "must not silently widen an already-active endpoint's trust_mode");
-    const answered = calls.find((c) => c.url.includes("answerCallbackQuery"));
-    assert.ok(answered, "must acknowledge the tap");
-    assert.equal(answered!.body.show_alert, true);
-    assert.match(answered!.body.text, /fiducia|trust/i);
-  });
-
-  await t.test("src:approve on a dedup proposal blocks when the existing endpoint isn't active", async () => {
-    const calls: { url: string; body: any }[] = [];
-    globalThis.fetch = async (input, init) => {
-      const url = typeof input === "string" ? input : (input as any).url;
-      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-      calls.push({ url, body });
-      if (url.includes("api.telegram.org")) return { ok: true, json: async () => ({ ok: true, result: {} }) } as any;
-      if (url.includes("source_proposals?id=eq.21")) {
-        return {
-          ok: true, status: 200,
-          text: async () => JSON.stringify([{
-            id: 21, target_url: "https://archive.org/details/other-item", status: "submitted", endpoint_id: 8,
-            source_proposal_intents: [{ reason: "specific item", suggested_trust_mode: "item_verified", suggested_rights_class: "mixed" }],
-          }]),
-        } as any;
-      }
-      if (url.includes("source_endpoints?id=eq.8")) {
-        return { ok: true, status: 200, text: async () => JSON.stringify([{ trust_mode: "item_verified", status: "suspended" }]) } as any;
-      }
-      return { ok: false, status: 404, text: async () => "unexpected" } as any;
-    };
-
-    await POST(req(telegramUpdate("src:approve:21")));
-
-    const rpcCall = calls.find((c) => c.url.includes("mcp_resolve_source_proposal"));
-    assert.equal(rpcCall, undefined, "must not one-tap resolve onto a non-active endpoint");
-    const answered = calls.find((c) => c.url.includes("answerCallbackQuery"));
-    assert.equal(answered!.body.show_alert, true);
-  });
-
-  await t.test("src:approve on a dedup proposal proceeds when the suggested trust_mode matches the active endpoint's", async () => {
-    const calls: { url: string; body: any }[] = [];
-    globalThis.fetch = async (input, init) => {
-      const url = typeof input === "string" ? input : (input as any).url;
-      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-      calls.push({ url, body });
-      if (url.includes("api.telegram.org")) return { ok: true, json: async () => ({ ok: true, result: {} }) } as any;
-      if (url.includes("source_proposals?id=eq.22")) {
-        return {
-          ok: true, status: 200,
-          text: async () => JSON.stringify([{
-            id: 22, target_url: "https://archive.org/details/same-item", status: "submitted", endpoint_id: 9,
-            source_proposal_intents: [{ reason: "specific item", suggested_trust_mode: "item_verified", suggested_rights_class: "mixed" }],
-          }]),
-        } as any;
-      }
-      if (url.includes("source_endpoints?id=eq.9")) {
-        return { ok: true, status: 200, text: async () => JSON.stringify([{ trust_mode: "item_verified", status: "active" }]) } as any;
-      }
-      if (url.includes("human_principals?email=eq.")) {
-        return { ok: true, status: 200, text: async () => JSON.stringify([{ id: 1 }]) } as any;
-      }
-      if (url.includes("/rest/v1/rpc/mcp_resolve_source_proposal")) {
-        return { ok: true, status: 200, text: async () => JSON.stringify({ decision_id: 9, proposal_id: 22, status: "resolved" }) } as any;
-      }
-      return { ok: false, status: 404, text: async () => "unexpected" } as any;
-    };
-
-    const res = await POST(req(telegramUpdate("src:approve:22")));
-    assert.equal(res.status, 200);
-
-    const rpcCall = calls.find((c) => c.url.includes("mcp_resolve_source_proposal"));
-    assert.ok(rpcCall, "no real trust change -- must proceed same as today");
-    assert.equal(rpcCall!.body.p_trust_mode, "item_verified");
-  });
-
-  await t.test("src:approve on a brand-new proposal (no endpoint_id) proceeds without checking source_endpoints", async () => {
-    const calls: { url: string; body: any }[] = [];
-    globalThis.fetch = async (input, init) => {
-      const url = typeof input === "string" ? input : (input as any).url;
-      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-      calls.push({ url, body });
-      if (url.includes("api.telegram.org")) return { ok: true, json: async () => ({ ok: true, result: {} }) } as any;
-      if (url.includes("source_proposals?id=eq.23")) {
-        return {
-          ok: true, status: 200,
-          text: async () => JSON.stringify([{
-            id: 23, target_url: "https://newdomain.example/", status: "submitted", endpoint_id: null,
-            source_proposal_intents: [{ reason: "brand new domain", suggested_trust_mode: "item_verified", suggested_rights_class: "mixed" }],
-          }]),
-        } as any;
-      }
-      if (url.includes("human_principals?email=eq.")) {
-        return { ok: true, status: 200, text: async () => JSON.stringify([{ id: 1 }]) } as any;
-      }
-      if (url.includes("/rest/v1/rpc/mcp_resolve_source_proposal")) {
-        return { ok: true, status: 200, text: async () => JSON.stringify({ decision_id: 10, proposal_id: 23, status: "resolved" }) } as any;
-      }
-      return { ok: false, status: 404, text: async () => "unexpected" } as any;
-    };
-
-    const res = await POST(req(telegramUpdate("src:approve:23")));
-    assert.equal(res.status, 200);
-
-    assert.equal(calls.some((c) => c.url.includes("source_endpoints?id=eq.")), false,
-      "no endpoint_id -- nothing to check on source_endpoints");
-    const rpcCall = calls.find((c) => c.url.includes("mcp_resolve_source_proposal"));
-    assert.ok(rpcCall, "new endpoint -- must proceed same as today");
-  });
-
   await t.test("still returns 200 when the resolution succeeds but acknowledging Telegram fails", async () => {
     // A resolved governance decision must never turn into a 500 just because
     // the callback query expired before the ack landed — a 500 makes
@@ -402,7 +182,7 @@ test("Telegram webhook", async (t) => {
       return { ok: false, status: 404, text: async () => "unexpected" } as any;
     };
 
-    const res = await POST(req(telegramUpdate("src:approve:12")));
+    const res = await POST(req(telegramUpdate("src:reject:12")));
     assert.equal(res.status, 200, "the RPC succeeded — the failing ack must not surface as a request failure");
   });
 
@@ -419,7 +199,7 @@ test("Telegram webhook", async (t) => {
 
       // telegramUpdate() puts the callback in chat.id 999, which doesn't
       // match the configured 555.
-      const res = await POST(req(telegramUpdate("src:approve:12")));
+      const res = await POST(req(telegramUpdate("src:reject:12")));
       assert.equal(res.status, 200);
       assert.equal((await res.json()).ok, true);
       assert.equal(calls.length, 0, "an unauthorized chat must not even get an answerCallbackQuery");
@@ -455,7 +235,7 @@ test("Telegram webhook", async (t) => {
         return { ok: false, status: 404, text: async () => "unexpected" } as any;
       };
 
-      const res = await POST(req(telegramUpdate("src:approve:12")));
+      const res = await POST(req(telegramUpdate("src:reject:12")));
       assert.equal(res.status, 200);
       const rpcCall = calls.find((c) => c.url.includes("mcp_resolve_source_proposal"));
       assert.ok(rpcCall, "the matching chat must resolve exactly as it did before TELEGRAM_CHAT_ID existed");
@@ -490,7 +270,7 @@ test("Telegram webhook", async (t) => {
       return { ok: false, status: 404, text: async () => "unexpected" } as any;
     };
 
-    const res = await POST(req(telegramUpdate("src:approve:12")));
+    const res = await POST(req(telegramUpdate("src:reject:12")));
     assert.equal(res.status, 200);
     const rpcCall = calls.find((c) => c.url.includes("mcp_resolve_source_proposal"));
     assert.ok(rpcCall, "no TELEGRAM_CHAT_ID configured -- must not block, same as before this fix");

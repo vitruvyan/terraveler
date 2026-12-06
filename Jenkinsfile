@@ -70,6 +70,7 @@ pipeline {
                                 'editorial-dossier-sources': 'node --test --test-concurrency=1 test/editorial-dossier-sources-sql.test.mjs',
                                 'editorial-item-verified': 'node --test --test-concurrency=1 test/editorial-research-item-verified-sql.test.mjs',
                                 'editorial-task-queue': 'node --test --test-concurrency=1 test/editorial-task-queue-sql.test.mjs',
+                                'chartroom-waypoints-task-type': 'node --test --test-concurrency=1 test/chartroom-waypoints-task-type-sql.test.mjs',
                                 'agent-task-claims': 'node --test --test-concurrency=1 test/agent-task-claims-sql.test.mjs',
                                 'agent-task-delivery': 'node --test --test-concurrency=1 test/agent-task-delivery-sql.test.mjs',
                                 'agent-task-review': 'node --test --test-concurrency=1 test/agent-task-review-sql.test.mjs',
