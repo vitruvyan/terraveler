@@ -245,6 +245,56 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class HeartbeatTests(unittest.TestCase):
+    """The worker tells the Desk it is alive; that must never cost it a claim."""
+
+    def worker(self, store):
+        return EditorialWorker(store, {"writer": research, "research": research}, WorkerConfig(enabled=True))
+
+    def test_beat_is_throttled_to_once_a_minute_and_names_worker_roles_and_sha(self):
+        store = MemoryStore()
+        beats = []
+        store.heartbeat = lambda worker, roles, sha: beats.append((worker, roles, sha))
+        worker = self.worker(store)
+        with patch.dict(os.environ, {"CODE_SHA": "abc1234"}), patch("orchestration.editorial.time.monotonic") as clock:
+            clock.return_value = 1000.0
+            self.assertTrue(worker.beat())
+            clock.return_value = 1059.0
+            self.assertFalse(worker.beat())
+            clock.return_value = 1060.5
+            self.assertTrue(worker.beat())
+        self.assertEqual(beats, [("editorial-worker", ["research", "writer"], "abc1234")] * 2)
+
+    def test_failure_is_swallowed_and_retried_only_after_the_interval(self):
+        store = MemoryStore()
+        attempts = []
+        def broken(worker, roles, sha):
+            attempts.append(1)
+            raise RuntimeError("database down")
+        store.heartbeat = broken
+        worker = self.worker(store)
+        with patch("orchestration.editorial.time.monotonic") as clock:
+            clock.return_value = 5000.0
+            self.assertFalse(worker.beat())
+            clock.return_value = 5010.0
+            self.assertFalse(worker.beat())
+        self.assertEqual(len(attempts), 1, "a failing write is not retried on every poll")
+
+    def test_run_once_still_claims_when_the_heartbeat_fails(self):
+        store = MemoryStore()
+        store.heartbeat = lambda *a: (_ for _ in ()).throw(RuntimeError("boom"))
+        self.assertEqual(self.worker(store).run_once()["status"], "completed")
+        self.assertEqual(store.calls[0][0], "claim")
+
+    def test_store_without_heartbeat_and_invalid_sha_are_tolerated(self):
+        from orchestration.editorial import code_sha
+        self.assertFalse(self.worker(MemoryStore()).beat())
+        with patch.dict(os.environ, {"CODE_SHA": "not a sha", "GIT_SHA": ""}):
+            self.assertIsNone(code_sha())
+        with patch.dict(os.environ, {"CODE_SHA": "", "GIT_SHA": "0123456789abcdef"}):
+            self.assertEqual(code_sha(), "0123456789abcdef")
+
+
 class ContinuousWorkerTests(unittest.TestCase):
     def test_serve_recovers_and_stops_without_extra_claim(self):
         from orchestration.editorial import serve
