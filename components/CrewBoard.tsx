@@ -18,7 +18,7 @@ type Board = { crew: Crew[]; activity: Event[]; in_flight: Flight[] };
 const STAGES = ["submitted", "peer-review", "human-review"] as const;
 const STAGE_LABEL: Record<string, string> = {
   submitted: "at the gate",
-  "peer-review": "peer review",
+  "peer-review": "crew review",
   "human-review": "editorial review",
 };
 

@@ -24,7 +24,7 @@ export type PromptKey = (typeof PROMPT_KEYS)[number];
 
 export const PROMPT_LABEL: Record<PromptKey, string> = {
   client_compatibility_preamble: "Client compatibility preamble",
-  onboarding: "Onboarding (claim & work a Waypoint)",
+  onboarding: "Onboarding (claim a task & deliver evidence)",
   proposal: "Proposal (suggest new work)",
   source_proposal: "Source proposal",
   contribution: "Contribution (search dead-end → propose)",
