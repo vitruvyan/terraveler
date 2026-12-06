@@ -11,7 +11,7 @@ const LEDGER = {
     needs_editor: false, needs_editor_reason: null, needs_editor_reasons: [] },
   { id: 6, task_type: "extract_passage", title: "u", state: "claimed", voyage: { slug: "not-a-voyage" }, needs_editor: true,
     needs_editor_reason: "claim_past_ttl", needs_editor_reasons: ["claim_past_ttl"] }],
-  counts: { open: 1, offered: 0, claimed: 1, delivered: 0, in_review: 0, accepted: 0, returned: 0 }, needs_editor_count: 1, next_cursor: null,
+  counts: { open: 1, offered: 0, fallback: 0, claimed: 1, delivered: 0, in_review: 0, accepted: 0, returned: 0 }, needs_editor_count: 1, next_cursor: null,
 };
 const WORKERS = [{ worker_id: "w1", roles: ["research"], last_seen_at: "2026-12-06T09:00:00Z", code_sha: "abc1234", extra: "dropped" }];
 

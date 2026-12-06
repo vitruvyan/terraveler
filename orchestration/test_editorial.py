@@ -241,10 +241,6 @@ class DurableWorkerTests(unittest.TestCase):
             pg.assert_not_called()
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class HeartbeatTests(unittest.TestCase):
     """The worker tells the Desk it is alive; that must never cost it a claim."""
 
@@ -289,10 +285,26 @@ class HeartbeatTests(unittest.TestCase):
     def test_store_without_heartbeat_and_invalid_sha_are_tolerated(self):
         from orchestration.editorial import code_sha
         self.assertFalse(self.worker(MemoryStore()).beat())
-        with patch.dict(os.environ, {"CODE_SHA": "not a sha", "GIT_SHA": ""}):
+        with patch.dict(os.environ, {"CODE_SHA": "not a sha", "GIT_SHA": ""}), patch("os.getcwd", return_value="/srv/terraveler"):
             self.assertIsNone(code_sha())
         with patch.dict(os.environ, {"CODE_SHA": "", "GIT_SHA": "0123456789abcdef"}):
             self.assertEqual(code_sha(), "0123456789abcdef")
+
+
+    def test_sha_is_read_from_the_run_directory_name_when_no_variable_is_set(self):
+        from orchestration.editorial import code_sha
+        env = {"CODE_SHA": "", "GIT_SHA": ""}
+        with patch.dict(os.environ, env):
+            for cwd, want in (("/home/u/terraveler-runs/code-4017c50", "4017c50"),
+                              ("/home/u/terraveler-runs/code-4017c50d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b", "4017c50d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b"),
+                              ("/home/u/terraveler-runs/code-XYZ", None), ("/home/u/terraveler-runs/code-4017c5", None),
+                              ("/home/u/terraveler", None)):
+                with patch("os.getcwd", return_value=cwd):
+                    self.assertEqual(code_sha(), want, cwd)
+        with patch.dict(os.environ, {"CODE_SHA": "abc1234"}), patch("os.getcwd", return_value="/x/code-4017c50"):
+            self.assertEqual(code_sha(), "abc1234", "an explicit variable wins")
+
+
 
 
 class ContinuousWorkerTests(unittest.TestCase):
@@ -338,3 +350,7 @@ class ReplayDeclarationTests(unittest.TestCase):
         header = json.loads(trace["trace_jsonl"].splitlines()[0])
         self.assertEqual(header["run"]["replay"]["capability"], "none")
         self.assertIn("registered-handlers-use-recorded-effects", header["run"]["replay"]["constraints"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -200,9 +200,19 @@ HEARTBEAT_SECONDS = 60.0
 
 
 def code_sha() -> str | None:
-    """The deployed commit, when the environment says so (CODE_SHA or GIT_SHA); never read from a checkout."""
+    """The deployed commit: CODE_SHA or GIT_SHA when set, else the working directory's name.
+
+    Workers run from detached worktrees named code-<sha> (~/terraveler-runs/code-<sha>) started by a script that sets
+    no variable, so the directory name is the one place the sha is written down. No git calls.
+    """
     value = (os.environ.get("CODE_SHA") or os.environ.get("GIT_SHA") or "").strip()
-    return value if re.fullmatch(r"[0-9a-fA-F]{7,64}", value) else None
+    if re.fullmatch(r"[0-9a-fA-F]{7,64}", value):
+        return value
+    try:
+        match = re.fullmatch(r"code-([0-9a-f]{7,40})", os.path.basename(os.getcwd()))
+    except OSError:
+        return None
+    return match.group(1) if match else None
 
 
 class EditorialWorker:

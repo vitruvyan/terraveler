@@ -55,7 +55,7 @@ test('editorial_pipeline_runs.state_changed_at: backfill from updated_at, then m
 test('worker heartbeat: upsert per worker and role, health read, validation, grants', async () => {
  const db = new PGlite();
  try {
-  await db.exec('create role terraveler_service;create role anon;create role authenticated;create role terraveler_anon;');
+  await db.exec('create role terraveler_service;create role anon;create role authenticated;create role terraveler_anon;create role terraveler_editorial_worker;');
   await db.exec(heartbeat); await db.exec(heartbeat);
   assert.equal(await scalar(db, "select editorial_worker_heartbeat('w1', array['research','writer'], 'abc1234')"), 2);
   assert.equal(await scalar(db, 'select count(*)::int from editorial_worker_heartbeats'), 2);
@@ -70,8 +70,12 @@ test('worker heartbeat: upsert per worker and role, health read, validation, gra
   await assert.rejects(db.query("select editorial_worker_heartbeat('w', array[]::text[])"), /invalid heartbeat/);
   await assert.rejects(db.query("select editorial_worker_heartbeat('w', array['x'], 'not a sha!')"), /code_sha/);
   for (const [fn, sig] of [['editorial_worker_heartbeat', 'text,text[],text'], ['desk_worker_health', '']])
-   for (const [role, ok] of [['terraveler_service', true], ['anon', false], ['authenticated', false], ['terraveler_anon', false]])
+   for (const [role, ok] of [['terraveler_service', true], ['terraveler_editorial_worker', fn === 'editorial_worker_heartbeat'], ['anon', false], ['authenticated', false], ['terraveler_anon', false]])
     assert.equal(await scalar(db, `select has_function_privilege('${role}','public.${fn}(${sig})','execute')`), ok, `${fn} ${role}`);
+  await db.exec('set role terraveler_editorial_worker'); // the worker role can beat
+  assert.equal(await scalar(db, "select editorial_worker_heartbeat('w3', array['writer'], null)"), 1);
+  await assert.rejects(db.query('select desk_worker_health()'), /permission denied/);
+  await db.exec('reset role');
   assert.equal(await scalar(db, "select has_table_privilege('terraveler_service','public.editorial_worker_heartbeats','select')"), false, 'writes only through the RPC');
  } finally { await db.close(); }
 });

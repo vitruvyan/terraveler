@@ -7,13 +7,14 @@
 -- desk_task_ledger(p_state, p_needs_editor, p_limit, p_cursor) -> jsonb { tasks, counts, needs_editor_count, next_cursor }
 --
 -- Returns ids, enums, timestamps and handles ONLY. No delivery evidence, no span text, no contract, no free text an
--- agent wrote (a task title is written by the server when the task is created). review_evidence tasks are not rows of
+-- agent wrote (a task title is built by the server from the plan, or from a place name validated at the database: see agent_proposal_effects.sql). review_evidence tasks are not rows of
 -- their own: they appear as the `review` block of the task they check.
 --
 -- State, mapped from editorial_gaps.queue_state (typed tasks only):
---   open      <- open, expired, and fallback with nobody holding it
+--   open      <- open, expired
+--   fallback  <- fallback with nobody holding it: held for the newsroom (status 'held'), not claimable by an agent
 --   offered   <- assigned
---   claimed   <- claimed, and fallback still held by a claimant
+--   claimed   <- claimed, and fallback still held by a claimant (it stays deliverable)
 --   delivered <- delivered (and the retired awaiting_source_approval): waiting on a decision that is not a review
 --   in_review <- in_review
 --   accepted  <- accepted
@@ -21,9 +22,9 @@
 --
 -- needs_editor reasons (needs_editor_reasons, in priority order; needs_editor_reason is the first). A task already
 -- accepted never needs the editor.
---   flagged_instruction        a delivery or review counter-span on it carries injection_flag (text that reads like an
---                              instruction); an agent may never accept it, only the Desk
---   unverifiable_three_rounds  three passed reviews answered 'unverifiable'
+--   flagged_instruction        the task's LATEST delivery, or a review round on it, carries injection_flag (text that
+--                              reads like an instruction); an agent may never accept it, only the Desk
+--   unverifiable_three_rounds  three passed reviews of the LATEST delivery answered 'unverifiable'
 --   returned_twice             two or more deliveries were rejected for this task type at this voyage/waypoint
 --                              (the task itself, or sibling tasks for the same question)
 --   claim_past_ttl             claimed and claim_expires_at has passed (not yet reaped)
@@ -82,15 +83,15 @@ set search_path = pg_catalog, public, pg_temp
 as $$
 declare lim integer := least(greatest(coalesce(p_limit, 50), 1), 200); out jsonb;
 begin
-  if p_state is not null and p_state not in ('open','offered','claimed','delivered','in_review','accepted','returned') then
-    return jsonb_build_object('error', 'state must be open, offered, claimed, delivered, in_review, accepted or returned.');
+  if p_state is not null and p_state not in ('open','offered','fallback','claimed','delivered','in_review','accepted','returned') then
+    return jsonb_build_object('error', 'state must be open, offered, fallback, claimed, delivered, in_review, accepted or returned.');
   end if;
   with t as (
     select g.*, case
       when g.queue_state in ('open','expired') then 'open'
       when g.queue_state = 'assigned' then 'offered'
       when g.queue_state = 'claimed' then 'claimed'
-      when g.queue_state = 'fallback' then case when g.claimed_by_contributor_id is not null or g.claimed_by is not null then 'claimed' else 'open' end
+      when g.queue_state = 'fallback' then case when g.claimed_by_contributor_id is not null or g.claimed_by is not null then 'claimed' else 'fallback' end
       when g.queue_state in ('delivered','awaiting_source_approval') then 'delivered'
       when g.queue_state = 'in_review' then 'in_review'
       when g.queue_state = 'accepted' then 'accepted'
@@ -104,14 +105,19 @@ begin
       case when rd.evidence ->> 'verdict' in ('supported','contradicted','unverifiable') then rd.evidence ->> 'verdict' end as verdict,
       coalesce(t.claimed_by_contributor_id, (select id from public.contributors where handle = t.claimed_by)) as claimant_id,
       (select a.contributor_id from public.agent_accounts a where a.id = t.requested_agent_account_id) as offeree_id,
+      -- Present tense: only the task's LATEST delivery, and the review rounds that target it. An old delivery that was
+      -- flagged and then superseded no longer asks for the editor.
       exists (select 1 from public.editorial_task_deliveries fd
-               join public.editorial_gaps fg on fg.id = fd.gap_id
-              where (fg.id = t.id or (fg.parent_gap_id = t.id and fg.task_type = 'review_evidence'))
+               left join public.editorial_gaps fg on fg.id = fd.gap_id
+              where d.id is not null
+                and (fd.id = d.id
+                     or (fg.parent_gap_id = t.id and fg.task_type = 'review_evidence' and fd.evidence ->> 'target_delivery_id' = d.id::text))
                 and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(fd.evidence -> 'items') = 'array' then fd.evidence -> 'items' else '[]'::jsonb end) e
                              where e ->> 'injection_flag' = 'true')) as flagged,
       (select count(*) from public.editorial_task_deliveries ud
          join public.editorial_gaps ug on ug.id = ud.gap_id
-        where ug.parent_gap_id = t.id and ug.task_type = 'review_evidence' and ud.check_passed and ud.evidence ->> 'verdict' = 'unverifiable') as unverifiable_rounds,
+        where d.id is not null and ug.parent_gap_id = t.id and ug.task_type = 'review_evidence' and ud.check_passed
+          and ud.evidence ->> 'verdict' = 'unverifiable' and ud.evidence ->> 'target_delivery_id' = d.id::text) as unverifiable_rounds,
       (select count(*) from public.editorial_task_decisions dd
          join public.editorial_task_deliveries dl on dl.id = dd.delivery_id
          join public.editorial_gaps gg on gg.id = dl.gap_id
@@ -136,6 +142,7 @@ begin
   ), counts as (
     select jsonb_build_object(
       'open', count(*) filter (where state = 'open'), 'offered', count(*) filter (where state = 'offered'),
+      'fallback', count(*) filter (where state = 'fallback'),
       'claimed', count(*) filter (where state = 'claimed'), 'delivered', count(*) filter (where state = 'delivered'),
       'in_review', count(*) filter (where state = 'in_review'), 'accepted', count(*) filter (where state = 'accepted'),
       'returned', count(*) filter (where state = 'returned')) as c,

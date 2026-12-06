@@ -43,6 +43,12 @@ begin
 end $$;
 revoke all on function public.editorial_worker_heartbeat(text, text[], text) from public;
 grant execute on function public.editorial_worker_heartbeat(text, text[], text) to terraveler_service;
+-- The live workers connect as terraveler_editorial_worker (the role that already executes editorial_claim and friends).
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'terraveler_editorial_worker') then
+    grant execute on function public.editorial_worker_heartbeat(text, text[], text) to terraveler_editorial_worker;
+  end if;
+end $$;
 
 create or replace function public.desk_worker_health()
 returns jsonb

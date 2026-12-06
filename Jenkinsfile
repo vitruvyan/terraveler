@@ -90,7 +90,7 @@ pipeline {
                                 'editorial-live-metadata': 'python3 -m unittest discover -s scripts -p test_editorial_live_diagnostics.py',
                                 'editorial-model-benchmark': 'python3 -m unittest discover -s scripts -p test_editorial_model_benchmark.py',
                                 'editorial-worker-budgets': 'python3 -m unittest orchestration.test_editorial_gateway orchestration.test_editorial_handlers',
-                                'editorial-mcp-python': 'python3 -m unittest orchestration.test_editorial_mcp_corpus orchestration.test_editorial_iconography'
+                                'editorial-mcp-python': 'python3 -m unittest orchestration.test_editorial_mcp_corpus orchestration.test_editorial_iconography orchestration.test_editorial'
                             ]
                             def failed = []
                             suites.each { name, command ->

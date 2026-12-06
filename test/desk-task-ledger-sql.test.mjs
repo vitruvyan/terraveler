@@ -68,8 +68,9 @@ test('queue_state maps to the seven ledger states; review_evidence tasks are not
   assert.equal(byId(r, rv), undefined, 'a review task is not a ledger row');
   const state = (id) => byId(r, id).state;
   assert.deepEqual([state(ids.open), state(ids.expired), state(ids.assigned), state(ids.claimed), state(ids.fallbackHeld), state(ids.fallbackFree), state(ids.delivered), state(ids.in_review), state(ids.accepted), state(ids.rejected)],
-   ['open', 'open', 'offered', 'claimed', 'claimed', 'open', 'delivered', 'in_review', 'accepted', 'returned']);
-  assert.deepEqual(r.counts, { open: 3, offered: 1, claimed: 2, delivered: 1, in_review: 1, accepted: 1, returned: 1 });
+   ['open', 'open', 'offered', 'claimed', 'claimed', 'fallback', 'delivered', 'in_review', 'accepted', 'returned']);
+  assert.equal((await call(db, 'fallback')).tasks[0].id, ids.fallbackFree, 'an unclaimed fallback is held for the newsroom, never open');
+  assert.deepEqual(r.counts, { open: 2, offered: 1, fallback: 1, claimed: 2, delivered: 1, in_review: 1, accepted: 1, returned: 1 });
   assert.equal(r.tasks.length, 10);
   assert.deepEqual(r.tasks.map(t => t.id), [...r.tasks.map(t => t.id)].sort((a, b) => b - a));
   const offered = byId(r, ids.assigned);
@@ -110,6 +111,14 @@ test('needs_editor reasons are derived from real data; an accepted task never ne
   await delivery(db, flagged, 1, { evidence: { items: [{ kind: 'span', text: SECRET, injection_flag: true }] } });
   const flaggedAccepted = await gap(db, 'accepted');
   await delivery(db, flaggedAccepted, 1, { evidence: { items: [{ kind: 'span', injection_flag: true }] } });
+  // present tense: an old flagged delivery superseded by a clean one, and old unverifiable rounds on an old delivery
+  const healed = await gap(db, 'in_review');
+  await delivery(db, healed, 1, { evidence: { items: [{ kind: 'span', injection_flag: true }] } });
+  const healedLatest = await delivery(db, healed, 1, { evidence: { items: [{ kind: 'span', text: 'clean' }] } });
+  const oldRounds = await gap(db, 'in_review');
+  const oldDelivery = await delivery(db, oldRounds, 1);
+  for (let i = 0; i < 3; i++) { const rt = await gap(db, 'accepted', { type: 'review_evidence', parent: oldRounds }); await delivery(db, rt, 4, { evidence: { kind: 'review', verdict: 'unverifiable', target_delivery_id: oldDelivery } }); }
+  await delivery(db, oldRounds, 1);
   // unverifiable_three_rounds
   const unv = await gap(db, 'delivered');
   const ud = await delivery(db, unv, 1);
@@ -139,6 +148,8 @@ test('needs_editor reasons are derived from real data; an accepted task never ne
   assert.deepEqual(why(quiet), []); assert.equal(byId(r, quiet).needs_editor, false); assert.equal(byId(r, quiet).needs_editor_reason, null);
   assert.deepEqual(why(flagged), ['flagged_instruction']); assert.equal(byId(r, flagged).needs_editor_reason, 'flagged_instruction');
   assert.deepEqual(why(flaggedAccepted), []);
+  assert.deepEqual(why(healed), [], 'a superseded flagged delivery no longer counts'); assert.ok(healedLatest);
+  assert.deepEqual(why(oldRounds), [], 'rounds on an old delivery no longer count');
   assert.deepEqual(why(unv), ['unverifiable_three_rounds']);
   assert.deepEqual(why(unv2), []);
   assert.deepEqual(why(ret1), ['returned_twice']); assert.deepEqual(why(ret2), ['returned_twice']); assert.deepEqual(why(ret3), []);
