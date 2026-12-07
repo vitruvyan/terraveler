@@ -115,6 +115,9 @@ class PostgresStore:
     def recover(self):
         return self._call("editorial_recover")
 
+    def heartbeat(self, worker, roles, code_sha):
+        return self._call("editorial_worker_heartbeat", worker, list(roles), code_sha)
+
 
 def run_handler_graph(handler: Handler, task: dict) -> tuple[dict, dict]:
     """The real native Motus graph. Recorded effects do not claim pure replay."""
@@ -193,17 +196,55 @@ class WorkerConfig:
             raise ValueError("invalid task deadline")
 
 
+HEARTBEAT_SECONDS = 60.0
+
+
+def code_sha() -> str | None:
+    """The deployed commit: CODE_SHA or GIT_SHA when set, else the working directory's name.
+
+    Workers run from detached worktrees named code-<sha> (~/terraveler-runs/code-<sha>) started by a script that sets
+    no variable, so the directory name is the one place the sha is written down. No git calls.
+    """
+    value = (os.environ.get("CODE_SHA") or os.environ.get("GIT_SHA") or "").strip()
+    if re.fullmatch(r"[0-9a-fA-F]{7,64}", value):
+        return value
+    try:
+        match = re.fullmatch(r"code-([0-9a-f]{7,40})", os.path.basename(os.getcwd()))
+    except OSError:
+        return None
+    return match.group(1) if match else None
+
+
 class EditorialWorker:
     def __init__(self, store: Store, handlers: dict[str, Handler], cfg: WorkerConfig):
         if not set(handlers).issubset(ROLES) or not all(callable(h) for h in handlers.values()):
             raise ValueError("unsupported handler registry")
         self.store, self.handlers, self.cfg = store, dict(handlers), cfg
+        self._last_beat = float("-inf")
+
+    def beat(self) -> bool:
+        """Tell the Desk this worker is alive: at most once a minute, and never at the work's expense.
+
+        The attempt time is recorded before the write, so a failing database is retried a minute later, not on every
+        poll. Any failure is swallowed: the heartbeat is an observation and must not stop or slow the worker.
+        """
+        heartbeat = getattr(self.store, "heartbeat", None)
+        now = time.monotonic()
+        if heartbeat is None or now - self._last_beat < HEARTBEAT_SECONDS:
+            return False
+        self._last_beat = now
+        try:
+            heartbeat(self.cfg.worker_id, sorted(self.handlers), code_sha())
+            return True
+        except Exception:
+            return False
 
     def run_once(self) -> dict:
         if not self.cfg.enabled:
             return {"status": "disabled"}
         if not self.handlers:
             return {"status": "no-handlers"}
+        self.beat()
         task = self.store.claim(self.cfg.worker_id, sorted(self.handlers), self.cfg.lease_seconds)
         if task is None:
             return {"status": "idle"}
@@ -244,6 +285,7 @@ class EditorialWorker:
                         # this attempt; terminate computation and discard output.
                         return {"status": "lease-lost", "task_id": task["id"]}
                     heartbeat = time.monotonic() + self.cfg.heartbeat_seconds
+                    self.beat()
                 if receiver.poll(min(0.1, self.cfg.heartbeat_seconds)):
                     try:
                         message = receiver.recv()

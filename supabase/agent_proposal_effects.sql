@@ -153,7 +153,10 @@ begin
      or p_evidence is null or jsonb_typeof(p_evidence) <> 'object'
      or jsonb_typeof(p_evidence -> 'items') is distinct from 'array' or jsonb_array_length(p_evidence -> 'items') <> 1
      or p_check_result is null or coalesce(p_check_version, '') = ''
-     or p_place is null or length(trim(p_place)) not between 1 and 200
+     -- The place becomes part of a task title the Desk shows, so it must look like a place name: Unicode letters,
+     -- spaces, dots, apostrophes and hyphens (Ségalien passes). The explicit Latin range U+00C0 to U+024F
+     -- keeps accented names valid even under a C-locale database. Same shape as the triage rule for find_source places.
+     or p_place is null or trim(p_place) !~ '^[[:alpha:]\u00C0-\u024F][[:alpha:]\u00C0-\u024F .''-]{1,58}[[:alpha:]\u00C0-\u024F.]$'
      or p_source_url is null or p_source_url !~ '^https://' or length(p_source_url) > 2000
      or p_consultation_id is null or p_carta is null then
     return jsonb_build_object('error', 'invalid draft delivery record.');
