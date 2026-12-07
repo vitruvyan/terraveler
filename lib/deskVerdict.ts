@@ -11,6 +11,7 @@ import { sb } from "@/lib/deskAuth";
 import { CARTA_VERSION } from "@/lib/carta";
 import { REVIEWS_TO_ADVANCE } from "@/lib/agentCapabilities";
 import { maybeRecalcRankForContributor } from "@/lib/rankPromotion";
+import { newsroomReviewsFor } from "@/lib/newsroomReviews";
 
 const STATUS: Record<string, string> = {
   approve: "approved",
@@ -32,7 +33,7 @@ export async function resolveVerdict(
   const status = STATUS[verdict];
   if (!status) return { ok: false, error: "verdict must be approve|reject|changes", status: 400 };
 
-  const rows = await sb("GET", `submissions?id=eq.${submissionId}&select=status,type,contributor_id`);
+  const rows = await sb("GET", `submissions?id=eq.${submissionId}&select=status,type,contributor_id,payload`);
   if (!rows.length) return { ok: false, error: "no such submission", status: 404 };
   const from = String(rows[0].status);
 
@@ -40,6 +41,9 @@ export async function resolveVerdict(
   let refutes = 0;
   if (verdict === "approve" && !NO_DOSSIER_TYPES.includes(String(rows[0].type))) {
     dossier = await sb("GET", `reviews?submission_id=eq.${submissionId}&select=verdict`);
+    // Carta v0.9 §10.4: a compiled newsroom submission carries the crew's own reviews.
+    const newsroom = (await newsroomReviewsFor(sb, [{ id: submissionId, payload: rows[0].payload }])).get(submissionId) ?? [];
+    dossier = [...(Array.isArray(dossier) ? dossier : []), ...newsroom.map((r) => ({ verdict: r.verdict }))];
     refutes = dossier.filter((r: any) => r.verdict === "refute").length;
     if (!opts.override && (dossier.length < REVIEWS_TO_ADVANCE || refutes > 0)) {
       return {

@@ -135,6 +135,11 @@ def _partial_date(value, where="date"):
             date(*parts)
     except ValueError:
         raise EvidenceError("editorial-invalid-waypoint-date", f"{where} {value} is not a real calendar date") from None
+    if parts[0] > date.today().year:
+        # "6451-01-07" for 645: four digits, a real date, and centuries in the future.
+        raise EvidenceError("editorial-invalid-waypoint-date",
+                            f"{where} {value} is in the future; a year below 1000 is zero-padded "
+                            f"(645 is 0645), never padded on the right")
 
 
 def _waypoints(values, known):

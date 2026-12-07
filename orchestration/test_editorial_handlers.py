@@ -70,6 +70,13 @@ class HandlersTest(unittest.TestCase):
         review = reviewer(self.task, self.config, generator=self.generator({"verdict": "ready-for-editor", "issues": []}))
         self.assertEqual(review["verdict"], "ready-for-editor")
 
+    def test_future_year_is_refused(self):
+        from orchestration.editorial_handlers import _partial_date
+        with self.assertRaises(EvidenceError) as e:
+            _partial_date("6451-01-07", "waypoint 15: arrival_date")
+        self.assertIn("0645", e.exception.feedback)
+        _partial_date("0645-01-07")
+
     def test_partial_dates_compare_at_shared_precision(self):
         self.task["input"] = {"work_item": {"specialty": "itinerary"}}
         for arrival, departure in (("1528", "1528-05"), ("1528-05", "1528"), ("1528-05-01", "1528-05-01"), (None, "1528")):

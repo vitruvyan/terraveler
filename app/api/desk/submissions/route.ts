@@ -5,6 +5,7 @@ import { PENDING_STATUSES, hasEscalateFinding, isEditorialAnnotation } from "@/l
 import { readDeskRows } from "@/lib/deskQueue";
 import { readTriageFor } from "@/lib/deskTaskQueue";
 import { stageNow, type Renumbering } from "@/lib/waypointRenumbering";
+import { newsroomReviewsFor } from "@/lib/newsroomReviews";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -60,6 +61,9 @@ export async function GET(req: Request) {
       (reviewsBySub[r.submission_id] ??= []).push({ ...r, reviewer: byId[r.reviewer_id] ?? null });
     }
 
+    // Carta v0.9 §10.4: the crew's newsroom reviewers are the dossier of a compiled submission.
+    const newsroom = await newsroomReviewsFor(sb, subs);
+
     // Slice 19: triage verdicts on idea submissions. Flag off: null, no read, no new key.
     const triage = await readTriageFor(subs.filter((s: any) => s.type === "idea").map((s: any) => s.id));
     const grouped: { needs_verdict: any[]; peer_review: any[]; history: any[] } =
@@ -73,7 +77,7 @@ export async function GET(req: Request) {
         ...s, editorial_title: title.title, title_version: title.version,
         contributor: byId[s.contributor_id] ?? null,
         audit: subAudit,
-        reviews: reviewsBySub[s.id] ?? [],
+        reviews: [...(reviewsBySub[s.id] ?? []), ...(newsroom.get(s.id) ?? [])],
         escalated,
         ...(triage?.has(s.id) ? { triage: triage.get(s.id) } : {}),
         stage_now: stageNow(s.payload?.voyage ?? s.target_voyage, s.payload?.waypoint, s.created_at,
