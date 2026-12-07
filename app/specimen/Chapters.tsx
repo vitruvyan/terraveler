@@ -8,10 +8,9 @@ const CHAPTERS = [
   { href: "/specimen/plates", n: "iv", label: "plates" },
   { href: "/specimen/phone", n: "v", label: "phone" },
   { href: "/specimen/illustration", n: "vi", label: "illustration" },
-  { href: "/specimen/newsroom", n: "vii", label: "newsroom" },
-  { href: "/specimen/editorial", n: "viii", label: "review" },
-  { href: "/specimen/album", n: "ix", label: "visual album" },
-  { href: "/specimen/desk-home", n: "x", label: "desk home" },
+  { href: "/specimen/editorial", n: "vii", label: "review" },
+  { href: "/specimen/album", n: "viii", label: "visual album" },
+  { href: "/specimen/desk-home", n: "ix", label: "desk home" },
 ];
 
 export default function Chapters({ current }: { current: string }) {

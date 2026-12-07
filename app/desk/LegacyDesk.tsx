@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import SiteHeader from "@/components/SiteHeader";
 import { DeskHeading, DeskStanding, DeskLedger, ShipsLog } from "@/components/desk/Quarterdeck";
 import SubmissionQueue, { type VerdictFeedback } from "@/components/desk/SubmissionQueue";
-import AdminDashboard from "@/components/desk/AdminDashboard";
 import { AdminShell } from "@/components/desk/AdminNavigation";
 import EditorialWorkspace from "@/components/desk/EditorialWorkspace";
 import ContentCatalogue from "@/components/desk/ContentCatalogue";
@@ -121,9 +120,9 @@ type Analytics = {
 
 const RANKS = ["cabin-boy", "deckhand", "navigator", "captain", "admiral"];
 
-const SECTIONS: Section[] = ["dashboard", "workspace", "content", "overview", "submissions", "sources", "users", "waypoints", "prompts", "analytics"];
+const SECTIONS: Section[] = ["workspace", "content", "overview", "submissions", "sources", "users", "waypoints", "prompts", "analytics"];
 const SECTION_TITLE: Record<Section, string> = {
-  dashboard: "Editorial desk", workspace: "Review & publish", content: "Content", overview: "Overview · Quarterdeck", submissions: "Submissions", sources: "Sources", users: "Users",
+  workspace: "Review & publish", content: "Content", overview: "Overview · Quarterdeck", submissions: "Submissions", sources: "Sources", users: "Users",
   waypoints: "Waypoints, taken", prompts: "Prompts", analytics: "Analytics",
 };
 const SUBMISSIONS_SUBS: SubmissionsSub[] = ["needs_verdict", "peer_review", "history"];
@@ -147,9 +146,9 @@ const SUB_LABEL: Record<string, string> = {
  * subsection that actually needs a decision, so an old ?tab=sources link
  * (no &sub=) still lands on "pending" rather than an arbitrary first entry. */
 function initialSection(): Section {
-  if (typeof window === "undefined") return "dashboard";
+  if (typeof window === "undefined") return "workspace";
   const t = new URLSearchParams(window.location.search).get("tab");
-  return (SECTIONS as string[]).includes(t ?? "") ? (t as Section) : "dashboard";
+  return (SECTIONS as string[]).includes(t ?? "") ? (t as Section) : "workspace";
 }
 function initialSub<T extends string>(valid: readonly T[], fallback: T): T {
   if (typeof window === "undefined") return fallback;
@@ -226,7 +225,6 @@ export default function Desk() {
       setMe({ email: who.email });
       if (!who.is_editor) { setStanding("not-editor"); return; }
       setStanding("editor");
-      if (initialSection() === "dashboard") { setSubLoading(false); return; }
       await Promise.all([
         (async () => {
           try {
@@ -485,8 +483,6 @@ export default function Desk() {
       </>
     );
   }
-
-  if (section === "dashboard") return <><SiteHeader /><AdminShell active="dashboard"><main className="dk-page"><DeskHeading eyebrow="Terraveler · administration" title="Editorial desk" /><AdminDashboard /></main></AdminShell></>;
 
   if (section === "workspace") return <><SiteHeader /><AdminShell active="workspace"><EditorialWorkspace
     submissions={Object.values(subGroups).flat()} content={content}
