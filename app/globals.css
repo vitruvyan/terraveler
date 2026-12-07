@@ -66,6 +66,10 @@
      which is a deliberate theme rather than an OS preference. */
   color-scheme: light;
   --paper-rgb: 242, 230, 207;
+  /* The ground of a field someone types into: a lift off the paper. It was a
+     literal white at 0.6, which is why .space carried an override for every
+     input and a third register would have been born with white fields. */
+  --field: rgba(255, 255, 255, 0.6);
   --lens-log: #26607f;          /*  5.55:1 */
   --lens-chart: #3c6a56;        /*  5.02:1 */
   --lens-carto: #8a5f22;        /*  4.54:1 */
@@ -1387,7 +1391,7 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   padding: 9px 12px;
   border: 1px solid var(--parchment-deep);
   border-radius: var(--radius-2);
-  background: rgba(255, 255, 255, 0.6);
+  background: var(--field);
   color: var(--ink);
 }
 .desk-btn {
@@ -3311,6 +3315,7 @@ main.prose {
      These are the same hues taken back up to AA against #10141f. */
   color-scheme: dark;
   --paper-rgb: 16, 20, 31;
+  --field: rgba(255, 255, 255, 0.05);
   /* Ink at a tenth is invisible on a starfield; the flash has to be the light
      that this ground is missing, not the dark it already is. */
   --tap-flash: rgba(232, 236, 245, 0.12);
@@ -3446,6 +3451,7 @@ main.prose {
   --tap-flash: rgba(248, 240, 222, 0.12);
   color-scheme: dark;
   --paper-rgb: 23, 17, 11;
+  --field: rgba(248, 240, 222, 0.07);
   /* On this ground the mark is legible, so the mark and the word are one hue. */
   --brass: #d8b25c;            /*  9.31 /  8.62 /  7.75 */
   --brass-text: #d8b25c;
@@ -3674,7 +3680,6 @@ main.prose {
 @media (hover: hover) {
   .space .tr-menu > a:hover { background: rgba(255, 255, 255, 0.08); }
 }
-.space .desk-input,
 /* The mount takes --parchment-raised, which .space re-declares for itself, so
    the starfield no longer needs an overlay of its own here. */
 .space .voy-card,

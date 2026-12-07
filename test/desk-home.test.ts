@@ -86,3 +86,20 @@ test("the cover figure is the count, and gives up the brass when nothing is aske
   assert.deepEqual(coverStart(ordered.slice(1), now), { href: "/x/old", label: "Start with the oldest", waited: "The oldest has waited 2 days." });
   assert.deepEqual(coverStart([d("brief", "undated", "")], now), { href: "/x/undated", label: "Start with the first", waited: "" });
 });
+
+test("the crew page says who is enabled, and which model Limen does not list", async () => {
+  const { crewSummary, modelUse, cannotRun } = await import("../lib/deskCrew");
+  const a = (name: string, model: string, enabled: boolean) => ({ agent_key: name, name, model, enabled });
+  const agents = [a("Editor", "judge", true), a("Writer", "old", true), a("Diary", "judge", false)];
+  const models = [{ id: "judge" }, { id: "spare" }];
+  assert.deepEqual(crewSummary([]), { figure: "0", line: "No agent is configured.", detail: "Create an agent to define its role, model and instructions.", quiet: true });
+  assert.deepEqual(crewSummary(agents), { figure: "2", line: "configurations are enabled", detail: "Three agents in all. One is paused.", quiet: false });
+  assert.deepEqual(modelUse(agents, models), [
+    { id: "judge", listed: true, agents: ["Editor", "Diary"] },
+    { id: "spare", listed: true, agents: [] },
+    { id: "old", listed: false, agents: ["Writer"] },
+  ]);
+  assert.equal(cannotRun(agents[1], models, true), true);
+  assert.equal(cannotRun(agents[1], models, false), false, "an unread catalogue proves nothing");
+  assert.equal(cannotRun(agents[2], models, true), false);
+});
