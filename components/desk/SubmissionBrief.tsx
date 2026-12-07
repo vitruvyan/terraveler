@@ -134,6 +134,7 @@ export default function SubmissionBrief({
   if (wps.length === 0) return null;
 
   const seqs = wps.map((w) => w.seq).filter((n): n is number => typeof n === "number");
+  const years = [...new Set(wps.flatMap((w) => { const m = /^-?\d+/.exec(w.arrival_date ?? ""); return m ? [Number(m[0])] : []; }))].sort((a, b) => a - b);
   const quoted = wps.filter((w) => (w.excerpt ?? w.diary_excerpt ?? "").trim().length > 0);
   const plates = wps.flatMap((w) => (Array.isArray(w.plates) ? w.plates : []));
   const claims = wps.reduce((n, w) => n + (Array.isArray(w.claims) ? w.claims.length : 0), 0);
@@ -160,15 +161,20 @@ export default function SubmissionBrief({
     <section className="sb">
       <p className="sb-lede">
         <span className="sb-verb">
-          Would add {plural(wps.length, "stage")}
+          Would add {wps.length} new {wps.length === 1 ? "stage" : "stages"}
         </span>
         {payload.meta?.target_voyage && (
           <>
             {" to "}
             <span className="dk-id">{payload.meta.target_voyage}</span>
+            {/* An addition to a voyage is placed by its arrival date. Its own
+                sequence number is internal to the submission and names no
+                stage of the voyage, so it is not printed here. */}
+            {", placed by date"}
+            {years.length > 0 ? <>{" ("}<span className="dk-id">{years[0]}{years.length > 1 && `–${years[years.length - 1]}`}</span>{")"}</> : "; no arrival date is recorded"}
           </>
         )}
-        {seqs.length > 0 && (
+        {!payload.meta?.target_voyage && seqs.length > 0 && (
           <>
             {", "}
             {seqs.length === 1 ? "stage " : "stages "}

@@ -200,8 +200,11 @@ export default function SubmissionQueue({
               <summary>
                 {r.reviewer?.handle ?? "Reviewer not recorded"} · {r.verdict}
               </summary>
-              <p className="ec-meta">{r.created_at}</p>
-              <pre>{JSON.stringify(r.findings, null, 2)}</pre>
+              <p className="ec-meta">
+                {r.created_at}
+                {r.source === "newsroom" && <> · newsroom crew{r.newsroom_verdict ? ` · ${r.newsroom_verdict}` : ""}{r.task_id != null ? ` · task #${r.task_id}` : ""}</>}
+              </p>
+              <ReviewFindings findings={r.findings} />
             </details>
           ))
         )}
@@ -390,4 +393,13 @@ export default function SubmissionQueue({
       )}
     </section>
   );
+}
+
+/* What a reviewer found. Issues written as sentences are read as a list; any
+   other recorded shape is shown as it is, and an empty record is said. */
+export function ReviewFindings({ findings }: { findings: unknown }) {
+  if (findings == null || (Array.isArray(findings) && findings.length === 0)) return <p className="ec-meta">No issue recorded.</p>;
+  if (Array.isArray(findings) && findings.every((f) => typeof f === "string"))
+    return <ol className="review-findings">{findings.map((f, i) => <li key={i}>{f}</li>)}</ol>;
+  return <pre>{JSON.stringify(findings, null, 2)}</pre>;
 }
