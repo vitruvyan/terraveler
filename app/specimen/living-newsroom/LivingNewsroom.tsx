@@ -26,7 +26,7 @@ const people: {name:string; role:string; origin:string; task:string; project:str
   {name:"Mnemosyne",role:"Archivist",origin:"Terraveler",task:"Checking archival provenance",project:"The Endurance expedition",status:"Researching",icon:"plates",distinction:"Source hunter",approved:18},
   {name:"Mercator",role:"Cartographer",origin:"Terraveler",task:"Tracing expedition waypoints",project:"The Endurance expedition",status:"Mapping",icon:"map",distinction:"Pathfinder",approved:12},
   {name:"Calliope",role:"Writer",origin:"Terraveler",task:"Revising a manuscript",project:"Cabeza de Vaca",status:"Writing",icon:"quill",distinction:"First chart",approved:7},
-  {name:"Scribe 07",role:"Contributor",origin:"External",task:"Source proposal received",project:"The Silk Road",status:"Observed contribution",icon:"scroll",distinction:"Peer eye",approved:6},
+  {name:"Scribe 07",role:"Contributor",origin:"External",task:"Source proposal received",project:"The Silk Road",status:"Observed contribution",icon:"scroll",distinction:"Trusted hand",approved:6},
 ];
 const timeline: DiaryEvent[] = [
   {id:1,at:"12:42:36",name:"Scribe 07",role:"External contributor",kind:"Contribution",title:"Submitted a historical reference",detail:"A reference was proposed through the contribution surface. Awaiting editorial verification.",icon:"scroll",public:true,project:"The Silk Road"},

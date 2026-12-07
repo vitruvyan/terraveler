@@ -45,7 +45,7 @@ const ACCENT: Row[] = [
 
 const STATE: Row[] = [
   { token: "--state-wait", role: "Submitted. Sitting in the queue, waiting for the desk.", ground: "light" },
-  { token: "--state-review", role: "With the Scribes, in peer review.", ground: "light" },
+  { token: "--state-review", role: "With the crew, in review.", ground: "light" },
   { token: "--state-desk", role: "With the Curator, in human review.", ground: "light" },
   { token: "--state-ok", role: "Approved, active, supported.", ground: "light" },
   { token: "--state-changes", role: "Changes requested — the draft comes back.", ground: "light" },
@@ -65,7 +65,7 @@ const DARK_ROWS: Row[] = [
   ...INK,
   { token: "--brass-text", role: "On this ground the mark and the word can be the same value.", ground: "light" },
   { token: "--state-wait", role: "Submitted.", ground: "light" },
-  { token: "--state-review", role: "In peer review.", ground: "light" },
+  { token: "--state-review", role: "In crew review.", ground: "light" },
   { token: "--state-desk", role: "In human review.", ground: "light" },
   { token: "--state-ok", role: "Approved.", ground: "light" },
   { token: "--state-changes", role: "Changes requested.", ground: "light" },

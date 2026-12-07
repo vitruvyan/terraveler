@@ -1,6 +1,6 @@
 import { DeskHeading } from "@/components/desk/Quarterdeck";
 import {
-  briefing, crewState, orderDecisions, stageCells, waited, DECISION_LABEL,
+  briefing, crewState, orderDecisions, stageCells, waited, workerLine, DECISION_LABEL,
   type DeskHomeData,
 } from "@/lib/deskHome";
 import "./AdminDashboard.css";
@@ -38,7 +38,7 @@ export function DeskHomeView({ data, now = data.checked_at, refresh, idPrefix = 
     <section className="desk-home-section" aria-labelledby={`${idPrefix}-yours`}>
       <h2 id={`${idPrefix}-yours`}>Yours to decide{decisions && decisions.length > 0 && <span className="desk-home-count">{decisions.length}</span>}</h2>
       {decisions === null ? UNREAD : decisions.length === 0
-        ? <p className="desk-home-empty">No decision is waiting. Verdicts, appeals, drafts to read and source proposals appear here, oldest first.</p>
+        ? <p className="desk-home-empty">No decision is waiting. Verdicts, appeals, drafts to read, deliveries the crew could not settle and source proposals appear here, oldest first.</p>
         : <ol className="desk-queue">{decisions.map(d => <li className="desk-queue-row" key={d.id} data-kind={d.kind}>
           <p className="desk-queue-kind"><span>{DECISION_LABEL[d.kind]}</span><span className="desk-queue-age">{waited(d.waiting_since, now)}</span></p>
           <div>
@@ -78,7 +78,7 @@ export function DeskHomeView({ data, now = data.checked_at, refresh, idPrefix = 
             <span className="desk-crew-state" data-state={state}>{CREW[state]}</span>
           </li>;
         })}</ul>}
-      <p className="ec-meta desk-home-platform">Limen: {gateway} · work requests {data.execution_configured ? "enabled" : "disabled"} · worker health not verified. A running task records a lease, not a live check.</p>
+      <p className="ec-meta desk-home-platform">Limen: {gateway} · work requests {data.execution_configured ? "enabled" : "disabled"} · {workerLine(data.workers, now)}. A heartbeat says a worker looked at the queue; a running task records a lease, not a live check.</p>
     </section>
   </section>;
 }
