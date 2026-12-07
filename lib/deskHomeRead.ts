@@ -20,6 +20,8 @@ type Rpc = (name: string, args: Record<string, unknown>) => Promise<any>;
 const PROJECTS = "/desk/projects";
 const WORKSPACE = "/desk?tab=workspace";
 const SOURCES = "/desk?tab=sources&sub=pending";
+/** Where a held task is released by hand. */
+const CLAIMS = "/desk?tab=waypoints";
 const STAGE: Record<string, WorkStage> = { researching: "research", writing: "draft", reviewing: "review" };
 /** Statuses read for the queue: the two that are the editor's by rule, and the two a Curator may escalate. */
 const QUEUE_STATUSES = ["appealed", "human-review", "submitted", "peer-review"];
@@ -111,7 +113,7 @@ export function ledgerDecision(t: any): DeskDecision | null {
   const holder = rule.kind === "delivery" || rule.kind === "returned" ? who(t.delivery?.by) && `delivered by ${who(t.delivery.by)}`
     : rule.kind === "claim" ? who(t.claimed_by) && `claimed by ${who(t.claimed_by)}` : who(t.offered_to) && `offered to ${who(t.offered_to)}`;
   const more = Array.isArray(t.needs_editor_reasons) ? t.needs_editor_reasons.slice(1) : [];
-  return { kind: rule.kind, id: `task-${t.id}`, title: text(t.title) ?? `${t.task_type} task #${t.id}`, href: PROJECTS, action: rule.action,
+  return { kind: rule.kind, id: `task-${t.id}`, title: text(t.title) ?? `${t.task_type} task #${t.id}`, href: rule.kind === "claim" ? CLAIMS : PROJECTS, action: rule.action,
     question: rule.question, waiting_since: text(since) ?? text(t.created_at) ?? "",
     record: [`task #${t.id}`, t.task_type, where, t.state, holder, ...more].filter(Boolean).join(" · ") };
 }

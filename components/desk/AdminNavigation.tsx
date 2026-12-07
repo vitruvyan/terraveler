@@ -5,7 +5,7 @@ import "./AdminNavigation.css";
 
 export type AdminArea = "dashboard" | "projects" | "team" | "workspace" | "administration";
 export const ADMIN_PRIMARY = [
-  { id: "dashboard", href: "/desk", label: "Editorial desk", icon: "compass" },
+  { id: "dashboard", href: "/desk/home", label: "Editorial desk", icon: "compass" },
   { id: "projects", href: "/desk/projects", label: "Projects", icon: "map" },
   { id: "team", href: "/desk/team", label: "Agent team", icon: "mariner" },
   { id: "workspace", href: "/desk?tab=workspace", label: "Review & publish", icon: "quill" },

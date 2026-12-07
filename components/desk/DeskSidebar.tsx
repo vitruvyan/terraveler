@@ -4,7 +4,7 @@ import AdminNavigation from "./AdminNavigation";
 /* Shared navigation replaces the old sidebar. Keep these section and count
  * types for existing admin callers and specimen fixtures. */
 
-export type Section = "dashboard" | "workspace" | "content" | "overview" | "submissions" | "sources" | "users" | "waypoints" | "prompts" | "analytics";
+export type Section = "workspace" | "content" | "overview" | "submissions" | "sources" | "users" | "waypoints" | "prompts" | "analytics";
 export type SubmissionsSub = "needs_verdict" | "peer_review" | "history";
 /* Replaces the old four (pending/flagged/drift/resolved), which were
  * organised by which source table held the row rather than by the editor's
@@ -45,5 +45,5 @@ export default function DeskSidebar({ section, submissionsSub, sourcesSub, users
   if (section === "submissions") params.set("sub", submissionsSub);
   if (section === "sources") params.set("sub", sourcesSub);
   if (section === "users") params.set("sub", usersSub);
-  return <AdminNavigation active={section === "dashboard" ? "dashboard" : section === "workspace" ? "workspace" : "administration"} currentHref={`/desk?${params}`} />;
+  return <AdminNavigation active={section === "workspace" ? "workspace" : "administration"} currentHref={`/desk?${params}`} />;
 }
