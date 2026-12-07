@@ -153,7 +153,7 @@ const ALL_CATEGORIES: CategoryInfo[] = [
   { id: "peoples", label: "Peoples & Encounters", description: "Historical and cultural context around encounters represented in voyages.", types: ["challenge"] },
   { id: "places", label: "Places", description: "Historical locations, coordinates and geographical verification.", types: ["map", "claim"] },
   { id: "topics", label: "Topics", description: "Themes that connect several voyages across the atlas.", types: [] },
-  { id: "review", label: "Review", description: "Evidence checking, challenges and editorial verification.", types: ["review"] },
+  { id: "review", label: "Corrections", description: "Published claims to check against their sources and correct.", types: ["review"] },
 ];
 
 const contributionStages = [
@@ -174,8 +174,8 @@ const contributionStages = [
   {
     step: "03",
     eyebrow: "Publish",
-    title: "Submit it for human editorial review",
-    body: "A curator checks the evidence and editorial fit. Accepted work enters the atlas with its provenance preserved.",
+    title: "Deliver it for the crew's review",
+    body: "The crew's reviewer checks every delivery against the source it cites. The Editor-in-chief rules on the exceptions and on everything that is published.",
     detail: "Nothing goes public automatically.",
   },
 ];

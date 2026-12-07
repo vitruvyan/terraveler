@@ -1,5 +1,6 @@
 import { ATLAS } from "@/lib/voyages";
-import { dataApi } from "@/lib/deskAuth";
+import { dataApi, dataRpc } from "@/lib/deskAuth";
+import { shapeWorkers } from "@/lib/deskTaskLedger";
 import { hasEscalateFinding, isEditorialAnnotation } from "@/lib/deskEscalation";
 import { editorialTitleFromAudit } from "@/lib/editorActions";
 import { readEditorialProjects, editorialExecution } from "@/lib/editorialProjects";
@@ -14,6 +15,7 @@ import type { DeskCrewMember, DeskDecision, DeskHomeData, DeskWork, WorkStage } 
    "this is everything". */
 
 type Read = (method: string, path: string) => Promise<any>;
+type Rpc = (name: string, args: Record<string, unknown>) => Promise<any>;
 
 const PROJECTS = "/desk/projects";
 const WORKSPACE = "/desk?tab=workspace";
@@ -60,7 +62,7 @@ async function readSubmissions(read: Read) {
       question: "A contributor appeals a verdict. Under the Carta an appeal is settled by the Editor-in-chief alone.",
       record: `#${s.id} · ${type} · appealed by ${who}` });
     else if (s.status === "human-review") decisions.push({ ...base, kind: "verdict", action: "Read and rule", waiting_since: text(s.created_at) ?? "",
-      question: type === "idea" ? "An idea. It becomes a project only if you approve it." : `A contribution of type ${type} that skips peer review and waits for your verdict.`,
+      question: type === "idea" ? "An idea. It becomes a project only if you approve it." : `A contribution of type ${type} that skips crew review and waits for your verdict.`,
       record: `#${s.id} · ${type} · ${who}` });
     else if (escalated) decisions.push({ ...base, kind: "verdict", action: "Read the finding",
       waiting_since: text(substantive[substantive.length - 1]?.created_at) ?? text(s.created_at) ?? "",
@@ -72,17 +74,58 @@ async function readSubmissions(read: Read) {
 }
 
 async function readSourceProposals(read: Read): Promise<DeskDecision[]> {
-  const pending = await rows("source_proposals?status=eq.submitted&select=id,target_url,proposed_by_actor_type,proposed_by_actor_id,source_proposal_intents(timestamp)&order=id.asc", read);
+  const pending = await rows("source_proposals?status=eq.submitted&select=id,target_url,created_at,proposed_by_actor_type,proposed_by_actor_id,source_proposal_intents(timestamp)&order=id.asc", read);
   return pending.map(p => {
     const first = (Array.isArray(p.source_proposal_intents) ? p.source_proposal_intents : []).map((i: any) => text(i?.timestamp)).filter(Boolean).sort()[0];
-    return { kind: "source" as const, id: `source-${p.id}`, title: host(p.target_url), waiting_since: first ?? "", href: SOURCES, action: "Review the scope",
+    return { kind: "source" as const, id: `source-${p.id}`, title: host(p.target_url), waiting_since: text(p.created_at) ?? first ?? "", href: SOURCES, action: "Review the scope",
       question: "A proposal to trust this host. Approving it rules on the whole host, not on the one address that was proposed.",
       record: `proposal #${p.id} · ${text(p.target_url) ?? "no address"} · suggested by ${p.proposed_by_actor_type === "agent" ? "agent" : "human"} #${p.proposed_by_actor_id}` };
   });
 }
 
-/** The home page's data. `read` and `catalogue` are injectable so the projection can be tested without a backend. */
-export async function readDeskHome(read: Read = dataApi, catalogue = teamModelCatalogue): Promise<DeskHomeData> {
+/* The typed-task queue, read through the Desk's ledger: only the tasks the
+   ledger itself marks as needing the editor, with its own reason. The ledger
+   carries ids, enums, timestamps and handles; nothing an agent wrote. */
+const LEDGER_LIMIT = 200;
+const TASK: Record<string, { kind: DeskDecision["kind"]; action: string; question: string }> = {
+  flagged_instruction: { kind: "delivery", action: "Read the delivery",
+    question: "This delivery, or a review of it, carries text that reads like an instruction. No agent may accept it; only you can." },
+  unverifiable_three_rounds: { kind: "delivery", action: "Read the delivery",
+    question: "Three crew reviews could not verify this delivery against its source. It waits for a human reading." },
+  returned_twice: { kind: "returned", action: "Reword or withdraw",
+    question: "Work on this question has been returned twice. The task itself may be the problem." },
+  claim_past_ttl: { kind: "claim", action: "Release the claim",
+    question: "The claim on this task has run past its time and has not been released." },
+  offer_expired_no_taker: { kind: "offer", action: "Reassign the task",
+    question: "The offer lapsed and nobody took the task." },
+};
+const who = (actor: any) => actor?.handle ? `${actor.handle} (${actor.kind ?? "unknown"})` : null;
+
+export function ledgerDecision(t: any): DeskDecision | null {
+  const rule = TASK[t?.needs_editor_reason];
+  if (!rule) return null;
+  const since = rule.kind === "delivery" ? t.review?.reviewed_at ?? t.delivery?.delivered_at
+    : rule.kind === "returned" ? t.delivery?.delivered_at
+    : rule.kind === "claim" ? t.lease_expires_at : t.offer_expires_at;
+  const where = [text(t.voyage?.slug), t.waypoint?.seq != null ? `stop ${t.waypoint.seq}` : null, text(t.waypoint?.place)].filter(Boolean).join(" · ");
+  const holder = rule.kind === "delivery" || rule.kind === "returned" ? who(t.delivery?.by) && `delivered by ${who(t.delivery.by)}`
+    : rule.kind === "claim" ? who(t.claimed_by) && `claimed by ${who(t.claimed_by)}` : who(t.offered_to) && `offered to ${who(t.offered_to)}`;
+  const more = Array.isArray(t.needs_editor_reasons) ? t.needs_editor_reasons.slice(1) : [];
+  return { kind: rule.kind, id: `task-${t.id}`, title: text(t.title) ?? `${t.task_type} task #${t.id}`, href: PROJECTS, action: rule.action,
+    question: rule.question, waiting_since: text(since) ?? text(t.created_at) ?? "",
+    record: [`task #${t.id}`, t.task_type, where, t.state, holder, ...more].filter(Boolean).join(" · ") };
+}
+
+async function readLedger(rpc: Rpc): Promise<DeskDecision[]> {
+  const ledger = await rpc("desk_task_ledger", { p_state: null, p_needs_editor: true, p_limit: LEDGER_LIMIT, p_cursor: null });
+  if (!ledger || ledger.error || !Array.isArray(ledger.tasks)) throw Error("Invalid ledger response");
+  /* A page that is not the whole answer would read as the whole answer. */
+  if (ledger.next_cursor != null) throw Error("More tasks need the editor than one read returns");
+  return ledger.tasks.flatMap((t: any) => { const d = ledgerDecision(t); return d ? [d] : []; });
+}
+
+/** The home page's data. `read`, `catalogue` and `rpc` are injectable so the projection can be tested without a backend. */
+export async function readDeskHome(read: Read = dataApi, catalogue = teamModelCatalogue, rpc: Rpc = dataRpc): Promise<DeskHomeData> {
   const outcomes = await Promise.allSettled([
     readEditorialProjects(read),
     rows("editorial_specialist_agents_current?select=agent_key,name,role,model,enabled,version&order=agent_key.asc", read),
@@ -90,13 +133,20 @@ export async function readDeskHome(read: Read = dataApi, catalogue = teamModelCa
     readSubmissions(read),
     readSourceProposals(read),
     catalogue(),
+    rows("editorial_pipeline_runs?select=id,topic_id,state_changed_at&order=id.desc", read),
+    readLedger(rpc),
+    rpc("desk_worker_health", {}).then(shapeWorkers).then(w => { if (w === null) throw Error("Invalid heartbeat response"); return w; }),
   ]);
-  const LABELS = ["Projects", "Agent registry", "Agent results", "Submissions", "Source proposals", "Limen catalogue"];
+  const LABELS = ["Projects", "Agent registry", "Agent results", "Submissions", "Source proposals", "Limen catalogue", "Stage dates", "Task ledger", "Worker heartbeat"];
   const value = (i: number): any => outcomes[i].status === "fulfilled" ? (outcomes[i] as PromiseFulfilledResult<any>).value : null;
   const errors = outcomes.flatMap((o, i) => o.status === "rejected" ? [LABELS[i]] : []);
   const projects: any[] | null = value(0), agents: any[] | null = value(1), results: any[] | null = value(2), gateway = value(5);
   const submissions: { decisions: DeskDecision[]; proposed: number } | null = value(3);
   const sources: DeskDecision[] | null = value(4);
+  const tasks: DeskDecision[] | null = value(7);
+  /* When the project entered its present stage: the latest run of each topic, newest first. */
+  const stageAt = new Map<number, string>();
+  for (const run of (value(6) as any[] | null) ?? []) if (!stageAt.has(run.topic_id) && text(run.state_changed_at)) stageAt.set(run.topic_id, run.state_changed_at);
 
   /* Results carry only a task id; the projects projection knows which topic and which agent a task belongs to. */
   const taskOf = new Map<number, { topic: number; title: string; role: string; agent_key: string | null; agent_name: string | null }>();
@@ -109,16 +159,16 @@ export async function readDeskHome(read: Read = dataApi, catalogue = teamModelCa
 
   const fromProjects: DeskDecision[] | null = projects === null ? null : projects.flatMap((p): DeskDecision[] => {
     const base = { id: `project-${p.id}`, title: p.title, href: PROJECTS, record: `project #${p.id} · ${p.topic_key}` };
-    if (p.pipeline?.state === "awaiting-editor") return [{ ...base, kind: "draft", action: "Read the draft", waiting_since: text(lastDraft(p.id)) ?? "",
+    if (p.pipeline?.state === "awaiting-editor") return [{ ...base, kind: "draft", action: "Read the draft", waiting_since: stageAt.get(p.id) ?? text(lastDraft(p.id)) ?? "",
       question: "The crew wrote this draft and reviewed it. Nothing is public until you authorize it." }];
-    if (p.pipeline?.state === "attention") return [{ ...base, kind: "blocked", action: "Inspect the blocker", waiting_since: "", question: p.pipeline.next_step }];
+    if (p.pipeline?.state === "attention") return [{ ...base, kind: "blocked", action: "Inspect the blocker", waiting_since: stageAt.get(p.id) ?? "", question: p.pipeline.next_step }];
     if (!p.pipeline) return [{ ...base, kind: "brief", action: "Define the brief", waiting_since: "",
       question: "A project with no work commissioned. The crew starts only once you define the brief." }];
     return [];
   });
 
-  /* All three parts or none: a queue missing one of them would look complete. */
-  const decisions = fromProjects && submissions && sources ? [...submissions.decisions, ...fromProjects, ...sources] : null;
+  /* Every part or none: a queue missing one of them would look complete. */
+  const decisions = fromProjects && submissions && sources && tasks ? [...submissions.decisions, ...fromProjects, ...tasks, ...sources] : null;
 
   const crew: DeskCrewMember[] | null = agents === null ? null : agents.map(a => {
     const mine = (t: { agent_key: string | null; agent_name: string | null } | undefined) => !!t && (t.agent_key === a.agent_key || (t.agent_key === null && t.agent_name === a.name));
@@ -131,5 +181,5 @@ export async function readDeskHome(read: Read = dataApi, catalogue = teamModelCa
   return { checked_at: new Date().toISOString(), decisions, works, crew,
     proposed: submissions ? submissions.proposed : null, published: ATLAS.length,
     gateway: { status: gateway?.status ?? "unavailable", models: Array.isArray(gateway?.models) ? gateway.models.length : 0 },
-    execution_configured: editorialExecution().configured, errors };
+    workers: value(8), execution_configured: editorialExecution().configured, errors };
 }

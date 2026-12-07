@@ -401,7 +401,7 @@ export default function SpecimenPage() {
               { label: "appealed", n: 1, alarm: true },
               { label: "escalated", n: 2, alarm: true },
               { label: "awaiting desk", n: 0 },
-              { label: "in peer review", n: 1 },
+              { label: "in crew review", n: 1 },
               { label: "taken Waypoints, unfinished", n: 1 },
             ]}
             ledger={[
@@ -693,7 +693,7 @@ export default function SpecimenPage() {
                   </div>
                   <div className="spec-before-tile">
                     <div className="n">1</div>
-                    <div className="l">In peer review</div>
+                    <div className="l">In crew review</div>
                   </div>
                   <div className="spec-before-tile">
                     <div className="n">18</div>
@@ -727,7 +727,7 @@ export default function SpecimenPage() {
                     <span className="spec-demand-n" style={{ fontSize: "var(--step-5)" }}>
                       1
                     </span>
-                    <span className="spec-demand-l spec-institution">in peer review</span>
+                    <span className="spec-demand-l spec-institution">in crew review</span>
                   </div>
                 </div>
                 <div

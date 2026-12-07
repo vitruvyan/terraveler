@@ -12,6 +12,23 @@ const reader = (tables: Tables) => async (method: string, path: string) => {
   if (!value) throw Error(`unexpected read: ${table}`);
   return value;
 };
+const LEDGER = { tasks: [
+  { id: 40, task_type: "find_source", title: "Find the primary account", state: "in_review", created_at: "2026-12-01T00:00:00Z",
+    voyage: { slug: "magellan" }, waypoint: { seq: 14, place: "Mactan" },
+    delivery: { id: 9, delivered_at: "2026-12-03T10:00:00Z", by: { handle: "scribe", kind: "guest", rank: "deckhand" } },
+    review: { task_id: 41, verdict: "unverifiable", reviewed_at: "2026-12-04T10:00:00Z", reviewer: { handle: "terraveler-reviewer", kind: "crew", rank: null } },
+    needs_editor: true, needs_editor_reason: "unverifiable_three_rounds", needs_editor_reasons: ["unverifiable_three_rounds", "returned_twice"] },
+  { id: 39, task_type: "find_source", title: null, state: "claimed", created_at: "2026-12-01T00:00:00Z", voyage: null, waypoint: null,
+    claimed_by: { handle: "idle", kind: "guest", rank: "cabin-boy" }, lease_expires_at: "2026-12-02T00:00:00Z",
+    needs_editor: true, needs_editor_reason: "claim_past_ttl", needs_editor_reasons: ["claim_past_ttl"] },
+], next_cursor: null };
+const WORKERS = [{ worker_id: "editorial-a", roles: ["research"], last_seen_at: "2026-12-05T09:00:00Z", code_sha: "abc1234" }];
+type Rpcs = { ledger?: any; workers?: any };
+const rpcOf = ({ ledger = { tasks: [], next_cursor: null }, workers = WORKERS }: Rpcs = {}) => async (name: string) => {
+  const value = name === "desk_task_ledger" ? ledger : name === "desk_worker_health" ? workers : Error(`unexpected rpc: ${name}`);
+  if (value instanceof Error) throw value;
+  return value;
+};
 const catalogue = async () => ({ status: "ready" as const, models: [{ id: "a" }, { id: "b" }] });
 const full: Tables = {
   editorial_topics: [
@@ -25,8 +42,8 @@ const full: Tables = {
     { id: 10, topic_id: 2, role: "writer", state: "completed", attempt: 1, editorial_specialist_assignments: [], editorial_task_agents: [{ editorial_agent_versions: { name: "Diary writer", version: 1, model: "m" } }] },
   ],
   editorial_pipeline_runs: [
-    { id: 2, topic_id: 3, state: "researching", revision: 1, current_task_id: 11, attention_reason: null },
-    { id: 1, topic_id: 2, state: "awaiting-editor", revision: 1, current_task_id: 10, attention_reason: null },
+    { id: 2, topic_id: 3, state: "researching", revision: 1, current_task_id: 11, attention_reason: null, state_changed_at: "2026-12-05T01:00:00Z" },
+    { id: 1, topic_id: 2, state: "awaiting-editor", revision: 1, current_task_id: 10, attention_reason: null, state_changed_at: "2026-12-04T09:15:00Z" },
   ],
   editorial_specialist_agents_current: [
     { agent_key: "diary", name: "Diary writer", role: "writer", model: "m", enabled: true, version: 1 },
@@ -48,7 +65,7 @@ const full: Tables = {
 };
 
 test("the queue gathers every kind of decision from the records", async () => {
-  const data = await readDeskHome(reader(full), catalogue);
+  const data = await readDeskHome(reader(full), catalogue, rpcOf());
   assert.deepEqual(data.errors, []);
   assert.deepEqual(data.decisions!.map(d => `${d.kind}:${d.id}`).sort(), [
     "appeal:submission-8", "brief:project-1", "draft:project-2", "source:source-14", "verdict:submission-10", "verdict:submission-7"]);
@@ -58,12 +75,12 @@ test("the queue gathers every kind of decision from the records", async () => {
   assert.match(by["submission-8"].record, /appealed by tupaia/);
   assert.equal(by["source-14"].title, "archive.org");
   assert.equal(by["source-14"].waiting_since, "2026-12-05T03:00:00Z");
-  assert.equal(by["project-2"].waiting_since, "2026-12-04T07:30:00Z");
+  assert.equal(by["project-2"].waiting_since, "2026-12-04T09:15:00Z");
   assert.equal(data.proposed, 1, "a contribution still in peer review is proposed, not the editor's");
 });
 
 test("works are the projects the crew is moving, and the crew is read by name", async () => {
-  const data = await readDeskHome(reader(full), catalogue);
+  const data = await readDeskHome(reader(full), catalogue, rpcOf());
   assert.deepEqual(data.works!.map(w => [w.id, w.stage, w.running]), [[3, "research", 1]]);
   const crew = Object.fromEntries(data.crew!.map(c => [c.key, c]));
   assert.equal(crew.history.running, 1);
@@ -74,7 +91,7 @@ test("works are the projects the crew is moving, and the crew is read by name", 
 });
 
 test("a queue that is only partly read is not shown as a queue", async () => {
-  const data = await readDeskHome(reader({ ...full, source_proposals: Error("down"), editorial_results: Error("down") }), catalogue);
+  const data = await readDeskHome(reader({ ...full, source_proposals: Error("down"), editorial_results: Error("down") }), catalogue, rpcOf());
   assert.deepEqual(data.errors, ["Agent results", "Source proposals"]);
   assert.equal(data.decisions, null);
   assert.equal(data.proposed, 1);
@@ -82,9 +99,39 @@ test("a queue that is only partly read is not shown as a queue", async () => {
 });
 
 test("an empty desk is read as empty, not as a failure", async () => {
-  const data = await readDeskHome(reader({ ...full, editorial_topics: [], submissions: [], source_proposals: [], editorial_results: [] }), catalogue);
+  const data = await readDeskHome(reader({ ...full, editorial_topics: [], submissions: [], source_proposals: [], editorial_results: [] }), catalogue, rpcOf());
   assert.deepEqual(data.errors, []);
   assert.deepEqual(data.decisions, []);
   assert.deepEqual(data.works, []);
   assert.equal(data.proposed, 0);
+});
+
+test("the ledger's own exceptions join the queue, with the ledger's reason", async () => {
+  const data = await readDeskHome(reader(full), catalogue, rpcOf({ ledger: LEDGER }));
+  assert.deepEqual(data.errors, []);
+  const by = Object.fromEntries(data.decisions!.map(d => [d.id, d]));
+  assert.equal(by["task-40"].kind, "delivery");
+  assert.equal(by["task-40"].waiting_since, "2026-12-04T10:00:00Z", "waits from the last review, not from the task");
+  assert.match(by["task-40"].record, /task #40 · find_source · magellan · stop 14 · Mactan · in_review · delivered by scribe \(guest\) · returned_twice/);
+  assert.equal(by["task-39"].kind, "claim");
+  assert.equal(by["task-39"].waiting_since, "2026-12-02T00:00:00Z");
+  assert.equal(by["task-39"].title, "find_source task #39");
+  assert.deepEqual(data.workers, WORKERS);
+});
+
+test("real dates replace the approximations", async () => {
+  const tables = { ...full, source_proposals: [{ ...(full.source_proposals as any[])[0], created_at: "2026-12-04T23:00:00Z" }] };
+  const data = await readDeskHome(reader(tables), catalogue, rpcOf());
+  const by = Object.fromEntries(data.decisions!.map(d => [d.id, d]));
+  assert.equal(by["source-14"].waiting_since, "2026-12-04T23:00:00Z");
+  assert.equal(by["project-2"].waiting_since, "2026-12-04T09:15:00Z", "a draft waits from the moment the project reached the editor");
+});
+
+test("an unread or partial ledger leaves no queue, and an unread heartbeat is said", async () => {
+  const failed = await readDeskHome(reader(full), catalogue, rpcOf({ ledger: Error("down"), workers: Error("down") }));
+  assert.equal(failed.decisions, null);
+  assert.equal(failed.workers, null);
+  assert.deepEqual(failed.errors, ["Task ledger", "Worker heartbeat"]);
+  const partial = await readDeskHome(reader(full), catalogue, rpcOf({ ledger: { tasks: [], next_cursor: 12 } }));
+  assert.equal(partial.decisions, null);
 });

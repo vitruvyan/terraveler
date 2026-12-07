@@ -92,7 +92,7 @@
   --state-ok: #41724b;          /*  4.55:1 — approved, active, supported */
   --state-no: #a3402c;          /*  5.11:1 — rejected, suspended, refuted */
   --state-wait: #82632b;        /*  4.51:1 — submitted, awaiting the desk */
-  --state-review: #46608a;      /*  5.15:1 — with the Scribes, in peer review */
+  --state-review: #46608a;      /*  5.15:1 — with the crew, in review */
   --state-desk: #347171;        /*  4.54:1 — with the Curator, human review */
   --state-changes: #855694;     /*  4.52:1 — changes requested */
   --state-idle: var(--ink-faint);    /* nothing is being asked of you */
