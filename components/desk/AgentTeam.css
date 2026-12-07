@@ -1,17 +1,71 @@
-.agent-team-intro { max-width: var(--measure); }
-.agent-team-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--space-4); margin-block: var(--space-4); }
-.agent-team-name { font: 600 var(--step-1)/1.4 var(--font-ui); margin: 0; overflow-wrap: anywhere; }
-.agent-team-list .ec-row { align-items: start; }
-.agent-team-list .desk-btn { min-height: var(--tap-min); }
-.agent-team-form { margin-top: var(--space-6); padding-top: var(--space-5); border-top: var(--radius-2) solid var(--brass); }
-.agent-team-form h2 { font: 500 var(--step-4)/1.2 var(--font-display); margin-top: 0; overflow-wrap: anywhere; }
+/* The crew page, in the desk's night register: a figure and a sentence, the
+   roster as a masthead, then what Limen lists and who uses it. The form keeps
+   the desk's own fields. Tokens only; nothing here names a colour. */
+.agent-team { min-width: 0; padding: var(--space-6) var(--space-7) var(--space-8); }
+.agent-team h1, .agent-team h2 { margin: 0; font-weight: inherit; }
+.agent-team button { cursor: pointer; }
+.agent-team button:disabled { opacity: 0.5; cursor: default; }
+.agent-team a { color: var(--brass-text); }
+.agent-team a:focus-visible, .agent-team button:focus-visible { outline: var(--radius-2) solid var(--ink); outline-offset: var(--radius-2); }
+
+.crew-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-5); padding-bottom: var(--space-5); border-bottom: var(--radius-2) solid var(--ink); }
+.crew-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3) var(--space-4); margin-top: var(--space-4); }
+.crew-figure { font: 500 var(--step-7)/0.8 var(--font-display); font-variant-numeric: lining-nums; color: var(--brass-text); }
+.crew-figure[data-quiet="true"] { color: var(--ink-faint); }
+.crew-line { font: 500 var(--step-4)/1.05 var(--font-display); }
+.crew-detail { margin: var(--space-3) 0 0; font: var(--step-1)/1.4 var(--font-body); color: var(--ink-soft); }
+.crew-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.crew-go, .crew-ghost, .crew-edit { display: inline-flex; align-items: center; min-height: var(--tap-min); padding-inline: var(--space-5); border: 1px solid var(--ink); font: var(--step-0)/1 var(--font-ui); }
+.crew-go { background: var(--ink); color: var(--parchment); font-weight: 600; }
+.crew-ghost, .crew-edit { background: transparent; color: var(--ink); }
+@media (hover: hover) {
+  .crew-go:hover:not(:disabled) { background: var(--brass); border-color: var(--brass); }
+  .crew-ghost:hover:not(:disabled), .crew-edit:hover:not(:disabled) { background: var(--ink); color: var(--parchment); }
+}
+.crew-note { margin: var(--space-5) 0 0; font: var(--step-1)/1.5 var(--font-body); color: var(--ink-soft); }
+
+/* The roster: an initial each, then what the saved configuration says. */
+.crew-roster { list-style: none; margin: var(--space-6) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-4); }
+.crew-member { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: var(--space-4) var(--space-5) var(--space-5); background: var(--parchment-raised); border: 1px solid var(--rule-hair); }
+.crew-member[data-editing="true"] { border-color: var(--brass); }
+.crew-initial { font: 500 var(--step-5)/0.9 var(--font-display); color: var(--brass-text); }
+.crew-name { margin-top: var(--space-3); font: 600 var(--step-1)/1.25 var(--font-ui); overflow-wrap: anywhere; }
+.crew-role { margin: var(--space-1) 0 var(--space-2); font: var(--step-0)/1.4 var(--font-body); color: var(--ink-soft); }
+.crew-member .ec-meta { margin: 0; }
+.crew-states { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 var(--space-4); }
+.crew-state { padding-inline: var(--space-3); border: 1px solid transparent; font: var(--step--1)/1.6 var(--font-ui); }
+/* Brass is the ground here and the word on it is the paper. */
+.crew-state[data-state="enabled"] { background: var(--brass); color: var(--parchment); }
+.crew-state[data-state="paused"] { border-color: var(--rule-mid); color: var(--ink-soft); }
+.crew-state[data-state="blocked"] { border-color: var(--state-alarm); color: var(--state-alarm); }
+.crew-edit { margin-top: auto; }
+
+/* Limen: the catalogue, and who uses each model. */
+.crew-limen { margin-top: var(--space-7); padding-top: var(--space-5); border-top: 1px solid var(--rule-mid); }
+.crew-band-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-3) var(--space-5); margin-bottom: var(--space-4); }
+.crew-band-head > p { max-width: var(--measure); margin: 0; font: var(--step-0)/1.4 var(--font-body); color: var(--ink-soft); }
+.crew-models { list-style: none; margin: 0; padding: 0; }
+.crew-models > li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) var(--space-9); gap: var(--space-4); align-items: baseline; padding-block: var(--space-3); border-bottom: 1px solid var(--rule-hair); }
+.crew-model-id { font: var(--step--1)/1.5 var(--font-mono); overflow-wrap: anywhere; }
+.crew-model-use { font: var(--step-0)/1.4 var(--font-body); color: var(--ink-soft); }
+.crew-model-state { text-align: right; font: var(--step--2)/1.5 var(--font-mono); color: var(--state-ok); }
+.crew-models > li[data-listed="false"] .crew-model-state { color: var(--state-alarm); }
+.crew-foot { max-width: 60em; margin: var(--space-5) 0 0; }
+
+/* The form */
+.agent-team-form { scroll-margin-top: var(--space-9); margin-top: var(--space-5); padding: var(--space-5) var(--space-5) var(--space-6); background: var(--parchment-raised); border-top: var(--radius-2) solid var(--brass); }
+.agent-team-form h2 { font: 500 var(--step-4)/1.2 var(--font-display); overflow-wrap: anywhere; }
 .agent-team-form fieldset { padding: 0; border: 0; min-width: 0; }
 .agent-team-legend { font-family: var(--font-ui); margin-bottom: var(--space-4); }
 .agent-team-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); margin-bottom: var(--space-5); }
 .agent-team-form label { display: block; font-family: var(--font-ui); overflow-wrap: anywhere; }
-.agent-team-form label > span { display: block; }
+.agent-team-form label > span { display: block; color: var(--ink-soft); }
 .agent-team-form .desk-input { display: block; width: 100%; min-width: 0; min-height: var(--tap-min); margin-block: var(--space-2); }
 .agent-team-instructions { font: var(--step--1)/1.6 var(--font-mono); resize: vertical; }
 .agent-team-form .agent-team-enabled { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-5); min-height: var(--tap-min); }
 .agent-team-form .ec-actions .desk-btn { min-height: var(--tap-min); }
+
+[data-layout="phone"] .agent-team { padding: var(--space-5) var(--space-4) var(--space-7); }
 [data-layout="phone"] .agent-team-fields { grid-template-columns: minmax(0, 1fr); }
+[data-layout="phone"] .crew-models > li { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+[data-layout="phone"] .crew-model-state { text-align: left; }

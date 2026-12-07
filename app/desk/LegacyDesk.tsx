@@ -7,6 +7,8 @@ import SubmissionQueue, { type VerdictFeedback } from "@/components/desk/Submiss
 import { AdminShell } from "@/components/desk/AdminNavigation";
 import EditorialWorkspace from "@/components/desk/EditorialWorkspace";
 import ContentCatalogue from "@/components/desk/ContentCatalogue";
+import "@/components/desk/DeskHome.css";
+import "@/components/desk/ContentCatalogue.css";
 import type { DeskContent } from "@/lib/deskContent";
 import { decisionQueues, type DeskSubmission } from "@/lib/deskPresentation";
 import "./editorial.css";
@@ -499,19 +501,18 @@ export default function Desk() {
     : SECTION_TITLE[section];
 
   return (
-    <>
+    <div className={section === "content" ? "desk-night desk-room" : undefined}>
     <SiteHeader />
-    <AdminShell active="administration" currentHref={`/desk?tab=${section}${section === "sources" ? `&sub=${sourcesSub}` : section === "submissions" ? `&sub=${submissionsSub}` : section === "users" ? `&sub=${usersSub}` : ""}`}><main className="dk-page">
-      <p className="ec-meta">Agents prepare and review. You authorize publication; approval alone does not put content online.</p>
-      <DeskHeading
+    <AdminShell active="administration" currentHref={`/desk?tab=${section}${section === "sources" ? `&sub=${sourcesSub}` : section === "submissions" ? `&sub=${submissionsSub}` : section === "users" ? `&sub=${usersSub}` : ""}`}><main className={section === "content" ? undefined : "dk-page"}>
+      {/* The catalogue is in the night register and opens itself; the other sections keep the desk's heading. */}
+      {section !== "content" && <p className="ec-meta">Agents prepare and review. You authorize publication; approval alone does not put content online.</p>}
+      {section !== "content" && <DeskHeading
         eyebrow={eyebrow}
         title={title}
         aside={
-          <button className="desk-btn" onClick={() => navigate(section === "content" ? "submissions" : "content", section === "content" ? "needs_verdict" : undefined)}>
-            {section === "content" ? "Your decisions" : "Browse content"}
-          </button>
+          <button className="desk-btn" onClick={() => navigate("content")}>Browse content</button>
         }
-      />
+      />}
 
       <div>
         <div className="dk-content">
@@ -883,6 +884,6 @@ export default function Desk() {
         </div>
       </div>
     </main></AdminShell>
-    </>
+    </div>
   );
 }
