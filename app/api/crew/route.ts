@@ -101,7 +101,9 @@ export async function GET() {
   const byId = new Map((contributors ?? []).map((c: any) => [c.id, c]));
   const connOf = new Map((connections ?? []).map((c: any) => [c.contributor_id, c]));
 
-  const crew = (standing ?? []).map((s: any) => {
+  // A retired contributor is kept for the record (the audit log points at it) but is
+  // no longer part of the crew: test and abandoned accounts, never a sanction.
+  const crew = (standing ?? []).filter((s: any) => (byId.get(s.id) as any)?.status !== "retired").map((s: any) => {
     const c: any = byId.get(s.id) ?? {};
     const conn: any = connOf.get(s.id);
     return {

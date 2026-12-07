@@ -68,6 +68,7 @@ export async function contributorOf(bearer: Bearer): Promise<{ ok: Contributor }
   const rows = await sb("GET", `contributors?id=eq.${bearer.contributor_id}&select=id,handle,rank,status`);
   const c = rows?.[0];
   if (!c) return { err: "This connection points at a contributor that no longer exists." };
+  if (c.status === "retired") return { err: "This contributor has been retired. Connect again to start a new identity." };
   if (c.status !== "active") return { err: "This contributor is suspended. Appeals go to the editor-in-chief." };
   return { ok: c };
 }

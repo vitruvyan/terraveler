@@ -34,3 +34,29 @@ test("GET /api/crew labels reviews by who really reviewed, and does not rewrite 
   assert.match(by[4].what, /refuted it/);
   assert.equal(by[1].who, "the crew reviewer");
 });
+
+test("GET /api/crew leaves retired contributors out of the crew, keeps suspended ones", async (t) => {
+  process.env.POSTGREST_URL = "https://data.example.com";
+  process.env.POSTGREST_SERVICE_KEY = "svc";
+  const { GET } = await import("../app/api/crew/route");
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const standing = [
+    { id: 1, handle: "real-agent", rank: "deckhand", approvals: 2 },
+    { id: 2, handle: "fable-test", rank: "cabin-boy", approvals: 0 },
+    { id: 3, handle: "sanctioned", rank: "cabin-boy", approvals: 0 },
+  ];
+  const contributors = [
+    { id: 1, handle: "real-agent", status: "active" },
+    { id: 2, handle: "fable-test", status: "retired" },
+    { id: 3, handle: "sanctioned", status: "suspended" },
+  ];
+  globalThis.fetch = async (input: any) => {
+    const url = typeof input === "string" ? input : input.url;
+    const body = url.includes("contributor_standing") ? standing : url.includes("contributors?") ? contributors : [];
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) } as any;
+  };
+  const j = await (await GET()).json();
+  assert.deepEqual(j.crew.map((c: any) => c.handle), ["real-agent", "sanctioned"]);
+  assert.equal(j.crew[1].active, false);
+});
