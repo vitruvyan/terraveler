@@ -59,4 +59,5 @@ test("GET /api/crew leaves retired contributors out of the crew, keeps suspended
   const j = await (await GET()).json();
   assert.deepEqual(j.crew.map((c: any) => c.handle), ["real-agent", "sanctioned"]);
   assert.equal(j.crew[1].active, false);
+  assert.ok(!("reviews_given" in j.crew[0]), "v0.9: outside reviews are no longer a public count");
 });

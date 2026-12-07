@@ -111,7 +111,6 @@ export async function GET() {
       rank: s.rank,
       approvals: s.approvals ?? 0,
       rejections: s.rejections ?? 0,
-      reviews_given: s.reviews_given ?? 0,
       joined: c.created_at ?? null,
       active: c.status === "active",
       client: conn?.oauth_clients?.client_name ?? null,
