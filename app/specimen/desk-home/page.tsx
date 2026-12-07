@@ -24,6 +24,9 @@ const morning: DeskHomeData = {
     { kind: "draft", id: "draft-44", title: "From conquest to survival", waiting_since: "2026-12-04T07:30:00Z", href: "/desk/projects", action: "Read the draft",
       question: "The crew wrote this draft and reviewed it. Nothing is public until you authorize it.",
       record: "project #25 · saved version #44 · fact check recorded" },
+    { kind: "delivery", id: "task-212", title: "Find the primary account of the landing at Mactan", waiting_since: "2026-12-04T22:15:00Z", href: "/desk/projects", action: "Read the delivery",
+      question: "Three crew reviews could not verify this delivery against its source. It waits for a human reading.",
+      record: "task #212 · find_source · magellan · stop 14 · in_review · delivered by example-scribe (guest)" },
   ],
   works: [
     { id: 26, title: "The first circumnavigation", stage: "research", next_step: "Check the primary account against Pigafetta.", running: 1, href: "/desk/projects" },
@@ -39,6 +42,10 @@ const morning: DeskHomeData = {
     { key: "factcheck", name: "Fact checker", role: "reviewer", model: "editorial-judge", version: 4, enabled: true, running: 0, last: { at: "2026-12-05T07:58:00Z", what: "Bougainville at Tahiti" } },
   ],
   gateway: { status: "ready", models: 3 }, execution_configured: true, errors: [],
+  workers: [
+    { worker_id: "editorial-research", roles: ["research"], last_seen_at: "2026-12-05T09:11:20Z", code_sha: "c9c98fb" },
+    { worker_id: "editorial-desk", roles: ["coordinator", "reviewer", "writer"], last_seen_at: "2026-12-05T06:02:00Z", code_sha: "c9c98fb" },
+  ],
 };
 const quiet: DeskHomeData = {
   ...morning, decisions: [], proposed: 0,
@@ -47,7 +54,7 @@ const quiet: DeskHomeData = {
 };
 const partial: DeskHomeData = {
   ...morning, works: null, crew: null, proposed: null, errors: ["Projects", "Agent registry"],
-  gateway: { status: "unavailable", models: 0 },
+  gateway: { status: "unavailable", models: 0 }, workers: null,
   decisions: [{ kind: "appeal", id: "appeal-97", title: "The wreck of the Batavia", waiting_since: "2026-12-04T19:00:00Z", href: "/desk?tab=workspace", action: "Read the appeal",
     question: "A contributor appeals a rejection. Under the Carta an appeal is settled by the Editor-in-chief alone.",
     record: "#97 · new-voyage · appealed by example-contributor" }],
@@ -57,7 +64,7 @@ export default function DeskHomeSpecimen() {
   return <>
     <div className="dk-page"><Chapters current="/specimen/desk-home" /><h1 className="dk-title">The desk, at a glance</h1>
       <p>A proposal for the desk&rsquo;s first page, with illustrative records. It opens with what waits for the editor, said in a sentence; then one queue for every kind of decision; then what moves without the editor, and who is doing it. The sidebar is five places, and a figure appears only where a decision waits.</p></div>
-    <DeskRail active="desk" waiting={{ desk: 3, sources: 1 }}><section className="dk-page"><DeskHomeView data={morning} now={NOW} /></section></DeskRail>
+    <DeskRail active="desk" waiting={{ desk: 4, sources: 1 }}><section className="dk-page"><DeskHomeView data={morning} now={NOW} /></section></DeskRail>
     <div className="dk-page"><h2>A quiet day</h2><p>A zero is a finding and is said out loud. The queue does not disappear; it says that nothing waits.</p>
       <DeskHomeView data={quiet} now={NOW} idPrefix="specimen-quiet" /></div>
     <div className="dk-page"><h2>A partial read</h2><p>A record that could not be read is unknown, never an empty queue. An appeal is the one alarm and goes first.</p>

@@ -3,7 +3,7 @@
    A projection that could not be read is `null`, never an empty list: an
    unread queue is unknown, not healthy. */
 
-export type DecisionKind = "appeal" | "verdict" | "draft" | "blocked" | "brief" | "delivery" | "source" | "claim";
+export type DecisionKind = "appeal" | "verdict" | "draft" | "blocked" | "brief" | "delivery" | "returned" | "source" | "claim" | "offer";
 
 export type DeskDecision = {
   kind: DecisionKind;
@@ -30,6 +30,9 @@ export type DeskCrewMember = {
   last?: { at: string; what: string } | null;
 };
 
+/** A worker's heartbeat: when it last looked at the queue. An observation, not proof that a task is moving. */
+export type DeskWorker = { worker_id: string; roles: string[]; last_seen_at: string; code_sha: string | null };
+
 export type DeskHomeData = {
   checked_at: string;
   decisions: DeskDecision[] | null;
@@ -39,16 +42,18 @@ export type DeskHomeData = {
   published: number | null;
   crew: DeskCrewMember[] | null;
   gateway: { status: "ready" | "not-configured" | "unavailable"; models: number };
+  /** `null` is unread; an empty list is a finding: no worker has ever reported. */
+  workers: DeskWorker[] | null;
   execution_configured: boolean;
   errors: string[];
 };
 
 export const DECISION_LABEL: Record<DecisionKind, string> = {
-  appeal: "Appeal", verdict: "Verdict", draft: "Draft", blocked: "Blocked", brief: "No brief", delivery: "Delivery", source: "Source", claim: "Overdue claim",
+  appeal: "Appeal", verdict: "Verdict", draft: "Draft", blocked: "Blocked", brief: "No brief", delivery: "Delivery", returned: "Returned twice", source: "Source", claim: "Overdue claim", offer: "No taker",
 };
 
-/** Kinds that are a work standing at the editor's stage. A source proposal or an overdue claim is a decision, not a work. */
-const WORK_KINDS: DecisionKind[] = ["appeal", "verdict", "draft", "blocked", "brief", "delivery"];
+/** Kinds that are a work standing at the editor's stage. A source proposal or a single task of the queue is a decision, not a work. */
+const WORK_KINDS: DecisionKind[] = ["appeal", "verdict", "draft", "blocked", "brief"];
 
 /** An appeal is the one alarm (Carta §5); after it, whoever has waited longest. */
 export function orderDecisions(list: DeskDecision[]): DeskDecision[] {
@@ -101,6 +106,19 @@ export function stageCells(data: DeskHomeData): StageCell[] {
     { key: "yours", label: "With you", value: data.decisions === null ? null : data.decisions.filter(d => WORK_KINDS.includes(d.kind)).length },
     { key: "published", label: "Published", value: data.published },
   ];
+}
+
+/** A worker reports at most once a minute; five minutes of silence is treated as not seen. */
+export const HEARTBEAT_FRESH_MS = 5 * 60_000;
+
+/** The worker line: how many reported lately, and which did not. */
+export function workerLine(workers: DeskWorker[] | null, now: string): string {
+  if (workers === null) return "worker heartbeat could not be read";
+  if (workers.length === 0) return "no worker has reported a heartbeat";
+  const silent = workers.filter(w => !(Date.parse(now) - Date.parse(w.last_seen_at) <= HEARTBEAT_FRESH_MS));
+  const seen = workers.length - silent.length;
+  const head = `${seen} of ${workers.length} ${workers.length === 1 ? "worker" : "workers"} seen in the last 5 minutes`;
+  return silent.length ? `${head}; silent: ${silent.map(w => `${w.worker_id} (${waited(w.last_seen_at, now)})`).join(", ")}` : head;
 }
 
 export type CrewState = "working" | "ready" | "paused";

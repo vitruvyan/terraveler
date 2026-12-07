@@ -264,7 +264,8 @@
 }
 .lc-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: var(--space-2);
   margin: 0;
 }

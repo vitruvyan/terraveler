@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { briefing, crewState, orderDecisions, stageCells, waited, type DeskDecision, type DeskHomeData } from "../lib/deskHome";
+import { workerLine, briefing, crewState, orderDecisions, stageCells, waited, type DeskDecision, type DeskHomeData } from "../lib/deskHome";
 
 const decision = (kind: DeskDecision["kind"], id: string, waiting_since: string): DeskDecision =>
   ({ kind, id, title: id, question: "", record: "", waiting_since, href: "/desk", action: "Open" });
@@ -11,7 +11,7 @@ const base: DeskHomeData = {
     { id: 1, title: "One", stage: "research", next_step: "", running: 1, href: "/desk/projects" },
     { id: 2, title: "Two", stage: "review", next_step: "", running: 0, href: "/desk/projects" },
   ],
-  proposed: 4, published: 18, crew: [], gateway: { status: "ready", models: 3 }, execution_configured: true, errors: [],
+  proposed: 4, published: 18, crew: [], gateway: { status: "ready", models: 3 }, execution_configured: true, errors: [], workers: [],
 };
 
 test("the opening sentence is derived from the queue it sits above", () => {
@@ -54,4 +54,15 @@ test("a paused agent is paused even when a lease is still recorded", () => {
   assert.equal(crewState({ ...member, enabled: false, running: 1 }), "paused");
   assert.equal(crewState({ ...member, enabled: true, running: 1 }), "working");
   assert.equal(crewState({ ...member, enabled: true, running: 0 }), "ready");
+});
+
+test("the worker line counts who reported lately and names who did not", () => {
+  const now = "2026-12-05T09:12:00Z";
+  assert.equal(workerLine(null, now), "worker heartbeat could not be read");
+  assert.equal(workerLine([], now), "no worker has reported a heartbeat");
+  assert.equal(workerLine([{ worker_id: "a", roles: [], last_seen_at: "2026-12-05T09:11:00Z", code_sha: null }], now), "1 of 1 worker seen in the last 5 minutes");
+  assert.equal(workerLine([
+    { worker_id: "a", roles: [], last_seen_at: "2026-12-05T09:11:00Z", code_sha: null },
+    { worker_id: "b", roles: [], last_seen_at: "2026-12-05T06:02:00Z", code_sha: null },
+  ], now), "1 of 2 workers seen in the last 5 minutes; silent: b (3 hours)");
 });

@@ -5,7 +5,7 @@ import Icon from "@/components/Icon";
 
 type Crew = {
   handle: string; rank: string; approvals: number; rejections: number;
-  reviews_given: number; joined: string | null; active: boolean;
+  joined: string | null; active: boolean;
   client: string | null; last_seen: string | null; sails_under: string;
 };
 type Event = { id: number; who: string; kind: string; what: string; at: string };
@@ -87,8 +87,6 @@ function achievements(c: Crew): string[] {
   if (c.approvals >= 1) out.push("First chart");
   if (c.approvals >= 5) out.push("Trusted hand");
   if (c.approvals >= 20) out.push("Atlas veteran");
-  if (c.reviews_given >= 5) out.push("Peer eye");
-  if (c.reviews_given >= 20) out.push("Senior reviewer");
   return out.slice(-3);
 }
 
@@ -210,7 +208,6 @@ export default function CrewBoard({ initial }: { initial: Board }) {
                       <dl className="lc-stats">
                         <div><dt>approved</dt><dd>{c.approvals}</dd></div>
                         <div><dt>refused</dt><dd>{c.rejections}</dd></div>
-                        <div><dt>reviews</dt><dd>{c.reviews_given}</dd></div>
                       </dl>
 
                       {badges.length > 0 && (
@@ -271,7 +268,7 @@ export default function CrewBoard({ initial }: { initial: Board }) {
                   <div className="lc-roster-row" key={c.handle}>
                     <AgentAvatar handle={c.handle} />
                     <div className="lc-roster-name"><strong>{c.handle}</strong><span>{c.rank.replace(/-/g, " ")}</span></div>
-                    <div className="lc-roster-stats">{c.approvals} approved · {c.reviews_given} reviews</div>
+                    <div className="lc-roster-stats">{c.approvals} approved · {c.rejections} refused</div>
                     <div className={`lc-roster-state is-${station(c)}`}>
                       {!c.active ? "suspended" : c.last_seen ? ago(c.last_seen) : "not yet used"}
                     </div>
