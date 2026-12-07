@@ -66,3 +66,8 @@ test("the worker line counts who reported lately and names who did not", () => {
     { worker_id: "b", roles: [], last_seen_at: "2026-12-05T06:02:00Z", code_sha: null },
   ], now), "1 of 2 workers seen in the last 5 minutes; silent: b (3 hours)");
 });
+
+test("a record with no date goes after the dated ones", () => {
+  const order = orderDecisions([decision("brief", "undated", ""), decision("draft", "old", "2026-12-01T00:00:00Z"), decision("source", "new", "2026-12-04T00:00:00Z")]);
+  assert.deepEqual(order.map(d => d.id), ["old", "new", "undated"]);
+});

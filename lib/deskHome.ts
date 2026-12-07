@@ -58,7 +58,9 @@ const WORK_KINDS: DecisionKind[] = ["appeal", "verdict", "draft", "blocked", "br
 /** An appeal is the one alarm (Carta §5); after it, whoever has waited longest. */
 export function orderDecisions(list: DeskDecision[]): DeskDecision[] {
   return [...list].sort((a, b) =>
-    Number(b.kind === "appeal") - Number(a.kind === "appeal") || a.waiting_since.localeCompare(b.waiting_since));
+    Number(b.kind === "appeal") - Number(a.kind === "appeal")
+    /* A record with no date cannot claim to have waited longest: it goes after the dated ones. */
+    || Number(!a.waiting_since) - Number(!b.waiting_since) || a.waiting_since.localeCompare(b.waiting_since));
 }
 
 /** How long a record has waited, in the coarsest unit that is still true. */

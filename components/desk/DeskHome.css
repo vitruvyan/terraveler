@@ -7,6 +7,17 @@
 /* -- the rail's figure: a request, so it takes the accent and the machine's voice */
 .desk-rail-count { margin-left: auto; font: 500 var(--step--1)/1 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; color: var(--accent); }
 .desk-rail .admin-mobile-toggle { margin-left: auto; }
+.desk-rail a[aria-current="true"] { border-left-color: var(--brass); color: var(--ink); background: var(--parchment); font-weight: 600; }
+
+/* -- the pages of the place you are in: the institution's voice, a rule under the one shown */
+.desk-pages { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-5); padding: var(--space-4) var(--space-6) 0; font: var(--step-0)/1.4 var(--font-ui); }
+.desk-pages-place { font: var(--step--2)/1.4 var(--font-mono); letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-soft); }
+.desk-pages a { display: inline-flex; align-items: center; min-height: var(--tap-min); border-bottom: var(--radius-2) solid transparent; color: var(--ink-soft); text-decoration: none; }
+.desk-pages a[aria-current="page"] { border-bottom-color: var(--brass); color: var(--ink); font-weight: 600; }
+@media (hover: hover) { .desk-pages a:hover { color: var(--ink); } }
+.desk-pages a:focus-visible { outline: var(--radius-2) solid var(--ink); outline-offset: var(--radius-2); }
+.desk-pages + .dk-page, .desk-pages + main.dk-page { padding-top: var(--space-4); }
+[data-layout="phone"] .desk-pages { padding-inline: var(--space-4); }
 
 /* -- the opening: today's state is the title of the page */
 .desk-home { min-width: 0; }

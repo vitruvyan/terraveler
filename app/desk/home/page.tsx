@@ -27,7 +27,7 @@ export default async function DeskHomePage() {
   const sources = data.decisions?.filter(d => d.kind === "source").length ?? 0;
   return <>
     <SiteHeader />
-    <DeskRail active="desk" waiting={{ desk: data.decisions?.length ?? 0, sources }}>
+    <DeskRail active="desk" current="/desk/home" waiting={{ desk: data.decisions?.length ?? 0, sources }}>
       <main className="dk-page">
         <DeskHomeView data={data} />
       </main>

@@ -1,4 +1,5 @@
 "use client";
+import { ATLAS } from "@/lib/voyages";
 import { useEffect, useState, type ReactNode } from "react";
 import SubmissionBrief from "./SubmissionBrief";
 import TriageCard from "./TriageCard";
@@ -376,10 +377,10 @@ export default function SubmissionQueue({
           <article className="ec-row" key={s.id}>
             <div>
               <button className="ec-title" onClick={() => open(s.id)}>
-                {submissionTitle(s)}
+                {rowTitle(s)}
               </button>
               <p className="ec-meta">
-                #{s.id} · {s.type} ·{" "}
+                #{s.id} · {TYPE_LABEL[s.type] ?? s.type}{s.target_voyage && rowTitle(s) !== s.target_voyage ? ` · ${s.target_voyage}` : ""} ·{" "}
                 {s.contributor?.handle ?? "Contributor not recorded"} ·{" "}
                 {new Date(s.created_at).toLocaleDateString()}
               </p>
@@ -402,4 +403,17 @@ export function ReviewFindings({ findings }: { findings: unknown }) {
   if (Array.isArray(findings) && findings.every((f) => typeof f === "string"))
     return <ol className="review-findings">{findings.map((f, i) => <li key={i}>{f}</li>)}</ol>;
   return <pre>{JSON.stringify(findings, null, 2)}</pre>;
+}
+
+/* A row is told apart by what it is about and what it does. A contribution
+   with no title of its own takes the voyage's title rather than its slug, and
+   its type is said in words; the slug stays in the machine's line. */
+const VOYAGE_TITLE: ReadonlyMap<string, string> = new Map(ATLAS.map((v) => [v.slug, v.title]));
+export const TYPE_LABEL: Record<string, string> = {
+  idea: "idea for a voyage", "content-suggestion": "content suggestion", "feature-suggestion": "feature suggestion",
+  "waypoint-enrichment": "stage added to a voyage", "new-voyage": "new voyage", correction: "correction",
+};
+export function rowTitle(s: Parameters<typeof submissionTitle>[0]): string {
+  const title = submissionTitle(s);
+  return (title === s.target_voyage && VOYAGE_TITLE.get(title)) || title;
 }
