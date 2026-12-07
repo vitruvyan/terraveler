@@ -40,7 +40,7 @@ export function DeskHomeView({ data, now = data.checked_at, refresh, idPrefix = 
       {decisions === null ? UNREAD : decisions.length === 0
         ? <p className="desk-home-empty">No decision is waiting. Verdicts, appeals, drafts to read, deliveries the crew could not settle and source proposals appear here, oldest first.</p>
         : <ol className="desk-queue">{decisions.map(d => <li className="desk-queue-row" key={d.id} data-kind={d.kind}>
-          <p className="desk-queue-kind"><span>{DECISION_LABEL[d.kind]}</span><span className="desk-queue-age">{waited(d.waiting_since, now)}</span></p>
+          <p className="desk-queue-kind"><span>{DECISION_LABEL[d.kind]}</span>{d.waiting_since && <span className="desk-queue-age">{waited(d.waiting_since, now)}</span>}</p>
           <div>
             <h3 className="desk-queue-title">{d.title}</h3>
             <p className="desk-queue-question">{d.question}</p>

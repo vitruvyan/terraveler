@@ -164,10 +164,16 @@ export async function readDeskHome(read: Read = dataApi, catalogue = teamModelCa
     if (p.pipeline?.state === "awaiting-editor") return [{ ...base, kind: "draft", action: "Read the draft", waiting_since: stageAt.get(p.id) ?? text(lastDraft(p.id)) ?? "",
       question: "The crew wrote this draft and reviewed it. Nothing is public until you authorize it." }];
     if (p.pipeline?.state === "attention") return [{ ...base, kind: "blocked", action: "Inspect the blocker", waiting_since: stageAt.get(p.id) ?? "", question: p.pipeline.next_step }];
-    if (!p.pipeline) return [{ ...base, kind: "brief", action: "Define the brief", waiting_since: "",
-      question: "A project with no work commissioned. The crew starts only once you define the brief." }];
     return [];
   });
+  /* Projects with no brief are one decision about the backlog, not one row each: listed singly they bury the rest. */
+  const unbriefed = (projects ?? []).filter(p => !p.pipeline);
+  if (fromProjects && unbriefed.length) fromProjects.push({ kind: "brief", id: "projects-without-brief", href: PROJECTS, waiting_since: "",
+    action: unbriefed.length === 1 ? "Define the brief" : "Open the projects",
+    title: unbriefed.length === 1 ? unbriefed[0].title : `${unbriefed.length} projects have no brief`,
+    question: unbriefed.length === 1 ? "A project with no work commissioned. The crew starts only once you define the brief."
+      : "No work is commissioned on these projects. The crew starts on each only once you define its brief.",
+    record: unbriefed.slice(0, 8).map(p => `#${p.id} ${p.topic_key}`).join(" · ") + (unbriefed.length > 8 ? ` · and ${unbriefed.length - 8} more` : "") });
 
   /* Every part or none: a queue missing one of them would look complete. */
   const decisions = fromProjects && submissions && sources && tasks ? [...submissions.decisions, ...fromProjects, ...tasks, ...sources] : null;
