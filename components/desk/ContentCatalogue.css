@@ -1,0 +1,56 @@
+/* The content catalogue in the night register. The atlas is the figure; the
+   projects by state are three smaller figures that are also the filters. */
+.ec-catalogue { min-width: 0; padding: var(--space-6) var(--space-7) var(--space-8); }
+.ec-catalogue h1 { margin: 0; font-weight: inherit; }
+.ec-catalogue button { cursor: pointer; }
+.ec-catalogue a { color: var(--brass-text); }
+.ec-catalogue a:focus-visible, .ec-catalogue button:focus-visible, .ec-catalogue summary:focus-visible { outline: var(--radius-2) solid var(--ink); outline-offset: var(--radius-2); }
+.cat-note { margin: var(--space-5) 0 0; font: var(--step-1)/1.5 var(--font-body); color: var(--ink-soft); }
+
+.cat-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-5) var(--space-7); padding-bottom: var(--space-5); border-bottom: var(--radius-2) solid var(--ink); }
+.cat-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3) var(--space-4); margin-top: var(--space-4); }
+.cat-figure { font: 500 var(--step-7)/0.8 var(--font-display); font-variant-numeric: lining-nums; color: var(--brass-text); }
+.cat-figure[data-quiet="true"] { color: var(--ink-faint); }
+.cat-line { font: 500 var(--step-4)/1.05 var(--font-display); }
+
+.cat-states { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-5); }
+.cat-states button { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: var(--space-9); min-height: var(--tap-min); padding: 0 0 var(--space-2); background: none; border: 0; border-bottom: var(--radius-2) solid var(--state-idle); color: var(--ink); text-align: left; font: var(--step-0)/1.3 var(--font-ui); }
+.cat-states b { font: 500 var(--step-5)/1 var(--font-display); font-variant-numeric: lining-nums; }
+.cat-states button[data-state="open"] { border-bottom-color: var(--state-wait); }
+.cat-states button[data-state="claimed"] { border-bottom-color: var(--state-review); }
+.cat-states button[data-state="done"] { border-bottom-color: var(--state-ok); }
+.cat-states button[aria-pressed="true"] b { color: var(--brass-text); }
+@media (hover: hover) { .cat-states button:hover b { color: var(--brass-text); } }
+
+.cat-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4) var(--space-5); margin-top: var(--space-5); }
+.cat-tabs { display: flex; flex-wrap: wrap; }
+.cat-tabs button, .cat-ghost { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--tap-min); padding-inline: var(--space-5); background: transparent; border: 1px solid var(--ink); color: var(--ink); font: var(--step-0)/1 var(--font-ui); }
+.cat-tabs button + button { border-left: 0; }
+.cat-tabs button span { font: var(--step--1)/1 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; }
+.cat-tabs button[aria-pressed="true"] { background: var(--ink); color: var(--parchment); font-weight: 600; }
+@media (hover: hover) { .cat-ghost:hover { background: var(--ink); color: var(--parchment); } }
+.cat-search { flex: 1 1 16rem; min-width: 0; font: var(--step--1)/1.4 var(--font-ui); color: var(--ink-soft); }
+.cat-search span { display: block; margin-bottom: var(--space-1); }
+.cat-search .desk-input { display: block; width: 100%; box-sizing: border-box; min-height: var(--tap-min); }
+.cat-showing { margin: var(--space-4) 0 0; }
+
+.cat-list { margin-top: var(--space-3); border-top: 1px solid var(--rule-mid); }
+.cat-record { border-bottom: 1px solid var(--rule-hair); border-left: var(--radius-2) solid var(--state-idle); }
+.cat-record[data-state="open"] { border-left-color: var(--state-wait); }
+.cat-record[data-state="claimed"] { border-left-color: var(--state-review); }
+.cat-record[data-state="done"] { border-left-color: var(--state-ok); }
+.cat-record > summary { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2) var(--space-5); min-height: var(--tap-min); padding: var(--space-3) var(--space-4); cursor: pointer; }
+.cat-record[open] { background: var(--parchment-raised); }
+.cat-record-main { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.cat-title { font: 500 var(--step-2)/1.15 var(--font-display); color: var(--ink); overflow-wrap: anywhere; }
+.cat-state { font: var(--step--2)/1.5 var(--font-mono); color: var(--ink-soft); }
+.cat-record-body { padding: 0 var(--space-4) var(--space-5); max-width: 60em; }
+.cat-next { margin: 0 0 var(--space-3); padding-left: var(--space-3); border-left: var(--radius-2) solid var(--brass); font: var(--step-0)/1.5 var(--font-body); }
+
+.cat-voyages { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--space-4); }
+.ec-catalogue .cat-voyage { display: flex; flex-direction: column; gap: var(--space-1); height: 100%; box-sizing: border-box; padding: var(--space-4) var(--space-5); background: var(--parchment-raised); border: 1px solid var(--rule-hair); color: var(--ink); text-decoration: none; }
+.cat-voyage-who { font: var(--step-0)/1.4 var(--font-body); color: var(--ink-soft); }
+@media (hover: hover) { .ec-catalogue .cat-voyage:hover { border-color: var(--brass); } }
+.cat-foot { max-width: 60em; margin: var(--space-6) 0 0; }
+
+[data-layout="phone"] .ec-catalogue { padding: var(--space-5) var(--space-4) var(--space-7); }
