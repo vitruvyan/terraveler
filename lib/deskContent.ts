@@ -92,3 +92,21 @@ export function filterProjects(projects: DeskProject[], query: string, status: s
   return projects.filter((p) => (status === "all" || p.status === status) &&
     `${p.title} ${p.kind} ${p.claimed_by ?? ""} ${p.id} ${p.source_submission_id ?? ""}`.toLocaleLowerCase().includes(needle));
 }
+
+export type ContentSummary = { figure: string; line: string; quiet: boolean; states: { key: "open" | "claimed" | "done"; label: string; count: number }[] };
+
+/** What the catalogue opens with: the voyages in the atlas as the figure, and the projects by state beside it. */
+export function contentSummary(data: DeskContent): ContentSummary {
+  const at = (status: string) => data.projects.filter(p => p.status === status).length;
+  const n = data.voyages.length;
+  return {
+    figure: String(n),
+    line: n === 0 ? "No voyage is in the atlas." : `${n === 1 ? "voyage is" : "voyages are"} in the atlas`,
+    quiet: n === 0,
+    states: [
+      { key: "open", label: "Waiting for an author", count: at("open") },
+      { key: "claimed", label: "In progress", count: at("claimed") },
+      { key: "done", label: "Marked done", count: at("done") },
+    ],
+  };
+}

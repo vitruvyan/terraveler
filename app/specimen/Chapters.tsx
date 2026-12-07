@@ -12,6 +12,7 @@ const CHAPTERS = [
   { href: "/specimen/album", n: "viii", label: "visual album" },
   { href: "/specimen/desk-home", n: "ix", label: "desk home" },
   { href: "/specimen/desk-crew", n: "x", label: "desk crew" },
+  { href: "/specimen/desk-content", n: "xi", label: "desk content" },
 ];
 
 export default function Chapters({ current }: { current: string }) {
