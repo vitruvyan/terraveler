@@ -103,3 +103,18 @@ test("the crew page says who is enabled, and which model Limen does not list", a
   assert.equal(cannotRun(agents[1], models, false), false, "an unread catalogue proves nothing");
   assert.equal(cannotRun(agents[2], models, true), false);
 });
+
+test("the projects page counts what waits for the editor and every stage", async () => {
+  const { projectStage, projectsSummary } = await import("../lib/deskProjects");
+  const p = (state: string | null) => ({ pipeline: state ? { state } : null });
+  assert.equal(projectStage(p(null)), "not-started");
+  assert.equal(projectStage(p("attention")), "yours");
+  assert.equal(projectStage(p("published")), "other");
+  const summary = projectsSummary([p("awaiting-editor"), p("attention"), p("researching"), p(null)]);
+  assert.equal(summary.figure, "2");
+  assert.equal(summary.line, "projects wait for you");
+  assert.equal(summary.detail, "4 projects in all.");
+  assert.deepEqual(summary.stages.map(s => [s.key, s.count]), [["not-started", 1], ["researching", 1], ["writing", 0], ["reviewing", 0], ["yours", 2]]);
+  assert.equal(projectsSummary([p("published")]).stages.at(-1)?.key, "other");
+  assert.deepEqual([projectsSummary([]).quiet, projectsSummary([]).line], [true, "No project waits for you."]);
+});
