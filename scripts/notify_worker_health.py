@@ -38,19 +38,47 @@ def transitions(rows: list[tuple[str, str, float, str | None]], previous: dict, 
     """Messages to send and the new state. Pure.
 
     rows: (worker_id, role, minutes since last beat, code_sha). previous: {"worker/role": "down"|"up"}.
+    One message per worker per run: a dead process stops every role it serves at once.
+    A role marked down whose row has disappeared keeps its "down" mark, so its return is still announced.
     """
-    messages, state = [], {}
+    state = {k: v for k, v in previous.items() if v == "down"}
+    went_down: dict = {}
+    came_back: dict = {}
     for worker, role, age, sha in rows:
         key = f"{worker}/{role}"
         now = "down" if age > stale_minutes else "up"
-        state[key] = now
         was = previous.get(key, "up")
+        state[key] = now
         if now == "down" and was != "down":
-            messages.append(f"⚠️ Editorial worker silent: role '{role}' ({worker}) has not beaten for "
-                            f"{int(age)} min (code {sha or 'unknown'}). The pipeline is not working that role.")
+            went_down.setdefault((worker, sha), []).append((role, int(age)))
         elif now == "up" and was == "down":
-            messages.append(f"✅ Editorial worker back: role '{role}' ({worker}) is beating again (code {sha or 'unknown'}).")
+            came_back.setdefault((worker, sha), []).append(role)
+    messages = []
+    for (worker, sha), roles in went_down.items():
+        names = ", ".join(f"'{r}'" for r, _ in roles)
+        age = max(a for _, a in roles)
+        messages.append(f"⚠️ Editorial worker silent: {worker} role(s) {names} have not beaten for "
+                        f"{age} min (code {sha or 'unknown'}). The pipeline is not working them.")
+    for (worker, sha), roles in came_back.items():
+        names = ", ".join(f"'{r}'" for r in roles)
+        messages.append(f"✅ Editorial worker back: {worker} role(s) {names} beating again (code {sha or 'unknown'}).")
     return messages, state
+
+
+def load_state() -> dict:
+    """The last report's state; unreadable or corrupt means none (every run must be able to rewrite it)."""
+    try:
+        data = json.loads(STATE_FILE.read_text())
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(state: dict) -> None:
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, indent=2))
+    os.replace(tmp, STATE_FILE)
 
 
 def main() -> int:
@@ -63,7 +91,7 @@ def main() -> int:
         return 0
 
     import psycopg2  # only needed for the real run
-    previous = json.loads(STATE_FILE.read_text()) if STATE_FILE.exists() else {}
+    previous = load_state()
     conn = psycopg2.connect(**pg_params())
     try:
         with conn.cursor() as cur:
@@ -76,8 +104,7 @@ def main() -> int:
     for m in messages:
         notify(m)
         print(m)
-    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    STATE_FILE.write_text(json.dumps(state, indent=2))
+    save_state(state)
     return 0
 
 

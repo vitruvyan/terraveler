@@ -42,7 +42,7 @@ export async function resolveVerdict(
   if (verdict === "approve" && !NO_DOSSIER_TYPES.includes(String(rows[0].type))) {
     dossier = await sb("GET", `reviews?submission_id=eq.${submissionId}&select=verdict`);
     // Carta v0.9 §10.4: a compiled newsroom submission carries the crew's own reviews.
-    const newsroom = (await newsroomReviewsFor(sb, [{ id: submissionId, payload: rows[0].payload }])).get(submissionId) ?? [];
+    const newsroom = (await newsroomReviewsFor(sb, [{ id: submissionId, payload: rows[0].payload, contributor_id: rows[0].contributor_id }])).get(submissionId) ?? [];
     dossier = [...(Array.isArray(dossier) ? dossier : []), ...newsroom.map((r) => ({ verdict: r.verdict }))];
     refutes = dossier.filter((r: any) => r.verdict === "refute").length;
     if (!opts.override && (dossier.length < REVIEWS_TO_ADVANCE || refutes > 0)) {
