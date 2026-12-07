@@ -142,6 +142,10 @@
   --step-5:  clamp(2.2rem, 3.4vw, 3.14rem);
   --step-6:  clamp(2.8rem, 6.5vw, 5.2rem);
   --step-7:  clamp(3.4rem, 10vw, 7.6rem);
+  /* The cover figure. One number on the desk's first page is the page: how many
+     decisions wait. It is the only thing set at this step, and it is a figure,
+     never a word. */
+  --step-8:  clamp(7rem, 20vw, 17.5rem);
 
   /* ---- SPACE ------------------------------------------------------------- */
   --space-1: 0.25rem;
@@ -3415,6 +3419,62 @@ main.prose {
 .worlds[data-body="titan"]   { --accent: #6f5620; --accent-deep: #584214; } /* smog       · 4.91 / 6.75 */
 .worlds[data-body="venus"]   { --accent: #665a28; --accent-deep: #4e451c; } /* sulphur    · 4.87 / 6.79 */
 .worlds[data-body="mercury"] { --accent: #54514a; --accent-deep: #3e3c36; } /* iron       · 5.61 / 7.81 */
+
+/* The desk after dark — the night register.
+ *
+ * The desk is the same publishing house in the room where the telegraph is,
+ * and this is that room with the lamps lit: the same three faces, the same
+ * rules and scale, on a ground of dark walnut instead of parchment. It is a
+ * register and not a reskin, so it does what .space and .worlds do: it
+ * re-declares every layer and touches no component.
+ *
+ * It belongs to the desk, not to an OS preference, and it is applied by class:
+ * on the desk's index, which is the spine of every desk page, and on the pages
+ * that have been moved to it. A page still on parchment keeps the dark spine
+ * beside it, which is deliberate: the spine is the binding.
+ *
+ * Every ratio is measured against the ground (#17110b), the raised panel
+ * (#211910) and the deep panel (#2c2217), written ground / raised / deep. All
+ * clear 4.5:1 on the deep panel, which is the hardest of the three. */
+.desk-night {
+  --parchment: #17110b;
+  --parchment-raised: #211910;
+  --parchment-deep: #2c2217;
+  --ink: #f8f0de;              /* 16.51 / 15.28 / 13.73 */
+  --ink-soft: #d9cbb0;         /* 11.70 / 10.83 /  9.73 */
+  --ink-faint: #b3a488;        /*  7.65 /  7.09 /  6.37 */
+  --tap-flash: rgba(248, 240, 222, 0.12);
+  color-scheme: dark;
+  --paper-rgb: 23, 17, 11;
+  /* On this ground the mark is legible, so the mark and the word are one hue. */
+  --brass: #d8b25c;            /*  9.31 /  8.62 /  7.75 */
+  --brass-text: #d8b25c;
+  --brass-on-dark: #d8b25c;
+  /* Bordeaux cannot carry a word on walnut (1.9:1). The accent keeps its hue
+     and goes up to a rose; --accent-deep is the hover ground and carries
+     --parchment as text, as in .worlds. */
+  --accent: #f0a3b0;           /*  9.43 /  8.73 /  7.84 */
+  --accent-deep: #e0788a;      /*  6.44 /  5.96 /  5.36 */
+  --route: #e0977f;            /*  7.94 /  7.35 /  6.60 */
+  --state-ok: #7fc08a;         /*  8.75 /  8.10 /  7.28 */
+  --state-no: #e58a72;         /*  7.32 /  6.78 /  6.09 */
+  --state-wait: #c79a4a;       /*  7.27 /  6.73 /  6.04 */
+  --state-review: #7f9fd0;     /*  6.93 /  6.42 /  5.76 */
+  --state-desk: #5fb0b0;       /*  7.42 /  6.87 /  6.17 */
+  --state-changes: #b98bc9;    /*  6.78 /  6.27 /  5.64 */
+  --state-idle: var(--ink-faint);
+  --state-alarm: #f08fb0;      /*  8.26 /  7.65 /  6.87 */
+  --lens-log: #7fc4e6;         /*  9.76 /  9.03 /  8.11 */
+  --lens-chart: #8ec9a8;       /*  9.87 /  9.14 /  8.21 */
+  --lens-carto: #dcae63;       /*  9.16 /  8.49 /  7.62 */
+  --lens-plates: #c39ad2;      /*  7.91 /  7.33 /  6.58 */
+  /* The rules are ink at an opacity, and the ink changed. */
+  --rule-hair: rgba(248, 240, 222, 0.16);
+  --rule-mid:  rgba(248, 240, 222, 0.3);
+  --rule-firm: rgba(248, 240, 222, 0.55);
+  background: var(--parchment);
+  color: var(--ink);
+}
 
 /* The wordmark carries no card here. It had one, and it read as a pale box
    stuck on the Moon.

@@ -334,8 +334,38 @@ exception.
   where it can be looked at and where it carries its five fields. Four pages
   used to open with the same darkened full-bleed photograph and you could not
   tell them apart; the treatment erased what made each engraving different, and
-  none of the four could be read. `EditorialPage` still exists for anything
-  that genuinely wants a photographic band, but the default is the frontispiece.
+  none of the four could be read. `EditorialPage` is retired. The one
+  sanctioned plate-as-ground is the desk's cover (below), and the default
+  everywhere else is the frontispiece.
+
+- **The desk has a night register, and it is a register, not a reskin.**
+  `.desk-night` in `app/globals.css` re-declares every layer on dark walnut,
+  the way `.space` and `.worlds` do, with every ratio measured against its
+  three grounds. Nothing in a desk component names a colour: put the class on a
+  container and the same rules read the other palette. The desk's index
+  (`DeskRail`) wears it on every page, because the index is the spine; a page
+  wears it once it has been moved (`/desk/home` is the first). Do not write a
+  `.desk-night .thing { color: … }` override: if one seems needed, a token is
+  missing. Bordeaux cannot carry a word on this ground, so `--accent` goes up
+  to a rose here; brass is legible, so the mark and the word are one hue.
+
+- **A desk page is a contents page.** `components/desk/DeskHome.tsx` is the
+  pattern: each part opens with a verb in the cartouche's italic (Decide,
+  Follow, Crew); the thing that asks for the editor is a figure before it is a
+  sentence; a list of things to act on is numbered with a folio and carries one
+  action per row; counts are set in the cartouche with a bar in the state's
+  colour under them. One figure per page may take `--step-8`, and it is the one
+  the page exists for. A zero or an unread count gives up the brass
+  (`data-quiet`), because it asks for nothing. Cap what is set on the cover and
+  keep the rest one disclosure down, never out of reach.
+
+- **A plate under a sheet is ground, and still carries its credit.** The desk's
+  cover lays a public-domain map under the register's own paper at an opacity
+  (`rgba(var(--paper-rgb), …)`, flat, never a gradient). Nothing is read off
+  it, so it takes no caption, but the credit and the source link are printed in
+  the machine's voice on the cover itself. Do not set an image beside a work or
+  a record unless that record owns the image: a picture next to a title asserts
+  they belong together.
 
 - **A mount hugs its plate.** These images run from near-square to wide, so a
   fixed-width mount strands a portrait plate in a field of parchment — which is
