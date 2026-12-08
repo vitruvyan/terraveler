@@ -52,6 +52,41 @@ test("out of scope is rejected; the copyright horizon is only a hint, never a re
   assert.equal(t("Hillary Everest", "The 1953 ascent.").checks.sources.hit, true);
 });
 
+test("scope: nothing about a journey and no period is rejected; a period without a journey goes on with a signal", () => {
+  const cake = t("Chocolate cake with hazelnuts", "Melt the butter, season lightly and bake for forty minutes.");
+  assert.equal(cake.outcome, "rejected"); assert.equal(cake.code, "not_geo_historical");
+  assert.equal(cake.checks.scope.hit, true);
+  // an off-topic word beside a word that only looks like a cue ("season", "research") is still off-topic
+  assert.equal(t("Recipe research", "Seasonal recipes and research notes.").code, "not_a_voyage");
+  assert.equal(t("Bitcoin relationship coaching", "Worship your portfolio.").code, "not_a_voyage");
+  const dated = t("Sputnik", "The 1957 launch.");
+  assert.equal(dated.outcome, "needs_model_judgment"); assert.equal(dated.checks.scope.signal, "no_travel_cue");
+  assert.ok(dated.reasons.some(([, code]) => code === "no_travel_cue"), "the signal is a stated reason, for the model and the trail");
+  assert.equal(t("Kon-Tiki", "Thor Heyerdahl's balsa raft from Peru to Polynesia.").checks.scope.signal, undefined);
+});
+
+test("scope: real voyages proposed in Italian, Spanish, French, Portuguese and German pass", () => {
+  const real: [string, string][] = [
+    ["Il viaggio di Marco Polo in Cina", "Da Venezia a Khanbaliq e ritorno per mare, 1271-1295."],
+    ["Periplo di Annone il Navigatore", "La costa occidentale dell'Africa nel V secolo a.C."],
+    ["La spedizione dei Mille", "Da Quarto a Marsala, maggio 1860."],
+    ["La expedición de Cabeza de Vaca", "Naufragio en la Florida y travesía hasta Culiacán, 1527-1536."],
+    ["Relación de Álvar Núñez", "Desde la isla del Malhado hasta la Nueva España."],
+    ["Derrotero de Juan de Fuca", "Por el estrecho, 1592."],
+    ["Le voyage de Bougainville autour du monde", "De Brest à Tahiti, 1766-1769."],
+    ["La Pérouse et la Boussole", "Périple dans le Pacifique jusqu'à Vanikoro, 1785-1788."],
+    ["Viagem de Pedro Álvares Cabral ao Brasil", "A armada de 1500 e a carta de Pero Vaz de Caminha."],
+    ["Humboldts Reise in die Äquinoktial-Gegenden", "Amerikanische Reise 1799-1804."],
+    ["Ibn Battuta", "His rihla across the Islamic world."],
+    ["Xuanzang", "A pilgrim's road from Chang'an to Nalanda in the 7th century."],
+  ];
+  for (const [title, description] of real) {
+    const r = t(title, description);
+    assert.equal(r.outcome === "rejected" ? r.code : "passed", "passed", title);
+    assert.equal(r.checks.scope.signal, undefined, title);
+  }
+});
+
 test("a plausible new voyage passes to model judgment and is not recorded", () => {
   const r = t("Abel Tasman's voyage to Van Diemen's Land", "Tasman sailed in 1642 and charted the coast of Tasmania and New Zealand.");
   assert.equal(r.outcome, "needs_model_judgment"); assert.equal(r.of, null);

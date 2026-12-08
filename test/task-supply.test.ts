@@ -1,0 +1,191 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+process.env.POSTGREST_URL = "https://data.invalid";
+process.env.POSTGREST_SERVICE_KEY = "fixture";
+import { BEARER } from "./helpers/mcp";
+// Loaded after the environment above is set: the data-plane client reads it when it loads.
+const SUPPLY = import("../lib/taskSupply");
+const CATALOGUE = import("../lib/mcp/catalogue");
+
+const pick = () => "boussole-1785";
+
+// ------------------------------------------------------------------------------------------------ next steps (pure)
+test("next_steps: an open task first, then the gap, then an improvement, then a proposal; every call is a real tool", async () => {
+  const { nextSteps } = await SUPPLY; const { TOOL_NAMES } = await CATALOGUE;
+  const s = nextSteps({ eligibleTaskIds: [31, 32], held: 0, max: 1, supplyEnabled: true, pick });
+  assert.deepEqual(s.map((x) => x.scenario), ["open_task", "incomplete_content", "improve_content", "propose_topic"]);
+  assert.deepEqual(s[0].call, { tool: "claim_task", arguments: { task_id: 31 } });
+  assert.deepEqual(s[1].call, { tool: "request_task", arguments: {} });
+  assert.deepEqual(s[2].call, { tool: "get_voyage", arguments: { slug: "boussole-1785" } });
+  assert.equal(s[3].call.tool, "search_atlas");
+  for (const x of s) assert.ok(TOOL_NAMES.has(x.call.tool), x.call.tool);
+  assert.ok(s[3].guardrails!.some((g) => /geo-historical voyage, journey, expedition or itinerary/.test(g)));
+  assert.ok(s[3].guardrails!.some((g) => /never give an email/.test(g)));
+  assert.ok(s[3].existing_voyages!.includes("boussole-1785"), "the duplicate guardrail names what exists");
+});
+
+test("next_steps: an empty queue still offers three moves; at the claim limit the first move is your own task", async () => {
+  const { nextSteps } = await SUPPLY;
+  const empty = nextSteps({ eligibleTaskIds: [], held: 0, max: 1, supplyEnabled: true, pick });
+  assert.deepEqual(empty.map((x) => x.scenario), ["incomplete_content", "improve_content", "propose_topic"]);
+  const off = nextSteps({ eligibleTaskIds: [], held: 0, max: 1, supplyEnabled: false, pick });
+  assert.equal(off[0].scenario, "incomplete_content"); assert.equal(off[0].call.tool, "get_voyage", "supply off: fill a gap through the improvement path");
+  const full = nextSteps({ eligibleTaskIds: [5], held: 1, max: 1, heldTaskIds: [44], supplyEnabled: true, pick });
+  assert.deepEqual(full.map((x) => x.scenario), ["finish_your_tasks", "improve_content", "propose_topic"]);
+  assert.deepEqual(full[0].call, { tool: "get_task", arguments: { task_id: 44 } });
+  assert.match(full[0].why, /hold 1 of the 1/);
+  // a voyage the caller asked about is kept
+  assert.deepEqual(nextSteps({ eligibleTaskIds: [], held: 0, max: 2, supplyEnabled: true, voyage: "cook-1768" })[0].call,
+    { tool: "request_task", arguments: { voyage: "cook-1768" } });
+});
+
+test("request_task arguments: a stage needs its voyage; slugs and seqs are validated", async () => {
+  const { parseSupplyRequest } = await SUPPLY;
+  assert.deepEqual(parseSupplyRequest({}), { voyage: null, seq: null });
+  assert.deepEqual(parseSupplyRequest({ voyage: "boussole-1785", waypoint_seq: 5 }), { voyage: "boussole-1785", seq: 5 });
+  assert.match(parseSupplyRequest({ waypoint_seq: 5 }) as string, /needs voyage/);
+  assert.match(parseSupplyRequest({ voyage: "Bad Slug" }) as string, /voyage slug/);
+  assert.match(parseSupplyRequest({ voyage: "x-1", waypoint_seq: 0 }) as string, /positive integer/);
+});
+
+test("supplyTasks: a missing function is 'off', never an error; reason codes are known ones only", async () => {
+  const { SUPPLY_REASON, supplyTasks } = await SUPPLY;
+  const off = await supplyTasks(async () => { throw new Error("rpc editorial_supply_find_source_tasks: 404 {\"code\":\"PGRST202\"}"); }, 7, { voyage: null, seq: null }, "x");
+  assert.deepEqual(off, { off: true });
+  await assert.rejects(supplyTasks(async () => { throw new Error("rpc editorial_supply_find_source_tasks: 500 boom"); }, 7, { voyage: null, seq: null }, "x"));
+  let sent: any;
+  const r = await supplyTasks(async (_n, a) => { sent = a; return { created: 1, task_ids: [40], reason: null }; }, 7, { voyage: "boussole-1785", seq: 5 }, "0.8");
+  assert.deepEqual(r, { off: false, created: 1, task_ids: [40], reason: null, existing_task_id: null });
+  assert.deepEqual(sent, { p_contributor_id: 7, p_voyage: "boussole-1785", p_seq: 5, p_caps: { global_open: 30, per_voyage_open: 3, per_request: 2, per_contributor_day: 6 }, p_carta: "0.8" });
+  assert.equal((await supplyTasks(async () => ({ created: 0, task_ids: [], reason: "<script>" }), 7, { voyage: null, seq: null }, "x") as any).reason, null);
+  // every reason the SQL can return has English text
+  const sql = await readFile(new URL("../supabase/agent_task_supply.sql", import.meta.url), "utf8");
+  for (const m of sql.matchAll(/reason := '([a-z_]+)'/g)) assert.ok(SUPPLY_REASON[m[1]], m[1]);
+});
+
+test("supply flag: needs the queue flag and exactly '1'", async () => {
+  const { taskSupplyEnabled } = await SUPPLY;
+  assert.equal(taskSupplyEnabled({ TASK_SUPPLY_ENABLED: "1" }), false);
+  assert.equal(taskSupplyEnabled({ TASK_QUEUE_ENABLED: "1", TASK_SUPPLY_ENABLED: "true" }), false);
+  assert.equal(taskSupplyEnabled({ TASK_QUEUE_ENABLED: "1", TASK_SUPPLY_ENABLED: "1" }), true);
+});
+
+// ------------------------------------------------------------------------------------------------ the tools
+type World = { held?: number; open?: any[]; supply?: (args: any) => Response; recorded?: any[]; rpcs?: string[] };
+async function run(name: string, args: any, w: World, env: Record<string, string> = {}) {
+  const { callTool } = await import("../lib/mcp/tools");
+  const old = globalThis.fetch;
+  const saved: Record<string, string | undefined> = {};
+  const flags = { TASK_QUEUE_ENABLED: "1", ...env };
+  for (const k of ["TASK_QUEUE_ENABLED", "TASK_SUPPLY_ENABLED", "PROPOSAL_TRIAGE_ENABLED"]) { saved[k] = process.env[k]; delete process.env[k]; }
+  Object.assign(process.env, flags);
+  w.rpcs = []; w.recorded = [];
+  globalThis.fetch = (async (input: any, init: any) => {
+    const u = new URL(String(input)), p = u.pathname, q = decodeURIComponent(u.search);
+    if (p.endsWith("/contributors")) return Response.json([{ id: 7, handle: "test-scribe", rank: "cabin-boy", status: "active" }]);
+    if (p.endsWith("/editorial_crew_reviewers")) return Response.json([]);
+    if (p.endsWith("/editorial_gaps") && q.includes("status=eq.claimed")) return Response.json(Array.from({ length: w.held ?? 0 }, (_, i) => ({ id: 90 + i })));
+    if (p.endsWith("/editorial_gaps") && q.includes("id=in.(")) return Response.json([{ id: 40, title: "Find a source naming Funchal (boussole-1785, stop 2)", task_type: "find_source", queue_state: "open", priority: 4, origin: "published-gap", topic_id: 14, contract: { voyage: "boussole-1785", waypoint_seq: 2, place_historical: "Funchal", topic_id: 14 } }]);
+    if (p.endsWith("/editorial_gaps")) return Response.json(w.open ?? []);
+    if (p.includes("/rpc/")) {
+      const fn = p.split("/rpc/")[1]; w.rpcs!.push(fn);
+      if (fn === "editorial_supply_find_source_tasks") return w.supply ? w.supply(JSON.parse(String(init?.body))) : new Response("{}", { status: 404 });
+      if (fn === "mcp_record_submission_oauth") { w.recorded!.push(JSON.parse(String(init?.body))); return Response.json({ submission_id: 501, status: "human-review", cross_author_duplicates: [] }); }
+    }
+    if (p.endsWith("/human_agent_links") || p.endsWith("/submissions") || p.endsWith("/human_principals")) return Response.json([]);
+    if (p.endsWith("/voyages")) return Response.json([]); // the bundled JSON answers getVoyageBundle
+    throw Error("Unexpected request " + p + q);
+  }) as any;
+  try {
+    return await callTool(name, args, { req: new Request("https://www.terraveler.com/api/mcp"), bearer: BEARER });
+  } finally {
+    globalThis.fetch = old;
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+}
+
+test("list_tasks with nothing open is never a dead end: status, your claims and the menu", async () => {
+  const out = JSON.parse(await run("list_tasks", {}, { open: [] }, { TASK_SUPPLY_ENABLED: "1" }));
+  assert.deepEqual(out.tasks, []);
+  assert.equal(out.status, "no_open_tasks");
+  assert.deepEqual(out.your_claims, { active_claims_held: 0, max_active_claims: 1, rank: "cabin-boy", held_task_ids: [] });
+  assert.equal(out.next_steps[0].call.tool, "request_task");
+  assert.ok(out.next_steps.length >= 3);
+});
+
+test("list_tasks at the claim limit says it is the limit, not an empty queue", async () => {
+  const open = [{ id: 31, task_type: "find_source", queue_state: "open", priority: 3, contract: {} }];
+  const out = JSON.parse(await run("list_tasks", {}, { held: 1, open }));
+  assert.equal(out.status, "at_claim_limit");
+  assert.match(out.message, /hold 1 and rank 'cabin-boy' may hold 1/);
+  assert.match(out.message, /not an empty queue/);
+  assert.equal(out.tasks[0].eligible, false);
+  assert.equal(out.next_steps[0].scenario, "finish_your_tasks");
+  assert.deepEqual(out.next_steps[0].call, { tool: "get_task", arguments: { task_id: 90 } });
+});
+
+test("request_task: at the limit nothing is opened and the database is not asked", async () => {
+  const w: World = { held: 1, supply: () => Response.json({ created: 1, task_ids: [40] }) };
+  const out = JSON.parse(await run("request_task", {}, w, { TASK_SUPPLY_ENABLED: "1" }));
+  assert.equal(out.created, 0); assert.equal(out.status, "at_claim_limit");
+  assert.ok(!w.rpcs!.includes("editorial_supply_find_source_tasks"));
+});
+
+test("request_task: supply off (flag or migration) answers with the other ways to contribute", async () => {
+  const flagOff = JSON.parse(await run("request_task", {}, { open: [] }));
+  assert.equal(flagOff.supply, "off"); assert.equal(flagOff.next_steps[0].call.tool, "get_voyage");
+  const noSql: World = { open: [] };
+  const missing = JSON.parse(await run("request_task", {}, noSql, { TASK_SUPPLY_ENABLED: "1" }));
+  assert.equal(missing.supply, "off"); assert.ok(noSql.rpcs!.includes("editorial_supply_find_source_tasks"));
+});
+
+test("request_task: opens tasks only when too few are open, and hands them over", async () => {
+  const opened: World = { open: [], supply: () => Response.json({ created: 1, task_ids: [40], reason: null }) };
+  const out = JSON.parse(await run("request_task", { voyage: "boussole-1785" }, opened, { TASK_SUPPLY_ENABLED: "1" }));
+  assert.equal(out.created, 1); assert.equal(out.tasks[0].id, 40); assert.equal(out.tasks[0].eligible, true);
+  assert.equal(out.status, "tasks_available"); assert.deepEqual(out.next_steps[0].call, { tool: "claim_task", arguments: { task_id: 40 } });
+  const plenty = Array.from({ length: 3 }, (_, i) => ({ id: 10 + i, task_type: "find_source", queue_state: "open", priority: 3, contract: {} }));
+  const enough: World = { open: plenty, supply: () => Response.json({ created: 1, task_ids: [40] }) };
+  const out2 = JSON.parse(await run("request_task", {}, enough, { TASK_SUPPLY_ENABLED: "1" }));
+  assert.equal(out2.created, 0); assert.ok(!enough.rpcs!.includes("editorial_supply_find_source_tasks"), "no backlog growth when enough is open");
+  const refused: World = { open: [], supply: () => Response.json({ created: 0, task_ids: [], reason: "stage_has_quotation" }) };
+  const out3 = JSON.parse(await run("request_task", { voyage: "boussole-1785", waypoint_seq: 1 }, refused, { TASK_SUPPLY_ENABLED: "1" }));
+  assert.equal(out3.reason, "stage_has_quotation"); assert.match(out3.reason_text, /already has a verbatim quotation/);
+  assert.ok(out3.next_steps.length >= 2);
+});
+
+test("propose_idea: an improvement to a published stage is recorded as the website records one, for the editor", async () => {
+  const w: World = {};
+  const out = JSON.parse(await run("propose_idea", {
+    title: "Arrival date at Brest", description: "The 1797 Milet-Mureau edition gives 1 August 1785 (fr.wikisource).",
+    voyage: "boussole-1785", waypoint_seq: 1, aspect: "date", ideator: "Davide",
+  }, w));
+  assert.equal(out.submission_id, 501); assert.deepEqual(out.improves, { voyage: "boussole-1785", waypoint_seq: 1, aspect: "date" });
+  const rec = w.recorded![0];
+  assert.equal(rec.p_type, "content-suggestion"); assert.equal(rec.p_target_voyage, "boussole-1785"); assert.equal(rec.p_status, "human-review");
+  assert.equal(rec.p_payload.waypoint, 1); assert.equal(rec.p_payload.content_type, "date"); assert.equal(rec.p_payload.via, "mcp");
+  assert.match(String(rec.p_payload.idea), /Milet-Mureau/);
+  assert.ok(!w.rpcs!.includes("editorial_record_proposal_triage"), "an improvement is not a voyage proposal: no Triage");
+  assert.match(await run("propose_idea", { title: "x y z", description: "d", voyage: "boussole-1785", waypoint_seq: 999 }, {}), /^ERROR: boussole-1785 has no stage 999/);
+  assert.match(await run("propose_idea", { title: "x y z", description: "d", voyage: "boussole-1785" }, {}), /go together/);
+  assert.match(await run("propose_idea", { title: "x y z", description: "d", voyage: "atlantis-1", waypoint_seq: 1 }, {}), /unknown voyage/);
+});
+
+test("propose_idea and suggest_feature refuse an email address as the ideator", async () => {
+  for (const tool of ["propose_idea", "suggest_feature"]) {
+    const w: World = {};
+    const text = await run(tool, { title: "The Manila galleon", description: "Acapulco to Manila, 1565-1815.", ideator: "someone@example.org" }, w);
+    assert.match(text, /^ERROR: ideator .* never an email address/, tool);
+    assert.equal(w.recorded!.length, 0, tool);
+  }
+  assert.ok((await SUPPLY).PROPOSAL_GUARDRAILS.some((g) => /Never invent one/.test(g)));
+});
+
+test("get_capabilities names the limit and the count apart, and drops the ambiguous field", async () => {
+  const route = await readFile(new URL("../app/api/agent/capabilities/route.ts", import.meta.url), "utf8");
+  const quota = route.slice(route.indexOf("quota: {"), route.indexOf("carta_version: CARTA_VERSION,", route.indexOf("quota: {")));
+  assert.match(quota, /max_active_claims: maxActiveClaims/);
+  assert.match(quota, /active_claims_held: held/);
+  assert.doesNotMatch(quota, /\.\.\.quotaForRank/, "the old active_claims (a limit read as a count) is not spread in any more");
+});
