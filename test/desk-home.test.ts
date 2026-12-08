@@ -162,3 +162,17 @@ test("the Ledger pages state their figure, and analytics never claims the editor
   assert.deepEqual(shares([{ n: 5 }, { n: 10 }, { n: 0 }]).map(r => r.share), [0.5, 1, 0]);
   assert.deepEqual(shares([{ n: 0 }]).map(r => r.share), [0]);
 });
+
+test("the prompt registry lists every prompt, names the one in force and says which has none", async () => {
+  const { promptRows, promptsSummary, recordDay } = await import("../lib/deskPrompts");
+  const v = (id: number, prompt_key: any, version: number, created_at: string) => ({ id, prompt_key, version, body: "x", notes: null, created_at, created_by: null });
+  const versions = [v(1, "onboarding", 1, "2026-09-10T09:00:00Z"), v(2, "onboarding", 2, "2026-09-13T21:00:00Z"), v(3, "proposal", 1, "2026-09-10T09:00:00Z")];
+  const rows = promptRows(versions);
+  assert.equal(rows.length, 5);
+  const onboarding = rows.find(r => r.key === "onboarding")!;
+  assert.deepEqual([onboarding.current?.version, onboarding.earlier.map(e => e.version)], [2, [1]]);
+  const s = promptsSummary(versions);
+  assert.deepEqual([s.figure, s.line, s.quiet], ["2", "prompts steer the agents", true]);
+  assert.equal(s.detail, "3 have no version yet. Last change: Onboarding (claim a task & deliver evidence), 13 Sep 2026.");
+  assert.deepEqual([promptsSummary([]).line, recordDay("soon")], ["No prompt is on record.", "soon"]);
+});

@@ -23,7 +23,9 @@ import {
   type EndpointDossierEntry, type EndpointContext, type MaterialDrift,
 } from "@/components/desk/SourceGovernance";
 import { type Section, type SubmissionsSub, type SourcesSub, type UsersSub } from "@/components/desk/DeskSidebar";
-import { PromptEditor, type PromptVersion } from "@/components/desk/PromptRegistry";
+import type { PromptVersion } from "@/components/desk/PromptRegistry";
+import PromptRoom from "@/components/desk/PromptRoom";
+import "@/components/desk/PromptRoom.css";
 import type { PromptKey } from "@/lib/promptRegistry";
 import { PENDING_STATUSES } from "@/lib/deskEscalation";
 import { CLAIM_TTL_DAYS } from "@/lib/agentCapabilities";
@@ -506,7 +508,7 @@ export default function Desk() {
     : SECTION_TITLE[section];
 
   /* The catalogue and the contribution queues are in the night register and open themselves. */
-  const night = section === "content" || section === "submissions" || section === "sources" || section === "overview" || section === "analytics";
+  const night = section === "content" || section === "submissions" || section === "sources" || section === "overview" || section === "analytics" || section === "prompts";
 
   return (
     <div className={night ? "desk-night desk-room" : undefined}>
@@ -792,11 +794,7 @@ export default function Desk() {
         </div>
       )}
 
-      {section === "prompts" && (
-        <div style={{ marginTop: 20 }}>
-          <PromptEditor versions={promptVersions} busy={busy} onSave={savePrompt} />
-        </div>
-      )}
+      {section === "prompts" && <PromptRoom versions={promptVersions} busy={busy} onSave={savePrompt} />}
 
       {section === "analytics" && analytics && <DeskAnalytics analytics={analytics} />}
         </div>
