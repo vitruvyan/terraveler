@@ -37,3 +37,4 @@
 [data-layout="phone"] .srcr { padding: var(--space-5) var(--space-4) var(--space-7); }
 [data-layout="phone"] .srcr .src-card { padding: var(--space-4); }
 .srcr .src-verdict { align-items: flex-end; }
+.srcr .src-card-head > * { min-width: 0; overflow-wrap: anywhere; }
