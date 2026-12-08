@@ -195,3 +195,12 @@ test("the people pages report, and only an overdue claim asks for a hand", async
   assert.deepEqual([calm.figure, calm.line, calm.quiet], ["1", "piece of work is taken", true]);
   assert.deepEqual([claimsSummary([], now, 3).line, claimsSummary([], now, 3).detail], ["Nothing is taken.", null]);
 });
+
+test("Review & publish opens with the drafts ready for a decision and its three lanes", async () => {
+  const { workspaceSummary } = await import("../lib/deskSubmissions");
+  const s = workspaceSummary({ drafts: 4, ready: 1, published: 18 });
+  assert.deepEqual([s.figure, s.line, s.quiet], ["1", "draft is ready for your decision", false]);
+  assert.deepEqual(s.lanes.map(l => [l.key, l.count]), [["drafts", "4"], ["ready", "1"], ["published", "18"]]);
+  const none = workspaceSummary({ drafts: 0, ready: 0, published: null });
+  assert.deepEqual([none.line, none.quiet, none.lanes[2].count], ["No draft is ready for your decision.", true, "—"]);
+});

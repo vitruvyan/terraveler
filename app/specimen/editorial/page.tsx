@@ -7,6 +7,9 @@ import EditorialPreview from "@/components/desk/EditorialPreview";
 import type { EditorialPreview as Preview } from "@/lib/editorialPreview";
 import type { DeskSubmission } from "@/lib/deskPresentation";
 import "../../desk/editorial.css";
+import "@/components/desk/DeskHome.css";
+import "@/components/desk/SubmissionQueue.css";
+import "@/components/desk/EditorialWorkspace.css";
 const sample: DeskSubmission = {
   id: 111,
   type: "idea",
@@ -70,7 +73,7 @@ const preview: Preview = {
 };
 export default function EditorialSpecimen() {
   return (
-    <><div className="dk-page"><Chapters current="/specimen/editorial" /><p>Illustrative records, read-only review workspace.</p></div><AdminShell active="workspace"><EditorialWorkspace
+    <><div className="dk-page"><Chapters current="/specimen/editorial" /><p>Illustrative records, read-only review workspace.</p></div><div className="desk-night"><AdminShell active="workspace"><EditorialWorkspace
       readOnly
       submissions={[
         sample,
@@ -120,6 +123,6 @@ export default function EditorialSpecimen() {
       onRetry={async () => {}}
       onVerdict={async () => ({})}
       onAdministration={() => {}}
-    /></AdminShell><EditorialPreview preview={preview} /></>
+    /></AdminShell></div><EditorialPreview preview={preview} /></>
   );
 }

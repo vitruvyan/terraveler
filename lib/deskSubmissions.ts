@@ -37,3 +37,18 @@ export function queueSummary(kind: QueueKind, rows: Row[], now: number): QueueSu
     statuses: [...counts].map(([key, count]) => ({ key, label: statusLabel(key), count })),
   };
 }
+
+export type WorkspaceLane = "drafts" | "ready" | "published";
+/** What Review & publish opens with: the drafts ready for the editor's decision. The lanes are its three figures. */
+export function workspaceSummary(counts: Record<WorkspaceLane, number | null>): { figure: string; line: string; quiet: boolean; lanes: { key: WorkspaceLane; label: string; count: string }[] } {
+  const ready = counts.ready ?? 0, show = (v: number | null) => (v == null ? "—" : String(v));
+  return {
+    figure: String(ready), quiet: ready === 0,
+    line: ready ? `${ready === 1 ? "draft is" : "drafts are"} ready for your decision` : "No draft is ready for your decision.",
+    lanes: [
+      { key: "drafts", label: "Proposals & drafts", count: show(counts.drafts) },
+      { key: "ready", label: "To publish", count: show(counts.ready) },
+      { key: "published", label: "Published", count: show(counts.published) },
+    ],
+  };
+}
