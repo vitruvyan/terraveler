@@ -118,3 +118,20 @@ test("the projects page counts what waits for the editor and every stage", async
   assert.equal(projectsSummary([p("published")]).stages.at(-1)?.key, "other");
   assert.deepEqual([projectsSummary([]).quiet, projectsSummary([]).line], [true, "No project waits for you."]);
 });
+
+test("a contribution queue opens with its own figure, and only the editor's queue claims the editor", async () => {
+  const { queueSummary, oldestWait, statusLabel } = await import("../lib/deskSubmissions");
+  const now = Date.parse("2026-12-08T12:00:00Z");
+  const row = (status: string, created_at: string) => ({ status, created_at });
+  const rows = [row("peer-review", "2026-12-05T12:00:00Z"), row("peer-review", "2026-12-08T10:00:00Z"), row("submitted", "2026-12-08T11:30:00Z")];
+  const crew = queueSummary("peer_review", rows, now);
+  assert.deepEqual([crew.figure, crew.line, crew.quiet, crew.detail], ["3", "contributions are with the crew", true, "The oldest has waited 3 days."]);
+  assert.deepEqual(crew.statuses, [{ key: "peer-review", label: "In crew review", count: 2 }, { key: "submitted", label: "Submitted", count: 1 }]);
+  const yours = queueSummary("needs_verdict", [rows[2]], now);
+  assert.deepEqual([yours.line, yours.quiet, yours.detail], ["decision waits for you", false, "The oldest has waited 30 minutes."]);
+  assert.deepEqual([queueSummary("needs_verdict", [], now).line, queueSummary("needs_verdict", [], now).quiet], ["No decision waits for you.", true]);
+  assert.equal(queueSummary("history", rows, now).detail, null);
+  assert.equal(oldestWait([row("x", "not a date")], now), null);
+  assert.equal(oldestWait([row("x", "2026-12-08T07:00:00Z")], now), "5 hours");
+  assert.equal(statusLabel("unknown-state"), "unknown-state");
+});
