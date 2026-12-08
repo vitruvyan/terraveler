@@ -176,3 +176,22 @@ test("the prompt registry lists every prompt, names the one in force and says wh
   assert.equal(s.detail, "3 have no version yet. Last change: Onboarding (claim a task & deliver evidence), 13 Sep 2026.");
   assert.deepEqual([promptsSummary([]).line, recordDay("soon")], ["No prompt is on record.", "soon"]);
 });
+
+test("the people pages report, and only an overdue claim asks for a hand", async () => {
+  const { humansSummary, agentsSummary, claimsSummary, claimOverdue } = await import("../lib/deskPeople");
+  const st = (status: string) => ({ contributor_id: 1, handle: "h", rank: "deckhand", status, has_key: true, created_at: null, approvals: 0, rejections: 0, passed_curator: 0, reviews_given: 0 });
+  const human = (contributor: any) => ({ principal_id: 1, email: null, display_name: null, created_at: "", contributor, agents: [] });
+  const h = humansSummary([human(st("active")), human(st("suspended")), human(null)]);
+  assert.deepEqual([h.figure, h.line, h.detail, h.quiet], ["3", "people have an account", "2 contribute under a handle, 1 is suspended.", true]);
+  assert.equal(humansSummary([]).line, "No human account yet.");
+  const agent = (status: string, is_internal: boolean, humans: any[]) => ({ contributor: st(status), agent_account: null, is_internal, humans });
+  const a = agentsSummary([agent("active", false, []), agent("suspended", false, [{}]), agent("active", true, [])]);
+  assert.deepEqual([a.figure, a.line, a.detail], ["3", "agents contribute", "1 has no human linked, 1 is suspended."]);
+  const now = Date.parse("2026-12-08T12:00:00Z"), claim = (claimed_at: string | null) => ({ id: 1, title: "t", claimed_at }) as any;
+  assert.deepEqual([claimOverdue(claim(null), now, 3), claimOverdue(claim("2026-12-07T12:00:00Z"), now, 3), claimOverdue(claim("2026-12-01T12:00:00Z"), now, 3)], [true, false, true]);
+  const late = claimsSummary([claim("2026-12-01T12:00:00Z"), claim("2026-12-08T10:00:00Z")], now, 3);
+  assert.deepEqual([late.figure, late.line, late.quiet], ["1", "claim is overdue", false]);
+  const calm = claimsSummary([claim("2026-12-08T10:00:00Z")], now, 3);
+  assert.deepEqual([calm.figure, calm.line, calm.quiet], ["1", "piece of work is taken", true]);
+  assert.deepEqual([claimsSummary([], now, 3).line, claimsSummary([], now, 3).detail], ["Nothing is taken.", null]);
+});

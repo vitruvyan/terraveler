@@ -1,0 +1,44 @@
+/* The people of the desk in the night register: a register of rows, each
+   with its state on the left edge and its one action on the right. */
+.ppl { min-width: 0; padding: var(--space-6) var(--space-7) var(--space-8); }
+.ppl h1 { margin: 0; font-weight: inherit; }
+.ppl ul { list-style: none; margin: 0; padding: 0; }
+.ppl button:focus-visible, .ppl select:focus-visible { outline: var(--radius-2) solid var(--ink); outline-offset: var(--radius-2); }
+.ppl .desk-btn { display: inline-flex; align-items: center; min-height: var(--tap-min); padding-inline: var(--space-5); background: transparent; border: 1px solid var(--ink); border-radius: 0; color: var(--ink); font: var(--step-0)/1 var(--font-ui); cursor: pointer; }
+.ppl .desk-btn-primary { background: var(--ink); color: var(--parchment); font-weight: 600; }
+.ppl .ppl-danger { border-color: var(--state-no); color: var(--state-no); }
+.ppl .desk-btn:disabled { cursor: default; }
+.ppl-head { padding-bottom: var(--space-5); border-bottom: var(--radius-2) solid var(--ink); }
+.ppl-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3) var(--space-4); margin: var(--space-4) 0 0; }
+.ppl-figure { font: 500 var(--step-7)/0.8 var(--font-display); font-variant-numeric: lining-nums; color: var(--brass-text); }
+.ppl-figure[data-quiet="true"] { color: var(--ink-faint); }
+.ppl-line { font: 500 var(--step-4)/1.05 var(--font-display); }
+.ppl-detail { max-width: var(--measure); margin: var(--space-3) 0 0; font: var(--step-1)/1.4 var(--font-body); color: var(--ink-soft); }
+
+.ppl-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) auto; gap: var(--space-4) var(--space-6); align-items: center; padding: var(--space-4); border-bottom: 1px solid var(--rule-hair); border-left: var(--radius-2) solid var(--state-idle); }
+.ppl-claim { grid-template-columns: minmax(0, 1fr) auto; }
+.ppl-row[data-status="active"] { border-left-color: var(--state-ok); }
+.ppl-row[data-status="suspended"] { border-left-color: var(--state-no); }
+.ppl-row[data-status="held"] { border-left-color: var(--state-review); }
+.ppl-row[data-status="overdue"] { border-left-color: var(--state-alarm); }
+.ppl-main, .ppl-links { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.ppl-name { font: 500 var(--step-3)/1.15 var(--font-display); overflow-wrap: anywhere; }
+.ppl-meta { font: var(--step--2)/1.5 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; color: var(--ink-soft); overflow-wrap: anywhere; }
+.ppl-standing { font: var(--step-0)/1.4 var(--font-ui); }
+.ppl-standing b { font-weight: 600; }
+.ppl-status { font-weight: 600; }
+.ppl-row[data-status="active"] .ppl-status { color: var(--state-ok); }
+.ppl-row[data-status="suspended"] .ppl-status { color: var(--state-no); }
+.ppl-row[data-status="overdue"] .ppl-status { color: var(--state-alarm); }
+.ppl-quiet { font: italic var(--step-0)/1.4 var(--font-body); color: var(--ink-faint); }
+.ppl-label { font: var(--step--1)/1.4 var(--font-ui); color: var(--ink-soft); }
+.ppl-links li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); font: var(--step-0)/1.4 var(--font-ui); }
+.ppl-link { min-height: var(--tap-min); padding: 0; background: none; border: 0; color: var(--brass-text); font: var(--step-0)/1 var(--font-ui); text-decoration: underline; cursor: pointer; }
+.ppl-actions { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: var(--space-3); }
+.ppl-rank { display: flex; flex-direction: column; gap: var(--space-1); }
+.ppl-rank .desk-input { min-height: var(--tap-min); }
+.ppl-foot { max-width: var(--measure); margin: var(--space-5) 0 0; font: var(--step-0)/1.5 var(--font-body); color: var(--ink-soft); }
+
+[data-layout="phone"] .ppl { padding: var(--space-5) var(--space-4) var(--space-7); }
+[data-layout="phone"] .ppl-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+[data-layout="phone"] .ppl-actions { justify-content: flex-start; }
