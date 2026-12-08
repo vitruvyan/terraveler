@@ -1,0 +1,39 @@
+/* The Sources pages in the night register: the page's figure, the three pages
+   as figures, then the records the page already drew. Tokens only. */
+.srcr { min-width: 0; padding: var(--space-6) var(--space-7) var(--space-8); }
+.srcr h1 { margin: 0; font-weight: inherit; }
+.srcr a { color: var(--brass-text); }
+.srcr a:focus-visible, .srcr button:focus-visible, .srcr summary:focus-visible { outline: var(--radius-2) solid var(--ink); outline-offset: var(--radius-2); }
+.srcr-head { padding-bottom: var(--space-5); border-bottom: var(--radius-2) solid var(--ink); }
+.srcr-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3) var(--space-4); margin: var(--space-4) 0 0; }
+.srcr-figure { font: 500 var(--step-7)/0.8 var(--font-display); font-variant-numeric: lining-nums; color: var(--brass-text); }
+.srcr-figure[data-quiet="true"] { color: var(--ink-faint); }
+.srcr-line { font: 500 var(--step-4)/1.05 var(--font-display); }
+.srcr-detail { margin: var(--space-3) 0 0; font: var(--step-1)/1.4 var(--font-body); color: var(--ink-soft); }
+
+.srcr-tabs { list-style: none; margin: var(--space-5) 0 var(--space-6); padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-5); }
+.srcr-tabs button { display: flex; align-items: baseline; gap: var(--space-2); min-width: var(--space-9); min-height: var(--tap-min); padding: 0 0 var(--space-2); background: none; border: 0; border-bottom: var(--radius-2) solid var(--state-idle); color: var(--ink); text-align: left; font: var(--step-0)/1.3 var(--font-ui); cursor: pointer; }
+.srcr-tabs b { font: 500 var(--step-5)/1 var(--font-display); font-variant-numeric: lining-nums; }
+.srcr-tabs button[data-tab="pending"] { border-bottom-color: var(--brass); }
+.srcr-tabs button[data-tab="dossier"] { border-bottom-color: var(--state-ok); }
+.srcr-tabs button[data-tab="reverify"] { border-bottom-color: var(--state-review); }
+.srcr-tabs button[aria-current="page"] { font-weight: 600; }
+.srcr-tabs button[aria-current="page"] b { color: var(--brass-text); }
+@media (hover: hover) { .srcr-tabs button:hover b { color: var(--brass-text); } }
+
+/* The records on this ground. A proposal is a raised sheet with the brass rule of a thing to decide. */
+.srcr .src-card { padding: var(--space-5); background: var(--parchment-raised); border-bottom: 0; border-left: var(--radius-2) solid var(--brass); }
+.srcr .src-card-title { font-size: var(--step-3); }
+.srcr .src-dossier-row { border-radius: 0; border-left: var(--radius-2) solid var(--state-ok); }
+.srcr .src-dossier-row[open] { background: var(--parchment-raised); }
+.srcr .src-dossier-host { font-size: var(--step-2); }
+.srcr .src-dossier-summary { min-height: var(--tap-min); align-items: center; }
+/* The desk's buttons on this ground: the paper inverted for the one that approves, an outline in the refusal's colour for the other. */
+.srcr .desk-btn { display: inline-flex; align-items: center; min-height: var(--tap-min); padding-inline: var(--space-5); background: transparent; border: 1px solid var(--ink); border-radius: 0; color: var(--ink); font: var(--step-0)/1 var(--font-ui); }
+.srcr .desk-btn-approve { background: var(--ink); color: var(--parchment); font-weight: 600; }
+.srcr .desk-btn-reject { border-color: var(--state-no); color: var(--state-no); }
+.srcr .src-verdict .desk-input { min-height: var(--tap-min); }
+
+[data-layout="phone"] .srcr { padding: var(--space-5) var(--space-4) var(--space-7); }
+[data-layout="phone"] .srcr .src-card { padding: var(--space-4); }
+.srcr .src-verdict { align-items: flex-end; }

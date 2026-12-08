@@ -10,6 +10,8 @@ import ContentCatalogue from "@/components/desk/ContentCatalogue";
 import "@/components/desk/DeskHome.css";
 import "@/components/desk/ContentCatalogue.css";
 import "@/components/desk/SubmissionQueue.css";
+import SourcesHead from "@/components/desk/SourcesHead";
+import "@/components/desk/SourcesRoom.css";
 import type { DeskContent } from "@/lib/deskContent";
 import { decisionQueues, type DeskSubmission } from "@/lib/deskPresentation";
 import "./editorial.css";
@@ -502,7 +504,7 @@ export default function Desk() {
     : SECTION_TITLE[section];
 
   /* The catalogue and the contribution queues are in the night register and open themselves. */
-  const night = section === "content" || section === "submissions";
+  const night = section === "content" || section === "submissions" || section === "sources";
 
   return (
     <div className={night ? "desk-night desk-room" : undefined}>
@@ -608,8 +610,13 @@ export default function Desk() {
       })()}
 
       {section === "sources" && (
-        <div style={{ marginTop: 20 }}>
-          {sourcesSub === "pending" && (
+        <div className="srcr">
+          <SourcesHead sub={sourcesSub} onGo={(sub) => navigate("sources", sub)} facts={{
+            pending: pendingSources.length, endpoints: allEndpoints, drifts: materialDrifts.length,
+            pipelineRan: reverificationEvidence.any_reverifications || reverificationEvidence.any_drift_evaluations,
+          }} />
+          {/* The head has already said a zero; the list is drawn only when there is one. */}
+          {sourcesSub === "pending" && pendingSources.length > 0 && (
             <PendingSourceProposals
               proposals={pendingSources}
               busy={busy}

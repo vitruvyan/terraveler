@@ -135,3 +135,18 @@ test("a contribution queue opens with its own figure, and only the editor's queu
   assert.equal(oldestWait([row("x", "2026-12-08T07:00:00Z")], now), "5 hours");
   assert.equal(statusLabel("unknown-state"), "unknown-state");
 });
+
+test("the Sources pages open with their own figure, and a check that never ran is not a clean result", async () => {
+  const { sourcesSummary } = await import("../lib/deskSources");
+  const e = (trust_mode: string | null, last_verified_at: string | null = null, status = "active") => ({ status, trust_mode, last_verified_at });
+  const facts = { pending: 2, endpoints: [e("domain_trusted", "2026-12-01"), e("item_verified", null, "quarantined"), e(null)], drifts: 0, pipelineRan: false };
+  const p = sourcesSummary("pending", facts);
+  assert.deepEqual([p.figure, p.line, p.quiet], ["2", "proposals wait for you", false]);
+  assert.deepEqual(p.tabs.map(t => t.count), ["2", "3", "1/2"]);
+  assert.deepEqual([sourcesSummary("pending", { ...facts, pending: 0 }).line, sourcesSummary("pending", { ...facts, pending: 0 }).quiet], ["No proposal waits for you.", true]);
+  const d = sourcesSummary("dossier", facts);
+  assert.deepEqual([d.figure, d.line, d.detail, d.quiet], ["2", "sources are trusted", "3 hosts on file, 1 flagged for review.", true]);
+  assert.deepEqual([sourcesSummary("reverify", facts).line, sourcesSummary("reverify", facts).detail], ["No check has ever run.", null]);
+  const ran = sourcesSummary("reverify", { ...facts, pipelineRan: true, drifts: 1 });
+  assert.deepEqual([ran.figure, ran.line, ran.detail], ["1", "of 2 trusted sources carry a recorded check", "1 material drift is on record."]);
+});
