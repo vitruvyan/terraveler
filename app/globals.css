@@ -2205,6 +2205,42 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
 }
 .sh-acct { box-shadow: none; }
 
+/* The header in the desk's room. On the atlas it is a column of a document,
+   centred on the measure; the desk has no measure, it has a spine and a page,
+   so here the header takes the desk's own grid: the mark stands over the spine
+   and the doors close the page's right edge. The strapline speaks to a reader
+   and the editor is not one, so it is not said. The height is fixed because
+   the spine sticks beneath it. */
+.desk-room .sh-inner {
+  max-width: none;
+  margin: 0;
+  min-height: var(--space-8);
+  padding: 0 var(--space-6) 0 var(--space-3);
+  flex-wrap: nowrap;
+}
+.desk-room .sh-tagline { display: none; }
+.desk-room .admin-navigation { top: var(--space-8); max-height: calc(100dvh - var(--space-8)); }
+[data-layout="phone"] .desk-room .sh-inner { min-height: 0; padding: var(--space-3) var(--space-4); }
+
+/* And in the night register. A door on walnut is drawn, not filled: the dark
+   material every door shares is the ground itself here, so a filled door would
+   be the one pale disc in the room. The rule under the header is the ink rule
+   the rest of the desk uses; nothing floats, so nothing casts. */
+.desk-night .site-header { border-bottom: 1px solid var(--rule-mid); box-shadow: var(--elev-0); }
+.desk-night .site-header .tr-btn { background: transparent; color: var(--ink); border: 1px solid var(--rule-firm); box-shadow: var(--elev-0); }
+.desk-night .sh-nav a,
+.desk-night .sh-nav-btn { color: var(--ink-soft); }
+.desk-night .sh-nav a[aria-current="page"],
+.desk-night .sh-nav-btn[aria-current="page"] { color: var(--ink); }
+.desk-night .sh-submenu a { color: var(--ink); }
+.desk-night .sh-mobile-menu { border-top-color: var(--rule-hair); box-shadow: var(--elev-0); }
+@media (hover: hover) {
+  .desk-night .sh-nav a:hover,
+  .desk-night .sh-nav-btn:hover { color: var(--ink); }
+  .desk-night .site-header .tr-btn:hover { background: var(--accent); color: var(--parchment); border-color: var(--accent); }
+  .desk-night .sh-mobile-menu a:hover { background: var(--tap-flash); }
+}
+
 /* --- Rich footer (editorial pages) --- */
 .site-footer2 {
   margin-top: 60px;

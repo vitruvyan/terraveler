@@ -14,7 +14,8 @@
   background: url("/brand/classic-sun-header.svg") center / contain no-repeat;
 }
 .sh-wordmark.brand-lockup::before { width: 32px; height: 32px; }
-.space .brand-lockup::before {
+.space .brand-lockup::before,
+.desk-night .brand-lockup::before {
   background-image: url("/brand/classic-sun-dark.svg");
   background-color: transparent;
 }
