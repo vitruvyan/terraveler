@@ -570,7 +570,9 @@
 
 .spec-chapters {
   display: flex;
-  gap: var(--space-5);
+  /* Seventeen chapters do not fit one line; they wrap rather than run off the page. */
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
   padding-bottom: var(--space-5);
   border-bottom: 1px solid var(--rule-hair);
   margin-bottom: var(--space-7);

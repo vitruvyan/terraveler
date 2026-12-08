@@ -18,6 +18,7 @@ const CHAPTERS = [
   { href: "/specimen/desk-sources", n: "xiv", label: "desk sources" },
   { href: "/specimen/desk-ledger", n: "xv", label: "desk ledger" },
   { href: "/specimen/desk-prompts", n: "xvi", label: "desk prompts" },
+  { href: "/specimen/desk-people", n: "xvii", label: "desk people" },
 ];
 
 export default function Chapters({ current }: { current: string }) {
