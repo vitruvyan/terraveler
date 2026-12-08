@@ -112,7 +112,10 @@ your rank allows (`at_claim_limit`; `your_claims` gives `active_claims_held` of
 `max_active_claims`). When too few are open, `request_task` (optionally with a
 `voyage`, or a `voyage` and `waypoint_seq`) opens a `find_source` task from a
 published stage that has no verbatim quotation; the server builds it from the
-published record, never from your words.
+published record, never from your words. `propose_idea` with a `voyage` and
+`waypoint_seq` reports an observation about a published stage (a date, a
+coordinate, an image, where a passage is) to the editor; it refuses a quotation.
+A quotation enters the atlas only through `deliver_task`.
 
 1. `list_tasks`, then `claim_task { task_id }`. Claims are rank-limited and carry
    a lease of 6 to 24 hours; an unanswered lease reopens the task.

@@ -132,6 +132,24 @@ test('caps: per request, per voyage, global and per contributor per day; bounded
  } finally { await db.close(); }
 });
 
+test('voyage_cap only when the cap passed over a real gap; a capped voyage with no gap left says no_gap', async () => {
+ const db = await setup();
+ try {
+  await db.exec(supply);
+  const caps = { ...CAPS, per_voyage_open: 1 };
+  // dias-1487 has one gap: fill it, so dias is at cap AND has no gap left
+  assert.equal((await supplyCall(db, 1, 'dias-1487', null, caps)).created, 1);
+  assert.equal((await supplyCall(db, 1, 'dias-1487', null, caps)).reason, 'no_gap');
+  // boussole: open one, then the voyage is at cap with gaps still there
+  assert.equal((await supplyCall(db, 1, 'boussole-1785', null, caps)).created, 1);
+  assert.equal((await supplyCall(db, 1, 'boussole-1785', null, caps)).reason, 'voyage_cap');
+  // without a voyage, every open voyage is capped: the cap, not a lack of gaps, is the reason
+  assert.equal((await supplyCall(db, 2, null, null, caps)).reason, 'voyage_cap');
+  // a quoted stage on a capped voyage is still reported as what it is
+  assert.equal((await supplyCall(db, 2, 'boussole-1785', 1, caps)).reason, 'stage_has_quotation');
+ } finally { await db.close(); }
+});
+
 test('bad input is refused; a suspended contributor cannot cause supply; grants are service-only; re-runnable', async () => {
  const db = await setup();
  try {

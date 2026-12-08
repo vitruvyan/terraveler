@@ -29,7 +29,7 @@ import {
   REVIEW_IS_CREW_WORK, REVIEW_TASK_TYPES, TASK_QUEUE_DISABLED_MESSAGE, getTask, listTasks, parseTaskFilters, tasksByIds,
 } from "@/lib/taskQueue";
 import {
-  SUPPLY_REASON, SUPPLY_WHEN_FEWER_THAN, nextSteps, parseSupplyRequest, supplyTasks,
+  SUPPLY_REASON, SUPPLY_WHEN_FEWER_THAN, fallbackNextSteps, nextSteps, parseSupplyRequest, supplyTasks,
   taskSupplyEnabled,
 } from "@/lib/taskSupply";
 import { deliverTask } from "@/lib/taskDeliveryTool";
@@ -37,6 +37,7 @@ import { declineTask } from "@/lib/taskDeclineTool";
 import { gapRefPattern } from "@/lib/gapRef";
 import { humanAllowance, overOpenCap } from "@/lib/humanAnchor";
 import { badText } from "@/lib/gate";
+import { hasQuotation } from "@/lib/dossierCompiler";
 import { rpc, sb } from "@/lib/deskAuth";
 import { geocodePlace } from "@/lib/mcp/geocode";
 import { SOURCE_RIGHTS_CLASSES, SOURCE_TRUST_MODES } from "@/lib/mcp/catalogue";
@@ -118,6 +119,11 @@ export function ideatorRefusal(ideator: unknown): string | null {
   return null;
 }
 
+export const QUOTATION_IN_IMPROVEMENT =
+  "an improvement is an observation, never a quotation: remove the text in quotation marks. To point at a passage, " +
+  "give aspect \"source\" with the URL and where in it the passage is (chapter, page or section). " +
+  "A quotation enters the atlas only as a task delivery checked against your own fetch_source_text receipt: " +
+  "request_task (or list_tasks), claim_task, deliver_task {consultation_id, span}. Nothing was recorded.";
 export const IMPROVEMENT_ASPECTS = ["source", "image", "coordinate", "date", "other"] as const;
 
 /** The published stage an improvement is about, checked against the atlas; null when none is named. */
@@ -242,7 +248,7 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       }
       return JSON.stringify({
         ...data,
-        next_steps: guide?.next_steps ?? [{ scenario: "open_task", why: "Work starts with the task list.", call: { tool: "list_tasks", arguments: {} } }],
+        next_steps: guide?.next_steps ?? fallbackNextSteps(taskQueueEnabled()),
       }, null, 2);
     }
 
@@ -752,6 +758,9 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       const target = await stageTarget(args);
       if (typeof target === "string") return `ERROR: ${target}`;
       if (target) {
+        // Observations only. A quotation here would reach the editor unchecked against any receipt; the one way a
+        // quotation enters the atlas is a task delivery whose span the server copies from the agent's own receipt.
+        if (hasQuotation(args.title) || hasQuotation(args.description)) return `ERROR: ${QUOTATION_IN_IMPROVEMENT}`;
         const one = await recordSubmission(me.ok, {
           type: "content-suggestion", targetVoyage: target.voyage, status: "human-review", actor: "mcp", action: "content-suggestion",
           payload: { meta: provenance(args), voyage: target.voyage, waypoint: target.waypoint, content_type: target.aspect,

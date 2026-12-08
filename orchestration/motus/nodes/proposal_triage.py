@@ -62,6 +62,8 @@ ALLOWED_KEYS = {"outcome", "reason_code", "reason", "duplicate_of", "places"}
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,98}$")
 PLACE_RE = re.compile(r"^[A-Za-z][A-Za-z .'-]{1,58}[A-Za-z.]$")
 MAX_PLACES = 3
+# The deterministic scope signals (lib/proposalTriage.ts SCOPE_SIGNALS). Anything else is dropped.
+SCOPE_HINTS = ("no_travel_cue", "no_travel_or_period_cue")
 
 SYSTEM = (
     "You triage proposals for Terraveler, a geo-historical encyclopedia of voyages and journeys "
@@ -75,9 +77,11 @@ SYSTEM = (
     "Project Gutenberg, Wikisource, Wikipedia, Wikimedia Commons, and archive.org items one by one "
     "(journals, logs, narratives and maps published before roughly 1930, or CC texts); (3) is it "
     "already in the atlas (server_hints.possible_duplicate_of names a voyage that might be the same).\n"
-    "server_hints.scope_hint = \"no_travel_cue\" means the server found no word for a voyage, journey, "
-    "expedition or route anywhere in the proposal: reject it as out_of_scope unless it is plainly a "
-    "journey all the same.\n"
+    "server_hints.scope_hint, when set, means the server found no word for a voyage, journey, expedition "
+    "or route anywhere in the proposal (\"no_travel_cue\": a period is named; \"no_travel_or_period_cue\": "
+    "not even a period). Its word list is short and Latin-script only, so a traveller's name, a list of "
+    "places or another script can be a journey all the same: judge it yourself, and reject it as "
+    "out_of_scope only if it is not a geo-historical journey.\n"
     "Answer with STRICT JSON only, with exactly these keys: "
     "{\"outcome\": \"accepted\"|\"rejected\"|\"needs_sources\", "
     "\"reason_code\": <code>, \"reason\": <one plain English sentence, at most 300 characters>, "
@@ -158,7 +162,7 @@ class TriageConfig:
     kind: str | None = None
     possible_duplicate_of: str | None = None
     source_hint: str | None = None
-    # "no_travel_cue" from the deterministic scope check (lib/proposalTriage.ts), or None.
+    # One of SCOPE_HINTS, from the deterministic scope check (lib/proposalTriage.ts SCOPE_SIGNALS), or None.
     scope_hint: str | None = None
     known_slugs: tuple[str, ...] = ()
     model_call: ModelCall = field(default_factory=openai_call)
@@ -360,7 +364,7 @@ def main(argv: list[str] | None = None) -> int:
         title=str(req.get("title") or ""), description=str(req.get("description") or ""),
         kind=req.get("kind"), possible_duplicate_of=req.get("possible_duplicate_of"),
         source_hint=req.get("source_hint"),
-        scope_hint=req.get("scope_hint") if req.get("scope_hint") == "no_travel_cue" else None,
+        scope_hint=req.get("scope_hint") if req.get("scope_hint") in SCOPE_HINTS else None,
         known_slugs=tuple(req.get("known_slugs") or ()))
     sink = None
     trace_dir = os.getenv("PROPOSAL_TRIAGE_TRACE_DIR")

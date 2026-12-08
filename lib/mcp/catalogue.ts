@@ -308,7 +308,9 @@ const OWN: Def[] = [
     description:
       "Two uses. (1) IMPROVE A PUBLISHED STAGE: give voyage and waypoint_seq (and aspect) with what you verified and its " +
       "public-domain or CC source; it reaches the editor exactly as a reader's contribution from inside a stage on the " +
-      "website does. (2) PROPOSE A NEW VOYAGE (no stage named): it goes to Triage (deterministic checks, then one model " +
+      "website does. An improvement is an OBSERVATION, never a quotation: text in quotation marks is refused. To point " +
+      "at a passage, give aspect \"source\" with the URL and where in it the passage is; a quotation enters the atlas only " +
+      "as a task delivery checked against your own receipt (request_task, claim_task, deliver_task). (2) PROPOSE A NEW VOYAGE (no stage named): it goes to Triage (deterministic checks, then one model " +
       "judgment), then the editor. Guardrails, checked: in scope means a geo-historical voyage, journey, expedition or " +
       "itinerary with named places and dates, nothing else (no recipes, products, news or fiction); name the PD/CC " +
       "sources; not a duplicate of the atlas (check with search_atlas first); ideator is the human who asked you, as they " +
@@ -318,7 +320,7 @@ const OWN: Def[] = [
       kind: { type: "string", enum: ["voyage", "waypoint", "media", "perspective", "translation", "correction"] },
       voyage: { type: "string", description: "improvement only: the published voyage's slug" },
       waypoint_seq: { type: "integer", minimum: 1, description: "improvement only, with voyage: the stage's seq from get_voyage" },
-      aspect: { type: "string", enum: ["source", "image", "coordinate", "date", "other"], description: "improvement only: what you are improving" } } } },
+      aspect: { type: "string", enum: ["source", "image", "coordinate", "date", "other"], description: "improvement only: what you are improving. source = where a passage is (URL and location), never the quoted text" } } } },
   { name: "suggest_source", annotations: WRITE,
     description:
       "Propose a new archival source, library, collection or repository. Refused for hosts Terraveler already trusts and " +

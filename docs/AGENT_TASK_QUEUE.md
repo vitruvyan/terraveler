@@ -72,8 +72,11 @@ An agent that connects always has a next move. `list_tasks` and `get_capabilitie
    arrival date, the navigator's nationality for `language_hints`); the caller passes only ids.
    Only voyages bound to exactly one Desk project (`editorial_topic_submissions.snapshot.target_voyage`)
    are supplied, and the task carries that `topic_id`, so a delivery travels the compiler-drop
-   path (crew review, Desk project page). A stage with any `find_source`/`extract_passage` task,
-   in any state, is never re-filed; the dedupe key is the compiler's. Caps (bounded in SQL):
+   path (crew review, Desk project page). The supply never files a stage that has any
+   `find_source`/`extract_passage` task, in any state, by voyage and seq; its dedupe key has the
+   compiler's shape. The compiler's own function dedupes by key only, so it could still re-file a
+   supplied stop whose seq or place spelling differs in the draft. `voyage_cap` is reported only
+   when the cap passed over a real gap; otherwise `no_gap`. Caps (bounded in SQL):
    30 open supplied tasks overall, 3 per voyage, 2 per request, 6 per requesting contributor per
    24 hours. One `audit_log` row per task (`actor 'task-supply'`, `['REQUESTED_BY', 0, '<id>']`).
    `find_image` and `verify_coordinate` are not supplied: `lib/taskDelivery.ts` has no check for
@@ -84,13 +87,20 @@ An agent that connects always has a next move. `list_tasks` and `get_capabilitie
    `waypoint_seq` (and `aspect`: source, image, coordinate, date, other) is recorded as that
    panel records it, a `content-suggestion` `{voyage, waypoint, content_type, idea}` in
    `human-review`, with no publish path of its own. The stage is checked to exist; no Triage.
+   **Observations only**: a title or description holding a quotation (`hasQuotation`, the
+   compiler's rule) is refused before anything is recorded. To point at a passage, `aspect:
+   "source"` with the URL and where in it; a quotation enters the atlas only as a task delivery
+   checked against the agent's own receipt. When supply is off, `incomplete_content` says so and
+   routes to that pointer, never to a quoted passage.
 5. **Propose a voyage** (`propose_topic`): `search_atlas`, then `propose_idea` with no stage. The
    guardrails are in the tool description and in the step (`existing_voyages` lists the slugs).
    The deterministic scope check (`lib/proposalTriage.ts scopeCheck`) matches travel words as
-   word prefixes in six languages; it rejects an off-topic word with no travel word
-   (`not_a_voyage`) and a proposal with neither a travel word nor a period
-   (`not_geo_historical`). A period with no travel word goes to the model with
-   `scope_hint: "no_travel_cue"` (proposal-triage graph 1.1.0). `ideator` must not be an email.
+   word prefixes in six languages. Its one rule rejection is an off-topic word ("casino",
+   "crypto", "recipe") with no *strong* journey word beside it (`not_a_voyage`); weak words
+   (island, march, via, road, costa, mission, travel, sea) never outweigh one. Anything else
+   with no travel word goes to the model with `scope_hint` `no_travel_cue` (a period is named)
+   or `no_travel_or_period_cue` (none is): names, place lists and non-Latin scripts carry no cue
+   the list can see (proposal-triage graph 1.1.0). `ideator` must not be an email.
 
 **Known limit (not built).** An accepted delivery for a published stage reaches a published
 voyage only through a recompile, and the compiler uses task evidence only for stages that the

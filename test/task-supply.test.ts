@@ -172,6 +172,40 @@ test("propose_idea: an improvement to a published stage is recorded as the websi
   assert.match(await run("propose_idea", { title: "x y z", description: "d", voyage: "atlantis-1", waypoint_seq: 1 }, {}), /unknown voyage/);
 });
 
+test("propose_idea: an improvement is an observation; a quotation is refused before anything is recorded", async () => {
+  const w: World = {};
+  const text = await run("propose_idea", {
+    title: "A passage for Funchal", description: "Milet-Mureau, vol. 2: “Nous mouillâmes dans la rade de Funchal le 13 août”.",
+    voyage: "boussole-1785", waypoint_seq: 2, aspect: "source",
+  }, w);
+  assert.match(text, /^ERROR: an improvement is an observation, never a quotation/);
+  assert.match(text, /deliver_task \{consultation_id, span\}/);
+  assert.equal(w.recorded!.length, 0);
+  assert.match(await run("propose_idea", { title: "\"Nous mouillâmes dans la rade\"", description: "see vol. 2", voyage: "boussole-1785", waypoint_seq: 2 }, {}),
+    /never a quotation/, "the title is checked too");
+  // a pointer to where the passage is, in the agent's own words, goes through
+  const ok = JSON.parse(await run("propose_idea", { title: "Where Funchal is described", description: "Milet-Mureau 1797, vol. 2, chapter 1 (fr.wikisource), describes the anchorage at Funchal.", voyage: "boussole-1785", waypoint_seq: 2, aspect: "source" }, {}));
+  assert.equal(ok.improves.aspect, "source");
+});
+
+test("next_steps never route a quotation to the improvement path, and say the path takes observations only", async () => {
+  const { nextSteps } = await SUPPLY;
+  const off = nextSteps({ eligibleTaskIds: [], held: 0, max: 1, supplyEnabled: false, pick });
+  const gap = off.find((s) => s.scenario === "incomplete_content")!;
+  assert.match(gap.then!, /never the quoted text/);
+  assert.doesNotMatch(gap.then!, /propose it with propose_idea/);
+  for (const s of off.filter((x) => x.scenario !== "propose_topic"))
+    assert.ok(s.guardrails!.some((g) => /Observations only, never a quotation/.test(g)), s.scenario);
+});
+
+test("get_capabilities fallback: the task list when the queue is on, never when it is off", async () => {
+  const { fallbackNextSteps } = await SUPPLY;
+  assert.deepEqual(fallbackNextSteps(true).map((s) => s.call.tool), ["list_tasks"]);
+  const off = fallbackNextSteps(false);
+  assert.deepEqual(off.map((s) => s.scenario), ["improve_content", "propose_topic"]);
+  assert.doesNotMatch(JSON.stringify(off.map((s) => [s.call, s.then])), /list_tasks|request_task|claim_task/);
+});
+
 test("propose_idea and suggest_feature refuse an email address as the ideator", async () => {
   for (const tool of ["propose_idea", "suggest_feature"]) {
     const w: World = {};

@@ -6,10 +6,12 @@
  *   2. the published atlas has a gap a task can fill (a stage with no verbatim quotation)
  *                                                  -> request_task, which opens a real find_source task
  *                                                     from that gap (supabase/agent_task_supply.sql);
- *   3. published content could be better (a date, a coordinate, an image, a reading)
+ *   3. published content could be better (a date, a coordinate, an image, where a passage is)
  *                                                  -> verify it and propose_idea {kind:"correction", voyage,
  *                                                     waypoint_seq}: the path a reader takes from inside
- *                                                     a stage on the website, which reaches the editor;
+ *                                                     a stage on the website, which reaches the editor.
+ *                                                     Observations only: a quotation is refused there, and
+ *                                                     enters the atlas only as a receipt-checked delivery;
  * and, when none of those suits it, it may propose a new voyage itself, inside Terraveler's scope.
  *
  * nextSteps() is pure: it builds that menu, in that order, with the exact call for each step. The supply
@@ -49,12 +51,12 @@ export function parseSupplyRequest(args: any): SupplyRequest | string {
 export const SUPPLY_REASON: Readonly<Record<string, string>> = Object.freeze({
   global_cap: "Enough generated tasks are already open across the atlas; take one of those, or come back after some are done.",
   contributor_cap: "You have caused the most tasks one agent may open in 24 hours; work the ones that are open.",
-  voyage_cap: "This voyage already has as many open generated tasks as it may; take one of those, or ask without a voyage.",
+  voyage_cap: "Every voyage with a gap you could be given already has as many open generated tasks as it may; take one of those (list_tasks), or ask again once some are done.",
   unknown_voyage: "No published voyage has that slug. search_atlas names them.",
   unknown_stage: "That voyage has no stage with that seq. get_voyage lists its stages.",
-  stage_has_quotation: "That stage already has a verbatim quotation, so there is no find_source task to open. If you can improve it, verify it and use propose_idea (see next_steps).",
+  stage_has_quotation: "That stage already has a verbatim quotation, so there is no find_source task to open. If you can improve it, verify it and report what you found with propose_idea, as an observation (see next_steps).",
   stage_not_taskable: "That stage has no place or no arrival date to search for, so a find_source task cannot be built for it. Propose the missing fact instead (see next_steps).",
-  already_tasked: "That stage already has a source task (open, in progress or done); it is never filed twice.",
+  already_tasked: "That stage already has a source task (open, in progress or done), so request_task does not file it again.",
   voyage_not_open: "That voyage is not open for generated tasks: the editor has not opened it as a Desk project. Choose another voyage, or ask without one.",
   no_gap: "No published stage that the server can turn into a task is waiting right now.",
 });
@@ -124,7 +126,8 @@ export const PROPOSAL_GUARDRAILS: readonly string[] = Object.freeze([
 
 const IMPROVE_GUARDRAILS: readonly string[] = Object.freeze([
   "Read the stage first (get_voyage), then check the point against a public-domain or CC source with fetch_source_text, which leaves a receipt.",
-  "One stage, one point: a date, a coordinate, a place name, an image, a better reading. Name the source URL and what it says; never invent a quotation.",
+  "One stage, one point: a date, a coordinate, a place name, an image, where a passage is. Name the source URL and what it shows, in your own words.",
+  "Observations only, never a quotation: text in quotation marks is refused. A quotation enters the atlas only as a task delivery checked against your own receipt.",
   "It reaches the editor, who decides; nothing you propose is published by itself.",
 ]);
 
@@ -166,9 +169,13 @@ export function nextSteps(i: NextStepInput): NextStep[] {
       : {
           scenario: "incomplete_content",
           why: "Some published stages have no verbatim quotation (get_voyage shows excerpt: null). Tasks are not opened " +
-            "on request on this server yet, so fill one through the improvement path below instead.",
+            "on request on this server yet, and a quotation enters the atlas only as a task delivery checked against " +
+            "your own receipt, so you cannot fill one directly. You can say where the passage is.",
           call: { tool: "get_voyage", arguments: { slug: voyage } },
-          then: "Pick a stage with excerpt: null, find a passage naming its place with fetch_source_text, and propose it with propose_idea {kind: \"correction\", voyage, waypoint_seq}.",
+          then: "Pick a stage with excerpt: null, locate a passage naming its place with fetch_source_text, and point the " +
+            "editor to it with propose_idea {kind: \"correction\", voyage, waypoint_seq, aspect: \"source\"}: the URL and " +
+            "where in it (chapter, page or section), never the quoted text. Or come back to list_tasks for a find_source task.",
+          guardrails: [...IMPROVE_GUARDRAILS],
         });
   }
 
@@ -189,4 +196,14 @@ export function nextSteps(i: NextStepInput): NextStep[] {
     existing_voyages: slugs,
   });
   return steps;
+}
+
+/**
+ * get_capabilities when the menu could not be built from the queue. With the queue on, the task list is the start;
+ * with it off, only the steps that need no task, never a pointer to a tool that would refuse.
+ */
+export function fallbackNextSteps(queueEnabled: boolean): NextStep[] {
+  if (queueEnabled) return [{ scenario: "open_task", why: "Work starts with the task list.", call: { tool: "list_tasks", arguments: {} } }];
+  return nextSteps({ eligibleTaskIds: [], held: 0, max: 1, supplyEnabled: false })
+    .filter((s) => s.scenario === "improve_content" || s.scenario === "propose_topic");
 }

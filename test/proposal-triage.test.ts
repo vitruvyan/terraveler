@@ -29,7 +29,7 @@ test("anything short of exact evidence is a hint for the model, never a duplicat
 });
 
 test("only clear junk is rejected", () => {
-  for (const [title, code] of [["asd", "keyboard_mash"], ["", "empty_title"], ["aaaaaa", "repeated_character"], ["test", "placeholder_text"]] as const) {
+  for (const [title, code] of [["asd", "keyboard_mash"], ["", "empty_title"], ["?! —", "empty_title"], ["aaaaaa", "repeated_character"], ["test", "placeholder_text"]] as const) {
     const r = t(title); assert.equal(r.outcome, "rejected", title); assert.equal(r.code, code, title);
   }
   for (const title of ["Ra II", "Kon-Tiki", "Ra", "Apollo"]) assert.notEqual(t(title).outcome === "rejected" ? t(title).code : "", "title_too_short");
@@ -52,13 +52,30 @@ test("out of scope is rejected; the copyright horizon is only a hint, never a re
   assert.equal(t("Hillary Everest", "The 1953 ascent.").checks.sources.hit, true);
 });
 
-test("scope: nothing about a journey and no period is rejected; a period without a journey goes on with a signal", () => {
+test("scope: no travel cue goes on to the model with a signal, never rejected by rule", () => {
   const cake = t("Chocolate cake with hazelnuts", "Melt the butter, season lightly and bake for forty minutes.");
-  assert.equal(cake.outcome, "rejected"); assert.equal(cake.code, "not_geo_historical");
-  assert.equal(cake.checks.scope.hit, true);
+  assert.equal(cake.outcome, "needs_model_judgment"); assert.equal(cake.checks.scope.signal, "no_travel_or_period_cue");
+  // names, places and other scripts carry no cue the list can see: they reach the model, flagged, not rejected
+  for (const [title, desc] of [
+    ["Ibn Battuta", "He visited Mecca, Delhi and China."],
+    ["Marco Polo in China", "Kublai Khan's court as Polo described it."],
+    ["Burke and Wills", "From Melbourne to the Gulf of Carpentaria and back."],
+    ["Alexander von Humboldt", "Orinoco, Andes, Chimborazo."],
+    ["玄奘西行", "从长安到那烂陀。"],
+    ["رحلة ابن بطوطة", "من طنجة إلى الصين."],
+  ]) {
+    const r = t(title, desc);
+    assert.notEqual(r.outcome, "rejected", `${title} must not be rejected by rule`);
+    assert.equal(r.checks.scope.hit, false, title);
+  }
   // an off-topic word beside a word that only looks like a cue ("season", "research") is still off-topic
   assert.equal(t("Recipe research", "Seasonal recipes and research notes.").code, "not_a_voyage");
   assert.equal(t("Bitcoin relationship coaching", "Worship your portfolio.").code, "not_a_voyage");
+  // weak travel words (island, march, via, road, costa, mission) do not outweigh an off-topic word
+  assert.equal(t("Bitcoin casino bonus", "Huge discount in March, visit our island resort").code, "not_a_voyage");
+  assert.equal(t("Best crypto deals", "via our app").code, "not_a_voyage");
+  // a strong journey word does
+  assert.notEqual(t("The crypto of a voyage", "Magellan's expedition of 1519.").code, "not_a_voyage");
   const dated = t("Sputnik", "The 1957 launch.");
   assert.equal(dated.outcome, "needs_model_judgment"); assert.equal(dated.checks.scope.signal, "no_travel_cue");
   assert.ok(dated.reasons.some(([, code]) => code === "no_travel_cue"), "the signal is a stated reason, for the model and the trail");

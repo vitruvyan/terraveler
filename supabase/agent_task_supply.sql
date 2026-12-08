@@ -16,9 +16,13 @@
 --   * Only voyages the editor has opened as a Desk project: exactly one editorial_topics row whose
 --     attached submission targets the voyage (the binding the dossier compiler reads). The task carries
 --     that topic_id, so an accepted delivery lands on that project exactly as a compiler-drop task does.
---   * A stage that already has a find_source or extract_passage task, in ANY state, is never re-filed.
---     The dedupe_key is the compiler's own ('find_source:t<topic>:seq<n>:<place-slug>'), so the
---     compiler loop and this supply can never file the same stop twice.
+--   * This supply never files a stage that already has a find_source or extract_passage task, in ANY
+--     state, by voyage and seq (context_voyage, context_waypoint_seq). Its dedupe_key has the compiler's
+--     shape ('find_source:t<topic>:seq<n>:<place-slug>'), so neither side can insert the same key twice.
+--     The reverse is weaker: the compiler's editorial_create_find_source_tasks dedupes by key only, so it
+--     could still file a stop this supply already filed if the draft gives that stop another seq or
+--     another place spelling. Not changed here (that function belongs to agent_task_create.sql); the
+--     editor sees both tasks on the same project, and the second delivery adds evidence, not a page.
 --   * Caps, bounded here whatever the caller sends: open supplied tasks overall (global_open) and per
 --     voyage (per_voyage_open), tasks per request (per_request), and tasks one contributor may cause to
 --     be opened in 24 hours (per_contributor_day). One advisory lock serialises the count and the insert.
@@ -82,6 +86,7 @@ declare
   cap_global int; cap_voyage int; cap_request int; cap_contributor int;
   open_global int; mine_day int; here int; created int := 0; ids bigint[] := '{}';
   c record; place_slug text; dk text; new_id bigint; reason text := null; tasked bigint;
+  capped boolean := false;  -- a stage with a gap was passed over only because its voyage was at cap
 begin
   if p_contributor_id is null or p_contributor_id <= 0
      or p_carta is null or length(p_carta) not between 1 and 40
@@ -142,7 +147,7 @@ begin
       exit when created >= cap_request or open_global + created >= cap_global or mine_day + created >= cap_contributor;
       select count(*) into here from public.editorial_gaps
        where origin = 'published-gap' and context_voyage = c.slug and queue_state in ('open','assigned','expired');
-      if here >= cap_voyage then continue; end if;
+      if here >= cap_voyage then capped := true; continue; end if;
       place_slug := trim(both '-' from left(regexp_replace(lower(c.hist), '[^a-z0-9]+', '-', 'g'), 60));
       dk := format('find_source:t%s:seq%s:%s', c.topic_id, c.seq, coalesce(nullif(place_slug, ''), 'x'));
       insert into public.editorial_gaps (title, description, kind, priority, status, task_type, queue_state, origin,
@@ -191,8 +196,9 @@ begin
                                                   or length(btrim(coalesce(w.arrival_date, ''))) not between 4 and 40)) then reason := 'stage_not_taskable';
       elsif p_voyage is not null and (select count(distinct ts.topic_id) from public.editorial_topic_submissions ts
                                         where ts.snapshot->>'target_voyage' = p_voyage) <> 1 then reason := 'voyage_not_open';
-      elsif p_voyage is not null and (select count(*) from public.editorial_gaps where origin = 'published-gap'
-                                        and context_voyage = p_voyage and queue_state in ('open','assigned','expired')) >= cap_voyage then reason := 'voyage_cap';
+      -- voyage_cap only when the cap is what stopped it: a real gap was found and passed over. A voyage at cap
+      -- whose stages are all quoted or tasked has no gap, and says so.
+      elsif capped then reason := 'voyage_cap';
       else reason := 'no_gap';
       end if;
     end if;

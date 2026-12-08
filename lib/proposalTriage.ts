@@ -100,7 +100,9 @@ const JUNK_WORDS = new Set(["test", "testing", "prova", "foo", "bar", "baz", "lo
 function junkCode(title: string): string | null {
   const t = normalise(title);
   const flat = t.replace(/ /g, "");
-  if (!flat) return "empty_title";
+  // Empty means no letter or digit in ANY script: a title in Chinese or Arabic folds to nothing here, and is not junk.
+  if (!/[\p{L}\p{N}]/u.test(title)) return "empty_title";
+  if (!flat) return null;
   if (KEYBOARD_ROWS.some((r) => flat.length >= 3 && (r.includes(flat) || r.split("").reverse().join("").includes(flat)))) return "keyboard_mash";
   if (flat.length >= 3 && /^(.)\1+$/.test(flat)) return "repeated_character";
   if (t.split(" ").every((w) => JUNK_WORDS.has(w))) return "placeholder_text";
@@ -149,8 +151,25 @@ const CENTURY_WORDS = new Set([
   "century", "centuries", "secolo", "secoli", "siglo", "siglos", "siecle", "siecles", "seculo", "seculos", "jahrhundert", "bc", "bce", "ad",
 ]);
 
+/**
+ * The only words that can outweigh an off-topic word: they name a journey and little else. "Island", "march", "via",
+ * "road", "costa", "mission", "travel" or "sea" sit in spam just as easily ("visit our island resort", "via our app",
+ * "discount travel"), so beside an off-topic word they count for nothing.
+ */
+const STRONG_TRAVEL_STEMS = [
+  "voyag", "expedit", "journey", "navigat", "circumnavig", "explor", "pilgrim", "itinera", "caravan", "odyss", "seafar",
+  "shipwreck", "periplus", "rihla", "caravel", "galleon", "frigate", "conquest", "overland", "landfall", "sailing", "sailed",
+  "viaggi", "spedizion", "esplora", "navigazion", "traversat", "pellegrin", "periplo",
+  "viaje", "expedicion", "exploracion", "navegacion", "travesia", "peregrin", "derrotero",
+  "expedition", "exploration", "traversee", "periple", "pelerin",
+  "viagem", "viagens", "navegacao", "descobrim", "reise", "entdeck", "seefahrt",
+];
+
 function travelCue(tokens: string[]): boolean {
   return tokens.some((tok) => TRAVEL_WORDS.has(tok) || TRAVEL_STEMS.some((s) => tok.startsWith(s)));
+}
+function strongTravelCue(tokens: string[]): boolean {
+  return tokens.some((tok) => STRONG_TRAVEL_STEMS.some((s) => tok.startsWith(s)));
 }
 /** A year (1000-2100, not a distance or a count) or a century ("16th", "secolo"): the period a proposal is about. */
 function timeCue(rawText: string, tokens: string[]): boolean {
@@ -158,21 +177,25 @@ function timeCue(rawText: string, tokens: string[]): boolean {
 }
 
 /**
- * Terraveler records voyages, journeys and expeditions, with places and dates. A proposal is rejected here only when
- * that is certain: an off-topic word with no travel word beside it, or neither a travel word nor a period anywhere in
- * title and description. A proposal that names a period but no journey goes on to the model with signal
- * `no_travel_cue`, so the judgment knows the server found nothing about a journey in it.
+ * Terraveler records voyages, journeys and expeditions, with places and dates. The one certain rejection here is an
+ * off-topic word ("casino", "crypto", "recipe") with no strong travel word beside it. Anything else without a travel
+ * word goes on to the model with an explicit signal, never rejected by rule: names alone ("Ibn Battuta", "Burke and
+ * Wills"), places alone ("Mecca, Delhi and China") and non-Latin script carry no cue this list can see.
+ *   no_travel_cue            a period is named, but no journey
+ *   no_travel_or_period_cue  neither a journey nor a period is named
  */
 export function scopeCheck(title: string, description: string): { reject?: string; signal?: string } {
   const text = `${title} ${description}`;
   const tokens = normalise(text).split(" ").filter(Boolean);
   const n = " " + tokens.join(" ") + " ";
-  const travel = travelCue(tokens);
   const bad = NOT_A_VOYAGE.some((w) => n.includes(" " + w + " ") || (w.includes(" ") && n.includes(w)));
-  if (bad && !travel) return { reject: "not_a_voyage" };
-  if (travel) return {};
-  return timeCue(text, tokens) ? { signal: "no_travel_cue" } : { reject: "not_geo_historical" };
+  if (bad && !strongTravelCue(tokens)) return { reject: "not_a_voyage" };
+  if (travelCue(tokens)) return {};
+  return { signal: timeCue(text, tokens) ? "no_travel_cue" : "no_travel_or_period_cue" };
 }
+
+/** The scope signals the model is told about (orchestration/motus/nodes/proposal_triage.py SCOPE_HINTS). */
+export const SCOPE_SIGNALS = ["no_travel_cue", "no_travel_or_period_cue"] as const;
 
 // ----------------------------------------------------------------- sources
 const PD_SOURCE_CUES = ["gutenberg", "wikisource", "wikipedia", "commons", "public domain", "creative commons", "nasa", "dominio pubblico"];
@@ -235,9 +258,9 @@ const MSG: Record<string, string> = {
   repeated_character: "The title is a repeated character, not a voyage.",
   placeholder_text: "The title is placeholder text, not a voyage.",
   not_a_voyage: "The proposal is not about a voyage, an expedition or a journey, which is what Terraveler records.",
-  not_geo_historical: "The proposal names neither a journey, an expedition or a route nor a period. Terraveler records " +
-    "geo-historical voyages, journeys and expeditions, each with places and dates.",
-  no_travel_cue: "No word for a voyage, journey, expedition or route was found; the model is told so and judges whether it is in scope.",
+  no_travel_cue: "A period is named, but no word for a voyage, journey, expedition or route; the model is told so and judges whether it is in scope.",
+  no_travel_or_period_cue: "Neither a word for a voyage, journey, expedition or route nor a period was found; the model is told so and " +
+    "judges whether it is a geo-historical journey with places and dates.",
   duplicate_of_voyage: "This matches a voyage that already exists in the atlas.",
 };
 
