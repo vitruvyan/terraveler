@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { workerLine, briefing, crewState, orderDecisions, stageCells, waited, type DeskDecision, type DeskHomeData } from "../lib/deskHome";
+import { workerLine, briefing, coverCount, coverStart, crewState, orderDecisions, stageCells, waited, type DeskDecision, type DeskHomeData } from "../lib/deskHome";
 
 const decision = (kind: DeskDecision["kind"], id: string, waiting_since: string): DeskDecision =>
   ({ kind, id, title: id, question: "", record: "", waiting_since, href: "/desk", action: "Open" });
@@ -70,4 +70,36 @@ test("the worker line counts who reported lately and names who did not", () => {
 test("a record with no date goes after the dated ones", () => {
   const order = orderDecisions([decision("brief", "undated", ""), decision("draft", "old", "2026-12-01T00:00:00Z"), decision("source", "new", "2026-12-04T00:00:00Z")]);
   assert.deepEqual(order.map(d => d.id), ["old", "new", "undated"]);
+});
+
+test("the cover figure is the count, and gives up the brass when nothing is asked", () => {
+  const base = { checked_at: "2026-12-05T09:00:00Z", works: [], proposed: 0, published: 0, crew: [], gateway: { status: "ready" as const, models: 1 }, workers: [], execution_configured: true, errors: [] };
+  const d = (kind: "appeal" | "verdict" | "brief", id: string, waiting_since: string) => ({ kind, id, title: id, question: "", record: "", waiting_since, href: `/x/${id}`, action: "Open" });
+  assert.deepEqual(coverCount({ ...base, decisions: null }), { figure: "–", line: "The decision queue could not be read.", quiet: true });
+  assert.deepEqual(coverCount({ ...base, decisions: [] }), { figure: "0", line: "Nothing waits for you.", quiet: true });
+  assert.deepEqual(coverCount({ ...base, decisions: [d("verdict", "a", "2026-12-04T09:00:00Z")] }), { figure: "1", line: "decision waits for you", quiet: false });
+
+  const now = "2026-12-05T09:00:00Z";
+  assert.equal(coverStart([], now), null);
+  const ordered = orderDecisions([d("verdict", "old", "2026-12-03T09:00:00Z"), d("appeal", "ap", "2026-12-05T08:00:00Z"), d("brief", "undated", "")]);
+  assert.deepEqual(coverStart(ordered, now), { href: "/x/ap", label: "Start with the appeal", waited: "The oldest has waited 2 days." });
+  assert.deepEqual(coverStart(ordered.slice(1), now), { href: "/x/old", label: "Start with the oldest", waited: "The oldest has waited 2 days." });
+  assert.deepEqual(coverStart([d("brief", "undated", "")], now), { href: "/x/undated", label: "Start with the first", waited: "" });
+});
+
+test("the crew page says who is enabled, and which model Limen does not list", async () => {
+  const { crewSummary, modelUse, cannotRun } = await import("../lib/deskCrew");
+  const a = (name: string, model: string, enabled: boolean) => ({ agent_key: name, name, model, enabled });
+  const agents = [a("Editor", "judge", true), a("Writer", "old", true), a("Diary", "judge", false)];
+  const models = [{ id: "judge" }, { id: "spare" }];
+  assert.deepEqual(crewSummary([]), { figure: "0", line: "No agent is configured.", detail: "Create an agent to define its role, model and instructions.", quiet: true });
+  assert.deepEqual(crewSummary(agents), { figure: "2", line: "configurations are enabled", detail: "Three agents in all. One is paused.", quiet: false });
+  assert.deepEqual(modelUse(agents, models), [
+    { id: "judge", listed: true, agents: ["Editor", "Diary"] },
+    { id: "spare", listed: true, agents: [] },
+    { id: "old", listed: false, agents: ["Writer"] },
+  ]);
+  assert.equal(cannotRun(agents[1], models, true), true);
+  assert.equal(cannotRun(agents[1], models, false), false, "an unread catalogue proves nothing");
+  assert.equal(cannotRun(agents[2], models, true), false);
 });

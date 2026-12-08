@@ -1,11 +1,15 @@
-/* The desk's home: a sentence, one queue, then what moves without the editor.
-   Same paper and rules as the rest of the desk. The headline is the cartouche,
-   the question in each row is the narrator, every figure and record is the
-   machine. Tokens only; the compact arrangement sits beside the rule it
-   replaces. */
+/* The desk's home: the contents page of a magazine, read after dark. A cover
+   with the one figure that matters and a numbered queue, then what moves
+   without the editor, then who is doing it. Titles and figures are the
+   cartouche, the question in each row is the narrator, every record is the
+   machine. It reads the night register (.desk-night, app/globals.css) and
+   nothing here names a colour. Tokens only; the compact arrangement sits
+   beside the rule it replaces. */
 
-/* -- the rail's figure: a request, so it takes the accent and the machine's voice */
-.desk-rail-count { margin-left: auto; font: 500 var(--step--1)/1 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; color: var(--accent); }
+/* -- the rail's figure: a request, in the machine's voice. The rail is the spine
+   of the desk and wears the night register on every page, so the figure is
+   brass, the one colour on the spine that is not ink. */
+.desk-rail-count { margin-left: auto; font: 500 var(--step--1)/1 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; color: var(--brass-text); }
 .desk-rail .admin-mobile-toggle { margin-left: auto; }
 .desk-rail a[aria-current="true"] { border-left-color: var(--brass); color: var(--ink); background: var(--parchment); font-weight: 600; }
 
@@ -19,66 +23,100 @@
 .desk-pages + .dk-page, .desk-pages + main.dk-page { padding-top: var(--space-4); }
 [data-layout="phone"] .desk-pages { padding-inline: var(--space-4); }
 
-/* -- the opening: today's state is the title of the page */
+/* -- the room: a page moved to the night register fills the screen with it */
+.desk-room { min-height: 100svh; }
+.desk-room .admin-body > main { min-width: 0; }
+
 .desk-home { min-width: 0; }
-.desk-home .dk-title { max-width: 16em; line-height: 1.05; text-wrap: balance; }
-.desk-home-checked { margin: 0; }
+.desk-home h1, .desk-home h2, .desk-home h3 { margin: 0; font-weight: inherit; }
 .desk-home-refresh { font: inherit; color: var(--brass-text); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
-.desk-home-detail { max-width: var(--measure); margin: var(--space-4) 0 0; font: var(--step-1)/1.5 var(--font-body); color: var(--ink-soft); }
-
-.desk-home-section { margin-top: var(--space-7); min-width: 0; }
-.desk-home-section > h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3); margin: 0; padding-bottom: var(--space-2); border-bottom: 1px solid var(--rule-firm); font: 500 var(--step-3)/1.2 var(--font-display); }
-.desk-home-count { font: 500 var(--step-1)/1 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; color: var(--accent); }
-.desk-home-more { margin-left: auto; font: var(--step-0)/1.4 var(--font-ui); color: var(--ink-soft); }
-.desk-home-empty, .desk-home-unread { max-width: var(--measure); margin: var(--space-4) 0 0; }
+.desk-home-empty, .desk-home-unread { max-width: var(--measure); margin: var(--space-4) 0 0; font: var(--step-1)/1.5 var(--font-body); color: var(--ink-soft); }
 .desk-home-unread { color: var(--state-no); }
+.desk-home a:focus-visible, .desk-home summary:focus-visible, .desk-home button:focus-visible { outline: var(--radius-2) solid var(--ink); outline-offset: var(--radius-2); }
 
-/* -- the queue: kind and age in the margin, the question in the reading voice */
-.desk-queue, .desk-works, .desk-crew, .desk-stages { list-style: none; margin: 0; padding: 0; }
-.desk-queue-row { display: grid; grid-template-columns: calc(var(--space-9) + var(--space-4)) minmax(0, 1fr) auto; gap: var(--space-5); align-items: start; padding-block: var(--space-4); border-bottom: 1px solid var(--rule-hair); }
-.desk-queue-kind { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-1) 0 0; padding-left: var(--space-2); border-left: var(--radius-2) solid var(--rule-mid); font: var(--step--2)/1.5 var(--font-mono); letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-soft); }
-.desk-queue-age { letter-spacing: 0; text-transform: none; font-variant-numeric: lining-nums tabular-nums; color: var(--ink-faint); }
-.desk-queue-row[data-kind="appeal"] .desk-queue-kind { border-left-color: var(--state-alarm); }
-.desk-queue-row[data-kind="appeal"] .desk-queue-kind > span:first-child { color: var(--state-alarm); }
-.desk-queue-title { margin: 0; font: 600 var(--step-1)/1.3 var(--font-ui); }
-.desk-queue-question { max-width: var(--measure); margin: var(--space-1) 0 var(--space-2); }
-.desk-queue-row .ec-meta { margin: 0; }
-.desk-queue-action { display: inline-flex; align-items: center; min-height: var(--tap-min); text-decoration: none; white-space: nowrap; }
+/* -- the verb that opens each part: the page's three headings, in the cartouche's italic */
+.desk-verb { margin: 0; font: italic 500 var(--step-5)/1 var(--font-display); }
 
-/* -- the stages: six figures, and only one of them asks for anything */
-.desk-stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: var(--space-4); border: 1px solid var(--rule-mid); background: var(--parchment-raised); }
-.desk-stages > li + li { border-left: 1px solid var(--rule-hair); }
-.desk-stage { display: flex; flex-direction: column; gap: var(--space-1); min-height: var(--tap-min); padding: var(--space-3); border-top: var(--radius-2) solid transparent; color: var(--ink); text-decoration: none; }
-.desk-stage b { font: 500 var(--step-3)/1.1 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; }
-.desk-stage span { font: var(--step--1)/1.3 var(--font-ui); color: var(--ink-soft); }
-/* The stage with the editor is marked only while something stands in it: a zero asks for nothing. */
-.desk-stage[data-asks="true"] { border-top-color: var(--brass); }
-.desk-stage[data-asks="true"] b { color: var(--accent); }
-.desk-stage[data-stage="published"] b { font-weight: 400; color: var(--ink-faint); }
-@media (hover: hover) { .desk-stage:hover { background: var(--parchment); } }
+/* -- the cover: a plate under a dark sheet. The plate is ground, not a figure:
+      it carries its credit and nothing is read off it. The sheet is the paper
+      of this register at an opacity, so no second colour is introduced. */
+.desk-cover { position: relative; overflow: hidden; background: var(--parchment-raised); }
+.desk-cover-plate { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 30% 40%; }
+.desk-cover-sheet { position: relative; background: rgba(var(--paper-rgb), 0.68); }
+.desk-cover-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-4); margin-inline: var(--space-7); padding: var(--space-6) 0 var(--space-3); border-bottom: var(--radius-2) solid var(--ink); }
+.desk-cover-masthead { margin: 0; font: 500 var(--step-6)/0.85 var(--font-display); }
+.desk-cover-date { margin: 0; text-align: right; font: var(--step--2)/1.7 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; color: var(--ink-soft); }
+.desk-cover-error { margin-inline: var(--space-7); }
+.desk-cover-columns { display: flex; flex-wrap: wrap; }
 
-.desk-works { margin-top: var(--space-2); }
-.desk-work { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-2) var(--space-5); padding-block: var(--space-3); border-bottom: 1px solid var(--rule-hair); }
-.desk-work-title { margin: 0; font: 600 var(--step-0)/1.4 var(--font-ui); }
-.desk-work-next { margin: var(--space-1) 0 0; color: var(--ink-soft); }
-.desk-work-state { margin: 0; white-space: nowrap; }
+/* The lead: the count is the page. The figure is the only thing set at --step-8. */
+.desk-cover-lead { flex: 1 1 20rem; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-5); padding: var(--space-6) var(--space-7) var(--space-7); }
+.desk-cover-figure { display: block; margin-left: calc(-1 * var(--space-2)); padding-bottom: var(--space-5); font: 500 var(--step-8)/0.74 var(--font-display); font-variant-numeric: lining-nums; color: var(--brass-text); }
+/* A zero, or a queue that could not be read, asks for nothing: it gives up the brass. */
+.desk-cover-figure[data-quiet="true"] { color: var(--ink-faint); }
+.desk-cover-line { display: block; max-width: 12em; font: 500 var(--step-4)/1.05 var(--font-display); text-wrap: balance; }
+.desk-cover-detail { margin: var(--space-3) 0 0; font: var(--step-1)/1.4 var(--font-body); color: var(--ink-soft); }
+.desk-cover-go { align-self: flex-start; display: inline-flex; align-items: center; min-height: calc(var(--tap-min) + var(--space-2)); padding-inline: var(--space-6); background: var(--ink); color: var(--parchment); font: 600 var(--step-1)/1 var(--font-ui); text-decoration: none; }
+@media (hover: hover) { .desk-cover-go:hover { background: var(--brass); } }
 
-/* -- the crew: by name, with what the records can actually say about each */
-.desk-crew { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-7); }
-.desk-crew-member { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); padding-block: var(--space-3); border-bottom: 1px solid var(--rule-hair); }
-.desk-crew-name { margin: 0 0 var(--space-1); font: 600 var(--step-0)/1.4 var(--font-ui); }
+/* The queue: a folio for each decision, as a contents page numbers its articles. */
+.desk-cover-queue { flex: 1.7 1 32rem; min-width: 0; box-sizing: border-box; padding: var(--space-3) var(--space-6) var(--space-5); background: rgba(var(--paper-rgb), 0.8); }
+.desk-queue, .desk-board, .desk-crew { list-style: none; margin: 0; padding: 0; }
+.desk-queue-row { display: grid; grid-template-columns: var(--space-8) minmax(0, 1fr) auto; gap: var(--space-4); align-items: center; padding-block: var(--space-4); border-bottom: 1px solid var(--rule-hair); }
+.desk-queue-folio { font: italic 500 var(--step-5)/0.85 var(--font-display); font-variant-numeric: lining-nums; color: var(--brass-text); }
+.desk-queue-title { font: 500 var(--step-3)/1.08 var(--font-display); overflow-wrap: anywhere; }
+.desk-queue-question { max-width: var(--measure); margin: var(--space-1) 0 0; font: var(--step-0)/1.4 var(--font-body); color: var(--ink-soft); }
+.desk-queue-meta { margin: var(--space-2) 0 0; font: var(--step--2)/1.5 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; color: var(--ink-faint); overflow-wrap: anywhere; }
+.desk-queue-kind { color: var(--brass-text); }
+/* An appeal is the one alarm: its folio and its kind leave the brass for it. */
+.desk-queue-row[data-kind="appeal"] .desk-queue-folio, .desk-queue-row[data-kind="appeal"] .desk-queue-kind { color: var(--state-alarm); }
+.desk-queue-action { display: inline-flex; align-items: center; min-height: var(--tap-min); padding-inline: var(--space-4); border: 1px solid var(--ink); color: var(--ink); font: var(--step-0)/1 var(--font-ui); text-decoration: none; white-space: nowrap; }
+@media (hover: hover) { .desk-queue-action:hover { background: var(--ink); color: var(--parchment); } }
+.desk-queue-rest > summary { display: flex; align-items: center; min-height: var(--tap-min); font: italic var(--step-0)/1.4 var(--font-ui); color: var(--ink-soft); cursor: pointer; }
+.desk-cover-credit { margin: var(--space-4) 0 0; text-align: right; font: var(--step--3)/1.5 var(--font-mono); color: var(--ink-faint); }
+.desk-cover-credit a { color: inherit; text-decoration: none; }
+@media (hover: hover) { .desk-cover-credit a:hover { text-decoration: underline; } }
+
+/* -- the bands under the cover */
+.desk-band { padding: var(--space-6) var(--space-7) var(--space-7); }
+.desk-band-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-3) var(--space-5); margin-bottom: var(--space-5); }
+.desk-band-head > p, .desk-band-head > a { margin: 0; font: var(--step-1)/1.4 var(--font-body); color: var(--ink-soft); }
+.desk-band-head > a { font-style: italic; }
+
+/* Follow: five stages. The figure is the cartouche, the bar under it is the stage's state. */
+.desk-board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-5); align-items: start; }
+.desk-board-col { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.desk-board-head { display: flex; align-items: baseline; gap: var(--space-2); padding-bottom: var(--space-2); border-bottom: var(--radius-2) solid var(--state-idle); font: var(--step-0)/1.3 var(--font-ui); color: var(--ink); text-decoration: none; }
+.desk-board-head b { font: 500 var(--step-5)/1 var(--font-display); font-variant-numeric: lining-nums; }
+.desk-board-col[data-stage="proposed"] .desk-board-head { border-bottom-color: var(--state-wait); }
+.desk-board-col[data-stage="research"] .desk-board-head { border-bottom-color: var(--state-review); }
+.desk-board-col[data-stage="draft"] .desk-board-head { border-bottom-color: var(--state-changes); }
+.desk-board-col[data-stage="review"] .desk-board-head { border-bottom-color: var(--state-desk); }
+.desk-board-col[data-stage="published"] .desk-board-head { border-bottom-color: var(--state-ok); }
+.desk-board-note { margin: 0; font: italic var(--step--1)/1.4 var(--font-ui); color: var(--ink-faint); }
+.desk-card { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-4); background: var(--parchment-raised); border: 1px solid var(--rule-hair); color: var(--ink); text-decoration: none; }
+.desk-card-title { font: 600 var(--step-0)/1.25 var(--font-ui); overflow-wrap: anywhere; }
+.desk-card-next { font: var(--step--1)/1.4 var(--font-body); color: var(--ink-soft); }
+.desk-card-running { font: var(--step--2)/1.5 var(--font-mono); color: var(--brass-text); }
+@media (hover: hover) { .desk-card:hover { border-color: var(--brass); } }
+
+/* Crew: a masthead. An initial each, then what the records can actually say. */
+.desk-band-crew { background: var(--parchment-raised); border-top: 1px solid var(--rule-hair); }
+.desk-crew { display: flex; flex-wrap: wrap; border-right: 1px solid var(--rule-mid); }
+.desk-crew-member { flex: 1 1 11rem; min-width: 0; box-sizing: border-box; padding: var(--space-4) var(--space-5); border-left: 1px solid var(--rule-mid); }
+.desk-crew-initial { display: block; font: 500 var(--step-5)/0.9 var(--font-display); color: var(--brass-text); }
+.desk-crew-name { margin: var(--space-3) 0 var(--space-1); font: 600 var(--step-0)/1.25 var(--font-ui); }
 .desk-crew-member .ec-meta { margin: 0; }
-.desk-crew-state { flex: none; padding-inline: var(--space-2); border-left: var(--radius-2) solid currentColor; font: var(--step--2)/1.5 var(--font-mono); color: var(--state-idle); }
-.desk-crew-state[data-state="working"] { color: var(--state-ok); }
-.desk-crew-state[data-state="paused"] { color: var(--state-wait); }
-.desk-home-platform { margin: var(--space-4) 0 0; }
+.desk-crew-state { display: inline-block; margin-top: var(--space-3); border: 1px solid transparent; font: var(--step--1)/1.5 var(--font-ui); color: var(--ink-soft); }
+/* Brass is a mark and never a word; here it is the ground, and the word on it is the paper. */
+.desk-crew-state[data-state="working"] { padding-inline: var(--space-3); background: var(--brass); color: var(--parchment); }
+.desk-crew-state[data-state="paused"] { padding-inline: var(--space-3); border-color: var(--accent); color: var(--accent); }
+.desk-home-platform { max-width: 60em; margin: var(--space-5) 0 0; }
 
-[data-layout="phone"] .desk-queue-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-[data-layout="phone"] .desk-queue-kind { flex-direction: row; gap: var(--space-3); margin: 0; }
-[data-layout="phone"] .desk-queue-action { justify-self: start; margin-top: var(--space-2); }
-[data-layout="phone"] .desk-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-[data-layout="phone"] .desk-stages > li:nth-child(4) { border-left: 0; }
-[data-layout="phone"] .desk-stages > li:nth-child(n + 4) { border-top: 1px solid var(--rule-hair); }
-[data-layout="phone"] .desk-work { grid-template-columns: minmax(0, 1fr); }
-[data-layout="phone"] .desk-crew { grid-template-columns: minmax(0, 1fr); }
-[data-layout="phone"] .desk-home-more { margin-left: 0; flex-basis: 100%; }
+[data-layout="phone"] .desk-cover-head, [data-layout="phone"] .desk-cover-error { margin-inline: var(--space-4); }
+[data-layout="phone"] .desk-cover-lead { padding: var(--space-5) var(--space-4) var(--space-6); }
+[data-layout="phone"] .desk-cover-queue { padding-inline: var(--space-4); }
+[data-layout="phone"] .desk-queue-row { grid-template-columns: var(--space-7) minmax(0, 1fr); gap: var(--space-2) var(--space-3); align-items: start; }
+[data-layout="phone"] .desk-queue-action { grid-column: 2; justify-self: start; }
+[data-layout="phone"] .desk-band { padding: var(--space-5) var(--space-4) var(--space-6); }
+[data-layout="phone"] .desk-board { grid-template-columns: minmax(0, 1fr); }

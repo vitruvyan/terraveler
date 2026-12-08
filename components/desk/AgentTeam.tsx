@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { EditorialAgent, TeamRole } from "@/lib/editorialTeam";
 import { EDITORIAL_SPECIALISTS } from "@/lib/editorialSpecialists";
+import { cannotRun, crewSummary, modelUse } from "@/lib/deskCrew";
+import "./DeskHome.css";
 import "./AgentTeam.css";
 
 type Role = TeamRole;
@@ -34,6 +36,13 @@ function errorMessage(code: unknown, fallback: string): string {
   return fallback;
 }
 
+/** The specialty, when it says something the name does not already say. */
+function specialtyNote(agent: TeamAgent): string {
+  if (!agent.specialty) return "";
+  const label = EDITORIAL_SPECIALISTS.find(s => s.id === agent.specialty)?.label || agent.specialty;
+  return label.toLowerCase() === agent.name.trim().toLowerCase() ? "" : `, ${label}`;
+}
+
 export default function AgentTeam({ initialData }: { initialData?: AgentTeamData }) {
   const [data, setData] = useState<AgentTeamData | null>(initialData ?? null);
   const [loading, setLoading] = useState(!initialData);
@@ -45,6 +54,10 @@ export default function AgentTeam({ initialData }: { initialData?: AgentTeamData
   const [message, setMessage] = useState("");
   const requestId = useRef<string | null>(null);
   const loadSequence = useRef(0);
+  const formRef = useRef<HTMLFormElement>(null);
+  const formKey = form?.agent_key;
+  /* The form opens under the roster; bring it to the editor rather than leave it below the fold. */
+  useEffect(() => { if (formKey) formRef.current?.scrollIntoView({ block: "start" }); }, [formKey]);
 
   const load = useCallback(async (): Promise<AgentTeamData | null> => {
     const sequence = ++loadSequence.current;
@@ -135,38 +148,47 @@ export default function AgentTeam({ initialData }: { initialData?: AgentTeamData
     else if (latest) setSaveError("No saved configuration was found for this agent. Your changes remain in the form; you can retry saving.");
   }
 
+  const summary = data && crewSummary(data.agents);
+  const limen = data ? ({ ready: "catalogue read", "not-configured": "not configured", unavailable: "unavailable" }[data.gateway.status]) : "not checked";
+
   return (
-    <section className="agent-team" aria-label="Editorial agent team">
-      <p className="agent-team-intro">Configure the editorial team here. Each save records a new version of the agent’s model, role and instructions.</p>
-      <div className="ec-notice">
-        <strong>Configuration and execution are separate.</strong> Saving or enabling a configuration does not start an agent or publish content. Commission work in <a href="/desk/projects">Proposals &amp; projects</a>; execution also requires the editorial worker and Limen.
-      </div>
-      <div className="agent-team-toolbar">
-        <p className="ec-meta">Limen: {data ? ({ ready: "model catalogue available", "not-configured": "not configured", unavailable: "unavailable" }[data.gateway.status]) : "not checked"}</p>
-        <div className="ec-actions">
-          <button type="button" className="desk-btn" disabled={loading || saving} onClick={() => void load()}>Refresh</button>
-          <button type="button" className="desk-btn desk-btn-primary" disabled={!data || saving} onClick={() => open()}>Create agent</button>
+    <section className="agent-team desk-night" aria-label="Editorial agent team">
+      <header className="crew-head">
+        <div>
+          <p className="desk-verb">Crew</p>
+          <h1 className="crew-count" aria-label={summary ? `${summary.figure} ${summary.line}` : "Agent team"}>
+            <span className="crew-figure" data-quiet={summary?.quiet ?? true} aria-hidden="true">{summary?.figure ?? "–"}</span>
+            <span className="crew-line" aria-hidden="true">{summary?.line ?? (loading ? "Reading the team" : "The team could not be read")}</span>
+          </h1>
+          {summary && <p className="crew-detail">{summary.detail}</p>}
         </div>
-      </div>
+        <div className="crew-actions">
+          <button type="button" className="crew-go" disabled={!data || saving} onClick={() => open()}>Create agent</button>
+          <button type="button" className="crew-ghost" disabled={loading || saving} onClick={() => void load()}>Check again</button>
+        </div>
+      </header>
       {message && <p className="ec-notice" role="status">{message}</p>}
       {loadError && <p className="ec-error" role="alert">{loadError}</p>}
-      {loading && <p role="status">Loading team configuration…</p>}
-      {data && !data.agents.length && !loading && <p className="ec-empty">No agents configured yet. Create an agent to define its role, model and instructions.</p>}
-      {!!data?.agents.length && <div className="agent-team-list" aria-label="Configured agents">
-        {data.agents.map(agent => <article className="ec-row" key={agent.agent_key}>
-          <div>
-            <h2 className="agent-team-name">{agent.name}</h2>
-            <p>{ROLES[agent.role]?.label ?? agent.role} — {ROLES[agent.role]?.description}</p>
-            <p className="ec-meta">{agent.model} · version {agent.version}{agent.specialty ? ` · ${EDITORIAL_SPECIALISTS.find(s => s.id === agent.specialty)?.label || agent.specialty}` : ""}</p>
-          </div>
-          <div>
-            <p><strong>{agent.enabled ? "Configuration enabled" : "Paused configuration"}</strong></p>
-            <p className="ec-meta">Worker health not observed here</p>
-            <button type="button" className="desk-btn" disabled={saving} onClick={() => open(agent)}>Edit {agent.name}</button>
-          </div>
-        </article>)}
-      </div>}
-      {form && <form className="agent-team-form" onSubmit={save} aria-labelledby="agent-team-form-title">
+      {loading && !data && <p role="status" className="crew-note">Loading team configuration…</p>}
+
+      {!!data?.agents.length && <ul className="crew-roster" aria-label="Configured agents">
+        {data.agents.map(agent => {
+          const blocked = cannotRun(agent, data.models, gatewayReady);
+          return <li className="crew-member" key={agent.agent_key} data-editing={form?.agent_key === agent.agent_key}>
+            <span className="crew-initial" aria-hidden="true">{agent.name.trim().charAt(0).toUpperCase()}</span>
+            <h2 className="crew-name">{agent.name}</h2>
+            <p className="crew-role">{ROLES[agent.role]?.label ?? agent.role}{specialtyNote(agent)}</p>
+            <p className="ec-meta">{agent.model} · v{agent.version}</p>
+            <p className="crew-states">
+              <span className="crew-state" data-state={agent.enabled ? "enabled" : "paused"}>{agent.enabled ? "Enabled" : "Paused"}</span>
+              {blocked && <span className="crew-state" data-state="blocked">Model not in Limen</span>}
+            </p>
+            <button type="button" className="crew-edit" disabled={saving} onClick={() => open(agent)} aria-label={`Edit ${agent.name}`}>Edit</button>
+          </li>;
+        })}
+      </ul>}
+
+      {form && <form className="agent-team-form" ref={formRef} onSubmit={save} aria-labelledby="agent-team-form-title">
         <h2 id="agent-team-form-title">{form.expected_version ? `Edit ${form.name || "agent"}` : "Create agent"}</h2>
         <p>{form.expected_version ? `Save a new version after version ${form.expected_version}. Earlier configurations remain recorded.` : "New agents start paused. Define the agent’s responsibility, model and instructions."}</p>
         <fieldset disabled={saving}>
@@ -211,12 +233,27 @@ export default function AgentTeam({ initialData }: { initialData?: AgentTeamData
           <p className="ec-meta">An enabled configuration is not a running agent. Follow assigned work in Proposals & projects.</p>
           {saveError && <p className="ec-error" role="alert">{saveError}</p>}
           <div className="ec-actions">
-            <button className="desk-btn desk-btn-primary" type="submit" disabled={!canSave || saving}>{saving ? "Saving…" : "Save configuration"}</button>
-            <button className="desk-btn" type="button" onClick={() => { setForm(null); setSaveError(""); }}>Cancel</button>
-            {saveError && <button className="desk-btn" type="button" onClick={() => void reloadSelected()}>Reload saved configuration</button>}
+            <button className="crew-go" type="submit" disabled={!canSave || saving}>{saving ? "Saving…" : "Save configuration"}</button>
+            <button className="crew-ghost" type="button" onClick={() => { setForm(null); setSaveError(""); }}>Cancel</button>
+            {saveError && <button className="crew-ghost" type="button" onClick={() => void reloadSelected()}>Reload saved configuration</button>}
           </div>
         </fieldset>
       </form>}
+      {data && <section className="crew-limen" aria-labelledby="crew-limen-title">
+        <div className="crew-band-head">
+          <h2 className="desk-verb" id="crew-limen-title">Limen</h2>
+          <p>Model gateway: {limen}. A listed model can be chosen; Limen policy still decides each run.</p>
+        </div>
+        {modelUse(data.agents, data.models).length === 0
+          ? <p className="crew-note">{gatewayReady ? "No model is visible through this Limen key." : "The catalogue was not read, so no model can be confirmed."}</p>
+          : <ul className="crew-models">{modelUse(data.agents, data.models).map(model => <li key={model.id} data-listed={model.listed}>
+            <span className="crew-model-id">{model.id}</span>
+            <span className="crew-model-use">{model.agents.length ? model.agents.join(", ") : "Not used by any agent"}</span>
+            <span className="crew-model-state">{model.listed ? "listed" : gatewayReady ? "not listed" : "not confirmed"}</span>
+          </li>)}</ul>}
+        <p className="ec-meta crew-foot">Saving or enabling a configuration starts nothing and publishes nothing. Work is commissioned in <a href="/desk/projects">Projects</a>; worker heartbeats are on <a href="/desk/home">Today</a>.</p>
+      </section>}
+
     </section>
   );
 }

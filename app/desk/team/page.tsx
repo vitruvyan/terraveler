@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { COOKIE, verifyToken } from "@/lib/deskAuth";
 import { AdminShell } from "@/components/desk/AdminNavigation";
 import SiteHeader from "@/components/SiteHeader";
-import { DeskHeading } from "@/components/desk/Quarterdeck";
 import AgentTeam from "@/components/desk/AgentTeam";
 import "../editorial.css";
 
@@ -19,11 +18,11 @@ export default async function AgentTeamPage() {
   const auth = token ? await verifyToken(token).catch(() => ({ ok: false })) : { ok: false };
   if (!auth.ok) redirect("/desk");
 
-  return <>
+  /* The whole room is in the night register: the header, the index and the page. */
+  return <div className="desk-night desk-room">
     <SiteHeader />
-    <AdminShell active="team"><main className="dk-page">
-      <DeskHeading eyebrow="Terraveler · editorial administration" title="Agent team" />
+    <AdminShell active="team"><main>
       <AgentTeam />
     </main></AdminShell>
-  </>;
+  </div>;
 }

@@ -7,7 +7,9 @@ import "./DeskHome.css";
 /* The desk's one index, by what the editor owns rather than by which screen
    was built when: six places, and a figure only where something waits for a
    decision. Every page of the desk belongs to one place; the pages of the
-   place you are in are listed above the page, so the index never grows. */
+   place you are in are listed above the page, so the index never grows.
+   The index is the spine of the desk and wears the night register on every
+   page, including the ones whose body is still on parchment. */
 export type DeskPlace = "desk" | "content" | "sources" | "crew" | "ledger" | "settings";
 type Page = { href: string; label: string };
 export const DESK_RAIL: { id: DeskPlace; label: string; icon: IconName; pages: Page[] }[] = [
@@ -53,7 +55,7 @@ type Waiting = Partial<Record<DeskPlace, number>>;
 export function DeskRailNav({ active, waiting = {} }: { active: DeskPlace; waiting?: Waiting }) {
   const [open, setOpen] = useState(false);
   const menuId = useId();
-  return <nav className="admin-navigation desk-rail" aria-label="Editorial desk" data-mobile-open={open}>
+  return <nav className="admin-navigation desk-rail desk-night" aria-label="Editorial desk" data-mobile-open={open}>
     <div className="admin-nav-head"><span className="admin-nav-label">Editorial studio</span>
       <button className="admin-mobile-toggle desk-btn" type="button" aria-expanded={open} aria-controls={menuId} onClick={() => setOpen(o => !o)}><Icon name="menu" /> {open ? "Close menu" : "Open menu"}</button>
     </div>

@@ -25,12 +25,13 @@ export default async function DeskHomePage() {
 
   const data = await readDeskHome();
   const sources = data.decisions?.filter(d => d.kind === "source").length ?? 0;
-  return <>
+  /* The whole room is in the night register: the header, the index and the page. */
+  return <div className="desk-night desk-room">
     <SiteHeader />
     <DeskRail active="desk" current="/desk/home" waiting={{ desk: data.decisions?.length ?? 0, sources }}>
-      <main className="dk-page">
+      <main>
         <DeskHomeView data={data} />
       </main>
     </DeskRail>
-  </>;
+  </div>;
 }
