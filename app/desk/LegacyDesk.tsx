@@ -12,6 +12,8 @@ import "@/components/desk/ContentCatalogue.css";
 import "@/components/desk/SubmissionQueue.css";
 import SourcesHead from "@/components/desk/SourcesHead";
 import "@/components/desk/SourcesRoom.css";
+import { DeskActivity, DeskAnalytics } from "@/components/desk/LedgerPages";
+import "@/components/desk/LedgerPages.css";
 import type { DeskContent } from "@/lib/deskContent";
 import { decisionQueues, type DeskSubmission } from "@/lib/deskPresentation";
 import "./editorial.css";
@@ -504,7 +506,7 @@ export default function Desk() {
     : SECTION_TITLE[section];
 
   /* The catalogue and the contribution queues are in the night register and open themselves. */
-  const night = section === "content" || section === "submissions" || section === "sources";
+  const night = section === "content" || section === "submissions" || section === "sources" || section === "overview" || section === "analytics";
 
   return (
     <div className={night ? "desk-night desk-room" : undefined}>
@@ -525,17 +527,11 @@ export default function Desk() {
       {err && <div className="ec-error" role="alert"><p>{err}</p><button className="desk-btn" onClick={load}>Retry desk data</button></div>}
       {section === "content" && <ContentCatalogue data={content} loading={contentLoading} error={contentError} onRetry={refreshContent} />}
       {section === "overview" && overview && (
-        <>
-          {/* Numbers that ask something of you, and a ledger for what is
-              already settled. Approved 18 and Awaiting 0 were the same size
-              before, which told the reader nothing about where to look.
-              Appealed and escalated lead the row and carry the alarm colour
-              (Ship's Officers §8, brake 2): the automated desk could not
-              settle these, and until this panel existed neither reached the
-              editor at all. */}
-          {!contentLoading && !contentError && content && <p className="ec-next"><a href="/desk?tab=content&contentStatus=open">{content.projects.filter((p) => p.status === "open").length} projects waiting for an author →</a></p>}
-          {subError && <p className="ec-error" role="alert">{subError}</p>}
-          <DeskStanding
+        /* Numbers that ask something of you, and a ledger for what is already
+           settled. Appealed and escalated lead and carry the alarm colour
+           (Ship's Officers §8, brake 2): the automated desk could not settle
+           these. */
+        <DeskActivity
             demands={[
               { label: "appealed", n: overview.counts.appealed ?? 0, alarm: true, href: "/desk?tab=submissions&sub=needs_verdict&filter=appealed" },
               { label: "escalated", n: overview.counts.escalations ?? 0, alarm: true, href: "/desk?tab=submissions&sub=needs_verdict&filter=escalated" },
@@ -551,49 +547,12 @@ export default function Desk() {
               { label: "crew", n: overview.counts.contributors["active"] ?? 0, suffix: " active" },
               { label: "suspended", n: overview.counts.contributors["suspended"] ?? 0 },
             ]}
-          />
-
-          {overview.demand && overview.demand.length > 0 && (
-            <>
-              <h2 style={{ fontSize: "1.1rem", margin: "26px 0 4px" }}>Asked for, not held</h2>
-              <p style={{ fontSize: 13, color: "var(--ink-soft)", margin: "0 0 12px" }}>
-                Searches that returned nothing. Promote one and it becomes an open Waypoint
-                in the Chartroom, for a human or agent contributor to take.
-              </p>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {overview.demand.map((d) => (
-                  <div key={d.id} style={{
-                    display: "flex", justifyContent: "space-between", alignItems: "center",
-                    gap: 10, flexWrap: "wrap", border: "1px solid var(--parchment-deep)",
-                    borderRadius: 9, background: "rgba(255,255,255,0.35)", padding: "9px 12px",
-                  }}>
-                    <span>
-                      <strong style={{ fontFamily: "var(--font-display)" }}>{d.query}</strong>
-                      <span style={{ color: "var(--ink-soft)", fontSize: 12.5 }}>
-                        {" "}· {d.hits} search{d.hits === 1 ? "" : "es"} · last {new Date(d.last_seen).toLocaleDateString()}
-                      </span>
-                    </span>
-                    <span style={{ display: "flex", gap: 6 }}>
-                      <button className="desk-btn desk-btn-approve" disabled={busy}
-                        style={{ padding: "4px 10px", fontSize: 12 }}
-                        onClick={() => demandAction(d.id, "promote", d.query)}>
-                        Add to Chartroom
-                      </button>
-                      <button className="desk-btn" disabled={busy}
-                        style={{ padding: "4px 10px", fontSize: 12 }}
-                        onClick={() => demandAction(d.id, "dismiss", d.query)}>
-                        Dismiss
-                      </button>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-
-          <h2 className="dk-section-title">Recent activity</h2>
-          <ShipsLog feed={overview.feed.slice(0, 8)} />
-        </>
+            unanswered={overview.demand ?? []} feed={overview.feed.slice(0, 8)} busy={busy} onRequest={demandAction}
+            note={<>
+              {!contentLoading && !contentError && content && <p className="ldg-note"><a href="/desk?tab=content&contentStatus=open">{content.projects.filter((p) => p.status === "open").length} projects wait for an author</a></p>}
+              {subError && <p className="ec-error" role="alert">{subError}</p>}
+            </>}
+        />
       )}
 
       {section === "submissions" && (() => {
@@ -839,60 +798,7 @@ export default function Desk() {
         </div>
       )}
 
-      {section === "analytics" && analytics && (
-        <div style={{ marginTop: "var(--space-5)" }}>
-          <DeskLedger
-            items={[
-              { label: "today", n: analytics.counts.today },
-              { label: "last 7 days", n: analytics.counts.last7 },
-              { label: "last 30 days", n: analytics.counts.last30, suffix: analytics.truncated ? "+" : "" },
-            ]}
-          />
-
-          <h2 className="dk-section-title">Last 14 days</h2>
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            {analytics.daily.map((d) => (
-              <div
-                key={d.day}
-                style={{
-                  display: "flex", justifyContent: "space-between",
-                  borderBottom: "1px solid var(--rule-hair)",
-                  padding: "var(--space-1)",
-                  fontFamily: "var(--font-mono)", fontSize: "var(--step--1)",
-                }}
-              >
-                <span style={{ color: "var(--ink-soft)" }}>{d.day}</span>
-                <span style={{ color: d.n > 0 ? "var(--ink)" : "var(--ink-faint)", fontVariantNumeric: "tabular-nums lining-nums" }}>
-                  {d.n}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <h2 className="dk-section-title">Top pages, last 30 days</h2>
-          {analytics.topPaths.length === 0 ? (
-            <p className="dk-empty">No pageviews recorded yet.</p>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-              {analytics.topPaths.map((p) => (
-                <div
-                  key={p.path}
-                  style={{
-                    display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10,
-                    border: "1px solid var(--parchment-deep)", borderRadius: "var(--radius-2)",
-                    background: "rgba(255,255,255,0.35)", padding: "var(--space-2) var(--space-3)",
-                  }}
-                >
-                  <span className="dk-id">{p.path}</span>
-                  <span style={{ fontFamily: "var(--font-mono)", color: "var(--ink-soft)", fontVariantNumeric: "tabular-nums lining-nums" }}>
-                    {p.n}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+      {section === "analytics" && analytics && <DeskAnalytics analytics={analytics} />}
         </div>
       </div>
     </main></AdminShell>

@@ -150,3 +150,15 @@ test("the Sources pages open with their own figure, and a check that never ran i
   const ran = sourcesSummary("reverify", { ...facts, pipelineRan: true, drifts: 1 });
   assert.deepEqual([ran.figure, ran.line, ran.detail], ["1", "of 2 trusted sources carry a recorded check", "1 material drift is on record."]);
 });
+
+test("the Ledger pages state their figure, and analytics never claims the editor", async () => {
+  const { activitySummary, analyticsSummary, dayLabel, shares } = await import("../lib/deskLedger");
+  assert.deepEqual([activitySummary(2).line, activitySummary(2).quiet], ["searches the atlas could not answer", false]);
+  assert.deepEqual([activitySummary(0).line, activitySummary(0).quiet, activitySummary(0).detail], ["No unanswered search is on record.", true, null]);
+  const a = analyticsSummary({ counts: { today: 1, last7: 9, last30: 500 }, truncated: true, daily: [], topPaths: [] });
+  assert.deepEqual([a.figure, a.line, a.quiet, a.detail], ["1", "pageview today", true, "9 in the last 7 days, 500 or more in the last 30."]);
+  assert.equal(analyticsSummary({ counts: { today: 0, last7: 0, last30: 0 }, truncated: false, daily: [], topPaths: [] }).line, "No pageview today.");
+  assert.deepEqual([dayLabel("2026-12-08"), dayLabel("2026-12-07T23:30:00Z"), dayLabel("soon")], ["8 Dec", "7 Dec", "soon"]);
+  assert.deepEqual(shares([{ n: 5 }, { n: 10 }, { n: 0 }]).map(r => r.share), [0.5, 1, 0]);
+  assert.deepEqual(shares([{ n: 0 }]).map(r => r.share), [0]);
+});
