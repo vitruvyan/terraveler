@@ -9,6 +9,7 @@ import EditorialWorkspace from "@/components/desk/EditorialWorkspace";
 import ContentCatalogue from "@/components/desk/ContentCatalogue";
 import "@/components/desk/DeskHome.css";
 import "@/components/desk/ContentCatalogue.css";
+import "@/components/desk/SubmissionQueue.css";
 import type { DeskContent } from "@/lib/deskContent";
 import { decisionQueues, type DeskSubmission } from "@/lib/deskPresentation";
 import "./editorial.css";
@@ -500,13 +501,16 @@ export default function Desk() {
     : section === "users" ? SUB_LABEL[usersSub]
     : SECTION_TITLE[section];
 
+  /* The catalogue and the contribution queues are in the night register and open themselves. */
+  const night = section === "content" || section === "submissions";
+
   return (
-    <div className={section === "content" ? "desk-night desk-room" : undefined}>
+    <div className={night ? "desk-night desk-room" : undefined}>
     <SiteHeader />
-    <AdminShell active="administration" currentHref={`/desk?tab=${section}${section === "sources" ? `&sub=${sourcesSub}` : section === "submissions" ? `&sub=${submissionsSub}` : section === "users" ? `&sub=${usersSub}` : ""}`}><main className={section === "content" ? undefined : "dk-page"}>
+    <AdminShell active="administration" currentHref={`/desk?tab=${section}${section === "sources" ? `&sub=${sourcesSub}` : section === "submissions" ? `&sub=${submissionsSub}` : section === "users" ? `&sub=${usersSub}` : ""}`}><main className={night ? undefined : "dk-page"}>
       {/* The catalogue is in the night register and opens itself; the other sections keep the desk's heading. */}
-      {section !== "content" && <p className="ec-meta">Agents prepare and review. You authorize publication; approval alone does not put content online.</p>}
-      {section !== "content" && <DeskHeading
+      {!night && <p className="ec-meta">Agents prepare and review. You authorize publication; approval alone does not put content online.</p>}
+      {!night && <DeskHeading
         eyebrow={eyebrow}
         title={title}
         aside={
@@ -598,7 +602,8 @@ export default function Desk() {
             : s.status === submissionFilter)
           : subGroups[submissionsSub];
         return (
-        <SubmissionQueue key={`${submissionsSub}:${submissionFilter}`} submissions={list} loading={subLoading} error={subError} onRetry={load} onVerdict={verdict} busy={busy} />
+        <SubmissionQueue key={`${submissionsSub}:${submissionFilter}`} submissions={list} loading={subLoading} error={subError} onRetry={load} onVerdict={verdict} busy={busy}
+          head={directSubmission ? undefined : { verb: title, queue: submissionFilter ? "filtered" : submissionsSub }} />
         );
       })()}
 

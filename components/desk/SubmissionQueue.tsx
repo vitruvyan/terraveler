@@ -11,6 +11,7 @@ import {
   submissionTitle,
   type DeskSubmission,
 } from "@/lib/deskPresentation";
+import { queueSummary, statusLabel, type QueueKind } from "@/lib/deskSubmissions";
 
 export type VerdictFeedback = { error?: string; needsOverride?: boolean };
 export default function SubmissionQueue({
@@ -22,7 +23,10 @@ export default function SubmissionQueue({
   busy = false,
   onSelectionChange,
   renderTools,
+  head,
 }: {
+  /** The night desk opens the queue with its verb and figure; without it the list stands alone. */
+  head?: { verb: string; queue: QueueKind };
   submissions: DeskSubmission[];
   loading?: boolean;
   error?: string;
@@ -118,13 +122,13 @@ export default function SubmissionQueue({
   }
   if (loading)
     return (
-      <p className="dk-empty" role="status">
+      <p className="dk-empty sq" role="status">
         Loading contributions…
       </p>
     );
   if (error)
     return (
-      <div className="ec-error" role="alert">
+      <div className="ec-error sq" role="alert">
         <p>{error}</p>
         <button className="desk-btn" onClick={onRetry}>
           Retry contributions
@@ -134,14 +138,14 @@ export default function SubmissionQueue({
   const s = submissions.find((v) => v.id === selected);
   if (selected && s)
     return (
-      <section className="ec-detail">
+      <section className="ec-detail sq" data-status={s.status}>
         <button className="desk-btn" onClick={() => open(null)}>
           ← Back to contributions
         </button>
         <h2>{submissionTitle(s)}</h2>
         {renderTools?.(s)}
         <p className="ec-meta">
-          #{s.id} · {s.type} · {s.status} ·{" "}
+          #{s.id} · {s.type} · {statusLabel(s.status)} ·{" "}
           {s.contributor?.handle ?? "Contributor not recorded"} · Carta{" "}
           {s.carta_version}
         </p>
@@ -312,8 +316,36 @@ export default function SubmissionQueue({
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
+  const summary = head ? queueSummary(head.queue, submissions, Date.now()) : null;
+  const types = [...new Set(submissions.map((s) => s.type))];
   return (
-    <section>
+    <section className="sq">
+      {head && summary && (
+        <>
+          <header className="sq-head">
+            <div>
+              <h1 className="desk-verb">{head.verb}</h1>
+              <p className="sq-count">
+                <span className="sq-figure" data-quiet={summary.quiet}>{summary.figure}</span>
+                <span className="sq-line">{summary.line}</span>
+              </p>
+              {summary.detail && <p className="sq-detail">{summary.detail}</p>}
+            </div>
+            {onRetry && <button className="desk-btn" type="button" onClick={onRetry}>Check again</button>}
+          </header>
+          {summary.statuses.length > 1 && (
+            <ul className="sq-states" aria-label="Show one state">
+              {summary.statuses.map((st) => (
+                <li key={st.key}>
+                  <button type="button" data-status={st.key} aria-pressed={status === st.key} onClick={() => filters(query, type, status === st.key ? "" : st.key)}>
+                    <b>{st.count}</b> {st.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
       {selected && (
         <p role="status">
           Submission #{selected} is not in this queue.{" "}
@@ -322,75 +354,63 @@ export default function SubmissionQueue({
           </button>
         </p>
       )}
-      <div className="ec-filters">
-        <label>
-          Search title, voyage, contributor or ID
-          <input
-            className="desk-input"
-            type="search"
-            value={query}
-            onChange={(e) => filters(e.target.value, type, status)}
-          />
-        </label>
-        <details className="ed-extra-filters" open={Boolean(type || status)}>
-          <summary>More filters</summary>
-          <label>
-            Contribution type
-            <select
-              className="desk-input"
-              value={type}
-              onChange={(e) => filters(query, e.target.value, status)}
-            >
-              <option value="">All types</option>
-              {[...new Set(submissions.map((s) => s.type))].map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
+      {submissions.length > 0 && (
+        <div className="sq-bar">
+          <label className="sq-search">
+            <span>Search title, voyage, contributor or ID</span>
+            <input className="desk-input" type="search" value={query} onChange={(e) => filters(e.target.value, type, status)} />
           </label>
-          <label>
-            State
-            <select
-              className="desk-input"
-              value={status}
-              onChange={(e) => filters(query, type, e.target.value)}
-            >
-              <option value="">All states</option>
-              {[...new Set(submissions.map((s) => s.status))].map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
-          </label>
-        </details>
-      </div>
-      <p className="ec-meta" role="status">
-        {visible.length} contributions · Open a title to inspect the dossier and
-        actions.
-      </p>
-      {visible.length === 0 ? (
-        <p className="dk-empty">
-          {submissions.length
-            ? "No matching contributions. Clear the search or filters."
-            : "No contributions in this queue."}
+          {types.length > 1 && (
+            <label className="sq-search sq-type">
+              <span>Contribution type</span>
+              <select className="desk-input" value={type} onChange={(e) => filters(query, e.target.value, status)}>
+                <option value="">All types</option>
+                {types.map((t) => <option key={t} value={t}>{TYPE_LABEL[t] ?? t}</option>)}
+              </select>
+            </label>
+          )}
+          {!head && (
+            <label className="sq-search sq-type">
+              <span>State</span>
+              <select className="desk-input" value={status} onChange={(e) => filters(query, type, e.target.value)}>
+                <option value="">All states</option>
+                {[...new Set(submissions.map((s) => s.status))].map((t) => <option key={t} value={t}>{statusLabel(t)}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
+      {(query || type || status) && submissions.length > 0 && (
+        <p className="ec-meta sq-showing" role="status">
+          Showing {visible.length} of {submissions.length}.{" "}
+          <button className="sq-clear" type="button" onClick={() => filters("", "", "")}>Show all</button>
         </p>
+      )}
+      {visible.length === 0 ? (
+        submissions.length ? <p className="dk-empty">No matching contributions. Clear the search or filters.</p>
+          : head ? null : <p className="dk-empty">No contributions in this queue.</p>
       ) : (
-        visible.map((s) => (
-          <article className="ec-row" key={s.id}>
-            <div>
-              <button className="ec-title" onClick={() => open(s.id)}>
-                {rowTitle(s)}
-              </button>
-              <p className="ec-meta">
-                #{s.id} · {TYPE_LABEL[s.type] ?? s.type}{s.target_voyage && rowTitle(s) !== s.target_voyage ? ` · ${s.target_voyage}` : ""} ·{" "}
-                {s.contributor?.handle ?? "Contributor not recorded"} ·{" "}
-                {new Date(s.created_at).toLocaleDateString()}
-              </p>
-            </div>
-            <div>
-              <span className="ec-state">{s.status}</span>
-              <p>{submissionNextStep(s)}</p>
-            </div>
-          </article>
-        ))
+        <ol className="sq-list">
+          {visible.map((s) => (
+            <li className="sq-row" key={s.id} data-status={s.status}>
+              <div className="sq-main">
+                <button className="sq-title" type="button" onClick={() => open(s.id)}>
+                  {rowTitle(s)}
+                </button>
+                <p className="ec-meta">
+                  #{s.id} · {TYPE_LABEL[s.type] ?? s.type}{s.target_voyage && rowTitle(s) !== s.target_voyage ? ` · ${s.target_voyage}` : ""} ·{" "}
+                  {s.contributor?.handle ?? "Contributor not recorded"} ·{" "}
+                  {new Date(s.created_at).toLocaleDateString()}
+                </p>
+              </div>
+              <div className="sq-side">
+                <span className="sq-state">{statusLabel(s.status)}</span>
+                <p>{submissionNextStep(s)}</p>
+              </div>
+              <button className="desk-btn sq-open" type="button" onClick={() => open(s.id)}>Open</button>
+            </li>
+          ))}
+        </ol>
       )}
     </section>
   );
