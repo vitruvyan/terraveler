@@ -1,6 +1,7 @@
 "use client";
 
 import Icon from "@/components/Icon";
+import Mark from "@/components/Mark";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -86,7 +87,7 @@ export default function SiteHeader() {
     <header className="site-header">
       <div className="sh-inner">
         <div className="sh-brand">
-          <Link href="/" className="wordmark sh-wordmark brand-lockup">Terraveler</Link>
+          <Link href="/" className="wordmark sh-wordmark brand-lockup"><Mark />Terraveler</Link>
           <span className="sh-tagline">History, mapped by humans and agents.</span>
         </div>
 

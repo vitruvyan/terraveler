@@ -1,37 +1,50 @@
-/* Classic Sun Compass — approved atlas identity. The original pigments live in the
-   SVG assets, not in component styles. The wordmark remains the existing type. */
+/* Sun Rose, the mark of the atlas, and its lockup with the wordmark.
+   The mark is one ink and takes it from the register: beside the wordmark it
+   is --brass, which makes marks and which every register already re-declares,
+   so a new register gets its mark for nothing. On the map it is the imprint's
+   own ink, because the imprint is written straight onto the chart.
+
+   Two cuts, one drawing (components/Mark.tsx, art/sun-rose.py). The display
+   cut prints only the shaded half of each point and lives from 32px up; the
+   small cut prints both halves and takes over below. The wordmark is the
+   existing type. */
 .brand-lockup {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   white-space: nowrap;
 }
-.brand-lockup::before {
-  content: "";
+.brand-mark {
   flex: none;
   width: 40px;
   height: 40px;
-  background: url("/brand/classic-sun-header.svg") center / contain no-repeat;
+  fill: currentColor;
+  color: var(--brass);
 }
-.sh-wordmark.brand-lockup::before { width: 32px; height: 32px; }
-.space .brand-lockup::before {
-  background-image: url("/brand/classic-sun-dark.svg");
-  background-color: transparent;
+.brand-mark .bm-small,
+.brand-mark[data-cut="small"] .bm-display { display: none; }
+.brand-mark[data-cut="small"] .bm-small { display: inline; }
+.sh-wordmark .brand-mark { width: 32px; height: 32px; }
+[data-layout="phone"] .brand-lockup .brand-mark .bm-display { display: none; }
+[data-layout="phone"] .brand-lockup .brand-mark .bm-small { display: inline; }
+[data-layout="phone"] .sh-wordmark .brand-mark { width: 24px; height: 24px; }
+[data-layout="phone"] .sh-wordmark.brand-lockup { gap: var(--space-1); letter-spacing: .12em; }
+
+/* The imprint's mark is ink on the chart, and it carries the same halo as the
+   word beside it, for the same reason: the ground under it is not ours. A
+   filter and not a shadow on the box, so the halo follows the drawing. */
+.map-wordmark .brand-mark {
+  color: inherit;
+  filter: drop-shadow(0 1px 0 rgba(var(--paper-rgb), 0.85)) drop-shadow(0 0 5px rgba(var(--paper-rgb), 0.9));
 }
-@media (max-width: 680px) {
-  .sh-wordmark.brand-lockup::before { width: 24px; height: 24px; background-image: url("/brand/classic-sun-micro.svg"); }
-  .sh-wordmark.brand-lockup { gap: var(--space-1); letter-spacing: .12em; }
+.worlds .map-wordmark .brand-mark {
+  filter: drop-shadow(0 0 1px rgba(var(--paper-rgb), 1)) drop-shadow(0 0 1px rgba(var(--paper-rgb), 1)) drop-shadow(0 0 6px rgba(var(--paper-rgb), 0.95));
 }
 [data-layout="phone"] .map-wordmark.brand-lockup { gap: var(--space-1); letter-spacing: .08em; }
-[data-layout="phone"] .map-wordmark.brand-lockup::before {
-  width: 22px;
-  height: 22px;
-  background-image: url("/brand/classic-sun-micro.svg");
-}
-[data-layout="phone"] .space .map-wordmark.brand-lockup::before { background-image: url("/brand/classic-sun-micro.svg"); background-color: transparent; }
+[data-layout="phone"] .map-wordmark .brand-mark { width: 22px; height: 22px; }
 @media (max-width: 375px) {
   [data-layout="phone"] .map-wordmark.brand-lockup { font-size: clamp(.86rem, 4.5vw, 1rem); letter-spacing: .04em; }
-  [data-layout="phone"] .map-wordmark.brand-lockup::before { width: 18px; height: 18px; }
+  [data-layout="phone"] .map-wordmark .brand-mark { width: 18px; height: 18px; }
 }
 
 /* Keep the original copperplate crest as artwork. Reserve its space rather
@@ -105,12 +118,16 @@
 
 .spec-brand-plate { display: flex; align-items: center; gap: var(--space-6); flex-wrap: wrap; margin-block: var(--space-5); }
 .spec-brand-plate > div { flex: 1 1 240px; }
-.spec-brand-emblem { display: block; width: min(200px, 100%); aspect-ratio: 1; background: url("/brand/classic-sun-full.svg") center / contain no-repeat; }
-.spec-brand-sizes { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4); margin-block: var(--space-4); }
+.spec-brand-big { width: min(200px, 100%); height: auto; aspect-ratio: 1; color: var(--ink); }
+.spec-brand-sizes { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-5); margin-block: var(--space-4); }
 .spec-brand-size { display: grid; justify-items: center; align-content: end; gap: var(--space-2); }
-.spec-brand-compact { display: block; background: url("/brand/classic-sun-header.svg") center / contain no-repeat; }
-.spec-brand-micro { display: block; background: url("/brand/classic-sun-micro.svg") center / contain no-repeat; }
-
-/* Dark register proof: no opaque parchment roundel, same face and compass silhouette. */
-.spec-brand-dark { background: var(--parchment); color: var(--ink); padding: var(--space-4); margin-block: var(--space-4); }
-.spec-brand-dark .spec-brand-compact { background-image: url("/brand/classic-sun-dark.svg"); }
+/* One lockup in every register: the same markup, and no rule here names a colour. */
+.spec-brand-registers { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); margin-block: var(--space-5); border: 1px solid var(--rule-mid); }
+.spec-brand-register { display: grid; gap: var(--space-3); padding: var(--space-5); background: var(--parchment); color: var(--ink); }
+.spec-brand-register .sh-wordmark { color: var(--ink); }
+/* .space paints its starfield on a pseudo-element at z-index 0; what stands in the register stands above it. */
+.spec-brand-register > * { position: relative; z-index: 1; }
+.spec-brand-rules { display: grid; gap: var(--space-2); margin: var(--space-5) 0; padding: 0; list-style: none; }
+.spec-brand-rules li { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: var(--space-4); padding-block: var(--space-2); border-top: 1px solid var(--rule-hair); }
+[data-layout="phone"] .spec-brand-rules li { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+.spec-brand-engraving { display: block; width: min(160px, 100%); aspect-ratio: 1; background: url("/brand/classic-sun-full.svg") center / contain no-repeat; }

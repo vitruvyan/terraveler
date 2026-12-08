@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import Icon from "@/components/Icon";
+import Mark from "@/components/Mark";
 
 /* THE IMPRINT — whose chart this is, and that there are others.
  *
@@ -45,7 +46,7 @@ export default function MapImprint({
   return (
     <div className="map-imprint">
       <a className="wordmark map-wordmark brand-lockup" href="/" aria-label="Terraveler home">
-        Terraveler
+        <Mark />Terraveler
       </a>
       {/* What you are looking at. A caption, not part of the door — it was
           inside the button, which made half the control naked text on the map
