@@ -28,6 +28,7 @@ import PromptRoom from "@/components/desk/PromptRoom";
 import "@/components/desk/PromptRoom.css";
 import { DeskAgents, DeskClaims, DeskHumans } from "@/components/desk/PeoplePages";
 import "@/components/desk/PeoplePages.css";
+import "@/components/desk/EditorialWorkspace.css";
 import type { AgentUser, ClaimedWaypoint, HumanUser } from "@/lib/deskPeople";
 import type { PromptKey } from "@/lib/promptRegistry";
 import { PENDING_STATUSES } from "@/lib/deskEscalation";
@@ -424,11 +425,11 @@ export default function Desk() {
     );
   }
 
-  if (section === "workspace") return <><SiteHeader /><AdminShell active="workspace"><EditorialWorkspace
+  if (section === "workspace") return <div className="desk-night desk-room"><SiteHeader /><AdminShell active="workspace"><EditorialWorkspace
     submissions={Object.values(subGroups).flat()} content={content}
     loading={subLoading || contentLoading} error={[subError, contentError].filter(Boolean).join(" ")}
     onRetry={load} onVerdict={verdict} busy={busy} onAdministration={() => navigate("content")}
-  /></AdminShell></>;
+  /></AdminShell></div>;
 
   const eyebrow = section === "submissions" || section === "sources" || section === "users"
     ? `Terraveler · editorial desk · ${SECTION_TITLE[section]}`
