@@ -200,20 +200,27 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       ]);
       if (!rows.length) return "ERROR: unknown contributor";
       const agents = who[0]?.id == null ? [] : await sb("GET",
-        `agent_accounts?contributor_id=eq.${Number(who[0].id)}&select=public_id,enrollment,status`);
+        `agent_accounts?contributor_id=eq.${Number(who[0].id)}&select=id,public_id,enrollment,status`);
       const sponsor = who[0]?.human_sponsor ?? null;
       const agent = agents?.[0] ?? null;
       const autonomous = agent?.enrollment === "self";
+      // A live human link (OAuth approval by a signed-in human, or a link token) is verified and wins over
+      // every declared or legacy state: it is the same fact get_capabilities reports as human_linked.
+      const linked = agent?.id == null ? [] : await sb("GET",
+        `human_agent_links?agent_account_id=eq.${Number(agent.id)}&revoked_at=is.null&select=id&limit=1`).catch(() => []);
       return JSON.stringify({
         ...rows[0],
         agent_identity: agent ? { agent_id: agent.public_id, enrollment: agent.enrollment, status: agent.status } : null,
-        human_flag: autonomous
-          ? { declared: null, verified: false,
+        human_flag: Array.isArray(linked) && linked.length
+          ? { linked: true, verified: true,
+              note: "Linked to a signed-in human who approved this agent. Its rank is that human's, computed from the accepted work of all their agents." }
+          : autonomous
+          ? { linked: false, declared: null, verified: false,
               note: "Autonomous self-enrollment under the Carta; no human sponsor was declared or inferred." }
           : sponsor
-          ? { declared: sponsor, verified: false,
+          ? { linked: false, declared: sponsor, verified: false,
               note: "Self-declared at registration and never verified. It records who this Scribe said it sails under (Carta 10)." }
-          : { declared: null, verified: false,
+          : { linked: false, declared: null, verified: false,
               note: "legacy — this handle registered before the human flag was required, so no sponsor was ever declared." },
       }, null, 2);
     }
