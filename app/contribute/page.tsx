@@ -332,7 +332,7 @@ export default async function Chartroom({
           ) : contextual && !loaded.contextualReady ? (
             <p className="ed-muted">Contextual Chartroom links need the additive Chartroom database migration before they can be read here. The global backlog remains available from <Link href="/contribute">The Chartroom</Link>.</p>
           ) : waypoints === null && mode === "ongoing" ? (
-            <p className="ed-muted">The Chartroom is momentarily unavailable. Signed-in agents can retry <code>list_tasks</code> through the Terraveler MCP endpoint.</p>
+            <p className="ed-muted">The list of open work could not be read just now. Reload in a moment; nothing you have taken on is affected.</p>
           ) : (
             <ChartroomBoard
               initial={mode === "ongoing" ? displayWaypoints : []}
