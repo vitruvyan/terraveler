@@ -24,16 +24,22 @@ export function humanAuthorization(s: DeskSubmission) {
   const latest = [...s.audit].reverse().find(a => a.action === 'verdict');
   return latest?.actor === 'editor-in-chief' && latest.verdict === 'approve' ? latest : undefined;
 }
+export function isStageEnrichment(s: Pick<DeskSubmission, 'type'|'payload'>): boolean {
+  const e = s.payload?.meta?.enrichment;
+  return s.type === 'waypoint-enrichment' && e != null && typeof e === 'object';
+}
 export function submissionNextStep(s: DeskSubmission): string {
   if (publicationRecord(s)) return publicationRecord(s)?.action === 'publish-forced' ? 'Forced publication recorded — deployment not verified here' : 'Publication recorded — deployment not verified here';
   if (s.status === 'approved') {
-    if (INTENT_TYPES.has(s.type)) return 'Idea approved — follow the work in Content';
+    if (INTENT_TYPES.has(s.type)) return 'Idea recorded as approved — nothing was created or published';
     return humanAuthorization(s) ? 'Authorized by you — awaiting the Publisher' : 'Approved by an agent — human authorization not recorded';
   }
   if (s.status === 'changes-requested') return 'Author must address the requested changes';
   if (['rejected','curator-rejected'].includes(s.status)) return 'Rejected — inspect the recorded reasons';
   if (s.status === 'appealed') return 'Your decision on the appeal is required';
   if (INTENT_TYPES.has(s.type)) return 'Your decision on the proposal is required';
+  // A stage enrichment was already accepted by the crew reviewer; lib/deskVerdict.ts asks no second review of it.
+  if (isStageEnrichment(s)) return 'Crew-reviewed change to one empty field — your approval is the only step left';
   const refutes = s.reviews.filter(r => r.verdict === 'refute').length;
   if (s.reviews.length < 2 || refutes) return `Agent review: ${s.reviews.length} recorded, ${refutes} refuting — dossier needs attention`;
   return 'Agent reviews recorded — awaiting your authorization';

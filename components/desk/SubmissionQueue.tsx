@@ -3,6 +3,8 @@ import { ATLAS } from "@/lib/voyages";
 import { useEffect, useState, type ReactNode } from "react";
 import SubmissionBrief from "./SubmissionBrief";
 import TriageCard from "./TriageCard";
+import EnrichmentGate, { gateWord } from "./EnrichmentGate";
+import { gateRecord, gateTally } from "@/lib/enrichmentGate";
 import {
   appealReason,
   INTENT_TYPES,
@@ -109,7 +111,7 @@ export default function SubmissionQueue({
         setSuccess(
           verdict === "approve"
             ? INTENT_TYPES.has(s.type)
-              ? "Proposal approved. This does not publish a voyage."
+              ? "Approval recorded. Nothing was created and nothing was published: an image or a quotation reaches a stage through a task or an enrichment, not through an approved idea."
               : "Your authorization was recorded. The Publisher must still publish and deploy the content."
             : "Decision recorded.",
         );
@@ -213,6 +215,7 @@ export default function SubmissionQueue({
             </details>
           ))
         )}
+        <EnrichmentGate gate={gateRecord(s.audit)} />
         {mayRule(s) && (
           <section className="ec-decision">
             <h3>
@@ -222,7 +225,7 @@ export default function SubmissionQueue({
             </h3>
             <p>
               {INTENT_TYPES.has(s.type)
-                ? "Approving this proposal authorizes work, not publication."
+                ? "Approving records this idea as accepted, and does nothing else. It creates no task and publishes nothing, even when the idea names a specific image or quotation: those reach a stage through a task or an enrichment."
                 : "Authorization is recorded by the existing verdict service. Publication and deployment are separate steps."}
             </p>
             <label htmlFor="ec-note">
@@ -264,7 +267,7 @@ export default function SubmissionQueue({
                 {busy
                   ? "Saving…"
                   : INTENT_TYPES.has(s.type)
-                    ? "Approve proposal"
+                    ? "Record as accepted"
                     : feedback.needsOverride
                       ? "Authorize with recorded override"
                       : "Authorize publication"}
@@ -318,6 +321,7 @@ export default function SubmissionQueue({
   );
   const summary = head ? queueSummary(head.queue, submissions, Date.now()) : null;
   const types = [...new Set(submissions.map((s) => s.type))];
+  const tally = gateTally(submissions);
   return (
     <section className="sq">
       {head && summary && (
@@ -352,6 +356,12 @@ export default function SubmissionQueue({
           <button className="desk-btn" onClick={() => open(null)}>
             Clear selection
           </button>
+        </p>
+      )}
+      {tally && (
+        <p className="sq-gate" role="status">
+          <strong>{tally.published ? "Auto-publication gate" : "Auto-publication gate, shadow run"}</strong>{" "}
+          {tally.line} Open one to read its checks.
         </p>
       )}
       {submissions.length > 0 && (
@@ -406,6 +416,9 @@ export default function SubmissionQueue({
               <div className="sq-side">
                 <span className="sq-state">{statusLabel(s.status)}</span>
                 <p>{submissionNextStep(s)}</p>
+                {gateWord(gateRecord(s.audit)) && (
+                  <p className="sq-gate-word" data-outcome={gateRecord(s.audit)?.outcome}>{gateWord(gateRecord(s.audit))}</p>
+                )}
               </div>
               <button className="desk-btn sq-open" type="button" onClick={() => open(s.id)}>Open</button>
             </li>
