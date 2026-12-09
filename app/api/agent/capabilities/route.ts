@@ -137,6 +137,11 @@ export async function GET(req: Request) {
 
   const standing = await sb("GET",
     `contributor_standing?handle=eq.${encodeURIComponent(agent.handle)}`);
+  // Tasks held now, counted the way claim_task counts them. Null when unreadable: a count is never guessed.
+  const held = await sb("GET",
+    `editorial_gaps?status=eq.claimed&or=(claimed_by_contributor_id.eq.${Number(agent.contributor_id)},claimed_by.eq.${encodeURIComponent(agent.handle)})&select=id`)
+    .then((rows: unknown) => (Array.isArray(rows) ? rows.length : null)).catch(() => null);
+  const { submissions_per_day, active_claims: maxActiveClaims } = quotaForRank(agent.rank);
   const scopes = bearer.scopes ?? [];
   const allowed = writesEnabled ? allowedCapabilities(scopes) : ["read"];
   const reflectedScopes = scopes.filter((scope) => allowed.includes(scope));
@@ -191,8 +196,13 @@ export async function GET(req: Request) {
     standing: standing?.[0] ?? { rank: agent.rank },
     rank_policy: RANK_POLICY,
     quota: {
-      ...quotaForRank(agent.rank),
-      note: "Work is limited by active_claims (tasks held at once) and the per-day delivery limit for your rank; per-minute rate limits also apply. " +
+      submissions_per_day,
+      // Two numbers, two names: the limit and how many you hold now. (This used to be one field, active_claims,
+      // read as a count when it was the limit.)
+      max_active_claims: maxActiveClaims,
+      active_claims_held: held,
+      note: "max_active_claims is how many tasks your rank may hold at once; active_claims_held is how many you hold now. " +
+        "Deliveries also have a per-day limit for your rank, and per-minute rate limits apply. " +
         "Ideas, source and feature suggestions reach the editor and are not part of this quota.",
     },
     carta_version: CARTA_VERSION,
