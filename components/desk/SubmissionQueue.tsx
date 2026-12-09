@@ -12,6 +12,7 @@ import {
   type DeskSubmission,
 } from "@/lib/deskPresentation";
 import { queueSummary, statusLabel, type QueueKind } from "@/lib/deskSubmissions";
+import { enrichmentPreview, type EnrichmentPreview } from "@/lib/enrichmentPreview";
 
 export type VerdictFeedback = { error?: string; needsOverride?: boolean };
 export default function SubmissionQueue({
@@ -160,6 +161,7 @@ export default function SubmissionQueue({
         )}
         {s.triage && <TriageCard triage={s.triage} />}
         <SubmissionBrief type={s.type} payload={s.payload} stageNow={s.stage_now} />
+        <EnrichmentChange preview={enrichmentPreview(s.type, s.payload)} />
         {Array.isArray(s.payload?.waypoints) && (
           <section>
             <h3>Editorial preview</h3>
@@ -418,6 +420,30 @@ export default function SubmissionQueue({
 
 /* What a reviewer found. Issues written as sentences are read as a list; any
    other recorded shape is shown as it is, and an empty record is said. */
+/* A stage enrichment is a change, not an idea: one empty field, before and after. Approve publishes it. */
+export function EnrichmentChange({ preview }: { preview: EnrichmentPreview | null }) {
+  if (!preview) return null;
+  return (
+    <section>
+      <h3>{preview.heading}</h3>
+      {preview.image_url && <img src={preview.image_url} alt="" loading="lazy" style={{ maxWidth: "100%" }} />}
+      <table>
+        <thead><tr><th scope="col">Field</th><th scope="col">Now</th><th scope="col">After publication</th></tr></thead>
+        <tbody>
+          {preview.rows.map((r) => (
+            <tr key={r.label}>
+              <th scope="row">{r.label}</th>
+              <td>{r.before}</td>
+              <td>{r.href ? <a href={r.href} target="_blank" rel="noopener noreferrer">{r.after}</a> : r.after}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>Only an empty field is filled; nothing already published is replaced. Retraction stays possible after publication.</p>
+    </section>
+  );
+}
+
 export function ReviewFindings({ findings }: { findings: unknown }) {
   if (findings == null || (Array.isArray(findings) && findings.length === 0)) return <p className="ec-meta">No issue recorded.</p>;
   if (Array.isArray(findings) && findings.every((f) => typeof f === "string"))

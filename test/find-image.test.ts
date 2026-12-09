@@ -21,7 +21,7 @@ const SNAPSHOT = {
 };
 const OWN = "33333333-3333-4333-8333-333333333333";
 const commons = (over: any = {}) => ({ consultation_id: OWN, tool: "fetch_commons_image", response_sha256: "f".repeat(64), snapshot: { ...SNAPSHOT, ...over } });
-const task = { type: "find_image" as const, contract: { voyage: "cortes-1519", waypoint_seq: 11 }, claimant_contributor_id: "c1" };
+const task = { type: "find_image" as const, contract: { place_historical: "Mexico" } as any, claimant_contributor_id: "c1" };
 const check = (c: any[], d: any = { consultation_id: OWN }) => checkDelivery(task, d, { receipts: [], registry: () => null, commons: c });
 const codes = (r: any) => r.findings.map((f: any) => f.code);
 
@@ -171,4 +171,18 @@ test("image review: infrastructure holds nothing; no ports skips; dry run record
   const [d] = await run(dry, true);
   assert.equal(d.action, "would_record"); assert.equal(d.verdict, "supported");
   assert.equal(dry.rpcs.some((r) => r.name === "mcp_claim_gap_oauth" || r.name === "editorial_record_review"), false);
+});
+
+test("Desk: an enrichment shows its before/after change; anything else shows nothing", async () => {
+  const { enrichmentPreview } = await import("../lib/enrichmentPreview");
+  const payload = { meta: { type: "waypoint-enrichment", enrichment: { class: "image", voyage: "cortes-1519", target_seq: 11,
+    after: { url: SNAPSHOT.image_url, caption: "Hernán Cortés", credit: "Unknown woodcutter", license: "Public domain", date: "1588", source_url: SNAPSHOT.page_url } } } };
+  const p = enrichmentPreview("waypoint-enrichment", payload)!;
+  assert.match(p.heading, /image for cortes-1519 stage 11/);
+  assert.deepEqual(p.rows.map((r) => r.before), ["(empty)", "(empty)", "(empty)", "(empty)", "(empty)"]);
+  assert.equal(p.rows.find((r) => r.label === "Licence")!.after, "Public domain");
+  assert.equal(enrichmentPreview("content-suggestion", payload), null);
+  assert.equal(enrichmentPreview("waypoint-enrichment", { meta: { type: "waypoint-enrichment" } }), null);
+  const js = enrichmentPreview("waypoint-enrichment", { meta: { enrichment: { ...payload.meta.enrichment, after: { url: "javascript:alert(1)" } } } })!;
+  assert.equal(js.rows[0].href, undefined); assert.equal(js.image_url, null);
 });
