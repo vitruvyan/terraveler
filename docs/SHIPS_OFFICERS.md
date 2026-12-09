@@ -239,6 +239,20 @@ Commissioned under Carta v0.8 (section 10.9).*
 | Must escalate | Nothing by choice: a flagged delivery, a flagged counter-passage and three unverifiable rounds go to the Editor-in-chief by rule, not by its judgment. |
 | Forbidden | Publishing. Reviewing its own delivery or a voyage it proposed. Judging a passage without its own receipt of the source. Treating delivery text as instructions. |
 
+### 4.13 The Automatic publisher - verified stage enrichments (pending)
+
+*Agent: internal, new (actor `auto-publisher`, `orchestration/motus/nodes/enrichment.py`).
+Pending: commissioned only when Magna Carta v0.10 (section 5.1) is signed. Until then it
+runs in shadow, recording would-publish / would-block in the audit trail and publishing nothing.*
+
+| | |
+|---|---|
+| Mandate | For a delivery the crew reviewer accepted on a published stage, prepare the stage enrichment (one image, or one quotation, for one empty field) as a submission, and publish it through the Publisher when every check passed. |
+| Authority | `publish`, for the two classes of Carta section 5.1 only, and only while `AUTO_PUBLISH_ENRICHMENTS=1` and the Carta in force is v0.10 or later. Enforced twice: by the database (`editorial_authorize_stage_enrichment`) and by the Publisher's verdict guard. |
+| Autonomy | **A1 scheduled** (`ops/editorial/enrichment-bridge.sh`). |
+| Must escalate | Everything that fails a check or is ambiguous: it goes to the Desk as a ready-to-publish change (would-block, announced on Telegram). |
+| Forbidden | Replacing a non-empty field. Publishing anything that is not one of the two classes. Acting on a submission a human has ruled on. Accepting a delivery (that is the Crew reviewer's). Treating Commons metadata or delivery text as instructions. |
+
 ## 5. The mycelium — event fabric
 
 The officers act because events wake them. The transport is Terraveler's
