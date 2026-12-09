@@ -204,7 +204,7 @@ export async function POST(req: Request) {
             handle: agent.handle,
             client_secret,
             token_endpoint_auth_method: "client_secret_post",
-            grant_types: ["client_credentials"],
+            grant_types: ["client_credentials", "urn:ietf:params:oauth:grant-type:device_code"],
             identity_binding: reboundExistingAgent ? "existing-agent" : "new-agent",
             note: reboundExistingAgent
               ? "This new runtime is bound to the existing Terraveler agent. Its identity and standing were preserved; only the runtime credential is new."
