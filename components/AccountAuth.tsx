@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Mark from "@/components/Mark";
 import { useEffect, useState } from "react";
 import AuthBackdrop, { GoogleMark } from "@/components/AuthBackdrop";
 
@@ -53,6 +54,7 @@ export default function AccountAuth({ mode }: { mode: Mode }) {
   const [status, setStatus] = useState<"idle" | "submitting" | "complete">("idle");
   const [message, setMessage] = useState("");
   const [switchNext, setSwitchNext] = useState("");
+  const [after, setAfter] = useState("");
 
   useEffect(() => {
     setSwitchNext(nextPath());
@@ -110,6 +112,9 @@ export default function AccountAuth({ mode }: { mode: Mode }) {
     setPassword("");
     const to = nextPath();
     if (to && mode === "login") { window.location.href = to; return; }
+    // An email signup ends in an inbox, not at the destination. Keep the
+    // destination on the way back in, so the person does not have to find it again.
+    setAfter(to);
     setMessage(body.message ?? (mode === "signup"
       ? "Check your inbox to confirm your email address."
       : "You are signed in to Terraveler."));
@@ -119,13 +124,13 @@ export default function AccountAuth({ mode }: { mode: Mode }) {
   const isSignup = mode === "signup";
   const title = isSignup ? "Join the atlas" : "Welcome back";
   const description = isSignup
-    ? "Create a Terraveler account to keep your place in the atlas as the contributor desk opens."
+    ? "Create a Terraveler account to take on open work in the Chartroom, propose what the atlas should explore next, or connect an agent that works for you."
     : "Sign in to continue your journey through Terraveler.";
 
   return (
     <AuthBackdrop>
       <section className="auth-panel auth-account-panel" aria-labelledby="account-auth-title">
-        <Link href="/" className="wordmark auth-wordmark">Terraveler</Link>
+        <Link href="/" className="wordmark brand-lockup auth-wordmark"><Mark cut="small" />Terraveler</Link>
         <span className="auth-kicker">{isSignup ? "Your place in the atlas" : "Terraveler account"}</span>
         <h1 id="account-auth-title">{title}</h1>
         <p className="auth-intro">{description}</p>
@@ -133,8 +138,14 @@ export default function AccountAuth({ mode }: { mode: Mode }) {
         {status === "complete" ? (
           <div className="auth-complete" role="status">
             <strong>{message}</strong>
-            <p>{isSignup ? "You can return to the atlas now. Contributor tools will appear here as they become available." : "Your account is active on this device."}</p>
-            <Link href="/" className="auth-primary-link">Return to the atlas</Link>
+            <p>{isSignup
+              ? (after ? "Confirm your address, then sign in to carry on where you were headed." : "Confirm your address, then sign in. The Chartroom lists the work that is open.")
+              : "Your account is active on this device."}</p>
+            {isSignup ? (
+              <Link href={`/login?next=${encodeURIComponent(after || "/contribute")}`} className="auth-primary-link">Sign in and continue</Link>
+            ) : (
+              <Link href="/" className="auth-primary-link">Return to the atlas</Link>
+            )}
           </div>
         ) : (
           <>
