@@ -246,7 +246,7 @@ test("contextual Contribute is a local entrance to the shared Chartroom", async 
   const panel = await read("../components/ContributePanel.tsx");
   assert.match(panel, /Open Waypoints for this stop/);
   assert.match(panel, /Work on this/);
-  assert.match(panel, /Ask a Voyager/);
+  assert.match(panel, /Ask my agent/);
   assert.match(panel, /Raise another question/);
   assert.match(panel, /View this work in The Chartroom/);
   assert.match(panel, /Use an assistant, but submit the work as mine/,

@@ -75,7 +75,7 @@ export default async function AccountPage() {
         meta={[
           contributor.rank,
           `${mine.length} active`,
-          `${offers.length} Voyager offer${offers.length === 1 ? "" : "s"}`,
+          `${offers.length} offer${offers.length === 1 ? "" : "s"} to an agent`,
           `${contributions.length} recent contributions`,
         ]}
       >

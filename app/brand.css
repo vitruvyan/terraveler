@@ -70,7 +70,7 @@
 .welcome-choice { min-height: clamp(var(--tap-min), 6.8cqw, 73px); padding-block: clamp(5px, .9cqw, 10px); }
 .welcome-choice strong { font-size: clamp(1rem, 2.13cqw, 1.44rem); }
 .welcome-foot { margin-top: clamp(5px, 1cqw, 11px); }
-.welcome-return, .welcome-note {
+.welcome-return {
   background: color-mix(in srgb, var(--parchment-raised) 86%, transparent);
   padding: 2px 5px;
   color: var(--ink);
@@ -80,7 +80,7 @@
   .welcome-kicker { font-size: clamp(.55rem, 1.2cqw, .72rem); }
   .welcome-title { font-size: clamp(1.5rem, 6.15cqw, 3rem); }
   .welcome-choice { padding-inline: 8px; }
-  .welcome-choice span, .welcome-note, .welcome-return { font-size: clamp(.65rem, 1.45cqw, .8rem); }
+  .welcome-choice span, .welcome-return { font-size: clamp(.65rem, 1.45cqw, .8rem); }
   .welcome-foot { gap: 3px 8px; }
 }
 .welcome-x {

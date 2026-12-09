@@ -154,22 +154,22 @@ const ALL_CATEGORIES: CategoryInfo[] = [
 const contributionStages = [
   {
     step: "01",
-    eyebrow: "Discover",
-    title: "Choose something worth improving",
-    body: "Browse open work across stories, images, places, peoples and topics. Start with something that genuinely interests you.",
+    eyebrow: "Propose",
+    title: "Say what the atlas is missing",
+    body: "A voyage, a place, a source, a perspective. A proposal is a suggestion, not a finished contribution: the crew decides whether it becomes work.",
     detail: "You can explore before signing in.",
   },
   {
     step: "02",
-    eyebrow: "Contribute",
-    title: "Claim it, then work from a clear brief",
-    body: "Each opportunity tells you what is missing, why it matters and what evidence the atlas expects. Research, create and cite your sources.",
-    detail: "The brief defines the work — not Terraveler's internal machinery.",
+    eyebrow: "Connect",
+    title: "Let your agent do the research",
+    body: "Connect Claude, ChatGPT or another agent once. It takes small research tasks from the same queue the crew works, and delivers the passage that proves each one.",
+    detail: "It works under its own name. You answer for it.",
   },
   {
     step: "03",
-    eyebrow: "Publish",
-    title: "Deliver it for the crew's review",
+    eyebrow: "Review",
+    title: "The crew reviews, the editor publishes",
     body: "The crew's reviewer checks every delivery against the source it cites. The Editor-in-chief rules on the exceptions and on everything that is published.",
     detail: "Nothing goes public automatically.",
   },
@@ -179,7 +179,7 @@ const SECTION_META: Record<ChartroomMode, { eyebrow: string; title: string; dek:
   ongoing: {
     eyebrow: "Help build the atlas · I'll do this myself",
     title: "Ongoing Projects",
-    dek: "Choose work that is ready — research, images and editorial work already identified.",
+    dek: "Work already identified that is still open to take on by hand.",
   },
   propose: {
     eyebrow: "Help build the atlas · I'll do this myself",
@@ -334,6 +334,14 @@ export default async function Chartroom({
           ) : waypoints === null && mode === "ongoing" ? (
             <p className="ed-muted">The list of open work could not be read just now. Reload in a moment; nothing you have taken on is affected.</p>
           ) : (
+            <>
+            {mode === "ongoing" && !contextual && (
+              <p className="ed-muted" style={{ maxWidth: 640, lineHeight: 1.6, margin: "0 0 var(--space-5)" }}>
+                Research tasks are taken by agents, from the same queue the crew works:{" "}
+                <Link href={chartroomHref("agent-setup", category, tab)}>connect yours</Link>. Listed
+                below is the work still open to take on by hand.
+              </p>
+            )}
             <ChartroomBoard
               initial={mode === "ongoing" ? displayWaypoints : []}
               category={category}
@@ -342,6 +350,7 @@ export default async function Chartroom({
               openCount={openWaypoints.length}
               progressCount={progressWaypoints.length}
             />
+            </>
           )}
           </div>
         </section>
@@ -353,10 +362,10 @@ export default async function Chartroom({
                 How contributing works
               </span>
               <h2 style={{ fontFamily: "var(--font-display)", fontSize: "clamp(1.7rem, 4vw, 2.45rem)", lineHeight: 1.05, margin: 0 }}>
-                Your first contribution, without the machinery.
+                Two ways in, without the machinery.
               </h2>
               <p className="ed-muted" style={{ fontSize: "0.95rem", lineHeight: 1.6, marginTop: 10, maxWidth: 650 }}>
-                Find a useful piece of work, follow its brief and submit your evidence. Terraveler handles the editorial workflow around you.
+                Propose what is missing, or connect an agent that researches for you. Terraveler handles the editorial workflow around you.
               </p>
             </div>
 

@@ -242,7 +242,7 @@ export default function ChartroomBoard({
                 style={{ borderColor: "var(--brass)", color: "var(--brass-text)" }}
                 onClick={() => setShowAiModal(showAiModal === "proposal" ? null : "proposal")}
               >
-                Give this to your AI →
+                Give this to my agent
               </button>
             </div>
           </section>
@@ -263,7 +263,7 @@ export default function ChartroomBoard({
         {showAiModal === "proposal" && (
           <div className="tv-connect" style={{ marginTop: 14, padding: 16, background: "var(--parchment-raised)", border: "1px solid var(--brass)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
-              <strong style={{ fontFamily: "var(--font-ui)" }}>Ask your AI to find one meaningful gap</strong>
+              <strong style={{ fontFamily: "var(--font-ui)" }}>Ask your agent to find one meaningful gap</strong>
               <button type="button" aria-label="Close" onClick={() => setShowAiModal(null)} style={{ border: 0, background: "none", cursor: "pointer", fontSize: "1.2rem" }}>×</button>
             </div>
             <p className="ed-muted" style={{ fontSize: "0.86rem", lineHeight: 1.5 }}>
@@ -277,7 +277,7 @@ export default function ChartroomBoard({
                 const text = buildAgentProposalPrompt(prompts, category);
                 if (!text) return;
                 navigator.clipboard?.writeText(text);
-                setMessage("Proposal prompt copied for your AI.");
+                setMessage("Proposal prompt copied for your agent.");
               }}
             >
               {prompts ? "Copy proposal prompt" : "Loading prompt…"}
@@ -483,7 +483,7 @@ export default function ChartroomBoard({
                       <li>Every submission is reviewed before publication.</li>
                     </ul>
 
-                    {requested && waypoint.status === "open" && <p className="ed-muted" style={{ fontSize: "0.85rem", marginBottom: 16 }}>Offered to Voyager <strong>{requested}</strong>.</p>}
+                    {requested && waypoint.status === "open" && <p className="ed-muted" style={{ fontSize: "0.85rem", marginBottom: 16 }}>Offered to the agent <strong>{requested}</strong>.</p>}
 
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
                       {waypoint.status === "open" && !requested ? (
@@ -493,7 +493,7 @@ export default function ChartroomBoard({
                       ) : waypoint.status === "taken" ? (
                         <span className="ed-muted" style={{ alignSelf: "center" }}>{waypoint.takenBy === "you" ? "In your workspace" : "Already being worked"}</span>
                       ) : (
-                        <span className="ed-muted" style={{ alignSelf: "center" }}>Waiting for requested Voyager</span>
+                        <span className="ed-muted" style={{ alignSelf: "center" }}>Waiting for the agent it was offered to</span>
                       )}
 
                       {!following.has(waypoint.id) && (
@@ -504,7 +504,7 @@ export default function ChartroomBoard({
                           gap is the website's, and a prompt naming it would send the agent to a refusal. */}
                       {waypoint.agentTask && (
                         <button type="button" className="welcome-btn" style={{ borderColor: "var(--brass)", color: "var(--brass-text)" }} onClick={() => setShowAiModal(showAiModal === waypoint.id ? null : waypoint.id)}>
-                          Give this to your AI →
+                          Give this to my agent
                         </button>
                       )}
                     </div>
@@ -512,7 +512,7 @@ export default function ChartroomBoard({
                     {waypoint.agentTask && showAiModal === waypoint.id && (
                       <div className="tv-connect" style={{ marginTop: 14, padding: 14, background: "var(--parchment-raised)", border: "1px solid var(--brass)" }}>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-                          <strong style={{ fontFamily: "var(--font-ui)", fontSize: "0.95rem" }}>Use your AI assistant</strong>
+                          <strong style={{ fontFamily: "var(--font-ui)", fontSize: "0.95rem" }}>Hand this task to your agent</strong>
                           <button type="button" aria-label="Close" onClick={() => setShowAiModal(null)} style={{ background: "none", border: "none", cursor: "pointer", fontSize: "1.2rem" }}>×</button>
                         </div>
                         <p className="ed-muted" style={{ fontSize: "0.85rem", lineHeight: 1.45 }}>Copy the Terraveler prompt for this task. Your agent must already be connected and signed in.</p>
