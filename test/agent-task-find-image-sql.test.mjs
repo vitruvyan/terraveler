@@ -74,7 +74,8 @@ async function consultation(db, tool, args, owner) {
 }
 const IMAGE = (cid, extra = {}) => ({ kind: 'commons-image', consultation_id: cid, title: 'File:Cortes 1594.jpg', page_url: 'https://commons.wikimedia.org/wiki/File:Cortes_1594.jpg',
  image_url: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Cortes_1594.jpg', sha1: sha('c').slice(0, 40), revision_id: 1, licence: { class: 'public_domain', short_name: 'Public domain' },
- artist: 'Anonymous', date_original: '1594', injection_flag: false, ...extra });
+ artist: 'Anonymous', date_original: '1594', uploaded_at: '2010-03-04T05:06:07Z', injection_flag: false, ...extra });
+const ALL_CHECKS = Object.fromEntries(['file_exists', 'licence_accepted', 'same_file', 'same_record', 'credit_present', 'licence_captured', 'date_present', 'not_used_on_stage'].map(k => [k, true]));
 let n = 0;
 const rid = () => `req_${String(++n).padStart(16, '0')}`;
 async function deliver(db, gap, who, evidence) {
@@ -84,8 +85,8 @@ async function deliver(db, gap, who, evidence) {
  assert.equal(r.check_passed, true, JSON.stringify(r));
  return r.delivery_id;
 }
-const review = (db, gap, verdict, src) => db.query(`select editorial_record_review(2,$1,$2,$3,null,true,$4::jsonb,'taskReview/1','{}'::uuid[],'gpt-5.5','openai','other',$5::uuid,$6::jsonb,$7) as r`,
- [gap, rid(), verdict, JSON.stringify({ findings: [], image_checks: { file_exists: true } }), src, JSON.stringify(QUOTA), CARTA]).then(x => x.rows[0].r);
+const review = (db, gap, verdict, src, checks = ALL_CHECKS) => db.query(`select editorial_record_review(2,$1,$2,$3,null,true,$4::jsonb,'taskReview/1','{}'::uuid[],'gpt-5.5','openai','other',$5::uuid,$6::jsonb,$7) as r`,
+ [gap, rid(), verdict, JSON.stringify({ findings: [], image_checks: checks }), src, JSON.stringify(QUOTA), CARTA]).then(x => x.rows[0].r);
 
 test('preflight: refuses before its prerequisites', async () => {
  const db = await setup({ upTo: 'agent_task_review' });
@@ -167,14 +168,14 @@ test('the span review path is unchanged: supported still needs the reviewer\'s o
  } finally { await db.close(); }
 });
 
-async function acceptedImage(db, seq = 11) {
+async function acceptedImage(db, seq = 11, image = {}, checks = ALL_CHECKS) {
  const [gap] = (await supply(db, 1, 'cortes-1519', seq)).task_ids;
  const mine = await consultation(db, 'fetch_commons_image', { title: 'File:Cortes 1594.jpg' }, 1);
- const did = await deliver(db, gap, 1, { items: [IMAGE(mine)] });
+ const did = await deliver(db, gap, 1, { items: [IMAGE(mine, image)] });
  const o = await db.query('select editorial_open_review_task($1,$2) as r', [did, CARTA]).then(r => r.rows[0].r);
  await db.query('select mcp_claim_gap_oauth(2,$1,$2::jsonb,7,$3)', [o.task_id, LIMITS, CARTA]);
  const own = await consultation(db, 'fetch_commons_image', { title: 'File:Cortes 1594.jpg' }, 2);
- assert.equal((await review(db, o.task_id, 'supported', own)).decision, 'accepted');
+ assert.equal((await review(db, o.task_id, 'supported', own, checks)).decision, 'accepted');
  return { gap, did };
 }
 const payloadFor = (gap, did, seq = 11, cls = 'image', extra = {}) => ({
@@ -229,11 +230,30 @@ test('authorize: needs Carta 0.10, a crew acceptance, an untouched stage and no 
   await db.exec(`update waypoints set media_url='https://upload.wikimedia.org/q.jpg' where seq=11`);
   assert.equal((await authorize(db, sid)).reason, 'stage_filled');
   await db.exec(`update waypoints set media_url=null where seq=11`);
+  await db.exec(`update waypoints set arrival_date='1520-06-30' where seq=11`);
+  assert.equal((await authorize(db, sid)).reason, 'stage_moved', 'a renumbered or redated stop is not the task\'s stop');
+  await db.exec(`update waypoints set arrival_date='1519-11-08' where seq=11`);
+  await db.exec(`update editorial_gaps set created_at='2010-03-20' where id=${gap}`);
+  assert.equal((await authorize(db, sid)).reason, 'file_too_recent', 'a file uploaded within 30 days of the task is never published unseen');
+  await db.exec(`update editorial_gaps set created_at=now() where id=${gap}`);
   assert.deepEqual(await authorize(db, sid), { authorized: true });
   assert.equal(await scalar(db, 'select status from submissions where id=$1', [sid]), 'approved');
   const v = (await db.query(`select actor,verdict from audit_log where submission_id=$1 and action='verdict'`, [sid])).rows;
   assert.deepEqual(v, [{ actor: 'auto-publisher', verdict: 'approve' }]);
   assert.equal((await authorize(db, sid)).reason, 'not_awaiting', 'once');
+ } finally { await db.close(); }
+});
+
+test('authorize: an image without an upload time, or with a check missing, waits for a human', async () => {
+ const db = await setup();
+ try {
+  const a = await acceptedImage(db, 11, { uploaded_at: null });
+  const { submission_id: s1 } = await openE(db, a.did, payloadFor(a.gap, a.did));
+  assert.equal((await authorize(db, s1)).reason, 'file_too_recent');
+  const { same_record, ...seven } = ALL_CHECKS;
+  const b = await acceptedImage(db, 12, {}, seven);
+  const { submission_id: s2 } = await openE(db, b.did, payloadFor(b.gap, b.did, 12));
+  assert.equal((await authorize(db, s2)).reason, 'image_checks_incomplete');
  } finally { await db.close(); }
 });
 
@@ -250,6 +270,15 @@ test('authorize: a quotation needs its verified span; a Desk acceptance is not a
   await db.exec(`insert into editorial_task_decisions(delivery_id,decision,actor,reason) values (${did},'accepted','crew-review:terraveler-reviewer','r')`);
   assert.equal((await authorize(db, sid)).reason, 'span_not_verified');
   await db.query(`insert into verified_spans values ($1,'{"1.1":{"reading_span":"we entered Mexico"}}','0.10')`, [sid]);
-  assert.equal((await authorize(db, sid)).authorized, true);
+  assert.equal((await authorize(db, sid)).reason, 'editable_source', 'a wiki page could have been edited by the agent that read it');
+  // A fixed edition (an archive.org item) is published unseen.
+  const [gap2] = (await db.query(`select editorial_supply_find_source_tasks(1,'cortes-1519',12,$1::jsonb,'t') as r`, [JSON.stringify(CAPS)])).rows[0].r.task_ids;
+  const url = 'https://archive.org/details/cartas-de-relacion';
+  const mine2 = await consultation(db, 'fetch_source_text', { url }, 1);
+  const did2 = await deliver(db, gap2, 1, { items: [{ kind: 'span', consultation_id: mine2, url, text: 'we entered Mexico again', injection_flag: false }] });
+  await db.exec(`insert into editorial_task_decisions(delivery_id,decision,actor,reason) values (${did2},'accepted','crew-review:terraveler-reviewer','r')`);
+  const { submission_id: sid2 } = await openE(db, did2, payloadFor(gap2, did2, 12, 'quotation'));
+  await db.query(`insert into verified_spans values ($1,'{"1.1":{"reading_span":"we entered Mexico again"}}','0.10')`, [sid2]);
+  assert.equal((await authorize(db, sid2)).authorized, true);
  } finally { await db.close(); }
 });

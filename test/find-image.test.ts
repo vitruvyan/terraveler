@@ -20,6 +20,9 @@ const SNAPSHOT = {
   description: "Woodcut portrait of Hernán Cortés", object_name: null, restrictions: [],
 };
 const OWN = "33333333-3333-4333-8333-333333333333";
+/** stored_image as editorial_open_review_task copies it from the delivery (supabase/agent_task_find_image.sql). */
+const RECORD = { title: TITLE, sha1: SNAPSHOT.sha1, image_url: SNAPSHOT.image_url, page_url: SNAPSHOT.page_url,
+  licence_class: "public_domain", licence_short_name: "Public domain", artist: SNAPSHOT.artist, credit: SNAPSHOT.credit, date_original: "1588" };
 const commons = (over: any = {}) => ({ consultation_id: OWN, tool: "fetch_commons_image", response_sha256: "f".repeat(64), snapshot: { ...SNAPSHOT, ...over } });
 const task = { type: "find_image" as const, contract: { place_historical: "Mexico" } as any, claimant_contributor_id: "c1" };
 const check = (c: any[], d: any = { consultation_id: OWN }) => checkDelivery(task, d, { receipts: [], registry: () => null, commons: c });
@@ -67,19 +70,22 @@ test("image checks: exactly the named booleans; the stage's own images are recog
   assert.deepEqual(parseImageChecks(all), all);
   assert.equal(parseImageChecks({ ...all, extra: true }), null);
   assert.equal(parseImageChecks({ ...all, same_file: "yes" }), null);
-  const stored = { title: TITLE, sha1: SNAPSHOT.sha1, image_url: SNAPSHOT.image_url, page_url: SNAPSHOT.page_url };
+  const stored = RECORD;
   assert.ok(Object.values(imageChecks(SNAPSHOT, stored, [])).every(Boolean));
   const used = imageChecks(SNAPSHOT, stored, ["https://commons.wikimedia.org/wiki/File:Hernán Cortés-Mexicana página 10.jpg"]);
   assert.equal(used.not_used_on_stage, false);
   const changed = imageChecks({ ...SNAPSHOT, sha1: "b".repeat(40) }, stored, []);
   assert.equal(changed.same_file, false);
+  const relicensed = imageChecks({ ...SNAPSHOT, licence: { ...SNAPSHOT.licence, class: "cc_by_sa", short_name: "CC BY-SA 4.0" } }, stored, []);
+  assert.equal(relicensed.same_record, false, "a licence corrected since delivery is not the record the plate would print");
+  assert.equal(imageChecks({ ...SNAPSHOT, artist: "Someone else" }, stored, []).same_record, false);
   const gone = imageChecks(null, stored, []);
   assert.equal(gone.file_exists, false); assert.equal(gone.licence_accepted, false);
 });
 
 // ------------------------------------------------------------------------------------------ crew runner, image mode
 const REVIEWER: CrewReviewer = { contributor_id: 70, handle: "terraveler-reviewer", rank: "navigator", model: "gpt-5.5", agent_account_id: 12 };
-const stored_image = { consultation_id: "11111111-1111-4111-8111-111111111111", title: TITLE, sha1: SNAPSHOT.sha1, image_url: SNAPSHOT.image_url, page_url: SNAPSHOT.page_url, licence_class: "public_domain" };
+const stored_image = { consultation_id: "11111111-1111-4111-8111-111111111111", ...RECORD };
 const contract = { target_delivery_id: 4, voyage: "cortes-1519", waypoint_seq: 11, place_historical: "Mexico", navigator: "Hernán Cortés", voyage_title: "Cortés in Mexico", stored_image };
 
 function world(over: { snapshot?: any; fetch?: "throw" | "null"; stage?: string[]; judge?: (r: any) => unknown; noPorts?: boolean } = {}) {
@@ -179,10 +185,13 @@ test("Desk: an enrichment shows its before/after change; anything else shows not
     after: { url: SNAPSHOT.image_url, caption: "Hernán Cortés", credit: "Unknown woodcutter", license: "Public domain", date: "1588", source_url: SNAPSHOT.page_url } } } };
   const p = enrichmentPreview("waypoint-enrichment", payload)!;
   assert.match(p.heading, /image for cortes-1519 stage 11/);
-  assert.deepEqual(p.rows.map((r) => r.before), ["(empty)", "(empty)", "(empty)", "(empty)", "(empty)"]);
+  assert.deepEqual(p.rows.slice(1).map((r) => r.before), ["(empty)", "(empty)", "(empty)", "(empty)", "(empty)"]);
+  assert.equal(p.rows[0].label, "Stop");
   assert.equal(p.rows.find((r) => r.label === "Licence")!.after, "Public domain");
   assert.equal(enrichmentPreview("content-suggestion", payload), null);
   assert.equal(enrichmentPreview("waypoint-enrichment", { meta: { type: "waypoint-enrichment" } }), null);
   const js = enrichmentPreview("waypoint-enrichment", { meta: { enrichment: { ...payload.meta.enrichment, after: { url: "javascript:alert(1)" } } } })!;
-  assert.equal(js.rows[0].href, undefined); assert.equal(js.image_url, null);
+  assert.equal(js.rows[1].href, undefined); assert.equal(js.image_url, null);
+  const foreign = enrichmentPreview("waypoint-enrichment", { meta: { enrichment: { ...payload.meta.enrichment, after: { url: "https://evil.example/x.jpg" } } } })!;
+  assert.equal(foreign.image_url, null);
 });

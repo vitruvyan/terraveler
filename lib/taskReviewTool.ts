@@ -29,7 +29,7 @@ export const TASK_REVIEW_CHECK_VERSION = "taskReview/1";
  * (lib/crewReviewRunner.ts imageChecks). Recorded with the review, so the enrichment gate can read them back.
  */
 export const IMAGE_CHECKS = [
-  "file_exists", "licence_accepted", "same_file", "credit_present", "licence_captured", "date_present", "not_used_on_stage",
+  "file_exists", "licence_accepted", "same_file", "same_record", "credit_present", "licence_captured", "date_present", "not_used_on_stage",
 ] as const;
 export type ImageChecks = Record<(typeof IMAGE_CHECKS)[number], boolean>;
 /** Exactly the named checks, booleans only; anything else is null. Pure. */

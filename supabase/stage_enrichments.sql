@@ -90,6 +90,23 @@ as $$
 $$;
 revoke all on function public.editorial_stage_field_empty(text, int, text) from public;
 
+-- Is the stop at this seq still the stop the task was opened for? A later publication may renumber stops,
+-- and two stops may share a name (Cortes: "Mexico" twice). Place, modern place and date must all still match.
+create or replace function public.editorial_stage_matches(p_voyage text, p_seq int, p_contract jsonb)
+returns boolean
+language sql stable security definer
+set search_path = pg_catalog, public, pg_temp
+as $$
+  select coalesce((
+    select btrim(coalesce(w.place_historical, '')) = btrim(coalesce(p_contract ->> 'place_historical', ''))
+       and nullif(left(btrim(coalesce(w.place_modern, '')), 200), '') is not distinct from nullif(btrim(coalesce(p_contract ->> 'place_modern', '')), '')
+       and nullif(left(btrim(coalesce(w.arrival_date, '')), 40), '') is not distinct from nullif(btrim(coalesce(p_contract ->> 'arrival_date', '')), '')
+       and nullif(btrim(coalesce(p_contract ->> 'arrival_date', '')), '') is not null
+      from public.voyages v join public.waypoints w on w.voyage_id = v.id
+     where v.slug = p_voyage and w.seq = p_seq), false)
+$$;
+revoke all on function public.editorial_stage_matches(text, int, jsonb) from public;
+
 -- The delivery's latest decision row (the newest one rules, as everywhere else).
 create or replace function public.editorial_latest_decision(p_delivery_id bigint)
 returns table (decision text, actor text, review_delivery_id bigint)
@@ -150,6 +167,9 @@ begin
                                                   where v.slug = v_voyage and wp.seq = v_seq) then
     return jsonb_build_object('created', false, 'reason', 'unknown_stage');
   end if;
+  if not public.editorial_stage_matches(v_voyage, v_seq, g.contract) then
+    return jsonb_build_object('created', false, 'reason', 'stage_moved');
+  end if;
   if not public.editorial_stage_field_empty(v_voyage, v_seq, cls) then
     return jsonb_build_object('created', false, 'reason', 'stage_filled');
   end if;
@@ -181,6 +201,7 @@ set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   e public.editorial_stage_enrichments; s record; dec record; t public.editorial_task_deliveries;
+  g record; item jsonb; checks jsonb; up timestamptz;
 begin
   if p_submission_id is null or p_carta is null or p_carta !~ '^[0-9]{1,3}(\.[0-9]{1,3}){1,2}$'
      or p_findings is null or jsonb_typeof(p_findings) <> 'array' then
@@ -193,6 +214,8 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('stage-enrichment-authorize:' || p_submission_id, 0));
   select * into e from public.editorial_stage_enrichments where submission_id = p_submission_id;
   if not found then return jsonb_build_object('authorized', false, 'reason', 'not_an_enrichment'); end if;
+  -- One stop, one authorization at a time: two enrichments of the same field never both pass.
+  perform pg_advisory_xact_lock(hashtextextended('stage-enrichment-stop:' || e.voyage || ':' || e.seq || ':' || e.class, 0));
   select id, status, type into s from public.submissions where id = p_submission_id for update;
   if s.status is distinct from 'human-review' or s.type is distinct from 'waypoint-enrichment' then
     return jsonb_build_object('authorized', false, 'reason', 'not_awaiting');
@@ -204,6 +227,10 @@ begin
   if not coalesce(public.editorial_stage_field_empty(e.voyage, e.seq, e.class), false) then
     return jsonb_build_object('authorized', false, 'reason', 'stage_filled');
   end if;
+  select id, contract, created_at into g from public.editorial_gaps where id = e.task_id;
+  if not public.editorial_stage_matches(e.voyage, e.seq, g.contract) then
+    return jsonb_build_object('authorized', false, 'reason', 'stage_moved');
+  end if;
   select * into dec from public.editorial_latest_decision(e.delivery_id);
   if dec.decision is distinct from 'accepted' or coalesce(dec.actor, '') not like 'crew-review:%' then
     return jsonb_build_object('authorized', false, 'reason', 'not_accepted_by_crew');
@@ -214,6 +241,35 @@ begin
   end if;
   if e.class = 'quotation' and not exists (select 1 from public.verified_spans v where v.submission_id = p_submission_id and v.spans ? '1.1') then
     return jsonb_build_object('authorized', false, 'reason', 'span_not_verified');
+  end if;
+  if e.class = 'quotation' then
+    -- A wiki page can be edited by the agent that then reads it: only a fixed edition is published unseen.
+    select i into item from jsonb_array_elements(coalesce(t.evidence -> 'items', '[]'::jsonb)) i where i ->> 'kind' = 'span' limit 1;
+    if item is null or coalesce(substring(item ->> 'url' from '^https://([^/:?#]+)'), '') ~* '(^|\.)(wikisource|wikipedia|wikimedia)\.org$'
+       or (item ->> 'url') !~ '^https://' then
+      return jsonb_build_object('authorized', false, 'reason', 'editable_source');
+    end if;
+  else
+    -- Anyone may upload a file with self-written metadata: only a file on Commons well before the task existed
+    -- is published unseen, and only on the crew reviewer's own checks, every one passed.
+    select i into item from jsonb_array_elements(coalesce(t.evidence -> 'items', '[]'::jsonb)) i where i ->> 'kind' = 'commons-image' limit 1;
+    begin
+      up := case when coalesce(item ->> 'uploaded_at', '') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' then (item ->> 'uploaded_at')::timestamptz end;
+    exception when others then up := null;
+    end;
+    if up is null or g.created_at is null or up > g.created_at - interval '30 days' then
+      return jsonb_build_object('authorized', false, 'reason', 'file_too_recent');
+    end if;
+    if item ->> 'licence' is null or (item #>> '{licence,class}') not in ('public_domain', 'cc0', 'cc_by', 'cc_by_sa') then
+      return jsonb_build_object('authorized', false, 'reason', 'licence_not_accepted');
+    end if;
+    select r.check_result -> 'image_checks' into checks from public.editorial_task_deliveries r where r.id = dec.review_delivery_id;
+    if checks is null or jsonb_typeof(checks) <> 'object' or exists (
+         select 1 from unnest(array['file_exists','licence_accepted','same_file','same_record','credit_present',
+                                    'licence_captured','date_present','not_used_on_stage']) k
+          where (checks ->> k) is distinct from 'true') then
+      return jsonb_build_object('authorized', false, 'reason', 'image_checks_incomplete');
+    end if;
   end if;
 
   update public.submissions set status = 'approved', updated_at = now() where id = p_submission_id;

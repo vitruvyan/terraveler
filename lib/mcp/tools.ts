@@ -29,7 +29,7 @@ import {
   REVIEW_IS_CREW_WORK, REVIEW_TASK_TYPES, TASK_QUEUE_DISABLED_MESSAGE, getTask, listTasks, parseTaskFilters, tasksByIds,
 } from "@/lib/taskQueue";
 import {
-  SUPPLY_REASON, SUPPLY_TASK_TYPE, SUPPLY_WHEN_FEWER_THAN, fallbackNextSteps, nextSteps, parseSupplyRequest, supplyTasks,
+  SUPPLY_REASON, SUPPLY_WHEN_FEWER_THAN, fallbackNextSteps, nextSteps, parseSupplyRequest, supplyTasks,
   taskSupplyEnabled,
 } from "@/lib/taskSupply";
 import { deliverTask } from "@/lib/taskDeliveryTool";
@@ -704,8 +704,8 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
         JSON.stringify({ ...o, ...workGuide(viewer, eligibleIds, req.voyage) }, null, 2);
       // An agent that cannot claim gets nothing opened for it: its limit, said plainly.
       if (viewer.heldClaims >= viewer.limit) return answer({ created: 0, tasks: [] }, []);
-      const wanted = SUPPLY_TASK_TYPE[req.kind ?? "quotation"];
-      const open = (await listTasks(sb, viewer, req.voyage ? { voyage: req.voyage } : {})).filter((t) => t.eligible && t.task_type === wanted);
+      const wanted = req.kind === "image" ? ["find_image"] : ["find_source", "extract_passage"];
+      const open = (await listTasks(sb, viewer, req.voyage ? { voyage: req.voyage } : {})).filter((t) => t.eligible && wanted.includes(String(t.task_type)));
       const forStage = req.seq == null ? open : open.filter((t) => t.contract.waypoint_seq === req.seq);
       // Enough is open already: hand those over rather than growing the backlog.
       if (forStage.length && (req.seq != null || open.length >= SUPPLY_WHEN_FEWER_THAN))

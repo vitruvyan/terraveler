@@ -142,6 +142,9 @@ begin
          and nullif(btrim(coalesce(w.media_url, '')), '') is null
          and (w.media is null or jsonb_typeof(w.media) <> 'array' or jsonb_array_length(w.media) = 0)
          and length(btrim(coalesce(w.place_historical, ''))) between 1 and 200
+         -- an undated stop cannot be told from its namesakes (Cortes stops 11 and 12 are both "Mexico"),
+         -- so the enrichment bridge would never publish to it: no task is opened that can never land
+         and nullif(btrim(coalesce(w.arrival_date, '')), '') is not null
          and w.seq between 1 and 999999
          and not exists (select 1 from public.editorial_gaps g
                           where g.task_type = 'find_image' and g.context_voyage = v.slug and g.context_waypoint_seq = w.seq)
@@ -164,7 +167,7 @@ begin
                 'topic_id', c.topic_id, 'voyage', c.slug, 'waypoint_seq', c.seq,
                 'place_historical', c.hist, 'place_modern', c.modern, 'arrival_date', c.arrival,
                 'navigator', c.navigator, 'voyage_title', c.voyage_title,
-                -- the app rebuilds this at read time (lib/taskQueue.ts findImageGuidance)
+                -- built from the stage's own place name; served as stored
                 'search_guidance', format('search_commons_images with the place, the traveller or the voyage (e.g. "%s"), then fetch_commons_image on one usable candidate: that read is your receipt. Deliver {consultation_id}.',
                   left(coalesce(nullif(btrim(regexp_replace(split_part(split_part(c.hist, ',', 1), '(', 1), '\s+', ' ', 'g')), ''), c.hist), 80)))),
               'voyage_waypoint', c.slug, c.seq, c.hist)

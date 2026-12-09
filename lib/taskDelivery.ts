@@ -77,6 +77,8 @@ export type ImageEvidence = {
   licence: { class: string; code: string | null; short_name: string; url: string | null; attribution_required: boolean };
   artist: string | null; credit: string | null; date_original: string; date_year: number | null;
   object_name: string | null; description: string | null; source_response_sha256: string; injection_flag: boolean;
+  /** Copied from the receipt; an image uploaded shortly before its task is never published unseen. */
+  uploaded_at: string | null;
 };
 export type CheckResult = { ok: boolean; findings: Finding[]; evidence: Array<Evidence | ImageEvidence> };
 
@@ -257,6 +259,7 @@ function imageCheck(d: Delivery, ctx: CheckContext): CheckResult {
       licence: { class: lic.class, code: textOf(lic.code, 100), short_name: shortName, url: textOf(lic.url, 500), attribution_required: lic.attribution_required === true },
       artist, credit, date_original: date, date_year: Number.isSafeInteger(s.date_year) ? s.date_year : null,
       object_name: objectName, description, source_response_sha256: r.response_sha256, injection_flag,
+      uploaded_at: typeof s.uploaded_at === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(s.uploaded_at) ? s.uploaded_at : null,
     }],
   };
 }

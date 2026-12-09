@@ -266,6 +266,11 @@ export async function runCrewReview(
 
 const ACCEPTED_IMAGE_CLASSES = new Set(["public_domain", "cc0", "cc_by", "cc_by_sa"]);
 const filled = (v: unknown) => typeof v === "string" && v.trim().length > 0;
+/** One comparable form of a Commons text field, as both the delivery check and Commons collapse it. */
+const sameText = (a: unknown, b: unknown, cap: number) => {
+  const n = (v: unknown) => (typeof v === "string" && v.trim() ? v.replace(/\s+/g, " ").trim().slice(0, cap) : null);
+  return n(a) === n(b);
+};
 /** A Commons address in one comparable form: no scheme, host lower-cased, underscores as spaces, decoded. */
 const imageKey = (u: unknown): string | null => {
   if (typeof u !== "string" || !u.trim()) return null;
@@ -283,6 +288,9 @@ export function imageChecks(own: Record<string, any> | null, stored: Record<stri
     file_exists: !!own && own.kind === "commons-image" && own.title === stored.title,
     licence_accepted: !!own && lic.usable === true && ACCEPTED_IMAGE_CLASSES.has(lic.class),
     same_file: !!own && typeof own.sha1 === "string" && own.sha1 === stored.sha1,
+    // What would be printed (licence, author, credit, date) is what Commons says NOW, not only at delivery.
+    same_record: !!own && lic.class === stored.licence_class && sameText(lic.short_name, stored.licence_short_name, 200)
+      && sameText(own.artist, stored.artist, 500) && sameText(own.credit, stored.credit, 500) && sameText(own.date_original, stored.date_original, 200),
     credit_present: !!own && (filled(own.artist) || filled(own.credit)),
     licence_captured: !!own && filled(lic.short_name),
     date_present: !!own && filled(own.date_original),
