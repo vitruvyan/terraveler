@@ -32,6 +32,14 @@ rolled back, so a database that would refuse it refuses the run before any
 file is written or pushed. `content-suggestion` and `idea` are a different
 shape of write; `load_approved` refuses any other type by name.
 
+Stage enrichments (orchestration/enrich.py): a waypoint-enrichment whose waypoint carries an
+integer `target_seq` matches ONLY that published stop (publisher_assembly.merge_waypoints), and one
+whose `meta.enrichment` fills a field the stop already carries is refused, never overwritten. The
+editor-in-chief's approve is the authorization, unchanged. The `auto-publisher`'s approve counts only
+when AUTO_PUBLISH_ENRICHMENTS == '1', the Carta in force is >= 0.10 (numeric compare), the submission
+is registered in editorial_stage_enrichments and the payload is one image plate XOR one quoted claim
+on one stop (self_auto_refusal). The pin check applies to both.
+
 Also deliberately not attempted here: image matching (`_match_images` in
 the lost version, matching `rag_docs` images to a waypoint's place name).
 The content handoff that survived records its own real yield as very low
@@ -104,6 +112,68 @@ def _excerpt_of(span: dict, evidence: dict):
 # authorization: only the editor's own approve may publish (Phase 1).
 APPROVING_ACTORS = ("editor-in-chief",)
 
+# The one machine approve that may authorize (docs/AGENT_TASK_QUEUE.md): the
+# auto-publisher's verdict on a narrow stage enrichment (one empty image or one
+# verbatim quotation on one published stop, accepted by the crew reviewer). It
+# counts only while EVERY condition in self_auto_refusal() holds; anything else
+# leaves it a verdict the Publisher refuses by name.
+AUTO_ACTOR = "auto-publisher"
+AUTO_ENV = "AUTO_PUBLISH_ENRICHMENTS"
+AUTO_MIN_CARTA = "0.10"
+ENRICHMENT_FIELDS = {"image": "media", "quotation": "diary_excerpt"}
+
+
+def carta_tuple(version) -> tuple | None:
+    """'0.10' -> (0, 10). Numeric, never lexical: a string compare says '0.9' >
+    '0.10'. None for anything that is not MAJOR.MINOR[.PATCH]."""
+    m = re.fullmatch(r"(\d+)\.(\d+)(?:\.(\d+))?", str(version or "").strip())
+    return tuple(int(g or 0) for g in m.groups()) if m else None
+
+
+def carta_at_least(version, minimum: str) -> bool:
+    a, b = carta_tuple(version), carta_tuple(minimum)
+    return a is not None and b is not None and a >= b
+
+
+def auto_publish_problem(payload) -> str | None:
+    """Why this payload is not narrow enough for the auto-publisher, or None.
+    Exactly one stop, an explicit integer target, and exactly one image plate XOR
+    one verbatim-quoted claim whose class matches the field it fills; no prose
+    (no claim text) and no voyage-level section."""
+    if not isinstance(payload, dict):
+        return "the payload is not an object"
+    meta = payload.get("meta") if isinstance(payload.get("meta"), dict) else {}
+    enr = meta.get("enrichment")
+    if not isinstance(enr, dict):
+        return "payload.meta.enrichment is missing"
+    cls = enr.get("class")
+    if cls not in ENRICHMENT_FIELDS or enr.get("field") != ENRICHMENT_FIELDS[cls]:
+        return f"enrichment class {cls!r} does not match field {enr.get('field')!r}"
+    for section in ("diary", "editorial", "plates", "references"):
+        if payload.get(section) not in (None, [], {}):
+            return f"the payload carries a top-level {section} section"
+    wps = payload.get("waypoints")
+    if not isinstance(wps, list) or len(wps) != 1 or not isinstance(wps[0], dict):
+        return "the payload does not carry exactly one waypoint"
+    wp = wps[0]
+    target = wp.get("target_seq")
+    if not isinstance(target, int) or isinstance(target, bool):
+        return "the waypoint has no integer target_seq"
+    plates, claims = wp.get("plates") or [], wp.get("claims") or []
+    if not isinstance(plates, list) or not isinstance(claims, list):
+        return "plates and claims must be lists"
+    if cls == "image":
+        if len(plates) != 1 or claims:
+            return "an image enrichment carries exactly one plate and no claim"
+    else:
+        if plates or len(claims) != 1 or not isinstance(claims[0], dict):
+            return "a quotation enrichment carries exactly one claim and no plate"
+        if not ((claims[0].get("evidence") or {}).get("quote")):
+            return "the claim carries no quotation"
+        if claims[0].get("text"):
+            return "the claim carries prose (an enrichment never touches the event text)"
+    return None
+
 SPEC = GraphSpec.from_dict({
     "schema_version": "1.0.0",
     "name": "terraveler-publisher",
@@ -119,7 +189,8 @@ SPEC = GraphSpec.from_dict({
          "reads_declared": ["submission_id"],
          "writes_declared": ["sub_type", "target_voyage", "payload", "queue", "mode"]},
         {"name": "guard_verdict", "effect_class": "recorded_effect",
-         "reads_declared": ["submission_id"],
+         # payload: the auto-publisher's approve is judged against the payload's narrowness
+         "reads_declared": ["submission_id", "payload"],
          "writes_declared": ["verdict_ok", "verdict", "payload_sha256", "authorization"]},
         {"name": "prepare_clone", "effect_class": "recorded_effect",
          "reads_declared": ["submission_id"],
@@ -524,6 +595,26 @@ def _preflight_rewrite(cfg: "PublishConfig", slug: str, bundle: dict) -> tuple[d
                 conn.close()
 
 
+def self_auto_refusal(cfg: PublishConfig, sid, payload) -> str | None:
+    """None when the auto-publisher's approve on `sid` may authorize; else why not.
+    All of: the live switch, a Carta that has the rule (numeric compare), a
+    submission registered by the enrichment bridge, and a payload narrow enough."""
+    if os.environ.get(AUTO_ENV) != "1":
+        return f"{AUTO_ENV} is not '1'"
+    if not carta_at_least(cfg.carta, AUTO_MIN_CARTA):
+        return f"the Carta in force ({cfg.carta}) is older than {AUTO_MIN_CARTA}"
+    conn = psycopg2.connect(**cfg.pg)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("select 1 from editorial_stage_enrichments where submission_id = %s", (sid,))
+            registered = cur.fetchone()
+    finally:
+        conn.close()
+    if not registered:
+        return f"submission #{sid} is not registered in editorial_stage_enrichments"
+    return auto_publish_problem(payload)
+
+
 def make_nodes(cfg: PublishConfig) -> dict:
 
     def load_approved(state: State, ctx) -> State:
@@ -657,6 +748,10 @@ def make_nodes(cfg: PublishConfig) -> dict:
             conn.close()
 
         approved = bool(latest and latest[1] == "approve" and latest[0] in APPROVING_ACTORS)
+        auto_refusal = None
+        if latest and latest[1] == "approve" and latest[0] == AUTO_ACTOR:
+            auto_refusal = self_auto_refusal(cfg, sid, state.fact("payload"))
+            approved = auto_refusal is None
         pin = latest[2] if latest and len(latest) > 2 else None
         verdict = None
         if latest and len(latest) > 5:
@@ -679,6 +774,11 @@ def make_nodes(cfg: PublishConfig) -> dict:
                                f"{'present' if approved and pin == current_sha else 'ABSENT'}); "
                                f"a dry run writes nothing")))
         if not approved:
+            if auto_refusal:
+                return _refused(
+                    state, now, "authorization", "publish on the auto-publisher's approve",
+                    f"the latest verdict on #{sid} is the auto-publisher's, and it does not authorize: "
+                    f"{auto_refusal}", {"submission_id": sid})
             return _refused(
                 state, now, "authorization", "publish without a recorded approval",
                 f"the latest verdict on #{sid} is not an approve from {APPROVING_ACTORS} "
