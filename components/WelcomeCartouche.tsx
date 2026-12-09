@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Icon from "@/components/Icon";
+import Mark from "@/components/Mark";
+import Ornament from "@/components/Ornament";
 
 const SEEN_KEY = "tv-welcome-seen";
 const ALWAYS_KEY = "tv-welcome-always";
@@ -73,12 +75,12 @@ export default function WelcomeCartouche() {
 
       <div className="welcome-copy">
         <div className="welcome-kicker">Welcome to Terraveler</div>
-        <div className="welcome-ornament" aria-hidden="true">✦</div>
+        <div className="welcome-ornament" aria-hidden="true"><Mark cut="small" /></div>
 
         <h2 className="welcome-title">A living atlas of worlds, journeys and time.</h2>
         <p className="welcome-subtitle">Explore what happened, what was imagined, and what is unfolding now.</p>
 
-        <div className="welcome-rule" aria-hidden="true">❧</div>
+        <div className="welcome-rule" aria-hidden="true"><Ornament name="fleuron" width={40} color="currentColor" /></div>
 
         <p className="welcome-body">
           Terraveler brings <strong>maps, stories, people and sources</strong> together in one living atlas.
@@ -88,19 +90,19 @@ export default function WelcomeCartouche() {
         <div className="welcome-actions">
           <a
             className="welcome-choice primary"
-            href={`/login?next=${encodeURIComponent("/contribute")}`}
+            href={`/signup?next=${encodeURIComponent("/contribute")}`}
             onClick={rememberSeen}
           >
             <strong>I want to contribute</strong>
-            <span>Sign in, then work in the atlas yourself</span>
+            <span>Create an account, then work in the atlas yourself</span>
           </a>
           <a
             className="welcome-choice"
-            href={`/login?next=${encodeURIComponent("/contribute?mode=agent-setup")}`}
+            href={`/signup?next=${encodeURIComponent("/contribute?mode=agent-setup")}`}
             onClick={rememberSeen}
           >
             <strong>I want my agent to contribute</strong>
-            <span>Sign in, then connect Claude, ChatGPT or another agent</span>
+            <span>Create an account, then connect Claude, ChatGPT or another agent</span>
           </a>
         </div>
 

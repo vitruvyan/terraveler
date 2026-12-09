@@ -25,6 +25,8 @@
 .brand-mark[data-cut="small"] .bm-display { display: none; }
 .brand-mark[data-cut="small"] .bm-small { display: inline; }
 .sh-wordmark .brand-mark { width: 32px; height: 32px; }
+.auth-wordmark.brand-lockup { display: inline-flex; }
+.auth-wordmark .brand-mark { width: 24px; height: 24px; }
 [data-layout="phone"] .brand-lockup .brand-mark .bm-display { display: none; }
 [data-layout="phone"] .brand-lockup .brand-mark .bm-small { display: inline; }
 [data-layout="phone"] .sh-wordmark .brand-mark { width: 24px; height: 24px; }
@@ -59,6 +61,7 @@
 .welcome-copy > * { flex-shrink: 0; }
 .welcome-kicker { margin-top: 0; color: var(--ink); }
 .welcome-ornament { margin: 3px 0 3px; }
+.welcome-ornament .brand-mark { display: block; margin-inline: auto; width: 20px; height: 20px; color: var(--accent); }
 .welcome-title { font-size: clamp(1.75rem, 6.6cqw, 4.65rem); }
 .welcome-subtitle { font-size: clamp(.85rem, 2.05cqw, 1.4rem); margin-top: clamp(4px, .9cqw, 10px); }
 .welcome-rule { margin-block: clamp(4px, .85cqw, 10px); }

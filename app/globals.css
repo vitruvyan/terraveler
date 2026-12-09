@@ -20,6 +20,11 @@
    being migrated; add nothing to them. ======================================= */
 
 :root {
+  /* The map imprint's size, and the room it takes from the left edge: its
+     inset and mark, seven and a half ems of spaced capitals, and a gutter.
+     The world strip reads the second so it cannot slide under the first. */
+  --imprint-size: clamp(1.75rem, 2.2vw, 2.3rem);
+  --imprint-clear: calc(76px + 7.5 * var(--imprint-size));
   /* ==== COLOUR =============================================================
      Four layers, and the layer a colour belongs to decides what it may do.
      Contrast figures are against --parchment unless stated; anything carrying
@@ -1736,7 +1741,7 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   color: var(--ink);
   /* Fluid, because the room before the world strip is 240px at 1280 and 820 at
      2560. Capped so it never reaches for space it does not have. */
-  font-size: clamp(1.75rem, 2.2vw, 2.3rem);
+  font-size: var(--imprint-size);
   letter-spacing: 0.2em;
   text-shadow:
     0 1px 0 rgba(var(--paper-rgb), 0.85),
@@ -2114,9 +2119,14 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
    the brand and slides under it — at 1280 it started at x=200 while the brand
    ran to 223. Above 1440 there was never a problem, which is why it went
    unnoticed. Between the mobile layout and that width, hold it clear.
-   Not a wordmark bug: the same overlap was there before the mark changed. */
-@media (min-width: 681px) and (max-width: 1439px) {
-  .world-strip { width: calc(100vw - 520px); }
+   Not a wordmark bug: the same overlap was there before the mark changed.
+
+   It became one when the imprint gained the Sun Rose: 520 was a number that
+   had measured the old imprint once, so the new one ran 9px under the strip at
+   1280 and 17px at 1440. The clearance is now derived from the imprint's own
+   size (--imprint-clear), and held until the centred strip clears it unaided. */
+@media (min-width: 681px) and (max-width: 1599px) {
+  .world-strip { width: min(880px, calc(100vw - 2 * var(--imprint-clear))); }
 }
 .ws-kicker {
   font-size: var(--step--3);
