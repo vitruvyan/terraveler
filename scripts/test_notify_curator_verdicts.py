@@ -35,7 +35,7 @@ class Conn:
 
 
 def row(i, actor, action, verdict):
-    return (i, 500 + i, actor, action, verdict, NOW, "waypoint-enrichment", "boussole-1785")
+    return (i, 500 + i, actor, action, verdict, NOW, "waypoint-enrichment", "boussole-1785", None)
 
 
 class AutoPublisher(unittest.TestCase):
@@ -86,6 +86,15 @@ class AutoPublisher(unittest.TestCase):
         line = N.describe(events[0])
         self.assertIn("submission #503", line)
         self.assertIn("boussole-1785", line)
+
+    def test_a_skipped_delivery_names_the_delivery_and_the_reason(self):
+        skip = (9, None, "enrichment-bridge", "enrichment-skipped", None, NOW, None, None,
+                [["DELIVERY", 0, "14"], ["REASON", 0, "stage_moved"]])
+        (events, _), _ = self.fetch(skip)
+        self.assertFalse(events[0]["actionable"])
+        line = N.describe(events[0])
+        self.assertIn("delivery #14", line)
+        self.assertIn("stage_moved", line)
 
 
 if __name__ == "__main__":

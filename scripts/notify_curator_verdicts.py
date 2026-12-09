@@ -74,6 +74,7 @@ WATCHED = {
     ("auto-publisher", "verdict", "approve"): "🖼 enrichment auto-published",
     ("auto-publisher", "enrichment-gate", "would-publish"): "👁 shadow: would auto-publish",
     ("auto-publisher", "enrichment-gate", "would-block"): "🔺 enrichment needs you: one click to publish",
+    ("enrichment-bridge", "enrichment-skipped", None): "⏭ enrichment skipped",
 }
 
 # Which WATCHED entries get Accept/Reject/Review buttons instead of plain
@@ -141,18 +142,18 @@ def fetch_verdicts(conn, since_id: int) -> tuple[list[dict], int]:
         cur.execute(
             """
             select a.id, a.submission_id, a.actor, a.action, a.verdict, a.created_at,
-                   s.type, s.target_voyage
+                   s.type, s.target_voyage, a.findings
             from audit_log a
             left join submissions s on s.id = a.submission_id
             where a.id > %s
-              and a.actor in ('curator-desk', 'curator-gate', 'auto-publisher')
+              and a.actor in ('curator-desk', 'curator-gate', 'auto-publisher', 'enrichment-bridge')
             order by a.id
             """,
             (since_id,),
         )
         rows = cur.fetchall()
     found, max_id = [], since_id
-    for row_id, submission_id, actor, action, verdict, created_at, sub_type, target_voyage in rows:
+    for row_id, submission_id, actor, action, verdict, created_at, sub_type, target_voyage, findings in rows:
         max_id = max(max_id, row_id)
         key = (actor, action, verdict)
         label = WATCHED.get(key)
@@ -161,12 +162,16 @@ def fetch_verdicts(conn, since_id: int) -> tuple[list[dict], int]:
         found.append({
             "id": row_id, "submission_id": submission_id, "label": label,
             "type": sub_type, "target_voyage": target_voyage, "created_at": str(created_at),
-            "actionable": key in ACTIONABLE,
+            "actionable": key in ACTIONABLE, "findings": findings,
         })
     return found, max_id
 
 
 def describe(v: dict) -> str:
+    if v["submission_id"] is None:          # a skipped delivery has no submission: name delivery and reason
+        rows = v.get("findings") or []
+        pick = lambda k: next((r[2] for r in rows if r and r[0] == k), "?")  # noqa: E731
+        return f"{v['label']} — delivery #{pick('DELIVERY')}: {pick('REASON')} — {v['created_at']}"
     where = v["target_voyage"] or v["type"] or "?"
     return f"{v['label']} — submission #{v['submission_id']} ({where}) — {v['created_at']}"
 

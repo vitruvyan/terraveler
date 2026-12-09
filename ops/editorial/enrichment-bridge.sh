@@ -30,6 +30,10 @@
 set -euo pipefail
 [ "${ENRICHMENT_BRIDGE_ENABLED:-}" = "1" ] || { echo "enrichment bridge disabled"; exit 0; }
 cd "$(dirname "$0")/../.."
+# One run at a time: overlapping runs could reset the publish checkout under each other. The lock is
+# held by python through exec (fd 9 is inherited); a second cron tick exits quietly.
+exec 9>"${ENRICHMENT_LOCK_FILE:-${TMPDIR:-/tmp}/terraveler-enrichment-bridge.lock}"
+flock -n 9 || { echo "enrichment bridge already running"; exit 0; }
 args=(--limit "${ENRICHMENT_LIMIT:-10}")
 [ -z "${ENRICHMENT_TRACE_DIR:-}" ] || args+=(--trace-dir "$ENRICHMENT_TRACE_DIR")
 exec python3 orchestration/enrich.py "${args[@]}"
