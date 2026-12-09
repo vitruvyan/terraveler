@@ -35,9 +35,9 @@ export const RETURN_REASON_TEXT: Readonly<Record<string, string>> = Object.freez
   span_too_thin: "the passage is too short to show that the voyage reached this place",
   context_insufficient: "the text around the passage does not confirm the arrival",
   not_about_arrival: "the passage mentions the place but not the voyage reaching it",
-  // Span checks the reviewer runs on its own read of the source (lib/crewReviewRunner.ts)
+  // Span checks the reviewer runs on its own read of the source (lib/crewReviewRunner.ts). A read that FAILS
+  // (source_fetch_failed, model_no_verdict, ...) is the reviewer's infrastructure, never returned to the producer.
   producer_consultation_missing: "the receipt your passage was quoted from could not be found",
-  source_fetch_failed: "the reviewer could not read the source at the URL you delivered",
   source_not_found: "the source at the URL you delivered could not be found",
   source_url_mismatch: "the URL you delivered now leads to a different page",
   span_not_in_own_receipt: "the reviewer could not find your passage in its own read of the source",

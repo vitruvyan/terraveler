@@ -246,19 +246,37 @@ test('a returned task whose lease lapses goes to the Desk (via the reaper or the
  } finally { await db.close(); }
 });
 
-test('the sweep routes a lapsed return; the failure cap on a returned claim reopens the task as before, and it is no longer a return', async () => {
+test('the failure cap on a returned claim routes the task to the Desk, never back to the open queue; an ordinary claim still reopens', async () => {
  const db = await setup();
  try {
   const gap = await imageTask(db);
   const x = await deliverAndOpen(db, gap, 'File:A.jpg');
   await claim(db, 2, x.review);
   await review(db, x.review, 'unverifiable');
-  for (let i = 0; i < 3; i++) await record(db, gap, 1, { items: [] }, { passed: false });
+  const fails = [];
+  for (let i = 0; i < 3; i++) fails.push(await record(db, gap, 1, { items: [] }, { passed: false }));
+  assert.deepEqual(fails.map(f => f.failures_remaining), [2, 1, 0]);
+  assert.equal(fails[2].routed_to_desk, true); assert.equal(fails[2].claim_ended, true); assert.equal(fails[2].queue_state, 'delivered');
   const g = await gapRow(db, gap);
-  assert.equal(g.queue_state, 'open'); assert.equal(g.c, null);
-  assert.ok((await claim(db, 3, gap)).claimed);
-  await db.exec(`update editorial_gaps set claim_expires_at = now() - interval '1 minute' where id = ${gap}`);
-  assert.equal((await scalar(db, 'select editorial_review_queue_sweep($1)', [CARTA])).lapsed_returns, 0, 'an ordinary claim after a return is not a return');
+  assert.equal(g.queue_state, 'delivered'); assert.equal(g.status, 'held');
+  const desk = await audits(db, 'review-needs-desk');
+  assert.equal(desk.length, 1); assert.match(desk[0].findings[0][2], new RegExp(`returned to contributor #1 for correction, then 3 failed deliveries.*delivery #${x.did}`));
+  assert.match((await audits(db, 'task-failure-cap'))[0].findings[0][2], /claim returned for correction; routed to the Desk/);
+  assert.equal(await scalar(db, `select count(*)::int from editorial_gaps where id=$1 and queue_state='open'`, [gap]), 0);
+  // the same three failures on an ORDINARY claim reopen the task, as before
+  const [plain] = (await db.query('select editorial_supply_find_image_tasks(1,$1,11,$2::jsonb,$3) as r', ['cortes-1519', JSON.stringify(CAPS), CARTA])).rows[0].r.task_ids;
+  assert.ok((await claim(db, 1, plain)).claimed);
+  for (let i = 0; i < 3; i++) await record(db, plain, 1, { items: [] }, { passed: false });
+  assert.equal((await gapRow(db, plain)).queue_state, 'open');
+  assert.ok((await claim(db, 3, plain)).claimed);
+  await db.exec(`update editorial_gaps set claim_expires_at = now() - interval '1 minute' where id = ${plain}`);
+  assert.equal((await scalar(db, 'select editorial_review_queue_sweep($1)', [CARTA])).lapsed_returns, 0, 'an ordinary claim is not a return');
+ } finally { await db.close(); }
+});
+
+test('the sweep routes a lapsed return', async () => {
+ const db = await setup();
+ try {
   // a fresh case for the sweep itself
   const [gap2] = (await db.query('select editorial_supply_find_image_tasks(1,$1,11,$2::jsonb,$3) as r', ['cortes-1519', JSON.stringify(CAPS), CARTA])).rows[0].r.task_ids;
   const y = await deliverAndOpen(db, gap2, 'File:B.jpg');
@@ -412,5 +430,111 @@ test('the Desk ledger: a returned task shows as claimed by its producer and need
   await scalar(db, 'select editorial_review_queue_sweep($1)', [CARTA]);
   t = (await scalar(db, 'select desk_task_ledger(null,null,50,null)')).tasks.find(z => z.id === gap);
   assert.equal(t.state, 'delivered'); assert.deepEqual(t.needs_editor_reasons, ['review_needs_desk']);
+ } finally { await db.close(); }
+});
+
+test('task #33 history: two prior review tasks on the first delivery do not starve the corrections of a real crew review', async () => {
+ const db = await setup();
+ try {
+  const gap = await imageTask(db);
+  // Delivery #6 and review task #34 (round 1), answered unverifiable under the OLD flow, which opened round 2 (#35).
+  const x = await deliverAndOpen(db, gap, 'File:Nebel Voyage 01 Veracruz.jpg');
+  await claim(db, 2, x.review);
+  await db.exec(`update editorial_gaps set status='done', queue_state='accepted' where id=${x.review}`);
+  await db.query(`insert into editorial_task_deliveries(gap_id,contributor_id,evidence,check_version,check_passed,check_result,request_id)
+   values ($1,2,$2::jsonb,'taskReview/1',true,'{"relevance":{"reason_code":"unrelated"}}'::jsonb,'crew-review-t34-bbbbbbbbbbbb')`,
+   [x.review, JSON.stringify({ kind: 'review', verdict: 'unverifiable', target_delivery_id: x.did, items: [] })]);
+  await db.query(`insert into editorial_gaps(title,kind,task_type,contract,queue_state,origin,status,parent_gap_id,dedupe_key)
+   values ('Review the evidence for delivery','waypoint','review_evidence',$1::jsonb,'open','review','open',$2,$3)`,
+   [JSON.stringify({ target_delivery_id: x.did }), gap, `review_evidence:d${x.did}:n2`]);
+  // The operator's script: return 1, #35 closed.
+  const core = ops.slice(ops.indexOf('-- BEGIN CORE'), ops.indexOf('-- END CORE'));
+  await db.exec(`select set_config('terraveler.ops_carta', '0.9', false)`);
+  await db.exec('begin;' + core);
+  assert.equal((await db.query('select * from stuck_unverifiable_result')).rows[0].result.returns_used, 1);
+  await db.exec('commit');
+  assert.equal(await scalar(db, `select count(*)::int from editorial_gaps where parent_gap_id=$1 and task_type='review_evidence'`, [gap]), 2, '#34 and #35 exist');
+  // Correction 1: a real crew review, answered unverifiable -> return 2.
+  const c1 = await deliverAndOpen(db, gap, 'File:Veracruz harbour 1830.jpg');
+  assert.equal(c1.open.created, true, `first correction reviewed: ${JSON.stringify(c1.open)}`);
+  assert.ok((await claim(db, 2, c1.review)).claimed);
+  const r1 = await review(db, c1.review, 'unverifiable');
+  assert.equal(r1.decision, 'returned', JSON.stringify(r1)); assert.equal(r1.returned.returns_used, 2);
+  // Correction 2: still a real crew review (counting every review task the task ever had would have sent it to the
+  // Desk unreviewed here, while the agent was told it awaited the crew).
+  const c2 = await deliverAndOpen(db, gap, 'File:San Juan de Ulua fortress.jpg');
+  assert.equal(c2.open.created, true, `second correction reviewed: ${JSON.stringify(c2.open)}`);
+  assert.equal((await gapRow(db, gap)).queue_state, 'in_review');
+  assert.ok((await claim(db, 2, c2.review)).claimed);
+  const own = await consultation(db, 'fetch_commons_image', { title: 'File:San Juan de Ulua fortress.jpg' }, 2);
+  const ok = await review(db, c2.review, 'supported', { src: own, result: { findings: [], image_checks: ALL_CHECKS, reason_code: 'depicts_place' } });
+  assert.equal(ok.decision, 'accepted', JSON.stringify(ok));
+  assert.equal(await scalar(db, 'select accepted_delivery_id::int from editorial_gaps where id=$1', [gap]), c2.did);
+  assert.equal((await audits(db, 'review-needs-desk')).length, 0);
+ } finally { await db.close(); }
+});
+
+test('reaper race: a returned task the lapsed-returns step skipped (locked) is not reopened by the typed reaper', async () => {
+ const db = await setup();
+ try {
+  const gap = await imageTask(db);
+  const x = await deliverAndOpen(db, gap, 'File:A.jpg');
+  await claim(db, 2, x.review);
+  await review(db, x.review, 'unverifiable');
+  await db.exec(`update editorial_gaps set claim_expires_at = now() - interval '1 minute' where id = ${gap}`);
+  // Stand-in for `skip locked` skipping the row: the step routes nothing this time.
+  await db.exec(`create or replace function public.editorial_route_lapsed_returns(p_carta text) returns jsonb language sql as $$ select '{"routed":0}'::jsonb $$`);
+  await db.query('select editorial_reap_stale_claims(7,$1)', [CARTA]);
+  const g = await gapRow(db, gap);
+  assert.equal(g.queue_state, 'claimed', 'left for the lapsed-returns step'); assert.equal(g.c, 1);
+  assert.equal((await audits(db, 'claim-abandoned')).length, 0);
+  // the next pass of the real step takes it to the Desk
+  await db.exec(sql.agent_task_review_return);
+  await db.query('select editorial_reap_stale_claims(7,$1)', [CARTA]);
+  assert.equal((await gapRow(db, gap)).queue_state, 'delivered');
+ } finally { await db.close(); }
+});
+
+test('editorial_route_task_to_desk moves only a task in review or a current return, under lock', async () => {
+ const db = await setup();
+ try {
+  const gap = await imageTask(db);
+  const x = await deliverAndOpen(db, gap, 'File:A.jpg');
+  await claim(db, 2, x.review);
+  const own = await consultation(db, 'fetch_commons_image', { title: 'File:A.jpg' }, 2);
+  await review(db, x.review, 'supported', { src: own, result: { findings: [], image_checks: ALL_CHECKS, reason_code: 'depicts_place' } });
+  assert.equal((await gapRow(db, gap)).queue_state, 'accepted');
+  assert.equal(await scalar(db, `select editorial_route_task_to_desk($1,'stale',$2)`, [gap, CARTA]), false);
+  assert.equal((await gapRow(db, gap)).queue_state, 'accepted', 'an accepted task is never pulled to the Desk');
+  // an ordinary claim (no return) is left alone too
+  const [plain] = (await db.query('select editorial_supply_find_image_tasks(1,$1,11,$2::jsonb,$3) as r', ['cortes-1519', JSON.stringify(CAPS), CARTA])).rows[0].r.task_ids;
+  assert.ok((await claim(db, 3, plain)).claimed);
+  assert.equal(await scalar(db, `select editorial_route_task_to_desk($1,'stale',$2)`, [plain, CARTA]), false);
+  assert.equal((await gapRow(db, plain)).queue_state, 'claimed');
+  assert.equal((await audits(db, 'review-needs-desk')).length, 0, 'no audit row for a refused move');
+ } finally { await db.close(); }
+});
+
+test('infrastructure failures on a review are counted, not charged: below the cap the review stays open; at the cap it closes and the Desk decides', async () => {
+ const db = await setup();
+ try {
+  const gap = await imageTask(db);
+  const x = await deliverAndOpen(db, gap, 'File:A.jpg');
+  const cap = await scalar(db, 'select editorial_review_infra_failure_cap()');
+  for (let i = 1; i < cap; i++) {
+   const r = await scalar(db, 'select editorial_review_infra_failure($1,$2,$3)', [x.review, 'source_fetch_failed', CARTA]);
+   assert.deepEqual(r, { failures: i, cap, closed: false, routed_to_desk: false });
+  }
+  assert.equal((await gapRow(db, x.review)).queue_state, 'open'); assert.equal((await gapRow(db, gap)).queue_state, 'in_review');
+  assert.equal(await scalar(db, `select count(*)::int from editorial_task_decisions`), 0, 'no decision, no return');
+  const last = await scalar(db, 'select editorial_review_infra_failure($1,$2,$3)', [x.review, 'model_no_verdict', CARTA]);
+  assert.deepEqual(last, { failures: cap, cap, closed: true, routed_to_desk: true });
+  assert.equal((await gapRow(db, x.review)).queue_state, 'rejected');
+  const g = await gapRow(db, gap);
+  assert.equal(g.queue_state, 'delivered'); assert.equal(g.status, 'held');
+  assert.match((await audits(db, 'review-needs-desk'))[0].findings[0][2], new RegExp(`delivery #${x.did}: the crew reviewer could not complete its review ${cap} times .*last: model_no_verdict`));
+  assert.equal((await audits(db, 'review-infra-failure')).length, cap);
+  assert.match((await scalar(db, 'select editorial_review_infra_failure($1,$2,$3)', [x.review, 'x_y_z', CARTA])).error, /no longer outstanding/);
+  assert.equal(await scalar(db, `select count(*)::int from editorial_task_decisions`), 0);
  } finally { await db.close(); }
 });

@@ -126,6 +126,27 @@ export const reviewRequestId = (taskId: number, consultationId: string | null) =
 /** A model-call failure inside the node (network, quota): infrastructure, not a judgment on the delivery. */
 const nodeInfraFailure = (raw: unknown) => (raw as any)?.route === "human" && (raw as any)?.why === "model call failed";
 
+/**
+ * A review pass that failed for reasons outside the delivery: a source or Commons read that threw, a model call that
+ * failed or answered nothing usable, a receipt that was not recorded, a crash. Nothing is recorded against the
+ * delivery, so nothing is returned to its producer: the review task stays where it is for the next pass. The failure
+ * is counted on the review task (editorial_review_infra_failure, supabase/agent_task_review_return.sql), which after
+ * its cap closes the review task and sends the delivery to the Desk, so a review can never spin forever. Best effort:
+ * before the migration the count is skipped and the task is simply left open, as before. Never in a dry run.
+ */
+async function infraFailure(ports: CrewPorts, taskId: number, code: string, item: CrewItem, dry: boolean): Promise<CrewItem> {
+  const out: CrewItem = { ...item, action: "left_open", reason_code: code, ...(dry ? { dry_run: true } : {}) };
+  if (dry) return out;
+  try {
+    const r = await ports.rpc("editorial_review_infra_failure", { p_review_task_id: taskId, p_reason_code: code, p_carta: ports.carta });
+    if (r && typeof r === "object" && r.routed_to_desk === true) {
+      (ports.log ?? (() => {}))(`review task #${taskId}: ${Number(r.failures) || 0} infrastructure failures; review closed and the delivery sent to the Desk`);
+      return { ...out, detail: `${item.detail ?? code}; infrastructure failure cap reached, the delivery went to the Desk` };
+    }
+  } catch { /* migration not applied: left open, as before */ }
+  return out;
+}
+
 export async function runCrewReview(
   ports: CrewPorts, reviewer: CrewReviewer, opts: { limit?: number; dryRun?: boolean } = {},
 ): Promise<CrewItem[]> {
@@ -146,9 +167,9 @@ export async function runCrewReview(
   }
 
   // Work first, claim last: nothing is held while the source is read and the model is asked, so an
-  // infrastructure failure leaves nothing behind. Anything about the delivery itself that prevents
-  // verification is recorded as unverifiable with a reason code, and the task goes back to its producer to
-  // correct (twice at most; then the Desk).
+  // infrastructure failure leaves nothing behind (it is counted on the review task, never charged to the
+  // producer: infraFailure). Anything about the delivery itself that prevents verification is recorded as
+  // unverifiable with a reason code, and the task goes back to its producer to correct (twice at most; then the Desk).
   for (const task of await reviewTasks(ports.sb, reviewer, limit, (ports.now ?? (() => new Date()))())) {
     const taskId = task.id;
     try {
@@ -187,13 +208,17 @@ export async function runCrewReview(
         const find = typeof pargs.find === "string" && pargs.find ? pargs.find : undefined;
         const offset = Number.isSafeInteger(pargs.offset) && pargs.offset >= 0 ? pargs.offset : undefined;
         try { own = await ports.fetchOwnReceipt({ url: stored.url, kind: pargs.kind, lang, ...(find !== undefined ? { find } : {}), ...(offset !== undefined && find === undefined ? { offset } : {}), dryRun: dry }); }
-        catch (e: any) { log(`review task #${taskId}: source fetch failed: ${String(e?.message ?? e).slice(0, 120)}`); reasonCode = "source_fetch_failed"; }
+        catch (e: any) {
+          // A thrown read (network, a 503) is infrastructure, not the delivery's fault: nothing claimed or recorded.
+          log(`review task #${taskId}: source fetch failed: ${String(e?.message ?? e).slice(0, 120)}`);
+          out.push(await infraFailure(ports, taskId, "source_fetch_failed", { task_id: taskId, action: "left_open", resumed: task.resumed, detail: "the source fetch failed; nothing claimed or recorded" }, dry)); continue;
+        }
         if (!own && !reasonCode) reasonCode = "source_not_found";
       }
       if (own && !dry && !own.consultation_id) {
         // The receipt could not be recorded: infrastructure. Nothing is claimed.
         log(`review task #${taskId}: the reviewer's receipt was not recorded`);
-        out.push({ task_id: taskId, action: "left_open", resumed: task.resumed, detail: "the reviewer's receipt was not recorded" }); continue;
+        out.push(await infraFailure(ports, taskId, "receipt_not_recorded", { task_id: taskId, action: "left_open", resumed: task.resumed, detail: "the reviewer's receipt was not recorded" }, dry)); continue;
       }
       receiptId = own?.consultation_id ?? null;
 
@@ -215,10 +240,13 @@ export async function runCrewReview(
         const node = parseCrewNodeOutput(raw);
         if (nodeInfraFailure(raw)) {
           log(`review task #${taskId}: the model call failed`);
-          out.push(mark({ task_id: taskId, action: "left_open", model_called: true, resumed: task.resumed, detail: "the model call failed; nothing claimed or recorded" })); continue;
+          out.push(await infraFailure(ports, taskId, "model_call_failed", { task_id: taskId, action: "left_open", model_called: true, resumed: task.resumed, detail: "the model call failed; nothing claimed or recorded" }, dry)); continue;
         }
-        if (!node) reasonCode = "model_no_verdict";
-        else {
+        if (!node) {
+          // No usable verdict is the reviewer's failure, not the delivery's: nothing claimed or recorded.
+          log(`review task #${taskId}: the model gave no usable verdict`);
+          out.push(await infraFailure(ports, taskId, "model_no_verdict", { task_id: taskId, action: "left_open", model_called: true, resumed: task.resumed, detail: "the model gave no usable verdict; nothing claimed or recorded" }, dry)); continue;
+        } else {
           verdict = node.route; reasonCode = node.reason_code;
           // 5. A contradiction stands only if its quote is in the own receipt AND the counter span passes the span rule.
           if (node.route === "contradicted") {
@@ -269,7 +297,8 @@ export async function runCrewReview(
       out.push({ task_id: taskId, action: "recorded", verdict, reason_code: reasonCode, model_called: modelCalled, resumed: task.resumed, result });
     } catch (e: any) {
       log(`review task #${taskId}: ${String(e?.message ?? e).slice(0, 160)}`);
-      out.push(mark({ task_id: taskId, action: "error", detail: String(e?.message ?? e).slice(0, 160) }));
+      const item = await infraFailure(ports, taskId, "review_runner_error", { task_id: taskId, action: "error", detail: String(e?.message ?? e).slice(0, 160) }, dry);
+      out.push(mark({ ...item, action: "error" }));
     }
   }
   return out;
@@ -329,9 +358,10 @@ async function reviewImage(ports: CrewPorts, reviewer: CrewReviewer, task: { id:
   try { own = await ports.image.fetchCommonsReceipt({ title: stored.title, dryRun: dry }); }
   catch (e: any) {
     log(`review task #${taskId}: Commons read failed: ${String(e?.message ?? e).slice(0, 120)}`);
-    return { task_id: taskId, action: "left_open", resumed: task.resumed, detail: "the Commons read failed; nothing claimed or recorded", ...dryMark };
+    return infraFailure(ports, taskId, "commons_read_failed", { task_id: taskId, action: "left_open", resumed: task.resumed, detail: "the Commons read failed; nothing claimed or recorded" }, dry);
   }
-  if (own && !dry && !own.consultation_id) return { task_id: taskId, action: "left_open", resumed: task.resumed, detail: "the reviewer's receipt was not recorded" };
+  if (own && !dry && !own.consultation_id)
+    return infraFailure(ports, taskId, "receipt_not_recorded", { task_id: taskId, action: "left_open", resumed: task.resumed, detail: "the reviewer's receipt was not recorded" }, dry);
   const receiptId = own?.consultation_id ?? null;
   // 2. Deterministic checks against the published stage.
   const voyage = typeof c.voyage === "string" ? c.voyage : "", seq = Number(c.waypoint_seq);
@@ -348,10 +378,12 @@ async function reviewImage(ports: CrewPorts, reviewer: CrewReviewer, task: { id:
       contract: { voyage, voyage_title: c.voyage_title, navigator: c.navigator, place_historical: c.place_historical, place_modern: c.place_modern, arrival_date: c.arrival_date },
       image: { title: s.title, object_name: s.object_name ?? null, description: s.description ?? null, artist: s.artist ?? null, date_original: s.date_original ?? null },
     });
-    if (nodeInfraFailure(raw)) return { task_id: taskId, action: "left_open", model_called: true, resumed: task.resumed, detail: "the model call failed; nothing claimed or recorded", ...dryMark };
+    if (nodeInfraFailure(raw))
+      return infraFailure(ports, taskId, "model_call_failed", { task_id: taskId, action: "left_open", model_called: true, resumed: task.resumed, detail: "the model call failed; nothing claimed or recorded" }, dry);
     const node = parseCrewNodeOutput(raw);
-    if (!node) reasonCode = "model_no_verdict";
-    else { verdict = node.route === "supported" ? "supported" : "unverifiable"; reasonCode = node.reason_code; }
+    if (!node)
+      return infraFailure(ports, taskId, "model_no_verdict", { task_id: taskId, action: "left_open", model_called: true, resumed: task.resumed, detail: "the model gave no usable verdict; nothing claimed or recorded" }, dry);
+    verdict = node.route === "supported" ? "supported" : "unverifiable"; reasonCode = node.reason_code;
   }
   if (dry) return { task_id: taskId, action: "would_record", verdict, reason_code: reasonCode, model_called: modelCalled, resumed: task.resumed, dry_run: true };
   // 4. Claim last, then record at once.

@@ -85,22 +85,35 @@ and deliver again.
    NEW `request_id` runs the mechanical check, records a new delivery and opens a review task that
    targets the NEW delivery (independence is judged per target, so the crew reviewer may review
    it). The old `request_id` replays the old delivery. Failed deliveries count from the return, so
-   the claim has its three failures again; the third reopens the task to everyone, as for any
-   claim (the reopened task is no longer a return). The daily delivery quota counts the
-   redelivery. The returned claim counts against the producer's `active_claims`.
+   the claim has its three failures again; the third sends the task to the Desk, which decides on
+   the delivery the crew could not verify (`editorial_record_delivery`; a returned claim is never
+   reopened to the queue, which would drop the producer's notice). The daily delivery quota counts
+   the redelivery. The returned claim counts against the producer's `active_claims`.
 4. **Bounded.** At most `editorial_task_return_cap()` = `TASK_RETURN_CAP` = 2 returns per task.
-   The next `unverifiable` verdict, a producer no longer active, or a returned task whose lease
-   lapses without a new delivery routes the task to the Desk: status `held`, queue_state
-   `delivered`, one `review-needs-desk` row. The claim reaper runs this lapse step before it
-   reopens anything, and the crew runner calls `editorial_review_queue_sweep` before each pass, so
-   a lapsed return reaches the Desk within the hour and never the open queue. Two returns use three
-   review rounds, which is the existing round cap.
+   The next `unverifiable` verdict, a producer no longer active, a returned claim that uses its
+   failed deliveries, or a returned task whose lease lapses without a new delivery routes the task
+   to the Desk: status `held`, queue_state `delivered`, one `review-needs-desk` row. The claim
+   reaper runs this lapse step before it reopens anything and its typed step never reopens a
+   current return (so a return the lapse step skipped as locked waits for the next pass), and the
+   crew runner calls `editorial_review_queue_sweep` before each pass, so a lapsed return reaches
+   the Desk within the hour and never the open queue. `editorial_route_task_to_desk` locks the task
+   and moves only one that is `in_review` or a current return, so a stale read never pulls a ruled
+   or re-claimed task to the Desk.
 5. **No review hangs.** `editorial_open_review_task` routes the delivery to the Desk when no active
-   crew reviewer passes `editorial_review_refusal` for it, or when the task has used its three
-   rounds (a capped open used to leave the delivery `in_review` with no review task). The sweep does
-   the same for an open review task whose reviewer has since gone, and closes a review task whose
-   target was replaced by a newer delivery or whose task is no longer in review. A review of a
-   replaced delivery is closed by `editorial_record_review` and accepts nothing.
+   crew reviewer passes `editorial_review_refusal` for it, or when the delivery has used its three
+   rounds. Rounds are counted per delivery: a correction gets its own review whatever rounds the old
+   flow spent on the delivery before it (task 33 had two). The task-level bound is the return cap.
+   The sweep does the same for an open review task whose reviewer has since gone, and closes a
+   review task whose target was replaced by a newer delivery or whose task is no longer in review.
+   A review of a replaced delivery is closed by `editorial_record_review` and accepts nothing.
+5a. **The reviewer's own failures are not the producer's.** A source or Commons read that throws, a
+   model call that fails or answers nothing usable, a receipt that was not recorded, or a crash of
+   the runner records no verdict and returns nothing: the review task stays for the next pass and
+   the failure is counted on it (`editorial_review_infra_failure`, a `review-infra-failure` audit
+   row, `editorial_gaps.review_infra_failures`). At `editorial_review_infra_failure_cap()` = 5 the
+   review task closes and the delivery goes to the Desk. Only obstacles that lie in the delivery
+   itself (the source is not found, the URL redirects, the span is not in the reviewer's read, a
+   failed image check, the model's own unverifiable verdict) return the task.
 6. **The Desk sees it.** The ledger (`desk_task_ledger`) adds the reason `review_needs_desk`: a
    `delivered` task that is not injection-flagged and has not had three unverifiable rounds.
 7. **Unchanged.** Independence, the receipt gate, the image rules, quota, the injection routing and
@@ -111,8 +124,12 @@ and deliver again.
 (re-applied for the new reason), then the one-off `ops/editorial/return-stuck-unverifiable.sql`
 (dry run, then `-v apply=1`) for deliveries the old flow left waiting on a further round; then
 merge and deploy. The SQL is compatible with the old code: until the deploy, an agent is not told
-that its task came back (its claim and lease are visible as before), and the runner records no
-span reason code (the return then carries `unspecified`).
+that its task came back (its claim and lease are visible as before), the runner records no span
+reason code (the return then carries `unspecified`), and the old runner still records its own
+infrastructure failures as `unverifiable` (so pausing the crew cron until the deploy is the
+cautious order). The migration replaces `editorial_open_review_task`, `editorial_record_review`,
+`editorial_reap_stale_claims` and `editorial_record_delivery`: re-apply it after any later
+re-apply of the files that define them.
 
 ## Amendment, December 2026: never empty-handed
 
@@ -535,8 +552,10 @@ What changes for a crew reviewer, and nothing else:
 Still routed to the Desk (a human), for crew reviewers too: a delivery whose
 span is injection-flagged; a contradicting counter span that is
 injection-flagged; an unverifiable delivery once it has been returned to its
-producer twice, or whose return lapsed (amendment "returned for correction");
-a delivery no eligible reviewer can review; the receipt gate (supported and
+producer twice, whose return lapsed, or whose returned claim used its failed
+deliveries (amendment "returned for correction"); a delivery no eligible
+reviewer can review, or whose review failed five times for reasons outside
+it; the receipt gate (supported and
 contradicted need the reviewer's own `fetch_source_text` receipt of the
 source); the delivery quota and the failure cap. The claim guard trigger calls
 `editorial_review_refusal`, so the same rule applies at claim time.
@@ -546,11 +565,14 @@ The runner is `npm run review:crew` (`scripts/crew_review.ts`,
 claim, fetch the source itself and keep its own receipt, locate the stored
 span in it (not found: unverifiable, no model call), one model call otherwise,
 then `reviewDelivery()`. The work is done first and the task is claimed last,
-immediately before recording, so an infrastructure failure holds nothing.
-Anything about the delivery that prevents verification (source not fetchable
-or not found, a redirected URL, span not in the receipt, no usable model
-verdict) is recorded as `unverifiable` with a reason code, and the task goes
-back to its producer with that code. A `contradicted` verdict is admitted only when its counter
+immediately before recording, so an infrastructure failure holds nothing;
+it is counted on the review task and, after five, the delivery goes to the
+Desk (amendment "returned for correction", 5a). Anything about the delivery
+that prevents verification (source not found, a redirected URL, span not in
+the receipt) is recorded as `unverifiable` with a reason code, and the task
+goes back to its producer with that code. A source read that fails or a model
+that gives no usable verdict is the reviewer's failure, not the delivery's,
+and records nothing. A `contradicted` verdict is admitted only when its counter
 quote is found in the reviewer's own receipt and the counter span passes the
 span rule; otherwise it is recorded as unverifiable.
 

@@ -212,11 +212,20 @@ export async function deliverTask(
   if (!recorded || typeof recorded !== "object") return "ERROR: the delivery could not be recorded.";
   // Slice 10: a delivery that now waits for review gets its review_evidence task (idempotent, best effort:
   // the RPC exists only once agent_task_review.sql is applied; a miss is repaired by the Desk or a later call).
+  let deskRouted = false;
   if (result.ok && !recorded.replayed && recorded.queue_state === "in_review" && recorded.delivery_id) {
-    try { await deps.rpc("editorial_open_review_task", { p_target_delivery_id: recorded.delivery_id, p_carta: deps.carta }); } catch { /* not applied yet */ }
+    try {
+      const opened = await deps.rpc("editorial_open_review_task", { p_target_delivery_id: recorded.delivery_id, p_carta: deps.carta });
+      // No eligible reviewer, or the delivery's review rounds are spent: a human decides (agent_task_review_return.sql).
+      deskRouted = !!opened && typeof opened === "object" && opened.routed_to_desk === true;
+    } catch { /* not applied yet */ }
   }
   return JSON.stringify({
     ...recorded,
+    ...(deskRouted ? { queue_state: "delivered", next_action: "No crew reviewer can take this delivery. The Desk (a human) decides on it." } : {}),
+    ...(recorded.routed_to_desk === true && recorded.check_passed === false
+      ? { next_action: "This task was returned to you for correction and that claim has used its failed deliveries. The Desk (a human) decides on your earlier delivery." }
+      : {}),
     findings: recorded.replayed ? undefined : publicFindings(result),
     stored_span: !recorded.replayed && result.ok
       ? result.evidence.filter((e) => e.kind === "span").map((e: any) => ({

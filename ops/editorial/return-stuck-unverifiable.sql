@@ -25,6 +25,10 @@
 -- check_result, codes only), gives the task back to its producer with a fresh lease and writes a `task-returned` audit
 -- row; or, if the producer is no longer active, routes it (back) to the Desk.
 --
+-- Either way the producer's correction then gets a real crew review: editorial_open_review_task counts review rounds
+-- per DELIVERY, so the rounds the old flow spent on the first delivery (#34, #35, and #36 if it ran) do not count
+-- against the correction. The task-level bound is the return cap: this script's return is return 1 of 2.
+--
 -- Idempotent: a returned task is 'claimed' and carries a decision, so a second run finds nothing. If the crew runner
 -- reviews #35 AFTER the migration, the new review itself returns the task (or accepts it), and this finds nothing.
 

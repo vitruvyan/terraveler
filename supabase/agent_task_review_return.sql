@@ -3,10 +3,11 @@
 --
 -- Apply AFTER agent_task_queue.sql, agent_task_claims.sql, agent_task_assign.sql, agent_task_delivery.sql,
 -- agent_task_review.sql, agent_task_review_crew_only.sql and agent_task_find_image.sql. The operator applies it; no
--- repo tooling does. Re-runnable. It replaces three functions defined earlier, so if any of these is ever re-applied,
+-- repo tooling does. Re-runnable. It replaces four functions defined earlier, so if any of these is ever re-applied,
 -- re-apply THIS file afterwards:
 --   agent_task_find_image.sql (or agent_task_review.sql) -> editorial_open_review_task, editorial_record_review
 --   agent_task_assign.sql (or agent_task_claims.sql)     -> editorial_reap_stale_claims
+--   agent_task_delivery.sql                              -> editorial_record_delivery
 --
 -- Why. Review is the crew's work, and production has ONE crew reviewer. An `unverifiable` verdict used to open a
 -- further review round of the same delivery: the same reviewer, the same model, the same metadata, three times,
@@ -21,11 +22,17 @@
 --      `task-returned` audit row. The producer's next deliver_task is an ordinary delivery: mechanical check, a new
 --      delivery row, a new review task targeting the NEW delivery. `supported` and `contradicted` are unchanged.
 --   2. Bounded: at most editorial_task_return_cap() (2) returns per task. The next unverifiable verdict, a producer
---      who is no longer active, or a returned task whose lease lapses without a new delivery, routes the task to the
---      Desk (status 'held', queue_state 'delivered', one `review-needs-desk` audit row), the existing pattern.
+--      who is no longer active, a returned task whose lease lapses without a new delivery, or a returned claim that
+--      uses up its failed deliveries (editorial_record_delivery), routes the task to the Desk (status 'held',
+--      queue_state 'delivered', one `review-needs-desk` audit row), the existing pattern. A returned task never
+--      goes back to the open queue: the typed reaper leaves it to the lapsed-returns step.
 --   3. A review task nobody eligible can serve never hangs: editorial_open_review_task routes the delivery to the Desk
---      when no active crew reviewer passes editorial_review_refusal for it, and when the three-round cap is reached
---      (before, a capped open left the delivery in_review with no review task at all).
+--      when no active crew reviewer passes editorial_review_refusal for it, and when the delivery has used its three
+--      review rounds (counted per DELIVERY: a corrected delivery gets its own review; before, a capped open left the
+--      delivery in_review with no review task at all). A review the crew reviewer cannot complete for reasons
+--      outside the delivery (a source read or model call that fails) is not charged to the producer:
+--      editorial_review_infra_failure counts it on the review task, and after editorial_review_infra_failure_cap()
+--      such failures the review task closes and the delivery goes to the Desk.
 --   4. Orphans end: a review task whose target was superseded by a newer delivery, or whose task is no longer in
 --      review, is closed (queue_state 'rejected', status 'done': "closed" in the Chartroom view) with a
 --      `review-task-closed` audit row, by the return itself, by the next open, by editorial_record_review and by the
@@ -56,6 +63,7 @@ begin
      or to_regprocedure('public.editorial_crew_reviewer_model(bigint)') is null
      or to_regprocedure('public.editorial_contributor_anchored(bigint)') is null
      or to_regprocedure('public.editorial_norm_url(text)') is null
+     or to_regprocedure('public.editorial_record_delivery(bigint,bigint,text,jsonb,boolean,jsonb,text,uuid[],bigint,text,jsonb,text)') is null
      or to_regprocedure('public.editorial_record_review(bigint,bigint,text,text,jsonb,boolean,jsonb,text,uuid[],text,text,text,uuid,jsonb,text)') is null
      or to_regprocedure('public.editorial_supply_find_image_tasks(bigint,text,integer,jsonb,text)') is null then
     raise exception 'agent_task_review_return.sql requires agent_task_queue.sql, agent_task_claims.sql, agent_task_assign.sql, agent_task_delivery.sql, agent_task_review.sql, agent_task_review_crew_only.sql and agent_task_find_image.sql to be applied first (missing: %)',
@@ -67,6 +75,8 @@ end $$;
 alter table public.editorial_gaps
   add column if not exists returned_at timestamptz,
   add column if not exists return_reason_code text;
+-- Review passes the crew reviewer could not complete for reasons outside the delivery (section 4b).
+alter table public.editorial_gaps add column if not exists review_infra_failures int not null default 0;
 alter table public.editorial_gaps drop constraint if exists editorial_gaps_return_reason_code_check;
 alter table public.editorial_gaps add constraint editorial_gaps_return_reason_code_check
   check (return_reason_code is null or return_reason_code ~ '^[a-z_]{3,40}$');
@@ -82,8 +92,9 @@ alter table public.editorial_task_decisions add constraint editorial_task_decisi
   check (decision in ('accepted','rejected','awaiting_source_approval','superseded','returned'));
 
 -- Returns per task before the Desk decides. MUST match TASK_RETURN_CAP in lib/agentCapabilities.ts
--- (test/agent-task-review-return-sql.test.mjs asserts the parity). Keep it below the three review rounds of
--- editorial_open_review_task: one round per delivery, so cap + 1 deliveries use cap + 1 rounds.
+-- (test/agent-task-review-return-sql.test.mjs asserts the parity). This is the task-level bound: each delivery gets
+-- its own review (editorial_open_review_task counts rounds per delivery), so a task sees at most cap + 1 reviewed
+-- deliveries before the Desk decides.
 create or replace function public.editorial_task_return_cap()
 returns int language sql immutable as $$ select 2 $$;
 revoke all on function public.editorial_task_return_cap() from public;
@@ -132,16 +143,28 @@ end;
 $$;
 revoke all on function public.editorial_close_review_tasks(bigint, bigint, boolean, text, text) from public;
 
--- Routes a task to the Desk (the existing pattern) with one review-needs-desk row.
-create or replace function public.editorial_route_task_to_desk(p_gap_id bigint, p_why text, p_carta text)
-returns void
+-- Routes a task to the Desk (the existing pattern) with one review-needs-desk row. Locks the task and moves it only
+-- from a state the review flow owns: 'in_review', or a claim that is the current return (claimed_at <= returned_at).
+-- Anything else (accepted, rejected, already at the Desk, reopened, claimed afresh) is left alone and false returned,
+-- so a caller working from a stale read can never pull a ruled or re-claimed task to the Desk.
+drop function if exists public.editorial_route_task_to_desk(bigint, text, text);
+create function public.editorial_route_task_to_desk(p_gap_id bigint, p_why text, p_carta text)
+returns boolean
 language plpgsql security definer
 set search_path = pg_catalog, public, pg_temp
 as $$
+declare s record;
 begin
+  select queue_state, claimed_at, returned_at into s from public.editorial_gaps where id = p_gap_id for update;
+  if not found or not (s.queue_state = 'in_review'
+                       or (s.queue_state in ('claimed', 'fallback') and s.returned_at is not null
+                           and s.claimed_at is not null and s.claimed_at <= s.returned_at)) then
+    return false;
+  end if;
   update public.editorial_gaps set status = 'held', queue_state = 'delivered', claim_expires_at = null where id = p_gap_id;
   insert into public.audit_log (submission_id, actor, action, verdict, findings, carta_version)
     values (null, 'review-queue', 'review-needs-desk', null, jsonb_build_array(jsonb_build_array('INFO', 0, p_why)), p_carta);
+  return true;
 end;
 $$;
 revoke all on function public.editorial_route_task_to_desk(bigint, text, text) from public;
@@ -251,21 +274,23 @@ returns jsonb
 language plpgsql security definer
 set search_path = pg_catalog, public, pg_temp
 as $$
-declare r record; lapsed jsonb; unservable int := 0; orphaned int := 0;
+declare r record; lapsed jsonb; unservable int := 0; orphaned int := 0; gap_state text;
 begin
   if p_carta is null or length(trim(p_carta)) = 0 then raise exception 'p_carta is required'; end if;
   lapsed := public.editorial_route_lapsed_returns(p_carta);
   for r in
-    select rv.id, d.id as target_id, tg.id as gap_id, tg.queue_state as gap_state
+    select rv.id, d.id as target_id, d.gap_id
       from public.editorial_gaps rv
       join public.editorial_task_deliveries d
         on d.id = case when (rv.contract ->> 'target_delivery_id') ~ '^[0-9]{1,18}$' then (rv.contract ->> 'target_delivery_id')::bigint end
-      join public.editorial_gaps tg on tg.id = d.gap_id
      where rv.task_type = 'review_evidence' and rv.queue_state in ('open', 'assigned', 'expired')
      order by rv.id
      for update of rv skip locked
   loop
-    if r.gap_state is distinct from 'in_review'
+    -- The parent's state is read under its own lock (a delivery or a review may be moving it): busy, skip it this pass.
+    select queue_state into gap_state from public.editorial_gaps where id = r.gap_id for update skip locked;
+    if not found then continue; end if;
+    if gap_state is distinct from 'in_review'
        or exists (select 1 from public.editorial_task_deliveries where gap_id = r.gap_id and id > r.target_id and check_passed) then
       update public.editorial_gaps set status = 'done', queue_state = 'rejected', claim_expires_at = null where id = r.id;
       insert into public.audit_log (submission_id, actor, action, verdict, findings, carta_version)
@@ -288,7 +313,54 @@ $$;
 revoke all on function public.editorial_review_queue_sweep(text) from public;
 grant execute on function public.editorial_review_queue_sweep(text) to terraveler_service;
 
--- 5. The claim reaper: agent_task_assign.sql's body, byte for byte, with ONE line added first (marked RETURN).
+-- 4b. A review pass the crew reviewer could not complete for reasons outside the delivery: the source or Commons
+-- read failed, the model call failed or answered nothing usable, the reviewer's receipt was not recorded. Nothing
+-- is recorded against the delivery and nothing is returned to the producer; the review task stays where it is for
+-- the next pass. Bounded: after editorial_review_infra_failure_cap() such passes the review task closes and the
+-- delivery goes to the Desk. The runner calls this once per failed pass (lib/crewReviewRunner.ts).
+create or replace function public.editorial_review_infra_failure_cap()
+returns int language sql immutable as $$ select 5 $$;
+revoke all on function public.editorial_review_infra_failure_cap() from public;
+grant execute on function public.editorial_review_infra_failure_cap() to terraveler_service;
+
+create or replace function public.editorial_review_infra_failure(p_review_task_id bigint, p_reason_code text, p_carta text)
+returns jsonb
+language plpgsql security definer
+set search_path = pg_catalog, public, pg_temp
+as $$
+declare rv record; code text; n int; cap int := public.editorial_review_infra_failure_cap(); routed boolean := false;
+begin
+  if p_carta is null or length(trim(p_carta)) = 0 then raise exception 'p_carta is required'; end if;
+  code := case when p_reason_code ~ '^[a-z_]{3,40}$' then p_reason_code else 'unspecified' end;
+  select id, task_type, queue_state, parent_gap_id, contract ->> 'target_delivery_id' as target into rv
+    from public.editorial_gaps where id = p_review_task_id for update;
+  if not found or rv.task_type is distinct from 'review_evidence' or rv.queue_state not in ('open', 'assigned', 'expired', 'claimed') then
+    return jsonb_build_object('error', 'review task not found or no longer outstanding.');
+  end if;
+  update public.editorial_gaps set review_infra_failures = review_infra_failures + 1 where id = rv.id
+    returning review_infra_failures into n;
+  insert into public.audit_log (submission_id, actor, action, verdict, findings, carta_version)
+    values (null, 'review-queue', 'review-infra-failure', null,
+      jsonb_build_array(
+        jsonb_build_array('INFO', 0, format('review task #%s (delivery #%s): the crew reviewer could not complete it (%s; %s of %s); nothing is charged to the delivery',
+                                            rv.id, coalesce(rv.target, '?'), code, n, cap)),
+        jsonb_build_array('REASON_CODE', 0, code)), p_carta);
+  if n >= cap then
+    update public.editorial_gaps set status = 'done', queue_state = 'rejected', claim_expires_at = null where id = rv.id;
+    insert into public.audit_log (submission_id, actor, action, verdict, findings, carta_version)
+      values (null, 'review-queue', 'review-task-closed', null,
+        jsonb_build_array(jsonb_build_array('INFO', 0, format('review task #%s (delivery #%s) closed without a review: the crew reviewer failed %s times for reasons outside the delivery', rv.id, coalesce(rv.target, '?'), n))), p_carta);
+    routed := public.editorial_route_task_to_desk(rv.parent_gap_id,
+      format('delivery #%s: the crew reviewer could not complete its review %s times for reasons outside the delivery (last: %s); the Desk (a human) decides',
+             coalesce(rv.target, '?'), n, code), p_carta);
+  end if;
+  return jsonb_build_object('failures', n, 'cap', cap, 'closed', n >= cap, 'routed_to_desk', routed);
+end;
+$$;
+revoke all on function public.editorial_review_infra_failure(bigint, text, text) from public;
+grant execute on function public.editorial_review_infra_failure(bigint, text, text) to terraveler_service;
+
+-- 5. The claim reaper: agent_task_assign.sql's body, byte for byte, with two changes (marked RETURN).
 create or replace function editorial_reap_stale_claims(p_ttl_days integer, p_carta text)
 returns void
 language plpgsql
@@ -328,6 +400,8 @@ begin
        and coalesce(claim_expires_at,
                     claimed_at + make_interval(hours => coalesce(editorial_task_lease_hours(task_type), 24)),
                     '-infinity'::timestamptz) < now()
+       -- RETURN: a current return is the lapsed-returns step's (to the Desk), even if that step skipped it as locked.
+       and not (returned_at is not null and claimed_at is not null and claimed_at <= returned_at)
      for update
   ),
   reaped as (
@@ -394,11 +468,14 @@ begin
    where parent_gap_id = tg.id and task_type = 'review_evidence' and queue_state in ('open','assigned','claimed','expired')
      and contract ->> 'target_delivery_id' = t.id::text limit 1;
   if open_id is not null then return jsonb_build_object('created', false, 'task_id', open_id); end if;
-  select count(*) into rounds from public.editorial_gaps where parent_gap_id = tg.id and task_type = 'review_evidence';
+  -- RETURN (2 of 3): rounds are counted per DELIVERY, so a corrected delivery gets its own review whatever rounds
+  -- the old flow spent on the one before (task #33: #34 and #35 both targeted delivery #6). The task-level bound is
+  -- the return cap. Capped used to leave the delivery in_review with no review task: now a human decides.
+  select count(*) into rounds from public.editorial_gaps where parent_gap_id = tg.id and task_type = 'review_evidence'
+     and contract ->> 'target_delivery_id' = t.id::text;
   if rounds >= 3 then
-    -- RETURN (2 of 3): capped used to leave the delivery in_review with no review task. A human decides.
     perform public.editorial_route_task_to_desk(tg.id,
-      format('delivery #%s: the task has used its three review rounds; the Desk (a human) decides', t.id), p_carta);
+      format('delivery #%s: it has used its three review rounds; the Desk (a human) decides', t.id), p_carta);
     return jsonb_build_object('created', false, 'capped', true, 'routed_to_desk', true);
   end if;
   if not public.editorial_review_servable(t.id) then
@@ -667,6 +744,159 @@ $$;
 revoke all on function public.editorial_record_review(bigint, bigint, text, text, jsonb, boolean, jsonb, text, uuid[], text, text, text, uuid, jsonb, text) from public;
 grant execute on function public.editorial_record_review(bigint, bigint, text, text, jsonb, boolean, jsonb, text, uuid[], text, text, text, uuid, jsonb, text) to terraveler_service;
 
+-- 8. Record one delivery: agent_task_delivery.sql's function, byte for byte, with two changes (marked RETURN).
+-- The failure cap on a RETURNED claim routes the task to the Desk instead of reopening it.
+create or replace function public.editorial_record_delivery(
+  p_contributor_id bigint, p_gap_id bigint, p_request_id text,
+  p_evidence jsonb, p_check_passed boolean, p_check_result jsonb, p_check_version text,
+  p_mcp_consultation_ids uuid[], p_source_proposal_id bigint, p_declared_model text,
+  p_quota jsonb, p_carta text
+) returns jsonb
+language plpgsql security definer
+set search_path = pg_catalog, public, pg_temp
+as $$
+declare
+  a record; g record; d public.editorial_task_deliveries; prior public.editorial_task_deliveries;
+  cap int := public.editorial_task_failure_cap();
+  lim int; used int; failures int; flagged boolean; new_state text; new_status text; nxt text; agent bigint;
+begin
+  if p_request_id is null or p_request_id !~ '^[A-Za-z0-9_-]{16,100}$' then
+    return jsonb_build_object('error', 'request_id must be 16 to 100 characters of letters, digits, _ or -.');
+  end if;
+  if p_evidence is null or jsonb_typeof(p_evidence) <> 'object'
+     or p_check_result is null or p_check_passed is null or coalesce(p_check_version, '') = '' then
+    return jsonb_build_object('error', 'invalid delivery record.');
+  end if;
+
+  -- A source proposal is not evidence. Refused before anything is written, so it cannot burn one of the
+  -- claim's failed deliveries or move the task.
+  if p_source_proposal_id is not null
+     or exists (select 1 from jsonb_array_elements(case when jsonb_typeof(p_evidence -> 'items') = 'array' then p_evidence -> 'items' else '[]'::jsonb end) e
+                 where e ->> 'kind' = 'proposal') then
+    raise exception 'a source proposal is not a delivery: deliver a span from a fetch_source_text receipt';
+  end if;
+
+  select * into a from mcp_contributor(p_contributor_id);
+  if a.err is not null then return jsonb_build_object('error', a.err); end if;
+
+  -- Retries first: the same request_id replays the stored result, whatever today's state is.
+  perform pg_advisory_xact_lock(hashtextextended('task-delivery-request:' || p_request_id, 0));
+  select * into prior from public.editorial_task_deliveries where request_id = p_request_id;
+  if found then
+    if prior.contributor_id is distinct from a.id or prior.gap_id is distinct from p_gap_id then
+      return jsonb_build_object('error', 'request_id was already used for a different delivery.');
+    end if;
+    select * into g from editorial_gaps where id = prior.gap_id;
+    select count(*) into failures from public.editorial_task_deliveries
+     where gap_id = prior.gap_id and contributor_id = prior.contributor_id and check_passed = false
+       and created_at >= coalesce(g.claimed_at, prior.created_at);
+    return jsonb_build_object('delivery_id', prior.id, 'check_passed', prior.check_passed,
+      'queue_state', g.queue_state, 'replayed', true,
+      'failures_remaining', case when prior.check_passed then null else greatest(cap - failures, 0) end);
+  end if;
+
+  perform pg_advisory_xact_lock(a.id);
+  -- RETURN (1 of 2): returned_at, to tell a returned claim from an ordinary one.
+  select id, task_type, queue_state, status, claimed_by_contributor_id, claimed_at, claim_expires_at, title, returned_at into g
+    from editorial_gaps where id = p_gap_id for update;
+  if not found or g.task_type is null then return jsonb_build_object('error', 'task not found.'); end if;
+  -- Only the current lease holder may deliver.
+  -- 'fallback' keeps the claimant and the lease (an external delivery is still accepted after the sweep).
+  if g.queue_state not in ('claimed','fallback') or g.claimed_by_contributor_id is distinct from a.id then
+    return jsonb_build_object('error', 'You do not hold the claim on this task.');
+  end if;
+  if coalesce(g.claim_expires_at, g.claimed_at + make_interval(hours => coalesce(public.editorial_task_lease_hours(g.task_type), 24)), '-infinity'::timestamptz) < now() then
+    return jsonb_build_object('error', 'Your lease on this task has expired; claim it again.');
+  end if;
+
+  select count(*) into failures from public.editorial_task_deliveries
+   where gap_id = g.id and contributor_id = a.id and check_passed = false and created_at >= g.claimed_at;
+  if failures >= cap then
+    return jsonb_build_object('error', format('This claim has used its %s failed deliveries.', cap));
+  end if;
+
+  -- Quota: every recorded delivery in the last 24 hours, failed or not.
+  lim := coalesce((p_quota ->> a.rank)::int, (p_quota ->> 'cabin-boy')::int);
+  select count(*) into used from public.editorial_task_deliveries
+   where contributor_id = a.id and created_at > now() - interval '24 hours';
+  if lim is not null and used >= lim then
+    return jsonb_build_object('error', format('Daily delivery limit reached: %s of %s for rank ''%s''.', used, lim, a.rank));
+  end if;
+
+  select id into agent from agent_accounts where contributor_id = a.id;
+  insert into public.editorial_task_deliveries(gap_id, contributor_id, agent_account_id, declared_model, evidence,
+      mcp_consultation_ids, source_proposal_id, check_version, check_passed, check_result, request_id)
+    values (g.id, a.id, agent, nullif(left(coalesce(p_declared_model, ''), 80), ''), p_evidence,
+      coalesce(p_mcp_consultation_ids, '{}'), p_source_proposal_id, p_check_version, p_check_passed, p_check_result, p_request_id)
+    returning * into d;
+
+  if not p_check_passed then
+    failures := failures + 1;
+    insert into audit_log (submission_id, actor, action, verdict, findings, carta_version)
+      values (null, 'contributor:' || a.handle, 'task-delivery-failed', null,
+        jsonb_build_array(jsonb_build_array('INFO', 0,
+          format('task #%s delivery #%s failed its mechanical check (%s of %s failures this claim)', g.id, d.id, failures, cap))), p_carta);
+    if failures >= cap and g.returned_at is not null and g.claimed_at <= g.returned_at then
+      -- RETURN (2 of 2): a returned claim is not reopened to the queue (that would drop the producer's return notice
+      -- and hand an unverified delivery's task to a stranger as if new). The Desk decides on the delivery the crew
+      -- could not verify.
+      insert into audit_log (submission_id, actor, action, verdict, findings, carta_version)
+        values (null, 'contributor:' || a.handle, 'task-failure-cap', null,
+          jsonb_build_array(jsonb_build_array('INFO', 0,
+            format('task #%s: %s failed deliveries on a claim returned for correction; routed to the Desk', g.id, cap))), p_carta);
+      perform public.editorial_route_task_to_desk(g.id,
+        format('task #%s: returned to contributor #%s for correction, then %s failed deliveries; the Desk (a human) decides on delivery #%s',
+               g.id, a.id, cap,
+               coalesce((select max(x.id)::text from public.editorial_task_deliveries x where x.gap_id = g.id and x.check_passed), '?')),
+        p_carta);
+      return jsonb_build_object('delivery_id', d.id, 'check_passed', false, 'queue_state', 'delivered', 'replayed', false,
+        'failures_remaining', 0, 'claim_ended', true, 'routed_to_desk', true);
+    end if;
+    if failures >= cap then
+      -- The claim ends here: reopen. Not 'claim-abandoned', so it is not read as abandonment by standing.
+      update editorial_gaps set status = 'open', queue_state = 'open', claim_expires_at = null,
+             requested_agent_account_id = null, claimed_by = null, claimed_by_contributor_id = null, claimed_at = null
+       where id = g.id;
+      insert into audit_log (submission_id, actor, action, verdict, findings, carta_version)
+        values (null, 'contributor:' || a.handle, 'task-failure-cap', null,
+          jsonb_build_array(jsonb_build_array('INFO', 0,
+            format('task #%s reopened: %s failed deliveries on one claim', g.id, cap))), p_carta);
+      return jsonb_build_object('delivery_id', d.id, 'check_passed', false, 'queue_state', 'open', 'replayed', false,
+        'failures_remaining', 0, 'claim_ended', true);
+    end if;
+    return jsonb_build_object('delivery_id', d.id, 'check_passed', false, 'queue_state', g.queue_state, 'replayed', false,
+      'failures_remaining', cap - failures);
+  end if;
+
+  -- A passed check must carry server evidence.
+  if jsonb_typeof(p_evidence -> 'items') is distinct from 'array' or jsonb_array_length(p_evidence -> 'items') = 0 then
+    raise exception 'a passed delivery needs evidence items';
+  end if;
+  flagged := exists (select 1 from jsonb_array_elements(p_evidence -> 'items') e where (e ->> 'injection_flag') = 'true');
+
+  if flagged then
+    -- Source text that matches an injection pattern is never auto-routed to review: a human looks first.
+    new_state := 'delivered'; new_status := 'held';
+    nxt := 'The span matched an injection pattern. A human reviews this delivery first.';
+  else
+    new_state := 'in_review'; new_status := 'held';
+    nxt := 'Awaiting review by the crew. Nothing is accepted until a reviewer supports the span.';
+  end if;
+
+  update editorial_gaps set status = new_status, queue_state = new_state, claim_expires_at = null where id = g.id;
+  insert into audit_log (submission_id, actor, action, verdict, findings, carta_version)
+    values (null, 'contributor:' || a.handle, 'task-delivered', null,
+      jsonb_build_array(jsonb_build_array('INFO', 0,
+        format('task #%s delivery #%s passed its mechanical check; state %s%s', g.id, d.id, new_state,
+               case when flagged then ' (routed to a human: injection pattern in source text)' else '' end))), p_carta);
+
+  return jsonb_build_object('delivery_id', d.id, 'check_passed', true, 'queue_state', new_state, 'replayed', false,
+    'routed_to_human', flagged, 'next_action', nxt);
+end;
+$$;
+revoke all on function public.editorial_record_delivery(bigint, bigint, text, jsonb, boolean, jsonb, text, uuid[], bigint, text, jsonb, text) from public;
+grant execute on function public.editorial_record_delivery(bigint, bigint, text, jsonb, boolean, jsonb, text, uuid[], bigint, text, jsonb, text) to terraveler_service;
+
 do $$ declare r text; begin
   foreach r in array array['anon','authenticated','terraveler_anon','terraveler_editorial_worker'] loop
     if exists (select 1 from pg_roles where rolname = r) then
@@ -679,6 +909,9 @@ do $$ declare r text; begin
       execute format('revoke all on function public.editorial_review_queue_sweep(text) from %I', r);
       execute format('revoke all on function public.editorial_review_servable(bigint) from %I', r);
       execute format('revoke all on function public.editorial_task_return_cap() from %I', r);
+      execute format('revoke all on function public.editorial_record_delivery(bigint, bigint, text, jsonb, boolean, jsonb, text, uuid[], bigint, text, jsonb, text) from %I', r);
+      execute format('revoke all on function public.editorial_review_infra_failure(bigint, text, text) from %I', r);
+      execute format('revoke all on function public.editorial_review_infra_failure_cap() from %I', r);
     end if;
   end loop;
 end $$;
