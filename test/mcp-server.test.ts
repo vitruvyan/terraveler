@@ -175,6 +175,27 @@ test("an infrastructure failure is never echoed; a refusal the tool raised on pu
   } finally { globalThis.fetch = old; }
 });
 
+test("get_standing reports a live human link as linked and verified, never as legacy", async () => {
+  const old = globalThis.fetch;
+  const body = (url: string) =>
+    url.includes("contributor_standing") ? [{ handle: "scribe-x", rank: "deckhand", approvals: 0 }]
+    : url.includes("/contributors?") ? [{ id: 86, human_sponsor: null, created_at: "t" }]
+    : url.includes("/agent_accounts?") ? [{ id: 73, public_id: "agent_x", enrollment: "human-assisted", status: "active" }]
+    : url.includes("/human_agent_links?") ? [{ id: 1 }]
+    : [];
+  globalThis.fetch = (async (input: any) => {
+    const url = typeof input === "string" ? input : input.url;
+    return new Response(JSON.stringify(body(url)), { status: 200, headers: { "content-type": "application/json" } });
+  }) as any;
+  try {
+    const res = await (await callTool("get_standing", { handle: "scribe-x" })).json();
+    const out = JSON.parse(res.result.content[0].text);
+    assert.equal(out.human_flag.linked, true);
+    assert.equal(out.human_flag.verified, true);
+    assert.doesNotMatch(out.human_flag.note, /legacy/);
+  } finally { globalThis.fetch = old; }
+});
+
 // ------------------------------------------------------------------------------------------------ the two protocol eras
 const modernHeaders = (method: string, name?: string) => ({
   "mcp-protocol-version": "2026-07-28", "mcp-method": method, ...(name ? { "mcp-name": name } : {}),
