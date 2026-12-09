@@ -72,3 +72,14 @@ test("catalogue endpoint enforces editor auth and reads the entire queue", async
   assert.equal((await response.json()).projects.length, 1005);
   assert.ok(reads > 2);
 });
+
+test("the catalogue opens with the atlas as a figure and the projects by state", async () => {
+  const { contentSummary } = await import("../lib/deskContent");
+  const p = (id: number, status: string) => ({ id, title: `p${id}`, description: null, kind: "voyage", status, claimed_by: null, claimed_at: null, created_at: null, source_submission_id: null });
+  const v = (slug: string) => ({ slug, title: slug, href: `/voyage/${slug}`, navigator: "n", years: "y" });
+  const summary = contentSummary({ proposalLinksAvailable: true, projects: [p(1, "open"), p(2, "open"), p(3, "done"), p(4, "archived")], voyages: [v("a")] });
+  assert.deepEqual(summary, { figure: "1", line: "voyage is in the atlas", quiet: false, states: [
+    { key: "open", label: "Waiting for an author", count: 2 }, { key: "claimed", label: "In progress", count: 0 }, { key: "done", label: "Marked done", count: 1 },
+  ] });
+  assert.equal(contentSummary({ proposalLinksAvailable: true, projects: [], voyages: [] }).quiet, true);
+});

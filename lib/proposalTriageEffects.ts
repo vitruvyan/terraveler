@@ -94,7 +94,7 @@ export function modelTriageRpcArgs(submissionId: number, det: TriageResult, out:
     p_submission_id: submissionId,
     p_outcome: out.verdict.outcome,
     p_checks: { ...det.checks, ...(out.verdict.duplicate_of ? { duplicate: { hit: true, of: out.verdict.duplicate_of, via: "model" } } : {}),
-      motus: { graph: "terraveler-proposal-triage/1.0.0", ...out.trace, places: out.verdict.places } },
+      motus: { graph: "terraveler-proposal-triage/1.1.0", ...out.trace, places: out.verdict.places } },
     p_reasons: [["info", out.verdict.reason_code, out.verdict.reason]],
     p_triager: { agent_key: MODEL_TRIAGER, version: MODEL_TRIAGER_VERSION, model: out.model ?? "unknown" },
     p_request_id: `triage-llm-${submissionId}`,

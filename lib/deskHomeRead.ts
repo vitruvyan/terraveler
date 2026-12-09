@@ -20,6 +20,8 @@ type Rpc = (name: string, args: Record<string, unknown>) => Promise<any>;
 const PROJECTS = "/desk/projects";
 const WORKSPACE = "/desk?tab=workspace";
 const SOURCES = "/desk?tab=sources&sub=pending";
+/** Where a held task is released by hand. */
+const CLAIMS = "/desk?tab=waypoints";
 const STAGE: Record<string, WorkStage> = { researching: "research", writing: "draft", reviewing: "review" };
 /** Statuses read for the queue: the two that are the editor's by rule, and the two a Curator may escalate. */
 const QUEUE_STATUSES = ["appealed", "human-review", "submitted", "peer-review"];
@@ -111,7 +113,7 @@ export function ledgerDecision(t: any): DeskDecision | null {
   const holder = rule.kind === "delivery" || rule.kind === "returned" ? who(t.delivery?.by) && `delivered by ${who(t.delivery.by)}`
     : rule.kind === "claim" ? who(t.claimed_by) && `claimed by ${who(t.claimed_by)}` : who(t.offered_to) && `offered to ${who(t.offered_to)}`;
   const more = Array.isArray(t.needs_editor_reasons) ? t.needs_editor_reasons.slice(1) : [];
-  return { kind: rule.kind, id: `task-${t.id}`, title: text(t.title) ?? `${t.task_type} task #${t.id}`, href: PROJECTS, action: rule.action,
+  return { kind: rule.kind, id: `task-${t.id}`, title: text(t.title) ?? `${t.task_type} task #${t.id}`, href: rule.kind === "claim" ? CLAIMS : PROJECTS, action: rule.action,
     question: rule.question, waiting_since: text(since) ?? text(t.created_at) ?? "",
     record: [`task #${t.id}`, t.task_type, where, t.state, holder, ...more].filter(Boolean).join(" · ") };
 }
@@ -162,10 +164,16 @@ export async function readDeskHome(read: Read = dataApi, catalogue = teamModelCa
     if (p.pipeline?.state === "awaiting-editor") return [{ ...base, kind: "draft", action: "Read the draft", waiting_since: stageAt.get(p.id) ?? text(lastDraft(p.id)) ?? "",
       question: "The crew wrote this draft and reviewed it. Nothing is public until you authorize it." }];
     if (p.pipeline?.state === "attention") return [{ ...base, kind: "blocked", action: "Inspect the blocker", waiting_since: stageAt.get(p.id) ?? "", question: p.pipeline.next_step }];
-    if (!p.pipeline) return [{ ...base, kind: "brief", action: "Define the brief", waiting_since: "",
-      question: "A project with no work commissioned. The crew starts only once you define the brief." }];
     return [];
   });
+  /* Projects with no brief are one decision about the backlog, not one row each: listed singly they bury the rest. */
+  const unbriefed = (projects ?? []).filter(p => !p.pipeline);
+  if (fromProjects && unbriefed.length) fromProjects.push({ kind: "brief", id: "projects-without-brief", href: PROJECTS, waiting_since: "",
+    action: unbriefed.length === 1 ? "Define the brief" : "Open the projects",
+    title: unbriefed.length === 1 ? unbriefed[0].title : `${unbriefed.length} projects have no brief`,
+    question: unbriefed.length === 1 ? "A project with no work commissioned. The crew starts only once you define the brief."
+      : "No work is commissioned on these projects. The crew starts on each only once you define its brief.",
+    record: unbriefed.slice(0, 8).map(p => `#${p.id} ${p.topic_key}`).join(" · ") + (unbriefed.length > 8 ? ` · and ${unbriefed.length - 8} more` : "") });
 
   /* Every part or none: a queue missing one of them would look complete. */
   const decisions = fromProjects && submissions && sources && tasks ? [...submissions.decisions, ...fromProjects, ...tasks, ...sources] : null;

@@ -4,8 +4,8 @@ export type DeskSubmission = {
   editorial_title?: string | null; title_version?: number;
   carta_version: string; created_at: string; payload: any;
   contributor: { handle: string; rank: string } | null;
-  audit: { id?: number; actor: string; action: string; verdict: string | null; findings: any; created_at: string }[];
-  reviews: { reviewer: { handle: string; rank: string } | null; verdict: string; findings: any; created_at: string }[];
+  audit: { id?: number; actor: string; action: string; verdict: string | null; findings: any; created_at: string; source?: string; newsroom_verdict?: string | null; task_id?: number | null }[];
+  reviews: { reviewer: { handle: string; rank: string } | null; verdict: string; findings: any; created_at: string; source?: string; newsroom_verdict?: string | null; task_id?: number | null }[];
   escalated: boolean;
   /** A suggestion's stage in today's numbering (lib/waypointRenumbering.ts). */
   stage_now?: import("./waypointRenumbering").StageNow | null;

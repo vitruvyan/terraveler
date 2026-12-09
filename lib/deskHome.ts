@@ -58,7 +58,9 @@ const WORK_KINDS: DecisionKind[] = ["appeal", "verdict", "draft", "blocked", "br
 /** An appeal is the one alarm (Carta §5); after it, whoever has waited longest. */
 export function orderDecisions(list: DeskDecision[]): DeskDecision[] {
   return [...list].sort((a, b) =>
-    Number(b.kind === "appeal") - Number(a.kind === "appeal") || a.waiting_since.localeCompare(b.waiting_since));
+    Number(b.kind === "appeal") - Number(a.kind === "appeal")
+    /* A record with no date cannot claim to have waited longest: it goes after the dated ones. */
+    || Number(!a.waiting_since) - Number(!b.waiting_since) || a.waiting_since.localeCompare(b.waiting_since));
 }
 
 /** How long a record has waited, in the coarsest unit that is still true. */
@@ -124,4 +126,26 @@ export function workerLine(workers: DeskWorker[] | null, now: string): string {
 export type CrewState = "working" | "ready" | "paused";
 export function crewState(member: DeskCrewMember): CrewState {
   return !member.enabled ? "paused" : member.running > 0 ? "working" : "ready";
+}
+
+/** The cover: the count as a figure, and the rest of the sentence set beside it.
+    Read together they say what `briefing` says in words; a queue that could not
+    be read has no figure, and an empty one is a zero said out loud. */
+export function coverCount(data: DeskHomeData): { figure: string; line: string; quiet: boolean } {
+  const n = data.decisions?.length;
+  if (n === undefined) return { figure: "–", line: "The decision queue could not be read.", quiet: true };
+  if (n === 0) return { figure: "0", line: "Nothing waits for you.", quiet: true };
+  return { figure: String(n), line: `${n === 1 ? "decision waits" : "decisions wait"} for you`, quiet: false };
+}
+
+/** Where the editor starts: the head of the ordered queue, named for why it is first. */
+export function coverStart(ordered: DeskDecision[], now: string): { href: string; label: string; waited: string } | null {
+  const first = ordered[0];
+  if (!first) return null;
+  const oldest = ordered.find(d => d.kind !== "appeal" && d.waiting_since) ?? ordered.find(d => d.waiting_since);
+  return {
+    href: first.href,
+    label: first.kind === "appeal" ? "Start with the appeal" : first.waiting_since ? "Start with the oldest" : "Start with the first",
+    waited: oldest ? `The oldest has waited ${waited(oldest.waiting_since, now)}.` : "",
+  };
 }

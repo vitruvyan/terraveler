@@ -95,7 +95,8 @@ export async function runTriage(ports: RunnerPorts, opts: { limit?: number; dryR
       }
       const raw = await ports.judge({
         submission_id: id, title: String(idea.title ?? ""), description: String(idea.description ?? ""), kind: idea.kind,
-        possible_duplicate_of: det.checks.possible_duplicate_of ?? null, source_hint: det.checks.sources.hint ?? null, known_slugs: knownSlugs(),
+        possible_duplicate_of: det.checks.possible_duplicate_of ?? null, source_hint: det.checks.sources.hint ?? null,
+        scope_hint: det.checks.scope.signal ?? null, known_slugs: knownSlugs(),
       });
       const verdict: NodeSummary | null = parseNodeOutput(raw);
       if (!verdict || verdict.route === "human" || !verdict.verdict) {

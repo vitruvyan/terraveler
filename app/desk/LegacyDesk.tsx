@@ -4,10 +4,16 @@ import { useEffect, useState } from "react";
 import SiteHeader from "@/components/SiteHeader";
 import { DeskHeading, DeskStanding, DeskLedger, ShipsLog } from "@/components/desk/Quarterdeck";
 import SubmissionQueue, { type VerdictFeedback } from "@/components/desk/SubmissionQueue";
-import AdminDashboard from "@/components/desk/AdminDashboard";
 import { AdminShell } from "@/components/desk/AdminNavigation";
 import EditorialWorkspace from "@/components/desk/EditorialWorkspace";
 import ContentCatalogue from "@/components/desk/ContentCatalogue";
+import "@/components/desk/DeskHome.css";
+import "@/components/desk/ContentCatalogue.css";
+import "@/components/desk/SubmissionQueue.css";
+import SourcesHead from "@/components/desk/SourcesHead";
+import "@/components/desk/SourcesRoom.css";
+import { DeskActivity, DeskAnalytics } from "@/components/desk/LedgerPages";
+import "@/components/desk/LedgerPages.css";
 import type { DeskContent } from "@/lib/deskContent";
 import { decisionQueues, type DeskSubmission } from "@/lib/deskPresentation";
 import "./editorial.css";
@@ -17,87 +23,23 @@ import {
   type EndpointDossierEntry, type EndpointContext, type MaterialDrift,
 } from "@/components/desk/SourceGovernance";
 import { type Section, type SubmissionsSub, type SourcesSub, type UsersSub } from "@/components/desk/DeskSidebar";
-import { PromptEditor, type PromptVersion } from "@/components/desk/PromptRegistry";
+import type { PromptVersion } from "@/components/desk/PromptRegistry";
+import PromptRoom from "@/components/desk/PromptRoom";
+import "@/components/desk/PromptRoom.css";
+import { DeskAgents, DeskClaims, DeskHumans } from "@/components/desk/PeoplePages";
+import "@/components/desk/PeoplePages.css";
+import "@/components/desk/EditorialWorkspace.css";
+import type { AgentUser, ClaimedWaypoint, HumanUser } from "@/lib/deskPeople";
 import type { PromptKey } from "@/lib/promptRegistry";
 import { PENDING_STATUSES } from "@/lib/deskEscalation";
-import { CLAIM_TTL_DAYS } from "@/lib/agentCapabilities";
 
 type Sub = DeskSubmission;
 
 type SubGroups = { needs_verdict: Sub[]; peer_review: Sub[]; history: Sub[] };
 const EMPTY_SUB_GROUPS: SubGroups = { needs_verdict: [], peer_review: [], history: [] };
 
-/** Same shape whether the contributor behind it is a human's own standing
- *  or an agent's — one row in contributor_standing either way. */
-type StandingSummary = {
-  contributor_id: number;
-  handle: string;
-  rank: string | null;
-  status: string;
-  has_key: boolean;
-  created_at: string | null;
-  approvals: number;
-  rejections: number;
-  passed_curator: number;
-  reviews_given: number;
-};
-
-type LinkedAgent = {
-  agent_account_id: number;
-  public_id: string;
-  display_name: string | null;
-  agent_status: string;
-  relation: string;
-  linked_at: string;
-  contributor: StandingSummary | null;
-};
-
-type HumanUser = {
-  principal_id: number;
-  email: string | null;
-  display_name: string | null;
-  created_at: string;
-  contributor: StandingSummary | null;
-  agents: LinkedAgent[];
-};
-
-type LinkedHuman = {
-  principal_id: number;
-  email: string | null;
-  display_name: string | null;
-  relation: string;
-  linked_at: string;
-};
-
-type AgentUser = {
-  contributor: StandingSummary;
-  agent_account: {
-    agent_account_id: number;
-    public_id: string;
-    display_name: string | null;
-    operator: string | null;
-    voyager_name: string | null;
-    enrollment: string;
-    agent_status: string;
-    created_at: string;
-  } | null;
-  is_internal: boolean;
-  humans: LinkedHuman[];
-};
-
 type Demand = { id: number; query: string; hits: number; first_seen: string; last_seen: string };
 
-type ClaimedWaypoint = {
-  id: number;
-  title: string;
-  waypoint_type: string | null;
-  kind: string;
-  claimed_by: string | null;
-  claimed_at: string | null;
-  context_voyage: string | null;
-  context_waypoint_seq: number | null;
-  priority: number;
-};
 
 type Overview = {
   counts: {
@@ -119,11 +61,10 @@ type Analytics = {
   topPaths: { path: string; n: number }[];
 };
 
-const RANKS = ["cabin-boy", "deckhand", "navigator", "captain", "admiral"];
 
-const SECTIONS: Section[] = ["dashboard", "workspace", "content", "overview", "submissions", "sources", "users", "waypoints", "prompts", "analytics"];
+const SECTIONS: Section[] = ["workspace", "content", "overview", "submissions", "sources", "users", "waypoints", "prompts", "analytics"];
 const SECTION_TITLE: Record<Section, string> = {
-  dashboard: "Editorial desk", workspace: "Review & publish", content: "Content", overview: "Overview · Quarterdeck", submissions: "Submissions", sources: "Sources", users: "Users",
+  workspace: "Review & publish", content: "Content", overview: "Overview · Quarterdeck", submissions: "Submissions", sources: "Sources", users: "Users",
   waypoints: "Waypoints, taken", prompts: "Prompts", analytics: "Analytics",
 };
 const SUBMISSIONS_SUBS: SubmissionsSub[] = ["needs_verdict", "peer_review", "history"];
@@ -147,9 +88,9 @@ const SUB_LABEL: Record<string, string> = {
  * subsection that actually needs a decision, so an old ?tab=sources link
  * (no &sub=) still lands on "pending" rather than an arbitrary first entry. */
 function initialSection(): Section {
-  if (typeof window === "undefined") return "dashboard";
+  if (typeof window === "undefined") return "workspace";
   const t = new URLSearchParams(window.location.search).get("tab");
-  return (SECTIONS as string[]).includes(t ?? "") ? (t as Section) : "dashboard";
+  return (SECTIONS as string[]).includes(t ?? "") ? (t as Section) : "workspace";
 }
 function initialSub<T extends string>(valid: readonly T[], fallback: T): T {
   if (typeof window === "undefined") return fallback;
@@ -198,7 +139,6 @@ export default function Desk() {
   const [content, setContent] = useState<DeskContent | null>(null);
   const [contentLoading, setContentLoading] = useState(true);
   const [contentError, setContentError] = useState("");
-  const [rankPick, setRankPick] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
 
   /* One door for everyone: whoever is not signed in goes to the same /login
@@ -226,7 +166,6 @@ export default function Desk() {
       setMe({ email: who.email });
       if (!who.is_editor) { setStanding("not-editor"); return; }
       setStanding("editor");
-      if (initialSection() === "dashboard") { setSubLoading(false); return; }
       await Promise.all([
         (async () => {
           try {
@@ -486,13 +425,11 @@ export default function Desk() {
     );
   }
 
-  if (section === "dashboard") return <><SiteHeader /><AdminShell active="dashboard"><main className="dk-page"><DeskHeading eyebrow="Terraveler · administration" title="Editorial desk" /><AdminDashboard /></main></AdminShell></>;
-
-  if (section === "workspace") return <><SiteHeader /><AdminShell active="workspace"><EditorialWorkspace
+  if (section === "workspace") return <div className="desk-night desk-room"><SiteHeader /><AdminShell active="workspace"><EditorialWorkspace
     submissions={Object.values(subGroups).flat()} content={content}
     loading={subLoading || contentLoading} error={[subError, contentError].filter(Boolean).join(" ")}
     onRetry={load} onVerdict={verdict} busy={busy} onAdministration={() => navigate("content")}
-  /></AdminShell></>;
+  /></AdminShell></div>;
 
   const eyebrow = section === "submissions" || section === "sources" || section === "users"
     ? `Terraveler · editorial desk · ${SECTION_TITLE[section]}`
@@ -502,37 +439,33 @@ export default function Desk() {
     : section === "users" ? SUB_LABEL[usersSub]
     : SECTION_TITLE[section];
 
+  /* The catalogue and the contribution queues are in the night register and open themselves. */
+  const night = section === "content" || section === "submissions" || section === "sources" || section === "overview" || section === "analytics" || section === "prompts" || section === "users" || section === "waypoints";
+
   return (
-    <>
+    <div className={night ? "desk-night desk-room" : undefined}>
     <SiteHeader />
-    <AdminShell active="administration" currentHref={`/desk?tab=${section}${section === "sources" ? `&sub=${sourcesSub}` : section === "submissions" ? `&sub=${submissionsSub}` : section === "users" ? `&sub=${usersSub}` : ""}`}><main className="dk-page">
-      <p className="ec-meta">Agents prepare and review. You authorize publication; approval alone does not put content online.</p>
-      <DeskHeading
+    <AdminShell active="administration" currentHref={`/desk?tab=${section}${section === "sources" ? `&sub=${sourcesSub}` : section === "submissions" ? `&sub=${submissionsSub}` : section === "users" ? `&sub=${usersSub}` : ""}`}><main className={night ? undefined : "dk-page"}>
+      {/* The catalogue is in the night register and opens itself; the other sections keep the desk's heading. */}
+      {!night && <p className="ec-meta">Agents prepare and review. You authorize publication; approval alone does not put content online.</p>}
+      {!night && <DeskHeading
         eyebrow={eyebrow}
         title={title}
         aside={
-          <button className="desk-btn" onClick={() => navigate(section === "content" ? "submissions" : "content", section === "content" ? "needs_verdict" : undefined)}>
-            {section === "content" ? "Your decisions" : "Browse content"}
-          </button>
+          <button className="desk-btn" onClick={() => navigate("content")}>Browse content</button>
         }
-      />
+      />}
 
       <div>
         <div className="dk-content">
       {err && <div className="ec-error" role="alert"><p>{err}</p><button className="desk-btn" onClick={load}>Retry desk data</button></div>}
       {section === "content" && <ContentCatalogue data={content} loading={contentLoading} error={contentError} onRetry={refreshContent} />}
       {section === "overview" && overview && (
-        <>
-          {/* Numbers that ask something of you, and a ledger for what is
-              already settled. Approved 18 and Awaiting 0 were the same size
-              before, which told the reader nothing about where to look.
-              Appealed and escalated lead the row and carry the alarm colour
-              (Ship's Officers §8, brake 2): the automated desk could not
-              settle these, and until this panel existed neither reached the
-              editor at all. */}
-          {!contentLoading && !contentError && content && <p className="ec-next"><a href="/desk?tab=content&contentStatus=open">{content.projects.filter((p) => p.status === "open").length} projects waiting for an author →</a></p>}
-          {subError && <p className="ec-error" role="alert">{subError}</p>}
-          <DeskStanding
+        /* Numbers that ask something of you, and a ledger for what is already
+           settled. Appealed and escalated lead and carry the alarm colour
+           (Ship's Officers §8, brake 2): the automated desk could not settle
+           these. */
+        <DeskActivity
             demands={[
               { label: "appealed", n: overview.counts.appealed ?? 0, alarm: true, href: "/desk?tab=submissions&sub=needs_verdict&filter=appealed" },
               { label: "escalated", n: overview.counts.escalations ?? 0, alarm: true, href: "/desk?tab=submissions&sub=needs_verdict&filter=escalated" },
@@ -548,49 +481,12 @@ export default function Desk() {
               { label: "crew", n: overview.counts.contributors["active"] ?? 0, suffix: " active" },
               { label: "suspended", n: overview.counts.contributors["suspended"] ?? 0 },
             ]}
-          />
-
-          {overview.demand && overview.demand.length > 0 && (
-            <>
-              <h2 style={{ fontSize: "1.1rem", margin: "26px 0 4px" }}>Asked for, not held</h2>
-              <p style={{ fontSize: 13, color: "var(--ink-soft)", margin: "0 0 12px" }}>
-                Searches that returned nothing. Promote one and it becomes an open Waypoint
-                in the Chartroom, for a human or agent contributor to take.
-              </p>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {overview.demand.map((d) => (
-                  <div key={d.id} style={{
-                    display: "flex", justifyContent: "space-between", alignItems: "center",
-                    gap: 10, flexWrap: "wrap", border: "1px solid var(--parchment-deep)",
-                    borderRadius: 9, background: "rgba(255,255,255,0.35)", padding: "9px 12px",
-                  }}>
-                    <span>
-                      <strong style={{ fontFamily: "var(--font-display)" }}>{d.query}</strong>
-                      <span style={{ color: "var(--ink-soft)", fontSize: 12.5 }}>
-                        {" "}· {d.hits} search{d.hits === 1 ? "" : "es"} · last {new Date(d.last_seen).toLocaleDateString()}
-                      </span>
-                    </span>
-                    <span style={{ display: "flex", gap: 6 }}>
-                      <button className="desk-btn desk-btn-approve" disabled={busy}
-                        style={{ padding: "4px 10px", fontSize: 12 }}
-                        onClick={() => demandAction(d.id, "promote", d.query)}>
-                        Add to Chartroom
-                      </button>
-                      <button className="desk-btn" disabled={busy}
-                        style={{ padding: "4px 10px", fontSize: 12 }}
-                        onClick={() => demandAction(d.id, "dismiss", d.query)}>
-                        Dismiss
-                      </button>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-
-          <h2 className="dk-section-title">Recent activity</h2>
-          <ShipsLog feed={overview.feed.slice(0, 8)} />
-        </>
+            unanswered={overview.demand ?? []} feed={overview.feed.slice(0, 8)} busy={busy} onRequest={demandAction}
+            note={<>
+              {!contentLoading && !contentError && content && <p className="ldg-note"><a href="/desk?tab=content&contentStatus=open">{content.projects.filter((p) => p.status === "open").length} projects wait for an author</a></p>}
+              {subError && <p className="ec-error" role="alert">{subError}</p>}
+            </>}
+        />
       )}
 
       {section === "submissions" && (() => {
@@ -601,13 +497,19 @@ export default function Desk() {
             : s.status === submissionFilter)
           : subGroups[submissionsSub];
         return (
-        <SubmissionQueue key={`${submissionsSub}:${submissionFilter}`} submissions={list} loading={subLoading} error={subError} onRetry={load} onVerdict={verdict} busy={busy} />
+        <SubmissionQueue key={`${submissionsSub}:${submissionFilter}`} submissions={list} loading={subLoading} error={subError} onRetry={load} onVerdict={verdict} busy={busy}
+          head={directSubmission ? undefined : { verb: title, queue: submissionFilter ? "filtered" : submissionsSub }} />
         );
       })()}
 
       {section === "sources" && (
-        <div style={{ marginTop: 20 }}>
-          {sourcesSub === "pending" && (
+        <div className="srcr">
+          <SourcesHead sub={sourcesSub} onGo={(sub) => navigate("sources", sub)} facts={{
+            pending: pendingSources.length, endpoints: allEndpoints, drifts: materialDrifts.length,
+            pipelineRan: reverificationEvidence.any_reverifications || reverificationEvidence.any_drift_evaluations,
+          }} />
+          {/* The head has already said a zero; the list is drawn only when there is one. */}
+          {sourcesSub === "pending" && pendingSources.length > 0 && (
             <PendingSourceProposals
               proposals={pendingSources}
               busy={busy}
@@ -634,259 +536,16 @@ export default function Desk() {
         </div>
       )}
 
-      {section === "waypoints" && (() => {
-        const now = Date.now();
-        const overdue = (c: ClaimedWaypoint) =>
-          c.claimed_at ? now - new Date(c.claimed_at).getTime() > CLAIM_TTL_DAYS * 86_400_000 : true;
-        return (
-        <div style={{ marginTop: 20 }}>
-          <p style={{ fontSize: 13, color: "var(--ink-soft)", margin: "0 0 12px" }}>
-            A claim on an open Waypoint reopens on its own after {CLAIM_TTL_DAYS * 24}h of no
-            work — but only the next time someone else claims or lists Waypoints triggers the
-            check. Release one by hand here whenever it is clearly stuck, regardless of how long
-            it has been held.
-          </p>
-          {claims.length === 0 && <p className="dk-empty">Nothing currently taken.</p>}
-          {claims.length > 0 && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              {claims.map((c) => (
-                <div key={c.id} style={{
-                  display: "flex", justifyContent: "space-between", alignItems: "center",
-                  gap: 10, flexWrap: "wrap", border: "1px solid var(--parchment-deep)",
-                  borderRadius: 9, background: "rgba(255,255,255,0.35)", padding: "9px 12px",
-                }}>
-                  <span>
-                    <strong style={{ fontFamily: "var(--font-display)" }}>{c.title}</strong>
-                    <span style={{ color: "var(--ink-soft)", fontSize: 12.5 }}>
-                      {" "}· {c.waypoint_type ?? c.kind}
-                      {c.context_voyage ? ` · ${c.context_voyage}#${c.context_waypoint_seq}` : ""}
-                      {" "}· held by <span className="dk-id">{c.claimed_by ?? "unknown"}</span>
-                      {" "}since {c.claimed_at ? new Date(c.claimed_at).toLocaleString() : "unrecorded"}
-                    </span>
-                    {overdue(c) && (
-                      <span className="conf-badge" style={{ marginLeft: 8, borderColor: "var(--state-alarm)", color: "var(--state-alarm)" }}>
-                        overdue
-                      </span>
-                    )}
-                  </span>
-                  <button className="desk-btn desk-btn-reject" disabled={busy} style={{ padding: "4px 10px", fontSize: 12 }}
-                    onClick={() => releaseClaim(c.id, c.title)}>
-                    Release
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-        );
-      })()}
+      {section === "waypoints" && <DeskClaims claims={claims} busy={busy} onRelease={releaseClaim} />}
+      {section === "users" && usersSub === "humans" && <DeskHumans humans={humans} busy={busy} onRevoke={revokeLink} onStanding={userAction} />}
+      {section === "users" && usersSub === "agents" && <DeskAgents agents={agentUsers} busy={busy} onStanding={userAction} />}
 
-      {section === "users" && usersSub === "humans" && (
-        <div style={{ marginTop: 20, overflowX: "auto" }}>
-          {humans.length === 0 && <p style={{ color: "var(--ink-soft)" }}>No human accounts yet.</p>}
-          {humans.length > 0 && (
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
-              <thead>
-                <tr style={{ textAlign: "left", fontFamily: "var(--font-display)", fontSize: 12, letterSpacing: "0.05em" }}>
-                  {["Human", "Own standing", "Linked agents", "Actions"].map((h) => (
-                    <th key={h} style={{ borderBottom: "2px solid var(--parchment-deep)", padding: "6px 8px" }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {humans.map((h) => (
-                  <tr key={h.principal_id} style={{ borderBottom: "1px solid var(--parchment-deep)" }}>
-                    <td style={{ padding: "8px" }}>
-                      <strong>{h.display_name || h.email || `principal #${h.principal_id}`}</strong>
-                      {h.display_name && h.email && <div style={{ fontSize: 11.5, color: "var(--ink-soft)" }}>{h.email}</div>}
-                    </td>
-                    <td style={{ padding: "8px" }}>
-                      {!h.contributor ? (
-                        <span style={{ color: "var(--ink-faint)" }}>reader only</span>
-                      ) : (
-                        <>
-                          <strong>{h.contributor.handle}</strong> · {h.contributor.rank}
-                          <span
-                            className="conf-badge"
-                            style={{
-                              marginLeft: 6,
-                              borderColor: h.contributor.status === "suspended" ? "var(--state-no)" : "var(--state-ok)",
-                              color: h.contributor.status === "suspended" ? "var(--state-no)" : "var(--state-ok)",
-                            }}
-                          >
-                            {h.contributor.status}
-                          </span>
-                          <div style={{ fontSize: 11.5, color: "var(--ink-soft)" }}>
-                            {h.contributor.approvals} approved · {h.contributor.rejections} rejected · {h.contributor.reviews_given} reviews
-                          </div>
-                        </>
-                      )}
-                    </td>
-                    <td style={{ padding: "8px" }}>
-                      {h.agents.length === 0 && <span style={{ color: "var(--ink-faint)" }}>none</span>}
-                      {h.agents.map((a) => (
-                        <div key={a.agent_account_id} style={{ marginBottom: 4 }}>
-                          {a.display_name ?? a.public_id}
-                          <span style={{ fontSize: 11.5, color: "var(--ink-soft)" }}> ({a.agent_status})</span>
-                          <button className="desk-btn" disabled={busy} style={{ marginLeft: 6, padding: "2px 6px", fontSize: 11 }}
-                            onClick={() => revokeLink(h.principal_id, a.agent_account_id)}>revoke</button>
-                        </div>
-                      ))}
-                    </td>
-                    <td style={{ padding: "8px", whiteSpace: "nowrap" }}>
-                      {h.contributor && (
-                        h.contributor.status === "active" ? (
-                          <button className="desk-btn desk-btn-reject" disabled={busy} style={{ padding: "4px 8px", fontSize: 12 }}
-                            onClick={() => userAction(h.contributor!.contributor_id, "suspend")}>Suspend</button>
-                        ) : (
-                          <button className="desk-btn desk-btn-approve" disabled={busy} style={{ padding: "4px 8px", fontSize: 12 }}
-                            onClick={() => userAction(h.contributor!.contributor_id, "reactivate")}>Reactivate</button>
-                        )
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      )}
+      {section === "prompts" && <PromptRoom versions={promptVersions} busy={busy} onSave={savePrompt} />}
 
-      {section === "users" && usersSub === "agents" && (
-        <div style={{ marginTop: 20, overflowX: "auto" }}>
-          {agentUsers.length === 0 && <p style={{ color: "var(--ink-soft)" }}>No agent contributors yet.</p>}
-          {agentUsers.length > 0 && (
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
-              <thead>
-                <tr style={{ textAlign: "left", fontFamily: "var(--font-display)", fontSize: 12, letterSpacing: "0.05em" }}>
-                  {["Agent", "Rank", "Status", "Owner", "Approved", "Rejected", "Reviews", "Actions"].map((h) => (
-                    <th key={h} style={{ borderBottom: "2px solid var(--parchment-deep)", padding: "6px 8px" }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {agentUsers.map((a) => {
-                  const c = a.contributor;
-                  return (
-                    <tr key={c.contributor_id} style={{ borderBottom: "1px solid var(--parchment-deep)", opacity: c.status === "suspended" ? 0.55 : 1 }}>
-                      <td style={{ padding: "8px" }}>
-                        <strong>{a.agent_account?.display_name ?? a.agent_account?.voyager_name ?? c.handle}</strong>
-                        {a.is_internal && <span className="dk-warn" style={{ marginLeft: 6 }} title="ship's own instrument, not a Scribe">internal</span>}
-                        {!a.agent_account && <span title="registered before agent accounts existed; it cannot sign in to the MCP server" style={{ marginLeft: 6 }} className="dk-warn">legacy, no sign-in</span>}
-                        {a.agent_account && <div style={{ fontSize: 11.5, color: "var(--ink-soft)" }}>{a.agent_account.public_id}</div>}
-                      </td>
-                      <td style={{ padding: "8px" }}>
-                        <select className="desk-input" style={{ padding: "4px 6px", fontSize: 12.5 }}
-                          value={rankPick[c.contributor_id] ?? c.rank ?? "cabin-boy"}
-                          onChange={(e) => setRankPick({ ...rankPick, [c.contributor_id]: e.target.value })}>
-                          {RANKS.map((r) => <option key={r} value={r}>{r}</option>)}
-                        </select>
-                        {(rankPick[c.contributor_id] ?? c.rank) !== c.rank && (
-                          <button className="desk-btn" disabled={busy} style={{ marginLeft: 6, padding: "4px 8px", fontSize: 12 }}
-                            onClick={() => userAction(c.contributor_id, "set-rank", rankPick[c.contributor_id])}>set</button>
-                        )}
-                      </td>
-                      <td style={{ padding: "8px" }}>
-                        <span
-                          className="conf-badge"
-                          style={{
-                            borderColor: c.status === "suspended" ? "var(--state-no)" : "var(--state-ok)",
-                            color: c.status === "suspended" ? "var(--state-no)" : "var(--state-ok)",
-                          }}
-                        >
-                          {c.status}
-                        </span>
-                      </td>
-                      <td style={{ padding: "8px" }}>
-                        {a.humans.length === 0 && <span style={{ color: "var(--ink-faint)" }}>unclaimed</span>}
-                        {a.humans.map((h) => (
-                          <div key={h.principal_id}>{h.display_name || h.email}</div>
-                        ))}
-                      </td>
-                      <td style={{ padding: "8px" }}>{c.approvals}</td>
-                      <td style={{ padding: "8px" }}>{c.rejections}</td>
-                      <td style={{ padding: "8px" }}>{c.reviews_given}</td>
-                      <td style={{ padding: "8px", whiteSpace: "nowrap" }}>
-                        {c.status === "active" ? (
-                          <button className="desk-btn desk-btn-reject" disabled={busy} style={{ padding: "4px 8px", fontSize: 12 }}
-                            onClick={() => userAction(c.contributor_id, "suspend")}>Suspend</button>
-                        ) : (
-                          <button className="desk-btn desk-btn-approve" disabled={busy} style={{ padding: "4px 8px", fontSize: 12 }}
-                            onClick={() => userAction(c.contributor_id, "reactivate")}>Reactivate</button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </div>
-      )}
-
-      {section === "prompts" && (
-        <div style={{ marginTop: 20 }}>
-          <PromptEditor versions={promptVersions} busy={busy} onSave={savePrompt} />
-        </div>
-      )}
-
-      {section === "analytics" && analytics && (
-        <div style={{ marginTop: "var(--space-5)" }}>
-          <DeskLedger
-            items={[
-              { label: "today", n: analytics.counts.today },
-              { label: "last 7 days", n: analytics.counts.last7 },
-              { label: "last 30 days", n: analytics.counts.last30, suffix: analytics.truncated ? "+" : "" },
-            ]}
-          />
-
-          <h2 className="dk-section-title">Last 14 days</h2>
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            {analytics.daily.map((d) => (
-              <div
-                key={d.day}
-                style={{
-                  display: "flex", justifyContent: "space-between",
-                  borderBottom: "1px solid var(--rule-hair)",
-                  padding: "var(--space-1)",
-                  fontFamily: "var(--font-mono)", fontSize: "var(--step--1)",
-                }}
-              >
-                <span style={{ color: "var(--ink-soft)" }}>{d.day}</span>
-                <span style={{ color: d.n > 0 ? "var(--ink)" : "var(--ink-faint)", fontVariantNumeric: "tabular-nums lining-nums" }}>
-                  {d.n}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <h2 className="dk-section-title">Top pages, last 30 days</h2>
-          {analytics.topPaths.length === 0 ? (
-            <p className="dk-empty">No pageviews recorded yet.</p>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-              {analytics.topPaths.map((p) => (
-                <div
-                  key={p.path}
-                  style={{
-                    display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10,
-                    border: "1px solid var(--parchment-deep)", borderRadius: "var(--radius-2)",
-                    background: "rgba(255,255,255,0.35)", padding: "var(--space-2) var(--space-3)",
-                  }}
-                >
-                  <span className="dk-id">{p.path}</span>
-                  <span style={{ fontFamily: "var(--font-mono)", color: "var(--ink-soft)", fontVariantNumeric: "tabular-nums lining-nums" }}>
-                    {p.n}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+      {section === "analytics" && analytics && <DeskAnalytics analytics={analytics} />}
         </div>
       </div>
     </main></AdminShell>
-    </>
+    </div>
   );
 }

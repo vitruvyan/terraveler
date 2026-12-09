@@ -40,7 +40,8 @@ export interface TriageResult {
   checks: {
     junk: { hit: boolean; code?: string };
     duplicate: { hit: boolean; of?: string; via?: string };
-    scope: { hit: boolean; code?: string };
+    /** hit: rejected by rule. signal: passed on with an explicit off-topic signal for the model (no_travel_cue). */
+    scope: { hit: boolean; code?: string; signal?: string };
     /** A hint for the model node (slice 18), never a decision. */
     sources: { hit: boolean; hint?: string; year?: number };
     /** Weak evidence of a duplicate (bare surname, slug stem, one typo): a hint, never a decision. */
@@ -99,7 +100,9 @@ const JUNK_WORDS = new Set(["test", "testing", "prova", "foo", "bar", "baz", "lo
 function junkCode(title: string): string | null {
   const t = normalise(title);
   const flat = t.replace(/ /g, "");
-  if (!flat) return "empty_title";
+  // Empty means no letter or digit in ANY script: a title in Chinese or Arabic folds to nothing here, and is not junk.
+  if (!/[\p{L}\p{N}]/u.test(title)) return "empty_title";
+  if (!flat) return null;
   if (KEYBOARD_ROWS.some((r) => flat.length >= 3 && (r.includes(flat) || r.split("").reverse().join("").includes(flat)))) return "keyboard_mash";
   if (flat.length >= 3 && /^(.)\1+$/.test(flat)) return "repeated_character";
   if (t.split(" ").every((w) => JUNK_WORDS.has(w))) return "placeholder_text";
@@ -108,23 +111,91 @@ function junkCode(title: string): string | null {
 
 // ------------------------------------------------------------------- scope
 const NOT_A_VOYAGE = [
-  "casino", "viagra", "bitcoin", "crypto", "forex", "betting", "scommesse", "recipe", "ricetta", "seo service",
-  "buy now", "discount", "coupon", "porn", "escort", "loan", "football", "calcio mercato", "election", "weight loss",
+  "casino", "viagra", "bitcoin", "crypto", "forex", "betting", "scommesse", "recipe", "ricetta", "receta", "recette",
+  "seo service", "buy now", "discount", "coupon", "porn", "escort", "loan", "football", "calcio mercato", "election",
+  "weight loss", "cooking", "horoscope", "oroscopo", "dating",
 ];
-const TRAVEL_CUES = [
-  "voyage", "voyages", "expedition", "journey", "travel", "traveller", "traveler", "navigat", "sail", "circumnavigat", "explor",
-  "crossing", "pilgrim", "route", "trek", "ship", "fleet", "mission", "odyssey", "discovery", "voyager", "caravan", "ocean", "sea",
-  "viaggio", "viaggi", "spedizione", "esplorazione", "navigazione", "traversata", "pellegrinaggio", "nave", "mare",
-  "viaje", "expedicion", "exploracion", "voyage", "traversee", "reise", "entdeck", "viagem",
+/**
+ * Words for a journey, a route or the geography a journey crosses, in the atlas's working languages (English, Italian,
+ * Spanish, French, Portuguese, German), accents folded. Matched as a WORD PREFIX ("navigat" finds "navigator" and
+ * "navigation"), never inside another word, so "research" does not hold "sea" and "relationship" does not hold "ship".
+ * Generous on purpose: a cue found only sends a proposal on to judgment, it never accepts one.
+ */
+const TRAVEL_STEMS = [
+  // English
+  "voyag", "expedit", "journey", "travel", "navigat", "circumnavig", "explor", "crossing", "crossed", "pilgrim",
+  "itinera", "route", "trek", "fleet", "odyss", "discover", "caravan", "ocean", "sailor", "sailing", "sailed", "seafar",
+  "shipwreck", "periplus", "rihla", "embass", "conquest", "overland", "caravel", "galleon", "frigate", "raft", "canoe",
+  "mission", "migrat", "march", "arctic", "antarctic", "polar", "coast", "island", "strait", "archipelag", "cartograph",
+  "pacific", "atlantic", "mediterran", "landfall", "harbour", "harbor", "survey", "envoy", "travers",
+  "lunar", "orbit", "spacecraft", "spaceflight", "astronaut",
+  // Italian
+  "viaggi", "spedizion", "esplora", "navigazion", "traversat", "pellegrin", "scopert", "periplo", "itinerar", "cammin",
+  "rotta", "flotta", "isola", "isole", "costa", "naviga", "oceano", "relazion",
+  // Spanish
+  "viaje", "expedicion", "exploracion", "navegacion", "travesia", "descubri", "conquista", "peregrin", "derrotero",
+  "isla", "navega", "relacion", "jornada",
+  // French
+  "expedition", "exploration", "traversee", "decouvert", "periple", "pelerin", "fleuve", "naufrag",
+  // Portuguese
+  "viagem", "viagens", "navegacao", "descobrim", "descobert", "roteiro", "ilha", "armada",
+  // German
+  "reise", "fahrt", "entdeck", "insel", "kuste", "seefahrt",
+];
+/** Short words matched only whole: as prefixes they would hide in "season", "research", "navy" and "rioja". */
+const TRAVEL_WORDS = new Set([
+  "sea", "seas", "ship", "ships", "sail", "sails", "boat", "boats", "trip", "nave", "navi", "mare", "mar", "rio", "ile",
+  "iles", "cote", "mer", "road", "path", "camino", "via",
+]);
+const CENTURY_WORDS = new Set([
+  "century", "centuries", "secolo", "secoli", "siglo", "siglos", "siecle", "siecles", "seculo", "seculos", "jahrhundert", "bc", "bce", "ad",
+]);
+
+/**
+ * The only words that can outweigh an off-topic word: they name a journey and little else. "Island", "march", "via",
+ * "road", "costa", "mission", "travel" or "sea" sit in spam just as easily ("visit our island resort", "via our app",
+ * "discount travel"), so beside an off-topic word they count for nothing.
+ */
+const STRONG_TRAVEL_STEMS = [
+  "voyag", "expedit", "journey", "navigat", "circumnavig", "explor", "pilgrim", "itinera", "caravan", "odyss", "seafar",
+  "shipwreck", "periplus", "rihla", "caravel", "galleon", "frigate", "conquest", "overland", "landfall", "sailing", "sailed",
+  "viaggi", "spedizion", "esplora", "navigazion", "traversat", "pellegrin", "periplo",
+  "viaje", "expedicion", "exploracion", "navegacion", "travesia", "peregrin", "derrotero",
+  "expedition", "exploration", "traversee", "periple", "pelerin",
+  "viagem", "viagens", "navegacao", "descobrim", "reise", "entdeck", "seefahrt",
 ];
 
-function outOfScope(text: string): string | null {
-  const n = " " + normalise(text) + " ";
-  const bad = NOT_A_VOYAGE.some((w) => n.includes(" " + w + " ") || (w.includes(" ") && n.includes(w)));
-  if (!bad) return null;
-  const cue = TRAVEL_CUES.some((c) => n.includes(c));
-  return cue ? null : "not_a_voyage";
+function travelCue(tokens: string[]): boolean {
+  return tokens.some((tok) => TRAVEL_WORDS.has(tok) || TRAVEL_STEMS.some((s) => tok.startsWith(s)));
 }
+function strongTravelCue(tokens: string[]): boolean {
+  return tokens.some((tok) => STRONG_TRAVEL_STEMS.some((s) => tok.startsWith(s)));
+}
+/** A year (1000-2100, not a distance or a count) or a century ("16th", "secolo"): the period a proposal is about. */
+function timeCue(rawText: string, tokens: string[]): boolean {
+  return [...rawText.matchAll(YEAR_RE)].length > 0 || tokens.some((tok) => CENTURY_WORDS.has(tok) || /^\d{1,2}(st|nd|rd|th)$/.test(tok));
+}
+
+/**
+ * Terraveler records voyages, journeys and expeditions, with places and dates. The one certain rejection here is an
+ * off-topic word ("casino", "crypto", "recipe") with no strong travel word beside it. Anything else without a travel
+ * word goes on to the model with an explicit signal, never rejected by rule: names alone ("Ibn Battuta", "Burke and
+ * Wills"), places alone ("Mecca, Delhi and China") and non-Latin script carry no cue this list can see.
+ *   no_travel_cue            a period is named, but no journey
+ *   no_travel_or_period_cue  neither a journey nor a period is named
+ */
+export function scopeCheck(title: string, description: string): { reject?: string; signal?: string } {
+  const text = `${title} ${description}`;
+  const tokens = normalise(text).split(" ").filter(Boolean);
+  const n = " " + tokens.join(" ") + " ";
+  const bad = NOT_A_VOYAGE.some((w) => n.includes(" " + w + " ") || (w.includes(" ") && n.includes(w)));
+  if (bad && !strongTravelCue(tokens)) return { reject: "not_a_voyage" };
+  if (travelCue(tokens)) return {};
+  return { signal: timeCue(text, tokens) ? "no_travel_cue" : "no_travel_or_period_cue" };
+}
+
+/** The scope signals the model is told about (orchestration/motus/nodes/proposal_triage.py SCOPE_HINTS). */
+export const SCOPE_SIGNALS = ["no_travel_cue", "no_travel_or_period_cue"] as const;
 
 // ----------------------------------------------------------------- sources
 const PD_SOURCE_CUES = ["gutenberg", "wikisource", "wikipedia", "commons", "public domain", "creative commons", "nasa", "dominio pubblico"];
@@ -187,6 +258,9 @@ const MSG: Record<string, string> = {
   repeated_character: "The title is a repeated character, not a voyage.",
   placeholder_text: "The title is placeholder text, not a voyage.",
   not_a_voyage: "The proposal is not about a voyage, an expedition or a journey, which is what Terraveler records.",
+  no_travel_cue: "A period is named, but no word for a voyage, journey, expedition or route; the model is told so and judges whether it is in scope.",
+  no_travel_or_period_cue: "Neither a word for a voyage, journey, expedition or route nor a period was found; the model is told so and " +
+    "judges whether it is a geo-historical journey with places and dates.",
   duplicate_of_voyage: "This matches a voyage that already exists in the atlas.",
 };
 
@@ -209,16 +283,19 @@ export function triageProposal(input: TriageInput, voyages: readonly VoyageRef[]
     return done("duplicate", "duplicate_of_voyage", dup.of, `${MSG.duplicate_of_voyage} (${dup.of})`);
   }
 
-  const s = outOfScope(`${title} ${description}`);
-  if (s) { checks.scope = { hit: true, code: s }; return done("rejected", s, null, MSG[s]); }
+  const scope = scopeCheck(title, description);
+  if (scope.reject) { checks.scope = { hit: true, code: scope.reject }; return done("rejected", scope.reject, null, MSG[scope.reject]); }
+  if (scope.signal) checks.scope = { hit: false, signal: scope.signal };
 
   const hint = noPdSourceHint(title, description);
   if (hint) checks.sources = { hit: true, hint: hint.hint, year: hint.year };
   const possible = findPossibleDuplicate(title, voyages);
   if (possible) checks.possible_duplicate_of = possible;
 
-  return done("needs_model_judgment", "passed_deterministic_checks", null,
+  const passed = done("needs_model_judgment", "passed_deterministic_checks", null,
     "No deterministic rule settled this proposal; it passes to model judgment.");
+  if (scope.signal) passed.reasons.push(["info", scope.signal, MSG[scope.signal]]);
+  return passed;
 }
 
 /** What the recording RPC stores: duplicate and rejected both land as table outcome 'rejected'. needs_model_judgment is not recorded (slice 18 records its own row). */

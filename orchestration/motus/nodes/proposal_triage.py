@@ -62,6 +62,8 @@ ALLOWED_KEYS = {"outcome", "reason_code", "reason", "duplicate_of", "places"}
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,98}$")
 PLACE_RE = re.compile(r"^[A-Za-z][A-Za-z .'-]{1,58}[A-Za-z.]$")
 MAX_PLACES = 3
+# The deterministic scope signals (lib/proposalTriage.ts SCOPE_SIGNALS). Anything else is dropped.
+SCOPE_HINTS = ("no_travel_cue", "no_travel_or_period_cue")
 
 SYSTEM = (
     "You triage proposals for Terraveler, a geo-historical encyclopedia of voyages and journeys "
@@ -75,6 +77,11 @@ SYSTEM = (
     "Project Gutenberg, Wikisource, Wikipedia, Wikimedia Commons, and archive.org items one by one "
     "(journals, logs, narratives and maps published before roughly 1930, or CC texts); (3) is it "
     "already in the atlas (server_hints.possible_duplicate_of names a voyage that might be the same).\n"
+    "server_hints.scope_hint, when set, means the server found no word for a voyage, journey, expedition "
+    "or route anywhere in the proposal (\"no_travel_cue\": a period is named; \"no_travel_or_period_cue\": "
+    "not even a period). Its word list is short and Latin-script only, so a traveller's name, a list of "
+    "places or another script can be a journey all the same: judge it yourself, and reject it as "
+    "out_of_scope only if it is not a geo-historical journey.\n"
     "Answer with STRICT JSON only, with exactly these keys: "
     "{\"outcome\": \"accepted\"|\"rejected\"|\"needs_sources\", "
     "\"reason_code\": <code>, \"reason\": <one plain English sentence, at most 300 characters>, "
@@ -155,6 +162,8 @@ class TriageConfig:
     kind: str | None = None
     possible_duplicate_of: str | None = None
     source_hint: str | None = None
+    # One of SCOPE_HINTS, from the deterministic scope check (lib/proposalTriage.ts SCOPE_SIGNALS), or None.
+    scope_hint: str | None = None
     known_slugs: tuple[str, ...] = ()
     model_call: ModelCall = field(default_factory=openai_call)
     model: str = DEFAULT_MODEL
@@ -205,12 +214,12 @@ def parse_verdict(raw: str, known_slugs: tuple[str, ...]) -> tuple[dict | None, 
 SPEC = GraphSpec.from_dict({
     "schema_version": "1.0.0",
     "name": "terraveler-proposal-triage",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "entry": "frame",
     "nodes": [
         # Builds the quoted data block. The words themselves stay out of the state: only digests.
         {"name": "frame", "effect_class": "recorded_effect",
-         "reads_declared": ["proposal_sha256", "possible_duplicate_of", "source_hint"],
+         "reads_declared": ["proposal_sha256", "possible_duplicate_of", "source_hint", "scope_hint"],
          "writes_declared": ["prompt_sha256", "title_chars", "description_chars", "hints"]},
         # The one model call. Its reply is parsed here; only the sanitised verdict becomes a fact.
         {"name": "judge", "effect_class": "recorded_effect",
@@ -250,7 +259,7 @@ def make_nodes(cfg: TriageConfig) -> dict:
     def frame(state: State, ctx) -> State:
         now = ctx.now()
         hints = {"possible_duplicate_of": cfg.possible_duplicate_of,
-                 "source_hint": cfg.source_hint, "kind": cfg.kind}
+                 "source_hint": cfg.source_hint, "scope_hint": cfg.scope_hint, "kind": cfg.kind}
         box["user"] = data_block(cfg.title, cfg.description, hints)
         ctx.record_effect(EffectDescriptor(
             effect_class=RECORDED,
@@ -325,7 +334,8 @@ def initial_state(cfg: TriageConfig, submission_id: int | str, ts) -> State:
         facts=[Fact("submission_id", submission_id, "caller", ts),
                Fact("proposal_sha256", sha256(cfg.title + "\n" + cfg.description), "caller", ts),
                Fact("possible_duplicate_of", cfg.possible_duplicate_of, "caller", ts),
-               Fact("source_hint", cfg.source_hint, "caller", ts)],
+               Fact("source_hint", cfg.source_hint, "caller", ts),
+               Fact("scope_hint", cfg.scope_hint, "caller", ts)],
         metadata={"submission_id": str(submission_id), "actor": TRIAGER_KEY})
 
 
@@ -353,7 +363,9 @@ def main(argv: list[str] | None = None) -> int:
     cfg = TriageConfig(
         title=str(req.get("title") or ""), description=str(req.get("description") or ""),
         kind=req.get("kind"), possible_duplicate_of=req.get("possible_duplicate_of"),
-        source_hint=req.get("source_hint"), known_slugs=tuple(req.get("known_slugs") or ()))
+        source_hint=req.get("source_hint"),
+        scope_hint=req.get("scope_hint") if req.get("scope_hint") in SCOPE_HINTS else None,
+        known_slugs=tuple(req.get("known_slugs") or ()))
     sink = None
     trace_dir = os.getenv("PROPOSAL_TRIAGE_TRACE_DIR")
     if trace_dir:

@@ -1,0 +1,61 @@
+/* A contribution queue: the queue's figure, its states as figures that are
+   also filters, then the rows, each carrying its state on the left edge.
+   Tokens only, so the same rules stand on parchment and in the night room. */
+.desk-night .sq { min-width: 0; padding: var(--space-6) var(--space-7) var(--space-8); }
+.sq h1 { margin: 0; font-weight: inherit; }
+.sq button { cursor: pointer; }
+.sq a { color: var(--brass-text); }
+.sq a:focus-visible, .sq button:focus-visible, .sq summary:focus-visible { outline: var(--radius-2) solid var(--ink); outline-offset: var(--radius-2); }
+/* The desk's buttons on this ground: an outline, and the paper inverted for the one that acts. */
+.desk-night .sq .desk-btn { display: inline-flex; align-items: center; min-height: var(--tap-min); padding-inline: var(--space-5); background: transparent; border: 1px solid var(--ink); border-radius: 0; color: var(--ink); font: var(--step-0)/1 var(--font-ui); }
+.desk-night .sq .desk-btn-primary { background: var(--ink); color: var(--parchment); font-weight: 600; }
+@media (hover: hover) { .desk-night .sq .desk-btn:not(.desk-btn-primary):not(:disabled):hover { background: var(--ink); color: var(--parchment); } }
+
+.sq-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-5); padding-bottom: var(--space-5); border-bottom: var(--radius-2) solid var(--ink); }
+.sq-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3) var(--space-4); margin: var(--space-4) 0 0; }
+.sq-figure { font: 500 var(--step-7)/0.8 var(--font-display); font-variant-numeric: lining-nums; color: var(--brass-text); }
+.sq-figure[data-quiet="true"] { color: var(--ink-faint); }
+.sq-line { font: 500 var(--step-4)/1.05 var(--font-display); }
+.sq-detail { margin: var(--space-3) 0 0; font: var(--step-1)/1.4 var(--font-body); color: var(--ink-soft); }
+
+.sq-states { list-style: none; margin: var(--space-5) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-5); }
+.sq-states button { display: flex; align-items: baseline; gap: var(--space-2); min-width: var(--space-9); min-height: var(--tap-min); padding: 0 0 var(--space-2); background: none; border: 0; border-bottom: var(--radius-2) solid var(--state-idle); color: var(--ink); text-align: left; font: var(--step-0)/1.3 var(--font-ui); }
+.sq-states b { font: 500 var(--step-5)/1 var(--font-display); font-variant-numeric: lining-nums; }
+.sq-states button[aria-pressed="true"] b { color: var(--brass-text); }
+@media (hover: hover) { .sq-states button:hover b { color: var(--brass-text); } }
+
+/* One colour per state, on the filter's rule and on the row's edge. */
+:is(.sq, .sq *)[data-status="submitted"] { --sq-state: var(--state-wait); }
+:is(.sq, .sq *)[data-status="peer-review"] { --sq-state: var(--state-review); }
+:is(.sq, .sq *)[data-status="human-review"] { --sq-state: var(--brass); }
+:is(.sq, .sq *)[data-status="appealed"] { --sq-state: var(--state-alarm); }
+:is(.sq, .sq *)[data-status="approved"] { --sq-state: var(--state-ok); }
+:is(.sq, .sq *)[data-status="changes-requested"] { --sq-state: var(--state-changes); }
+:is(.sq, .sq *)[data-status="rejected"], :is(.sq, .sq *)[data-status="curator-rejected"] { --sq-state: var(--state-no); }
+.sq-states button[data-status] { border-bottom-color: var(--sq-state, var(--state-idle)); }
+
+.sq-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4) var(--space-5); margin-top: var(--space-5); }
+.sq-search { flex: 1 1 16rem; min-width: 0; font: var(--step--1)/1.4 var(--font-ui); color: var(--ink-soft); }
+.sq-type { flex: 0 1 14rem; }
+.sq-search span { display: block; margin-bottom: var(--space-1); }
+.sq-search .desk-input { display: block; width: 100%; box-sizing: border-box; min-height: var(--tap-min); }
+.sq-showing { margin: var(--space-4) 0 0; }
+.sq-clear { min-height: var(--tap-min); padding: 0; background: none; border: 0; color: var(--brass-text); font: inherit; text-decoration: underline; }
+
+.sq-list { list-style: none; margin: var(--space-5) 0 0; padding: 0; border-top: 1px solid var(--rule-mid); }
+.sq-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: var(--space-4) var(--space-5); align-items: center; padding: var(--space-4); border-bottom: 1px solid var(--rule-hair); border-left: var(--radius-2) solid var(--sq-state, var(--state-idle)); }
+.sq-row p { margin: var(--space-1) 0 0; }
+.sq-title { min-height: var(--tap-min); padding: 0; background: none; border: 0; color: var(--ink); font: 500 var(--step-3)/1.15 var(--font-display); text-align: left; overflow-wrap: anywhere; }
+.sq-state { font: 600 var(--step-0)/1.3 var(--font-ui); color: var(--ink); }
+.sq-side p { font: var(--step-0)/1.4 var(--font-body); color: var(--ink-soft); }
+.sq-row[data-status="human-review"] .sq-state { color: var(--brass-text); }
+.sq-row[data-status="appealed"] .sq-state { color: var(--state-alarm); }
+@media (hover: hover) { .sq-title:hover { color: var(--brass-text); } }
+
+/* One contribution open: its state on a rule above the title. */
+.ec-detail.sq > h2 { margin-top: var(--space-5); padding-top: var(--space-4); border-top: var(--radius-2) solid var(--sq-state, var(--ink)); }
+.ec-detail.sq { max-width: 72em; }
+
+[data-layout="phone"] .desk-night .sq { padding: var(--space-5) var(--space-4) var(--space-7); }
+[data-layout="phone"] .sq-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+[data-layout="phone"] .sq-open { justify-self: start; }

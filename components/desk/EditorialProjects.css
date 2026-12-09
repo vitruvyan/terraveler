@@ -1,11 +1,48 @@
-.projects-intro { max-width: var(--measure); }
-.projects-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-4); margin-block: var(--space-5); }
-.projects-item h2 { margin: 0; }
-.projects-title { background: none; border: 0; padding: 0; min-height: var(--tap-min); color: var(--ink); font: 500 var(--step-3)/1.2 var(--font-display); text-align: left; text-decoration: underline; text-underline-offset: var(--radius-2); cursor: pointer; overflow-wrap: anywhere; }
-.projects-state { font-family: var(--font-ui); font-weight: 600; }
-.projects-detail { margin-inline-start: var(--space-5); padding: var(--space-4) var(--space-5); border-left: var(--radius-2) solid var(--brass); margin-bottom: var(--space-6); }
-[data-layout="phone"] .projects-detail { margin-inline-start: 0; padding-inline: var(--space-3); }
+/* The projects page in the night register: the projects that wait for the
+   editor as the figure, the stages as figures that are also filters, then the
+   list, and one project open under its row. Tokens only. */
+.editorial-projects { min-width: 0; padding: var(--space-6) var(--space-7) var(--space-8); }
+.editorial-projects h1, .editorial-projects h2 { margin: 0; font-weight: inherit; }
+.editorial-projects a { color: var(--brass-text); }
+.editorial-projects a:focus-visible, .editorial-projects button:focus-visible { outline: var(--radius-2) solid var(--ink); outline-offset: var(--radius-2); }
+/* The desk's buttons, on this ground: an outline, and the paper inverted for the one that acts. */
+.editorial-projects .desk-btn { display: inline-flex; align-items: center; min-height: var(--tap-min); padding-inline: var(--space-5); background: transparent; border: 1px solid var(--ink); border-radius: 0; color: var(--ink); font: var(--step-0)/1 var(--font-ui); text-decoration: none; }
+.editorial-projects .desk-btn-primary { background: var(--ink); color: var(--parchment); font-weight: 600; }
+
+.prj-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-5); padding-bottom: var(--space-5); border-bottom: var(--radius-2) solid var(--ink); }
+.prj-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3) var(--space-4); margin-top: var(--space-4); }
+.prj-figure { font: 500 var(--step-7)/0.8 var(--font-display); font-variant-numeric: lining-nums; color: var(--brass-text); }
+.prj-figure[data-quiet="true"] { color: var(--ink-faint); }
+.prj-line { font: 500 var(--step-4)/1.05 var(--font-display); }
+.prj-detail { margin: var(--space-3) 0 0; font: var(--step-1)/1.4 var(--font-body); color: var(--ink-soft); }
+
+.prj-stages { list-style: none; margin: var(--space-5) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--space-9), 1fr)); gap: var(--space-5); }
+.prj-stages button { display: flex; align-items: baseline; gap: var(--space-2); width: 100%; min-height: var(--tap-min); padding: 0 0 var(--space-2); background: none; border: 0; border-bottom: var(--radius-2) solid var(--state-idle); color: var(--ink); text-align: left; font: var(--step-0)/1.3 var(--font-ui); cursor: pointer; }
+.prj-stages b { font: 500 var(--step-5)/1 var(--font-display); font-variant-numeric: lining-nums; }
+.prj-stages button[data-stage="researching"] { border-bottom-color: var(--state-review); }
+.prj-stages button[data-stage="writing"] { border-bottom-color: var(--state-changes); }
+.prj-stages button[data-stage="reviewing"] { border-bottom-color: var(--state-desk); }
+.prj-stages button[data-stage="yours"] { border-bottom-color: var(--brass); }
+.prj-stages button[aria-pressed="true"] b { color: var(--brass-text); }
+@media (hover: hover) { .prj-stages button:hover b { color: var(--brass-text); } }
+
+.projects-ledger { margin-top: var(--space-5); border-top: 1px solid var(--rule-mid); }
+.projects-item { border-bottom: 1px solid var(--rule-hair); border-left: var(--radius-2) solid var(--state-idle); }
+.projects-item[data-stage="researching"] { border-left-color: var(--state-review); }
+.projects-item[data-stage="writing"] { border-left-color: var(--state-changes); }
+.projects-item[data-stage="reviewing"] { border-left-color: var(--state-desk); }
+.projects-item[data-stage="yours"] { border-left-color: var(--brass); }
+.projects-item[data-open="true"] { background: var(--parchment-raised); }
+.projects-item > .ec-row { border-top: 0; padding: var(--space-4); align-items: start; }
+.projects-item > .ec-row p { color: var(--ink-soft); }
+.projects-title { background: none; border: 0; padding: 0; min-height: var(--tap-min); color: var(--ink); font: 500 var(--step-3)/1.15 var(--font-display); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.editorial-projects .projects-state { font: 600 var(--step-0)/1.3 var(--font-ui); color: var(--ink); }
+.projects-item[data-stage="yours"] .projects-state { color: var(--brass-text); }
+.projects-detail { padding: 0 var(--space-5) var(--space-6); }
+[data-layout="phone"] .editorial-projects { padding: var(--space-5) var(--space-4) var(--space-7); }
+[data-layout="phone"] .projects-detail { padding-inline: var(--space-3); }
 .projects-detail h3, .projects-form h2 { font: 500 var(--step-3)/1.2 var(--font-display); margin-block: var(--space-4) var(--space-3); }
+.editorial-projects > .projects-form { margin-top: var(--space-5); padding: var(--space-2) var(--space-5) var(--space-5); background: var(--parchment-raised); border-top: var(--radius-2) solid var(--brass); }
 .projects-detail section + section, .projects-form, .projects-chat { margin-top: var(--space-5); border-top: 1px solid var(--rule-hair); padding-top: var(--space-4); }
 .projects-form fieldset { border: 0; padding: 0; min-width: 0; }
 .projects-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
@@ -13,7 +50,6 @@
 .projects-form label, .projects-chat label { display: block; font-family: var(--font-ui); }
 .editorial-projects .desk-input { display: block; width: 100%; min-width: 0; min-height: var(--tap-min); margin-block: var(--space-2) var(--space-4); }
 .editorial-projects textarea { resize: vertical; }
-.editorial-projects .desk-btn { min-height: var(--tap-min); }
 .projects-contributions { padding-inline-start: var(--space-5); }
 .projects-contributions li { padding-block: var(--space-2); overflow-wrap: anywhere; }
 .projects-draft, .projects-message-body { white-space: pre-wrap; overflow-wrap: anywhere; }

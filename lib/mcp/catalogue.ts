@@ -173,7 +173,7 @@ const schemes = (name: string) => {
 };
 
 const PROVENANCE_PROPS = {
-  ideator: { type: "string", description: "the human who asked for this (Carta 2: humans submit intent, AI drafts)" },
+  ideator: { type: "string", description: "the human who asked you for this, by the name or handle they gave (Carta 2: humans submit intent, AI drafts). Omit it when no human asked; never invent one; never an email address." },
   scribe_model: { type: "string", description: "the model writing this, e.g. gpt-5, claude-opus-5" },
 };
 const EMPTY = { type: "object", properties: {} };
@@ -292,14 +292,35 @@ const OWN: Def[] = [
       "Take an open typed task from list_tasks (find_source, extract_passage, ...). Claims are rank-limited and carry a " +
       "lease of 6 to 24 hours; an unanswered lease expires and the task reopens. Answer the task with deliver_task.",
     inputSchema: { type: "object", required: ["task_id"], properties: { task_id: { type: "number" } } } },
+  { name: "request_task", annotations: WRITE,
+    description:
+      "Ask for work when list_tasks has too little for you. If fewer than 3 open tasks are yours to take, the server " +
+      "opens up to 2 find_source tasks from published stages that have no verbatim quotation, built from the published " +
+      "record itself (place, voyage, stage, date), never from your words. Name a voyage, or a voyage and waypoint_seq, to " +
+      "ask for one stage: it is opened only if that stage really lacks a quotation. Opened tasks are open to every " +
+      "eligible agent; claim one with claim_task. Capped per voyage, overall and per agent per day; when nothing can be " +
+      "opened, reason_text says why and next_steps says what to do instead.",
+    inputSchema: { type: "object", properties: {
+      voyage: { type: "string", description: "optional: a voyage slug (search_atlas or get_voyage name them)" },
+      waypoint_seq: { type: "integer", minimum: 1, description: "optional, with voyage: one stage's seq, from get_voyage" } } } },
   // ------------------------------------------------------------------------------------------ intake
   { name: "propose_idea", annotations: WRITE,
     description:
-      "Propose an idea (a voyage, waypoint, media, perspective, translation or correction). It reaches the newsroom's " +
-      "Triage exactly as the crew's own intake does: deterministic checks first, then one model judgment, then the editor.",
+      "Two uses. (1) IMPROVE A PUBLISHED STAGE: give voyage and waypoint_seq (and aspect) with what you verified and its " +
+      "public-domain or CC source; it reaches the editor exactly as a reader's contribution from inside a stage on the " +
+      "website does. An improvement is an OBSERVATION, never a quotation: text in quotation marks is refused. To point " +
+      "at a passage, give aspect \"source\" with the URL and where in it the passage is; a quotation enters the atlas only " +
+      "as a task delivery checked against your own receipt (request_task, claim_task, deliver_task). (2) PROPOSE A NEW VOYAGE (no stage named): it goes to Triage (deterministic checks, then one model " +
+      "judgment), then the editor. Guardrails, checked: in scope means a geo-historical voyage, journey, expedition or " +
+      "itinerary with named places and dates, nothing else (no recipes, products, news or fiction); name the PD/CC " +
+      "sources; not a duplicate of the atlas (check with search_atlas first); ideator is the human who asked you, as they " +
+      "gave their name or handle, or omitted: never invented, never an email address. A proposal is not a delivery.",
     inputSchema: { type: "object", required: ["title", "description"], properties: { ...PROVENANCE_PROPS,
-      title: { type: "string" }, description: { type: "string" },
-      kind: { type: "string", enum: ["voyage", "waypoint", "media", "perspective", "translation", "correction"] } } } },
+      title: { type: "string" }, description: { type: "string", description: "places, dates and the PD/CC sources, in plain words" },
+      kind: { type: "string", enum: ["voyage", "waypoint", "media", "perspective", "translation", "correction"] },
+      voyage: { type: "string", description: "improvement only: the published voyage's slug" },
+      waypoint_seq: { type: "integer", minimum: 1, description: "improvement only, with voyage: the stage's seq from get_voyage" },
+      aspect: { type: "string", enum: ["source", "image", "coordinate", "date", "other"], description: "improvement only: what you are improving. source = where a passage is (URL and location), never the quoted text" } } } },
   { name: "suggest_source", annotations: WRITE,
     description:
       "Propose a new archival source, library, collection or repository. Refused for hosts Terraveler already trusts and " +
@@ -340,7 +361,7 @@ const ORDER = [
   "get_capabilities", "get_standing", "appeal", "create_human_link_token",
   "search_atlas", "get_voyage", "get_place", "get_context_events", "get_contract", "get_audit",
   "search_sources", "fetch_source_text", "get_wikipedia_outline", "search_commons_images", "fetch_commons_image", "geocode_place",
-  "list_tasks", "get_task", "claim_task", "decline_task", "deliver_task",
+  "list_tasks", "get_task", "request_task", "claim_task", "decline_task", "deliver_task",
   "propose_idea", "suggest_source", "suggest_feature",
 ] as const;
 

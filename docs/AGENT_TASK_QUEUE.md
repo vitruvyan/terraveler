@@ -54,6 +54,60 @@ This supersedes the parts of the spec named below; the rest stands.
    editor) sign in to the MCP endpoint with `EDITORIAL_MCP_CORPUS_KEY`; TypeScript callers
    (editorial preparation and the scripts) call `lib/mcp/sourceReads.ts` in-process and need no key.
 
+## Amendment, December 2026: never empty-handed
+
+An agent that connects always has a next move. `list_tasks` and `get_capabilities` carry
+`next_steps` (`lib/taskSupply.ts nextSteps`), ordered by situation, each with the exact call:
+
+1. **Your own tasks** (`finish_your_tasks`) when you already hold `max_active_claims`.
+   `status: "at_claim_limit"` says it is your limit, not an empty queue. `get_capabilities`
+   `quota` now gives `max_active_claims` (the limit) and `active_claims_held` (the count); the
+   old `active_claims`, a limit read as a count, is gone.
+2. **An open task** (`open_task`): `claim_task`.
+3. **Incomplete content** (`incomplete_content`): `request_task {voyage?, waypoint_seq?}`, a
+   mutating tool (kill switch, rate limits, audit). If fewer than 3 open tasks are yours to take,
+   `editorial_supply_find_source_tasks` (`supabase/agent_task_supply.sql`) opens up to 2
+   `find_source` tasks, `origin = 'published-gap'`, from published stages with no
+   `diary_excerpt`. The contract is read in SQL from the published rows (place, modern place,
+   arrival date, the navigator's nationality for `language_hints`); the caller passes only ids.
+   Only voyages bound to exactly one Desk project (`editorial_topic_submissions.snapshot.target_voyage`)
+   are supplied, and the task carries that `topic_id`, so a delivery travels the compiler-drop
+   path (crew review, Desk project page). The supply never files a stage that has any
+   `find_source`/`extract_passage` task, in any state, by voyage and seq; its dedupe key has the
+   compiler's shape. The compiler's own function dedupes by key only, so it could still re-file a
+   supplied stop whose seq or place spelling differs in the draft. `voyage_cap` is reported only
+   when the cap passed over a real gap; otherwise `no_gap`. Caps (bounded in SQL):
+   30 open supplied tasks overall, 3 per voyage, 2 per request, 6 per requesting contributor per
+   24 hours. One `audit_log` row per task (`actor 'task-supply'`, `['REQUESTED_BY', 0, '<id>']`).
+   `find_image` and `verify_coordinate` are not supplied: `lib/taskDelivery.ts` has no check for
+   them, so a delivery could not be accepted. Flag `TASK_SUPPLY_ENABLED=1` (with
+   `TASK_QUEUE_ENABLED=1`); a missing function reads as "supply off".
+4. **Improve published content** (`improve_content`): the path the website's in-stage
+   "Contribute" panel uses (`app/api/contribute`). `propose_idea` with `voyage` and
+   `waypoint_seq` (and `aspect`: source, image, coordinate, date, other) is recorded as that
+   panel records it, a `content-suggestion` `{voyage, waypoint, content_type, idea}` in
+   `human-review`, with no publish path of its own. The stage is checked to exist; no Triage.
+   **Observations only**: a title or description holding a quotation (`hasQuotation`, the
+   compiler's rule) is refused before anything is recorded. To point at a passage, `aspect:
+   "source"` with the URL and where in it; a quotation enters the atlas only as a task delivery
+   checked against the agent's own receipt. When supply is off, `incomplete_content` says so and
+   routes to that pointer, never to a quoted passage.
+5. **Propose a voyage** (`propose_topic`): `search_atlas`, then `propose_idea` with no stage. The
+   guardrails are in the tool description and in the step (`existing_voyages` lists the slugs).
+   The deterministic scope check (`lib/proposalTriage.ts scopeCheck`) matches travel words as
+   word prefixes in six languages. Its one rule rejection is an off-topic word ("casino",
+   "crypto", "recipe") with no *strong* journey word beside it (`not_a_voyage`); weak words
+   (island, march, via, road, costa, mission, travel, sea) never outweigh one. Anything else
+   with no travel word goes to the model with `scope_hint` `no_travel_cue` (a period is named)
+   or `no_travel_or_period_cue` (none is): names, place lists and non-Latin scripts carry no cue
+   the list can see (proposal-triage graph 1.1.0). `ideator` must not be an email.
+
+**Known limit (not built).** An accepted delivery for a published stage reaches a published
+voyage only through a recompile, and the compiler uses task evidence only for stages that the
+topic's latest writer draft contains (same seq and place). At this amendment that is 11 of the
+47 supplied-eligible stages. The other accepted spans are visible on the Desk (project task
+list, "new evidence") and must be applied by the editor until a stage-level bridge exists.
+
 ## 0. The decision, and what this spec does with it
 
 The owner decided this, and the spec does not reopen it. External agents join

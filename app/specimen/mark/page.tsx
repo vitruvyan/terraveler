@@ -5,6 +5,7 @@ import Chapters from "../Chapters";
 import BackToTop from "../BackToTop";
 import Ornament from "@/components/Ornament";
 import Icon, { type IconName } from "@/components/Icon";
+import Mark from "@/components/Mark";
 
 /* Capitolo III — il marchio e le icone.
    Le candidate calligrafiche sono rese qui col carattere vero, ai corpi veri
@@ -23,6 +24,25 @@ const petit = localFont({
 });
 
 export const metadata: Metadata = { title: "Mark specimen" };
+
+/* The mark at the sizes it is asked for, each in the cut that size takes. */
+const SIZES: { px: number; cut: "display" | "small" }[] = [
+  { px: 64, cut: "display" }, { px: 40, cut: "display" }, { px: 32, cut: "display" },
+  { px: 24, cut: "small" }, { px: 18, cut: "small" }, { px: 16, cut: "small" },
+];
+const REGISTERS = [
+  { name: "atlas · parchment", className: "" },
+  { name: "desk · .desk-night", className: "desk-night" },
+  { name: "space · .space", className: "space" },
+  { name: "worlds · .worlds", className: "worlds" },
+];
+const RULES: [string, string][] = [
+  ["two cuts", "The display cut from 32px up. The small cut below 32px, down to 16px. Nothing smaller than 16px."],
+  ["one ink", "Brass beside the wordmark, the imprint's own ink on the map, one brass on the favicon. Never two colours in one mark."],
+  ["clear space", "The radius of the sun's halo on every side: nothing closer to a point than the halo is wide."],
+  ["north is up", "The long points sit on the cardinals. The mark is never rotated, mirrored, outlined or set on a filled disc."],
+  ["not a control", "It says whose atlas this is. It never stands in for a door, a button or an icon in the navigation set."],
+];
 
 const TAGLINE = "An atlas of geo-history, written in tandem";
 
@@ -114,35 +134,60 @@ export default function MarkPage() {
         <Ornament name="break" className="ornament-break" />
 
         <section>
-          <span className="spec-eyebrow">0 &middot; Classic Sun Compass — approved visual identity</span>
-          <p className="spec-lede">A sun at the heart of a compass rose: a single identity in three original vector cuts and a dark-register adaptation. The emblem is a brand asset, not a map control or an icon in the navigation set.</p>
+          <span className="spec-eyebrow">0 &middot; Sun Rose, the mark</span>
+          <p className="spec-lede">
+            A sun at the heart of a compass rose, drawn the way a chart shades one: only the dark half of each point
+            is printed, and the eye finishes the star. One drawing, one ink, two cuts.
+          </p>
           <div className="spec-brand-plate">
-            <span className="spec-brand-emblem" role="img" aria-label="Classic Sun Compass, detailed sun compass" />
+            <Mark className="spec-brand-big" cut="display" />
             <div>
-              <div className="wordmark brand-lockup sh-wordmark">Terraveler</div>
-              <p className="spec-voice-role">The compact header mark beside the existing Cormorant wordmark. The full cut is reserved for editorial applications; the welcome cartouche retains its original engraved crest without a separate overlay; the micro cut is reserved for the favicon and constrained phone layouts. The space register uses a brighter, transparent cut.</p>
+              <div className="wordmark brand-lockup sh-wordmark"><Mark />Terraveler</div>
+              <p className="spec-voice-role">
+                The lockup as the header sets it: the mark at 32px in brass, the wordmark in ink. The mark takes its
+                colour from the register, so the same markup is right on parchment, on walnut and among the stars.
+              </p>
               <div className="spec-brand-sizes">
-                {[48, 40, 32, 24, 16].map((size) => (
-                  <div key={size} className="spec-brand-size">
-                    <span className={size >= 32 ? "spec-brand-compact" : "spec-brand-micro"} style={{ width: size, height: size }} aria-hidden="true" />
-                    <span className="spec-machine">{size}px</span>
+                {SIZES.map(({ px, cut }) => (
+                  <div key={px} className="spec-brand-size">
+                    <Mark cut={cut} className="spec-brand-at" style={{ width: px, height: px }} />
+                    <span className="spec-machine">{px}px &middot; {cut}</span>
                   </div>
                 ))}
               </div>
             </div>
           </div>
-          <div className="space spec-brand-dark">
-            <div className="wordmark brand-lockup sh-wordmark" style={{ color: "var(--ink)" }}>Terraveler</div>
-            <div className="spec-brand-sizes">
-              {[48, 40, 32, 24, 16].map((size) => (
-                <div key={size} className="spec-brand-size">
-                  <span className={size >= 32 ? "spec-brand-compact" : "spec-brand-micro"} style={{ width: size, height: size }} aria-hidden="true" />
-                  <span className="spec-machine">{size}px</span>
-                </div>
-              ))}
+
+          <div className="spec-brand-registers">
+            {REGISTERS.map((register) => (
+              <div key={register.name} className={`spec-brand-register ${register.className}`}>
+                <div className="wordmark brand-lockup sh-wordmark"><Mark />Terraveler</div>
+                <span className="spec-machine">{register.name}</span>
+              </div>
+            ))}
+          </div>
+
+          <ul className="spec-brand-rules">
+            {RULES.map(([fact, rule]) => (
+              <li key={fact}>
+                <span className="spec-machine">{fact}</span>
+                <span>{rule}</span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="spec-brand-plate">
+            <span className="spec-brand-engraving" role="img" aria-label="The engraved sun compass the mark was reduced from" />
+            <div>
+              <p className="spec-voice-role">
+                Where it came from. The engraved sun compass is kept as a plate, for editorial use at 160px and above.
+                It was the header emblem too, and at 32px an engraving is a smudge: three cuts had been drawn to cope,
+                each a different picture, and the walnut register needed a fourth. The mark is that plate reduced to
+                what survives the size it lives at.
+              </p>
+              <p className="spec-machine">art/sun-rose.py &middot; components/Mark.tsx &middot; /brand/sun-rose.svg &middot; /brand/sun-rose-small.svg &middot; app/icon.svg &middot; /brand/classic-sun-full.svg</p>
             </div>
           </div>
-          <p className="spec-voice-role">Canonical SVG files: /brand/classic-sun-full.svg, /brand/classic-sun-header.svg, /brand/classic-sun-dark.svg, /brand/classic-sun-micro.svg and app/icon.svg. Both header registers have a transparent surround; the space cut uses brighter antique brass and ivory. Do not stretch or substitute the emblem with the cartographer’s compass control.</p>
         </section>
         <Ornament name="break" className="ornament-break" />
 

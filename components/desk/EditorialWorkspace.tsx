@@ -9,6 +9,7 @@ import {
   type DeskSubmission,
   type EditorialLane,
 } from "@/lib/deskPresentation";
+import { workspaceSummary } from "@/lib/deskSubmissions";
 import type { DeskContent } from "@/lib/deskContent";
 const LANES: { id: EditorialLane; label: string; description: string }[] = [
   {
@@ -119,38 +120,30 @@ export default function EditorialWorkspace({
   const items = selectedRecord
     ? submissions
     : active.filter((s) => editorialLane(s) === lane);
+  const inLane = (id: EditorialLane) => active.filter((s) => editorialLane(s) === id).length;
+  const summary = workspaceSummary({ drafts: inLane("drafts"), ready: inLane("ready"), published: content ? content.voyages.length : null });
   return (
-    <main className="dk-page ed-workspace">
-      <header className="ed-header">
+    <main className="ed-workspace ws">
+      <header className="ws-head">
         <div>
-          <span className="dk-eyebrow">Terraveler · editorial desk</span>
-          <h1 className="dk-title">Review &amp; publish</h1>
-          <p>Find the work. Ask for changes. Decide what goes public.</p>
+          <h1 className="desk-verb">Review &amp; publish</h1>
+          <p className="ws-count">
+            <span className="ws-figure" data-quiet={loading || summary.quiet}>{loading ? "…" : summary.figure}</span>
+            <span className="ws-line">{loading ? "Loading the work" : summary.line}</span>
+          </p>
         </div>
-        <button className="desk-btn" onClick={onAdministration}>
+        <button className="ws-quiet" type="button" onClick={onAdministration}>
           Administration
         </button>
       </header>
-      <nav className="ed-lanes" aria-label="Editorial workflow">
-        {LANES.map((l) => (
-          <button
-            key={l.id}
-            className="desk-btn"
-            aria-pressed={lane === l.id}
-            onClick={() => change(l.id)}
-          >
-            {l.label}
-            <span className="ec-meta">
-              {loading
-                ? "…"
-                : l.id === "published"
-                  ? (content?.voyages.length ?? "—")
-                  : active.filter((s) => editorialLane(s) === l.id).length}
-            </span>
+      <nav className="ws-lanes" aria-label="Editorial workflow">
+        {summary.lanes.map((l) => (
+          <button key={l.key} type="button" data-lane={l.key} aria-pressed={lane === l.key} onClick={() => change(l.key)}>
+            <b>{loading ? "…" : l.count}</b> {l.label}
           </button>
         ))}
       </nav>
-      <p>{LANES.find((l) => l.id === lane)?.description}</p>
+      <p className="ws-about">{LANES.find((l) => l.id === lane)?.description}</p>
       <div className="ed-columns">
         <div className="ed-work">
           <div className="ec-error" role="alert" hidden={!error}>
@@ -185,7 +178,7 @@ export default function EditorialWorkspace({
                 alone does not establish publication.
               </p>
               {content?.voyages.map((v) => (
-                <article className="ec-row" key={v.slug}>
+                <article className="ec-row ws-row" key={v.slug}>
                   <div>
                     <h2 className="ec-title">
                       <a href={v.href}>{v.title}</a>
@@ -195,7 +188,7 @@ export default function EditorialWorkspace({
                     </p>
                   </div>
                   <div>
-                    <a href={v.href}>Open voyage →</a>
+                    <a href={v.href}>Open voyage</a>
                     <button
                       className="desk-btn"
                       onClick={() => {
@@ -281,7 +274,7 @@ export default function EditorialWorkspace({
               {content.projects
                 .filter((p) => p.status !== "done")
                 .map((p) => (
-                  <article className="ec-row" key={p.id}>
+                  <article className="ec-row ws-row" key={p.id}>
                     <div>
                       <h3>{p.title}</h3>
                       <p className="ec-meta">
@@ -304,7 +297,7 @@ export default function EditorialWorkspace({
                       >
                         Work with assistant
                       </button>
-                      <a href="/contribute">Open contributor workspace →</a>
+                      <a href="/contribute">Open contributor workspace</a>
                     </div>
                   </article>
                 ))}

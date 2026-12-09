@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Chapters from "../Chapters";
+import SiteHeader from "@/components/SiteHeader";
 import DeskRail from "@/components/desk/DeskRail";
 import { DeskHomeView } from "@/components/desk/DeskHome";
 import type { DeskHomeData } from "@/lib/deskHome";
@@ -63,8 +64,8 @@ const partial: DeskHomeData = {
 export default function DeskHomeSpecimen() {
   return <>
     <div className="dk-page"><Chapters current="/specimen/desk-home" /><h1 className="dk-title">The desk, at a glance</h1>
-      <p>A proposal for the desk&rsquo;s first page, with illustrative records. It opens with what waits for the editor, said in a sentence; then one queue for every kind of decision; then what moves without the editor, and who is doing it. The sidebar is five places, and a figure appears only where a decision waits.</p></div>
-    <DeskRail active="desk" waiting={{ desk: 4, sources: 1 }}><section className="dk-page"><DeskHomeView data={morning} now={NOW} /></section></DeskRail>
+      <p>The desk&rsquo;s first page, with illustrative records, in the night register. It opens with the one figure that matters and a numbered queue for every kind of decision; then what moves without the editor, by stage; then who is doing it. The index is six places, and a figure appears only where a decision waits. The header takes the desk&rsquo;s grid in this room: the mark stands over the index and the doors close the page&rsquo;s right edge.</p></div>
+    <div className="desk-night desk-room"><SiteHeader /><DeskRail active="desk" current="/desk/home" waiting={{ desk: 4, sources: 1 }}><section><DeskHomeView data={morning} now={NOW} /></section></DeskRail></div>
     <div className="dk-page"><h2>A quiet day</h2><p>A zero is a finding and is said out loud. The queue does not disappear; it says that nothing waits.</p>
       <DeskHomeView data={quiet} now={NOW} idPrefix="specimen-quiet" /></div>
     <div className="dk-page"><h2>A partial read</h2><p>A record that could not be read is unknown, never an empty queue. An appeal is the one alarm and goes first.</p>

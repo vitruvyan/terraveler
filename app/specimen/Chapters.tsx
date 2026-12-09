@@ -8,10 +8,17 @@ const CHAPTERS = [
   { href: "/specimen/plates", n: "iv", label: "plates" },
   { href: "/specimen/phone", n: "v", label: "phone" },
   { href: "/specimen/illustration", n: "vi", label: "illustration" },
-  { href: "/specimen/newsroom", n: "vii", label: "newsroom" },
-  { href: "/specimen/editorial", n: "viii", label: "review" },
-  { href: "/specimen/album", n: "ix", label: "visual album" },
-  { href: "/specimen/desk-home", n: "x", label: "desk home" },
+  { href: "/specimen/editorial", n: "vii", label: "review" },
+  { href: "/specimen/album", n: "viii", label: "visual album" },
+  { href: "/specimen/desk-home", n: "ix", label: "desk home" },
+  { href: "/specimen/desk-crew", n: "x", label: "desk crew" },
+  { href: "/specimen/desk-content", n: "xi", label: "desk content" },
+  { href: "/specimen/desk-projects", n: "xii", label: "desk projects" },
+  { href: "/specimen/desk-queue", n: "xiii", label: "desk queues" },
+  { href: "/specimen/desk-sources", n: "xiv", label: "desk sources" },
+  { href: "/specimen/desk-ledger", n: "xv", label: "desk ledger" },
+  { href: "/specimen/desk-prompts", n: "xvi", label: "desk prompts" },
+  { href: "/specimen/desk-people", n: "xvii", label: "desk people" },
 ];
 
 export default function Chapters({ current }: { current: string }) {

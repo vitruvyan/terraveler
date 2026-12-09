@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { COOKIE, verifyToken } from "@/lib/deskAuth";
 import { AdminShell } from "@/components/desk/AdminNavigation";
 import SiteHeader from "@/components/SiteHeader";
-import { DeskHeading } from "@/components/desk/Quarterdeck";
 import EditorialProjects from "@/components/desk/EditorialProjects";
 import "../editorial.css";
 
@@ -14,5 +13,6 @@ export default async function EditorialProjectsPage() {
   const token = (await cookies()).get(COOKIE)?.value;
   const auth = token ? await verifyToken(token).catch(() => ({ ok: false })) : { ok: false };
   if (!auth.ok) redirect("/desk");
-  return <><SiteHeader /><AdminShell active="projects"><main className="dk-page"><DeskHeading eyebrow="Terraveler · editorial administration" title="Editorial projects" /><EditorialProjects /></main></AdminShell></>;
+  /* The whole room is in the night register: the header, the index and the page. */
+  return <div className="desk-night desk-room"><SiteHeader /><AdminShell active="projects"><main><EditorialProjects /></main></AdminShell></div>;
 }

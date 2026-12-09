@@ -68,7 +68,7 @@ test("the queue gathers every kind of decision from the records", async () => {
   const data = await readDeskHome(reader(full), catalogue, rpcOf());
   assert.deepEqual(data.errors, []);
   assert.deepEqual(data.decisions!.map(d => `${d.kind}:${d.id}`).sort(), [
-    "appeal:submission-8", "brief:project-1", "draft:project-2", "source:source-14", "verdict:submission-10", "verdict:submission-7"]);
+    "appeal:submission-8", "brief:projects-without-brief", "draft:project-2", "source:source-14", "verdict:submission-10", "verdict:submission-7"]);
   const by = Object.fromEntries(data.decisions!.map(d => [d.id, d]));
   assert.equal(by["submission-8"].waiting_since, "2026-12-04T19:00:00Z", "an appeal waits from the appeal, not from the submission");
   assert.equal(by["submission-8"].title, "Batavia");
@@ -134,4 +134,14 @@ test("an unread or partial ledger leaves no queue, and an unread heartbeat is sa
   assert.deepEqual(failed.errors, ["Task ledger", "Worker heartbeat"]);
   const partial = await readDeskHome(reader(full), catalogue, rpcOf({ ledger: { tasks: [], next_cursor: 12 } }));
   assert.equal(partial.decisions, null);
+});
+
+test("projects with no brief are one row, however many they are", async () => {
+  const topics = [...(full.editorial_topics as any[]), { id: 4, topic_key: "tasman", title: "Tasman", objective: "o" }];
+  const data = await readDeskHome(reader({ ...full, editorial_topics: topics }), catalogue, rpcOf());
+  const briefs = data.decisions!.filter(d => d.kind === "brief");
+  assert.equal(briefs.length, 1);
+  assert.equal(briefs[0].title, "2 projects have no brief");
+  assert.match(briefs[0].record, /#4 tasman/);
+  assert.match(briefs[0].record, /#1 mali/);
 });

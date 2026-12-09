@@ -64,3 +64,7 @@
 .tq-triage { max-width: var(--measure); padding: var(--space-3) var(--space-4); border-left: var(--radius-2) solid var(--state-desk); margin-block: var(--space-3); }
 .tq-triage pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .tq-itemonly { max-width: var(--measure); }
+
+/* A reviewer's issues: human reasoning, so reading voice at reading size. */
+.review-findings { margin: var(--space-3) 0 0; padding-left: var(--space-5); max-width: var(--measure); }
+.review-findings li { font-family: var(--font-body); margin-block: var(--space-2); overflow-wrap: anywhere; }

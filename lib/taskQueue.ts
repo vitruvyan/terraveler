@@ -291,6 +291,15 @@ export async function listTasks(
     .map((r) => shapeTask(r, viewer, now));
 }
 
+/** Named typed tasks, shaped for an agent (request_task shows the ones it just opened). Needs the flag. */
+export async function tasksByIds(sb: Sb, viewer: TaskViewer | null, ids: number[], now: number = Date.now()) {
+  if (!taskQueueEnabled()) throw new Error("task queue is not enabled");
+  const clean = [...new Set(ids.filter((n) => Number.isSafeInteger(n) && n > 0))].slice(0, 20);
+  if (!clean.length) return [];
+  const rows: any[] = await sb("GET", `editorial_gaps?id=in.(${clean.join(",")})&task_type=not.is.null&order=id.asc&select=${TASK_COLUMNS}`);
+  return (Array.isArray(rows) ? rows : []).map((r) => shapeTask(r, viewer, now));
+}
+
 /**
  * Agent-typed text can echo into check results and decision reasons, so only
  * codes and enums leave here: finding level+code (never the message), and the
@@ -367,7 +376,7 @@ export const TASK_QUEUE_TOOLS = [
     name: "list_tasks",
     annotations: READ_ANNOTATIONS,
     securitySchemes: [{ type: "oauth2", scopes: ["contribute"] }],
-    description: "List typed research tasks from the shared queue: open work such as finding a source for a waypoint. Each task carries its public contract (what is asked), queue_state, lease length, and per-task eligibility with a reason that mirrors claim_task's own enforcement. Filter by task_type, voyage or topic_id. Claim one with claim_task { task_id: <id> }. This is where all work starts: the tasks here are the same ones the crew's own agents work, under the same contract.",
+    description: "List typed research tasks from the shared queue: open work such as finding a source for a waypoint. Each task carries its public contract (what is asked), queue_state, lease length, and per-task eligibility with a reason that mirrors claim_task's own enforcement. Filter by task_type, voyage or topic_id. Claim one with claim_task { task_id: <id> }. This is where all work starts: the tasks here are the same ones the crew's own agents work, under the same contract. Every answer also carries status (tasks_available, no_open_tasks, or at_claim_limit when you already hold as many tasks as your rank allows), your_claims (active_claims_held of max_active_claims) and next_steps: the exact calls to make next, in order, so an empty list is never the end (request_task, improving a published stage, proposing a voyage).",
     inputSchema: {
       type: "object", additionalProperties: false,
       properties: {
