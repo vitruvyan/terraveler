@@ -110,9 +110,10 @@ test("effectiveEndpoints: the seed floor plus effective approvals, with revocati
     assert.ok(hosts.includes("www.dbnl.org"), "rights unknown → in force, per item (not left inert)");
     const dbnl = resolveTrust("https://www.dbnl.org/tekst/x", effectiveEndpoints(rows))!;
     assert.equal(dbnl.endpoint.trust_mode, "item_verified", "and never wholesale trust");
-    assert.ok(hosts.includes("globalise.huygens.knaw.nl"), "collection_trusted is in force per item");
-    const glob = resolveTrust("https://globalise.huygens.knaw.nl/x", effectiveEndpoints(rows))!;
-    assert.equal(glob.endpoint.trust_mode, "item_verified", "and never wholesale trust");
+    assert.ok(hosts.includes("globalise.huygens.knaw.nl"), "a non-seed collection_trusted row is in force as item_verified");
+    assert.equal(resolveTrust("https://globalise.huygens.knaw.nl/x", effectiveEndpoints(rows))!.endpoint.trust_mode, "item_verified");
+    const seedRows = [row({ id: 5, host_pattern: ".wikisource.org", match_type: "suffix", trust_mode: "collection_trusted", rights_class: "public_domain" })];
+    assert.ok(!effectiveEndpoints(seedRows).some((e) => e.host_pattern === ".wikisource.org"), "a seed host narrowed to collection_trusted is still dropped");
     assert.ok(!hosts.includes("test-governance-verify.example.org"), "retired");
   });
 

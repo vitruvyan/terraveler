@@ -1,4 +1,4 @@
--- PARES legacy host (pares.mcu.es): make the approved endpoint say what the code does.
+-- PARES legacy host (pares.mcu.es): read-only diagnosis of endpoint #22.
 --
 -- On 2026-12-09 the editor approved proposal 26 (the PARES search servlet at
 -- https://pares.mcu.es/ParesBusquedas/servlet/inicio) and the registry got
@@ -6,11 +6,9 @@
 -- collection_trusted. lib/source-governance.ts ignored collection_trusted, so every
 -- fetch_source_text refused it. The code now honours collection_trusted as
 -- item_verified (per item, never wholesale, no raw retention) in both
--- lib/source-governance.ts and ingest/source_governance_shadow.py. This file records
--- the same level in the row itself, so the table and the code agree and no future
--- reader has to know the downgrade rule.
+-- lib/source-governance.ts and ingest/source_governance_shadow.py. This file only
+-- diagnoses the row.
 --
--- It narrows trust (collection_trusted -> item_verified); it never widens. Idempotent.
 -- Note what this does NOT give you: the only PARES text fetcher (kind=pares) reads a
 -- record description on pares.cultura.gob.es (endpoint #21, already item_verified with
 -- the pares_description verifier). pares.mcu.es is the legacy portal and its search
@@ -27,10 +25,6 @@ left join lateral (
 ) d on true
 where e.host_pattern = 'pares.mcu.es' and e.match_type = 'exact';
 
--- 2. Align the mode.
-update source_endpoints
-   set trust_mode = 'item_verified'
- where host_pattern = 'pares.mcu.es'
-   and match_type = 'exact'
-   and status = 'active'
-   and trust_mode = 'collection_trusted';
+-- No UPDATE: the code treats collection_trusted as item_verified, so row #22 needs no
+-- change. If the editor wants the row to say item_verified, re-approve proposal 26 in
+-- the Desk so the change carries a recorded decision (editor, Carta version).

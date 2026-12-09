@@ -263,7 +263,7 @@ export function refusalReason(host: string, rows: readonly RegistryRow[]): { cod
   const h = host.toLowerCase();
   const matches = rows.filter(r =>
     (r.match_type === "exact" && r.host_pattern === h) ||
-    (r.match_type === "suffix" && h.endsWith(r.host_pattern)));
+    (r.match_type === "suffix" && isWellFormedPattern("suffix", r.host_pattern) && h.endsWith(r.host_pattern)));
   if (matches.length === 0)
     return {
       code: "unknown_host",
@@ -306,7 +306,7 @@ export function approvalEffect(trustMode: string, rightsClass: string): { in_for
     in_force: true, mode,
     note: mode === trustMode
       ? `In force as ${mode}.`
-      : `In force as ${mode}, not wider: each item is checked at use and raw text is never retained.`,
+      : `In force as ${mode}, not wider: raw text is never retained, and only a fetcher that knows this host can read it.`,
   };
 }
 
@@ -338,12 +338,13 @@ export function effectiveEndpoints(rows: readonly RegistryRow[]): SourceEndpoint
     }
     if (live.status !== "active") continue;
     if (live.rights_class === "in_copyright") continue;
-    if (live.trust_mode !== "domain_trusted" && live.trust_mode !== "item_verified" && live.trust_mode !== "collection_trusted") continue;
+    if (live.trust_mode !== "domain_trusted" && live.trust_mode !== "item_verified") continue;
     // A seed host keeps the trust it has always had (gutenberg, Wikipedia…): the
     // per-item downgrade below is for hosts an editor approved with rights
     // nobody could state, not for the floor that search relies on. A
-    // collection approval, though, is never wholesale: see effectiveMode.
-    out.push({ ...seed, trust_mode: live.trust_mode === "collection_trusted" ? "item_verified" : live.trust_mode });
+    // seed host set to collection_trusted is dropped, as before: its fetchers
+    // read any URL on the host, so "one collection" cannot be honoured there.
+    out.push({ ...seed, trust_mode: live.trust_mode });
   }
   const seedKeys = new Set(SEED_ENDPOINTS.map(e => `${e.match_type}:${e.host_pattern}`));
   for (const r of rows) {

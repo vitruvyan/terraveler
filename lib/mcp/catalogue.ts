@@ -340,7 +340,7 @@ const OWN: Def[] = [
           region: { type: "string" }, person: { type: "string" },
           reason: { type: "string", description: "what makes this source credible and useful" },
           suggested_trust_mode: { type: "string", enum: SOURCE_TRUST_MODES,
-            description: "domain_trusted (the whole domain), collection_trusted (one collection; read per item, never wholesale), item_verified (checked per item at use), link_only (cite, never ingest)." },
+            description: "domain_trusted (the whole domain), collection_trusted (one collection; treated as item_verified, never wholesale), item_verified (checked per item at use), link_only (cite, never ingest)." },
           suggested_rights_class: { type: "string", enum: SOURCE_RIGHTS_CLASSES,
             description: "public_domain, creative_commons, mixed (varies by item), in_copyright, or unknown." } } } } } },
   { name: "suggest_feature", annotations: WRITE,
