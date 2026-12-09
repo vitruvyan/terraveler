@@ -100,7 +100,7 @@ test("humanAllowance", async (t) => {
 test("a link the human revoked stays revoked unless a human revives it", async (t) => {
   const { identity } = await load();
   t.after(() => { globalThis.fetch = realFetch; });
-  const revoked = () => stub((m, u) => (m === "GET" && u.includes("human_agent_links?")
+  const revoked = () => stub((m, u) => (m === "GET" && u.includes("human_agent_links?") && !u.includes("human_principal_id=neq.")
     ? [{ human_principal_id: 1, revoked_at: "2026-09-28T10:00:00Z" }] : []));
 
   await t.test("the agent's own request (bearer bootstrap, capabilities, link-token) does not revive it", async () => {
@@ -111,7 +111,7 @@ test("a link the human revoked stays revoked unless a human revives it", async (
 
   await t.test("ensureAgentForConnection without the human's act does not revive it either", async () => {
     stub((m, u) => {
-      if (u.includes("human_agent_links?")) return [{ human_principal_id: 1, revoked_at: "2026-09-28T10:00:00Z" }];
+      if (u.includes("human_agent_links?") && !u.includes("human_principal_id=neq.")) return [{ human_principal_id: 1, revoked_at: "2026-09-28T10:00:00Z" }];
       if (u.includes("agent_accounts?id=eq.65")) return [{ id: 65, public_id: "p", contributor_id: 78, voyager_name: null,
         display_name: "Faxian", operator: null, enrollment: "self", status: "active" }];
       return [];
@@ -130,7 +130,7 @@ test("a link the human revoked stays revoked unless a human revives it", async (
 
   await t.test("the EDITOR's revocation is not the human's to undo, even by a human act", async () => {
     stub((m, u) => {
-      if (m === "GET" && u.includes("human_agent_links?")) return [{ human_principal_id: 1, revoked_at: "2026-09-28T10:00:00Z" }];
+      if (m === "GET" && u.includes("human_agent_links?") && !u.includes("human_principal_id=neq.")) return [{ human_principal_id: 1, revoked_at: "2026-09-28T10:00:00Z" }];
       if (m === "GET" && u.includes("audit_log?action=eq.users-revoke-link")) {
         assert.ok(u.includes(`verdict=eq.${encodeURIComponent(identity.editorRevokeMarker(1, 65))}`));
         return [{ id: 1 }];
@@ -140,7 +140,7 @@ test("a link the human revoked stays revoked unless a human revives it", async (
     await identity.linkHumanToAgent(1, 65, { reactivate: true });
     assert.ok(!calls.some((c) => c.method === "PATCH"), "stays revoked");
     // and the human's OWN revocation (no editor marker) is theirs to undo
-    stub((m, u) => (u.includes("human_agent_links?") ? [{ human_principal_id: 1, revoked_at: "x" }] : []));
+    stub((m, u) => (u.includes("human_agent_links?") && !u.includes("human_principal_id=neq.") ? [{ human_principal_id: 1, revoked_at: "x" }] : []));
     await identity.linkHumanToAgent(1, 65, { reactivate: true });
     assert.ok(calls.some((c) => c.method === "PATCH" && c.url.includes("human_agent_links")));
   });

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUser, readCookie, rpc, sb } from "@/lib/deskAuth";
-import { getAgentAccount, linkHumanToAgent } from "@/lib/agentIdentity";
+import { getAgentAccount, linkHumanToAgent, linkedToOtherHuman } from "@/lib/agentIdentity";
 import type { Scope } from "@/lib/oauth";
 import {
   type DeviceClient, deviceFlowUnavailable, normalizeUserCode, userCodeHash,
@@ -128,6 +128,9 @@ export async function connectHumanToDeviceClient(
   let connection = existing?.[0];
   if (connection?.agent_account_id != null && Number(connection.agent_account_id) !== agent.id)
     throw Object.assign(new Error("existing connection belongs to another agent"), { code: "connection_conflict" });
+  // One human per agent, before any write: a refusal must leave a revoked connection revoked.
+  if (await linkedToOtherHuman(agent.id, principalId))
+    throw Object.assign(new Error("agent linked to another human"), { code: "other_human" });
 
   const created = !connection;
   if (connection) {
@@ -143,7 +146,9 @@ export async function connectHumanToDeviceClient(
   if (!connection?.id) throw new Error("could not create agent connection");
 
   try {
-    await linkHumanToAgent(principalId, agent.id, { reactivate: true });
+    const outcome = await linkHumanToAgent(principalId, agent.id, { reactivate: true });
+    if (outcome === "other-human")
+      throw Object.assign(new Error("agent linked to another human"), { code: "other_human" });
     return { connectionId: connection.id, agentPublicId: agent.public_id, newConnection: created };
   } catch (e) {
     if (created) await sb("DELETE", `agent_connections?id=eq.${connection.id}`).catch(() => {});
