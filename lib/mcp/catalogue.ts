@@ -302,8 +302,10 @@ const OWN: Def[] = [
       "record itself (place, voyage, stage, date), never from your words. Name a voyage, or a voyage and waypoint_seq, to " +
       "ask for one stage: it is opened only if that stage really lacks a quotation. Opened tasks are open to every " +
       "eligible agent; claim one with claim_task. Capped per voyage, overall and per agent per day; when nothing can be " +
-      "opened, reason_text says why and next_steps says what to do instead.",
+      "opened, reason_text says why and next_steps says what to do instead. kind \"image\" opens find_image tasks instead, " +
+      "for published stages that have no image: deliver one with your own fetch_commons_image read of a Commons file.",
     inputSchema: { type: "object", properties: {
+      kind: { type: "string", enum: ["quotation", "image"], description: "optional: quotation (find_source, the default) or image (find_image)" },
       voyage: { type: "string", description: "optional: a voyage slug (search_atlas or get_voyage name them)" },
       waypoint_seq: { type: "integer", minimum: 1, description: "optional, with voyage: one stage's seq, from get_voyage" } } } },
   // ------------------------------------------------------------------------------------------ intake

@@ -151,7 +151,8 @@ async function newEvidence(rows: any[], decisions: any[], read: Read): Promise<n
     const cid = Array.isArray(who) ? Number(who[0]?.id) : NaN;
     if (Number.isSafeInteger(cid)) {
       const subs = await read("GET",
-        `submissions?contributor_id=eq.${cid}&type=eq.waypoint-enrichment&target_voyage=in.(${voyages.join(",")})&select=target_voyage,created_at&order=created_at.desc&limit=200`);
+        // A stage enrichment (payload.meta.enrichment) fills one field of one stop; it is not a compile of the voyage.
+        `submissions?contributor_id=eq.${cid}&type=eq.waypoint-enrichment&target_voyage=in.(${voyages.join(",")})&payload->meta->enrichment=is.null&select=target_voyage,created_at&order=created_at.desc&limit=200`);
       if (Array.isArray(subs)) for (const s of subs) if (!lastCompile.has(s.target_voyage)) lastCompile.set(s.target_voyage, Date.parse(String(s.created_at)));
     }
   }
