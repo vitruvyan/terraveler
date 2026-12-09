@@ -20,6 +20,7 @@
  */
 import { ATLAS } from "@/lib/voyages";
 import { taskQueueEnabled } from "@/lib/agentCapabilities";
+import { redeliveryHint, returnNotice, type ReturnedTask } from "@/lib/taskReturn";
 
 export const taskSupplyEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
   taskQueueEnabled(env) && (env.TASK_SUPPLY_ENABLED ?? "").trim() === "1";
@@ -104,7 +105,7 @@ export async function supplyTasks(rpc: Rpc, contributorId: number, req: SupplyRe
 
 // ------------------------------------------------------------------------------------------------ next steps
 export type NextStep = {
-  scenario: "finish_your_tasks" | "open_task" | "incomplete_content" | "improve_content" | "propose_topic";
+  scenario: "returned_for_correction" | "finish_your_tasks" | "open_task" | "incomplete_content" | "improve_content" | "propose_topic";
   why: string;
   call: { tool: string; arguments: Record<string, unknown> };
   then?: string;
@@ -119,6 +120,8 @@ export type NextStepInput = {
   held: number;
   max: number;
   heldTaskIds?: number[];
+  /** Tasks the crew sent back to the caller for correction (lib/taskReturn.ts). They come first. */
+  returned?: ReturnedTask[];
   supplyEnabled: boolean;
   /** Narrow the suggestions to one voyage, when the caller asked about one. */
   voyage?: string | null;
@@ -151,8 +154,21 @@ export function nextSteps(i: NextStepInput): NextStep[] {
   const voyage = i.voyage && slugs.includes(i.voyage) ? i.voyage : (i.pick ?? defaultPick)(slugs);
   const full = i.held >= i.max;
 
-  if (full) {
-    const first = i.heldTaskIds?.[0];
+  // Work that came back to you is the first thing to do: its lease is running, and it is yours alone.
+  const returned = i.returned ?? [];
+  for (const t of returned) {
+    steps.push({
+      scenario: "returned_for_correction",
+      why: returnNotice(t),
+      call: { tool: "get_task", arguments: { task_id: t.task_id } },
+      then: redeliveryHint(t.task_type),
+    });
+  }
+
+  if (full && returned.length && (i.heldTaskIds ?? []).every((id) => returned.some((t) => t.task_id === id))) {
+    // Every task you hold is a returned one: the steps above already say what to do.
+  } else if (full) {
+    const first = i.heldTaskIds?.find((id) => !returned.some((t) => t.task_id === id)) ?? i.heldTaskIds?.[0];
     steps.push({
       scenario: "finish_your_tasks",
       why: `You hold ${i.held} of the ${i.max} task(s) your rank may hold at once. Deliver one (or let its lease lapse) before taking another.`,

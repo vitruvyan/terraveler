@@ -121,8 +121,28 @@ test("a refusal (asked before any work, and again by the claim trigger) is logge
 test("work first, claim last: the claim and the record are the last two calls, after the source and the model", async () => {
   const w = world();
   await run(w);
-  assert.deepEqual(w.rpcs.map((r) => r.name), ["editorial_review_refusal", "mcp_claim_gap_oauth", "editorial_record_review"]);
+  // The queue sweep runs once before the pass (lapsed returns and unservable reviews to the Desk); then the work.
+  assert.deepEqual(w.rpcs.map((r) => r.name), ["editorial_review_queue_sweep", "editorial_review_refusal", "mcp_claim_gap_oauth", "editorial_record_review"]);
+  assert.deepEqual(w.rpcs[0].args, { p_carta: CARTA });
   assert.equal(w.fetched.length, 1); assert.equal(w.judged.length, 1);
+});
+
+test("the sweep is skipped in a dry run, and a sweep failure (migration not applied) does not stop the pass", async () => {
+  const dry = world();
+  await run(dry, { dryRun: true });
+  assert.equal(dry.rpcs.some((r) => r.name === "editorial_review_queue_sweep"), false);
+  const w = world();
+  const rpc = w.ports.rpc;
+  w.ports.rpc = async (name, args) => { if (name === "editorial_review_queue_sweep") throw new Error("function not found"); return rpc(name, args); };
+  const [i] = await run(w);
+  assert.equal(i.action, "recorded");
+});
+
+test("the reviewer's closed reason code reaches the record for a span review too (an unverifiable verdict returns the task with it)", async () => {
+  const w = world({ judge: () => ({ route: "unverifiable", verdict: { verdict: "unverifiable", reason_code: "place_not_named", reason: "No place." } }) });
+  const [i] = await run(w);
+  assert.equal(i.verdict, "unverifiable"); assert.equal(i.reason_code, "place_not_named");
+  assert.equal(w.record()[0].args.p_check_result.reason_code, "place_not_named");
 });
 
 test("a claim answered with an error object is skipped too", async () => {
@@ -243,7 +263,7 @@ test("limit bounds the pass; a task with no stored span is skipped and never cla
   const w = world({ open: many });
   assert.equal((await run(w, { limit: 2 })).length, 2);
   const w4 = world({ open: [{ id: 8, contract: { target_delivery_id: 4 } }] });
-  assert.equal((await run(w4))[0].action, "skipped"); assert.equal(w4.rpcs.length, 0);
+  assert.equal((await run(w4))[0].action, "skipped"); assert.deepEqual(w4.rpcs.map((r) => r.name), ["editorial_review_queue_sweep"]);
 });
 
 test("a recorded error from the database (for instance a refusal at review time) is reported, not hidden", async () => {

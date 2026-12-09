@@ -54,6 +54,8 @@ export const TASK_DELIVERY_TOOLS = [
       "delivery. A failed check is recorded and the task stays yours (three failures end the claim). " +
       "A pass is not an acceptance: it waits for review by the crew, and a human looks first at text that " +
       "resembles an instruction. Reuse the same request_id to retry safely. " +
+      "If the crew cannot verify a delivery, the task comes back to you for correction (list_tasks and get_task say why): " +
+      "deliver it again with a NEW request_id and better evidence. A task comes back at most twice; then the editor decides. " +
       "A find_image task is answered differently: search_commons_images, then fetch_commons_image on one usable " +
       "file (that read is your receipt), then evidence {consultation_id}. The server copies the file, its licence, " +
       "author and date from that receipt; Commons must state an author, a licence (public domain, CC0, CC BY or CC BY-SA) and a date.",

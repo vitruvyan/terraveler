@@ -135,9 +135,20 @@ export async function runCrewReview(
   const deps = { sb: ports.sb, rpc: ports.rpc, registry: ports.registry, carta: ports.carta };
   const mark = <T extends CrewItem>(i: T): T => (dry ? { ...i, dry_run: true } : i);
 
+  // Before the pass: returned tasks whose lease lapsed, and review tasks nobody eligible can serve, go to the Desk;
+  // orphaned review tasks close (supabase/agent_task_review_return.sql). Best effort: absent before the migration.
+  if (!dry) {
+    try {
+      const swept = await ports.rpc("editorial_review_queue_sweep", { p_carta: ports.carta });
+      if (swept && typeof swept === "object" && (swept.lapsed_returns || swept.unservable || swept.orphaned))
+        log(`review queue sweep: ${Number(swept.lapsed_returns) || 0} lapsed return(s) and ${Number(swept.unservable) || 0} unservable review(s) to the Desk, ${Number(swept.orphaned) || 0} orphaned review(s) closed`);
+    } catch { /* not applied yet */ }
+  }
+
   // Work first, claim last: nothing is held while the source is read and the model is asked, so an
   // infrastructure failure leaves nothing behind. Anything about the delivery itself that prevents
-  // verification is recorded as unverifiable (one of the three rounds; the third goes to the Desk).
+  // verification is recorded as unverifiable with a reason code, and the task goes back to its producer to
+  // correct (twice at most; then the Desk).
   for (const task of await reviewTasks(ports.sb, reviewer, limit, (ports.now ?? (() => new Date()))())) {
     const taskId = task.id;
     try {
@@ -247,8 +258,8 @@ export async function runCrewReview(
       const text = await reviewDelivery(deps, who, {
         task_id: taskId, request_id: reviewRequestId(taskId, receiptId ?? reasonCode), verdict,
         ...(verdict !== "unverifiable" ? { source_consultation_id: receiptId } : {}),
-        scribe_model: reviewer.model,
-        ...(counter ? { counter: { consultation_id: receiptId, span: counter } } : {}),
+        scribe_model: reviewer.model, ...(reasonCode ? { reason_code: reasonCode } : {}),
+        ...(counter ?{ counter: { consultation_id: receiptId, span: counter } } : {}),
       });
       if (text.startsWith("ERROR:")) {
         log(`review task #${taskId}: ${text.slice(0, 200)}`);

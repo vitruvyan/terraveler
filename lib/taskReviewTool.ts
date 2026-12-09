@@ -179,6 +179,9 @@ export async function reviewDelivery(
       findings: result.findings.map((f) => ({ code: f.code, severity: f.severity })), task_type: "review_evidence",
       ...(storedImage && imageChecks ? { image_checks: imageChecks } : {}),
       ...(storedImage && typeof args?.reason_code === "string" && /^[a-z_]{3,40}$/.test(args.reason_code) ? { relevance: { reason_code: args.reason_code } } : {}),
+      // The closed code behind the verdict, for both kinds: an unverifiable verdict returns the task to its producer
+      // with it (supabase/agent_task_review_return.sql). A code, never the model's sentence.
+      ...(typeof args?.reason_code === "string" && /^[a-z_]{3,40}$/.test(args.reason_code) ? { reason_code: args.reason_code } : {}),
     },
     p_check_version: TASK_REVIEW_CHECK_VERSION,
     p_mcp_consultation_ids: receipt ? [String(receipt.consultation_id)] : [],

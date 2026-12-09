@@ -1,0 +1,123 @@
+/**
+ * Tasks returned to their producer for correction (supabase/agent_task_review_return.sql).
+ *
+ * When the crew reviewer cannot verify a delivery (`unverifiable`), the task goes back to the agent that made it,
+ * claimed again under a fresh lease, with the reviewer's closed reason code. This module tells that agent, in plain
+ * English, what came back and what to do. Only the code crosses from the review to the agent: the sentence is ours,
+ * chosen from a fixed table, never the reviewer model's own words.
+ *
+ * The columns read here (`returned_at`, `return_reason_code`) exist only once the migration is applied. Every read is
+ * therefore separate from the core task reads and fails soft: before the migration, nothing is returned, and list_tasks
+ * / get_task answer exactly as before.
+ */
+import { TASK_RETURN_CAP } from "./agentCapabilities";
+
+export type Sb = (method: string, path: string, body?: unknown) => Promise<any>;
+
+/** The reviewer's closed codes (orchestration/motus/nodes/crew_review.py, lib/crewReviewRunner.ts), in plain English. */
+export const RETURN_REASON_TEXT: Readonly<Record<string, string>> = Object.freeze({
+  // Image relevance (crew_review.py IMAGE_REASON_CODES)
+  unrelated: "the image does not show this stage's place or event, this voyage or its traveller",
+  ambiguous_subject: "the file's description does not make clear what the image shows",
+  metadata_insufficient: "the file's Commons record lacks the description, author or date needed to judge it",
+  // Image checks the reviewer runs on its own Commons read (lib/crewReviewRunner.ts imageChecks)
+  check_file_exists: "the file could not be read on Commons under the title you delivered",
+  check_licence_accepted: "the file's licence is not public domain, CC0, CC BY or CC BY-SA",
+  check_same_file: "the file on Commons is no longer the one you delivered",
+  check_same_record: "the licence, author, credit or date on Commons no longer match what you delivered",
+  check_credit_present: "the file's Commons record names no author or credit",
+  check_licence_captured: "the file's Commons record states no licence name",
+  check_date_present: "the file's Commons record states no date",
+  check_not_used_on_stage: "this image is already shown on the stage",
+  // Span review (crew_review.py REASON_CODES.unverifiable)
+  place_not_named: "the passage does not name this stage's place",
+  ambiguous_place: "the passage names a place, but not clearly this one",
+  span_too_thin: "the passage is too short to show that the voyage reached this place",
+  context_insufficient: "the text around the passage does not confirm the arrival",
+  not_about_arrival: "the passage mentions the place but not the voyage reaching it",
+  // Span checks the reviewer runs on its own read of the source (lib/crewReviewRunner.ts)
+  producer_consultation_missing: "the receipt your passage was quoted from could not be found",
+  source_fetch_failed: "the reviewer could not read the source at the URL you delivered",
+  source_not_found: "the source at the URL you delivered could not be found",
+  source_url_mismatch: "the URL you delivered now leads to a different page",
+  span_not_in_own_receipt: "the reviewer could not find your passage in its own read of the source",
+});
+const GENERIC_REASON = "the crew reviewer could not verify it";
+
+/** Plain-English reason for a closed code. Unknown or malformed codes get the generic line. Pure. */
+export function returnReasonText(code: unknown): string {
+  return typeof code === "string" && Object.prototype.hasOwnProperty.call(RETURN_REASON_TEXT, code)
+    ? RETURN_REASON_TEXT[code] : GENERIC_REASON;
+}
+
+export type ReturnedTask = {
+  task_id: number;
+  task_type: string;
+  reason_code: string | null;
+  reason: string;
+  returned_at: string;
+  lease_expires_at: string | null;
+};
+
+const CODE = /^[a-z_]{3,40}$/;
+
+/** "Task #33 was returned for correction: <reason>. Deliver again with deliver_task." Pure. */
+export function returnNotice(t: Pick<ReturnedTask, "task_id" | "reason">): string {
+  return `Task #${t.task_id} was returned for correction: ${t.reason}. Deliver again with deliver_task.`;
+}
+
+/** What to do about it, per task type. Fixed text. */
+export function redeliveryHint(taskType: string): string {
+  return taskType === "find_image"
+    ? "Find a different file that shows this stage: search_commons_images, fetch_commons_image on it, then deliver_task " +
+      "{task_id, request_id: <a NEW one>, evidence: {consultation_id}}."
+    : "Find a passage that names this stage's place as the voyage reaches it: fetch_source_text with find=<the place>, " +
+      "then deliver_task {task_id, request_id: <a NEW one>, evidence: {consultation_id, span}}.";
+}
+
+/** The guidance an answer carries for one returned task. Pure. */
+export function returnedForCorrection(t: ReturnedTask) {
+  return {
+    notice: returnNotice(t),
+    reason_code: t.reason_code,
+    reason: t.reason,
+    returned_at: t.returned_at,
+    deliver_again_by: t.lease_expires_at,
+    how: redeliveryHint(t.task_type),
+    limit: `A task goes back to its producer at most ${TASK_RETURN_CAP} times; after that, or if the lease ends without a new delivery, the editor decides.`,
+  };
+}
+
+/** Shapes rows of editorial_gaps into the caller's current returns. A return is current while the claim it made stands. Pure. */
+export function currentReturns(rows: unknown, contributorId: number, now: number = Date.now()): ReturnedTask[] {
+  if (!Array.isArray(rows)) return [];
+  const out: ReturnedTask[] = [];
+  for (const r of rows) {
+    if (!r || typeof r !== "object") continue;
+    const id = Number(r.id), at = Date.parse(String(r.returned_at)), claimed = Date.parse(String(r.claimed_at));
+    const expires = typeof r.claim_expires_at === "string" ? Date.parse(r.claim_expires_at) : NaN;
+    if (!Number.isSafeInteger(id) || id <= 0 || Number(r.claimed_by_contributor_id) !== contributorId) continue;
+    if (!["claimed", "fallback"].includes(String(r.queue_state))) continue;
+    if (!Number.isFinite(at) || !Number.isFinite(claimed) || claimed > at) continue;
+    if (Number.isFinite(expires) && expires <= now) continue;
+    const code = typeof r.return_reason_code === "string" && CODE.test(r.return_reason_code) ? r.return_reason_code : null;
+    out.push({
+      task_id: id, task_type: String(r.task_type ?? ""), reason_code: code, reason: returnReasonText(code),
+      returned_at: String(r.returned_at), lease_expires_at: typeof r.claim_expires_at === "string" ? r.claim_expires_at : null,
+    });
+  }
+  return out.sort((a, b) => a.task_id - b.task_id);
+}
+
+/** The caller's tasks that are back with it for correction. Fails soft (before the migration: none). */
+export async function returnedTasks(sb: Sb, contributorId: number, now: number = Date.now()): Promise<ReturnedTask[]> {
+  if (!Number.isSafeInteger(contributorId) || contributorId <= 0) return [];
+  try {
+    const rows = await sb("GET",
+      `editorial_gaps?claimed_by_contributor_id=eq.${contributorId}&queue_state=in.(claimed,fallback)&returned_at=not.is.null` +
+      "&order=id.asc&limit=20&select=id,task_type,queue_state,claimed_by_contributor_id,claimed_at,claim_expires_at,returned_at,return_reason_code");
+    return currentReturns(rows, contributorId, now);
+  } catch {
+    return [];
+  }
+}

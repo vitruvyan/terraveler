@@ -25,6 +25,9 @@
 --   flagged_instruction        the task's LATEST delivery, or a review round on it, carries injection_flag (text that
 --                              reads like an instruction); an agent may never accept it, only the Desk
 --   unverifiable_three_rounds  three passed reviews of the LATEST delivery answered 'unverifiable'
+--   review_needs_desk          'delivered' (held for a human) for any other reason than an injection flag: the crew could
+--                              not verify it and its producer used its returns or let the correction lapse, or no
+--                              eligible reviewer was left (supabase/agent_task_review_return.sql)
 --   returned_twice             two or more deliveries were rejected for this task type at this voyage/waypoint
 --                              (the task itself, or sibling tasks for the same question)
 --   claim_past_ttl             claimed and claim_expires_at has passed (not yet reaped)
@@ -134,6 +137,7 @@ begin
     select x.*, array_remove(array[
       case when x.state <> 'accepted' and x.flagged then 'flagged_instruction' end,
       case when x.state <> 'accepted' and x.unverifiable_rounds >= 3 then 'unverifiable_three_rounds' end,
+      case when x.state = 'delivered' and x.d_id is not null and not x.flagged and x.unverifiable_rounds < 3 then 'review_needs_desk' end,
       case when x.state <> 'accepted' and x.rejections >= 2 then 'returned_twice' end,
       case when x.state = 'claimed' and x.claim_expires_at is not null and x.claim_expires_at < now() then 'claim_past_ttl' end,
       case when x.state in ('open','offered') and ((x.queue_state = 'assigned' and x.offer_expires_at < now()) or x.last_offer_event = 'expired') then 'offer_expired_no_taker' end

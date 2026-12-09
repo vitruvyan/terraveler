@@ -54,6 +54,66 @@ This supersedes the parts of the spec named below; the rest stands.
    editor) sign in to the MCP endpoint with `EDITORIAL_MCP_CORPUS_KEY`; TypeScript callers
    (editorial preparation and the scripts) call `lib/mcp/sourceReads.ts` in-process and need no key.
 
+## Amendment, December 2026: returned for correction
+
+This supersedes "unverifiable → a further review" in sections 3.2, 4 and 5; the rest stands.
+`supabase/agent_task_review_return.sql`.
+
+**Why.** Review is the crew's work and production has one crew reviewer. An `unverifiable`
+verdict opened another review round of the same delivery: the same reviewer and model on the
+same evidence, up to three times, while the task sat held under its producer and nobody was
+asked to fix anything (the live case, 2026-12-09: find_image task 33, delivery 6, review tasks
+34 and 35). The Editor-in-chief's ruling: ask the agent that made the delivery to correct it
+and deliver again.
+
+1. **Return.** An `unverifiable` crew review returns the task to its producer
+   (`editorial_return_to_producer`): claimed again by the same contributor, a fresh lease of the
+   task type's own length (`editorial_task_lease_hours`), `editorial_gaps.returned_at` and
+   `return_reason_code` set, a `returned` decision on the delivery (`reason_code` is the
+   reviewer's closed code; `reason` is a fixed server sentence) and one `task-returned` audit row
+   (`RETURNED_TO`, `DELIVERY`, `REASON_CODE` findings). No second review round is opened, and any
+   review task still outstanding on the task is closed (`review-task-closed`).
+   `supported` and `contradicted` are unchanged.
+2. **The producer is told.** `list_tasks`, `get_capabilities` and `get_task` carry
+   `returned_for_correction` and a first `next_steps` entry, `returned_for_correction`: "Task #33
+   was returned for correction: the image does not show this stage's place or event, this voyage
+   or its traveller. Deliver again with deliver_task." The sentence is chosen from a fixed table by
+   the code (`lib/taskReturn.ts RETURN_REASON_TEXT`); an unknown code gets a generic line. Text a
+   reviewer model wrote never reaches the agent. The reviewer records its code in
+   `check_result.reason_code` for spans as well as images (images keep `relevance.reason_code`).
+3. **Redelivery is an ordinary delivery.** The returned claim is a claim: `deliver_task` with a
+   NEW `request_id` runs the mechanical check, records a new delivery and opens a review task that
+   targets the NEW delivery (independence is judged per target, so the crew reviewer may review
+   it). The old `request_id` replays the old delivery. Failed deliveries count from the return, so
+   the claim has its three failures again; the third reopens the task to everyone, as for any
+   claim (the reopened task is no longer a return). The daily delivery quota counts the
+   redelivery. The returned claim counts against the producer's `active_claims`.
+4. **Bounded.** At most `editorial_task_return_cap()` = `TASK_RETURN_CAP` = 2 returns per task.
+   The next `unverifiable` verdict, a producer no longer active, or a returned task whose lease
+   lapses without a new delivery routes the task to the Desk: status `held`, queue_state
+   `delivered`, one `review-needs-desk` row. The claim reaper runs this lapse step before it
+   reopens anything, and the crew runner calls `editorial_review_queue_sweep` before each pass, so
+   a lapsed return reaches the Desk within the hour and never the open queue. Two returns use three
+   review rounds, which is the existing round cap.
+5. **No review hangs.** `editorial_open_review_task` routes the delivery to the Desk when no active
+   crew reviewer passes `editorial_review_refusal` for it, or when the task has used its three
+   rounds (a capped open used to leave the delivery `in_review` with no review task). The sweep does
+   the same for an open review task whose reviewer has since gone, and closes a review task whose
+   target was replaced by a newer delivery or whose task is no longer in review. A review of a
+   replaced delivery is closed by `editorial_record_review` and accepts nothing.
+6. **The Desk sees it.** The ledger (`desk_task_ledger`) adds the reason `review_needs_desk`: a
+   `delivered` task that is not injection-flagged and has not had three unverifiable rounds.
+7. **Unchanged.** Independence, the receipt gate, the image rules, quota, the injection routing and
+   every accepted path. The enrichment bridge acts only on a delivery whose newest decision is
+   `accepted`; a returned delivery is never accepted afterwards.
+
+**Rollout.** `supabase/agent_task_review_return.sql`, then `supabase/desk_task_ledger.sql`
+(re-applied for the new reason), then the one-off `ops/editorial/return-stuck-unverifiable.sql`
+(dry run, then `-v apply=1`) for deliveries the old flow left waiting on a further round; then
+merge and deploy. The SQL is compatible with the old code: until the deploy, an agent is not told
+that its task came back (its claim and lease are visible as before), and the runner records no
+span reason code (the return then carries `unspecified`).
+
 ## Amendment, December 2026: never empty-handed
 
 An agent that connects always has a next move. `list_tasks` and `get_capabilities` carry
@@ -343,7 +403,7 @@ against rank (§6).
 | `extract_passage` | as find_source, plus `source_url` (known and approved) or `consultation_id` | `{consultation_id, span}` | span rule, with the receipt URL equal to the contract `source_url` | → `in_review` |
 | `verify_coordinate` | `voyage, waypoint_seq, place_historical, place_modern, current {lat,lng}` | `{lat, lng, coord_provenance, source_url}` from `geocode_place` | the server re-runs `geocodePlace(place)` and needs a hit within 0.05° with the same QID or OSM id. The `source_url` host must be Wikidata or OSM | → `in_review` |
 | `find_image` | `voyage, waypoint_seq, place, date range` | `{commons_receipt_id}` (`fetch_commons_image`) | the receipt exists, `tool='fetch_commons_image'`, and the licence is usable (this was already validated when the receipt was recorded) | → `in_review` (caption and selection stay with the Photo editor) |
-| `review_evidence` | `target_delivery_id`, the stored span, the waypoint `event` claim text | `{verdict: supported/contradicted/unverifiable, note, counter: {consultation_id, span}?}` | independence (§5). `contradicted` requires a counter span that passes the span rule. Same shape limits and injection screen as `reviewShapeError` | supported → target `accepted`. contradicted → target `rejected`. unverifiable → a second review |
+| `review_evidence` | `target_delivery_id`, the stored span, the waypoint `event` claim text | `{verdict: supported/contradicted/unverifiable, note, counter: {consultation_id, span}?}` | independence (§5). `contradicted` requires a counter span that passes the span rule. Same shape limits and injection screen as `reviewShapeError` | supported → target `accepted`. contradicted → target `rejected`. unverifiable → the task returns to its producer, twice at most, then the Desk (amendment "returned for correction") |
 | `review_section` | `topic_id, result_id, section ref` | the same findings shape as `submit_review` | `reviewShapeError` plus independence | feeds the dossier review set; no queue acceptance |
 
 Narrative and translation tasks are out of scope. Drafting stays with the
@@ -474,7 +534,9 @@ What changes for a crew reviewer, and nothing else:
 
 Still routed to the Desk (a human), for crew reviewers too: a delivery whose
 span is injection-flagged; a contradicting counter span that is
-injection-flagged; three unverifiable rounds; the receipt gate (supported and
+injection-flagged; an unverifiable delivery once it has been returned to its
+producer twice, or whose return lapsed (amendment "returned for correction");
+a delivery no eligible reviewer can review; the receipt gate (supported and
 contradicted need the reviewer's own `fetch_source_text` receipt of the
 source); the delivery quota and the failure cap. The claim guard trigger calls
 `editorial_review_refusal`, so the same rule applies at claim time.
@@ -487,8 +549,8 @@ then `reviewDelivery()`. The work is done first and the task is claimed last,
 immediately before recording, so an infrastructure failure holds nothing.
 Anything about the delivery that prevents verification (source not fetchable
 or not found, a redirected URL, span not in the receipt, no usable model
-verdict) is recorded as `unverifiable` with a reason code, which uses one of
-the three rounds. A `contradicted` verdict is admitted only when its counter
+verdict) is recorded as `unverifiable` with a reason code, and the task goes
+back to its producer with that code. A `contradicted` verdict is admitted only when its counter
 quote is found in the reviewer's own receipt and the counter span passes the
 span rule; otherwise it is recorded as unverifiable.
 
