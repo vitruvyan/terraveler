@@ -73,6 +73,26 @@ class Verdicts(unittest.TestCase):
         self.assertNotIn("a@b.co", reason)
         self.assertNotIn("<", reason)
 
+    def test_scope_hint_reaches_the_model_and_the_trace(self):
+        m = Model({"outcome": "rejected", "reason_code": "out_of_scope", "reason": "Not a journey."})
+        cfg = T.TriageConfig(title="Chocolate cake", description="A 1920 family classic.", scope_hint="no_travel_cue",
+                             known_slugs=SLUGS, model_call=m)
+        r = T.run_triage(cfg, 8, run_id="triage-8-test")
+        self.assertEqual(json.loads(m.seen[0][1])["server_hints"]["scope_hint"], "no_travel_cue")
+        self.assertIn("no_travel_cue", m.seen[0][0])
+        self.assertEqual(r.state.fact("scope_hint"), "no_travel_cue")
+        self.assertEqual(r.state.decision("triage"), "rejected")
+
+    def test_scope_hints_match_the_server_signals(self):
+        src = (Path(__file__).resolve().parent.parent / "lib" / "proposalTriage.ts").read_text()
+        self.assertIn('SCOPE_SIGNALS = ["no_travel_cue", "no_travel_or_period_cue"]', src)
+        self.assertEqual(T.SCOPE_HINTS, ("no_travel_cue", "no_travel_or_period_cue"))
+        m = Model(OK)
+        cfg = T.TriageConfig(title="Ibn Battuta", description="Mecca, Delhi and China.",
+                             scope_hint="no_travel_or_period_cue", known_slugs=SLUGS, model_call=m)
+        T.run_triage(cfg, 9, run_id="triage-9-test")
+        self.assertEqual(json.loads(m.seen[0][1])["server_hints"]["scope_hint"], "no_travel_or_period_cue")
+
     def test_accepted_against_a_possible_duplicate_goes_to_a_human(self):
         r, _ = go(OK, dup="cook-1768")
         self.assertEqual(r.state.decision("triage"), "human")

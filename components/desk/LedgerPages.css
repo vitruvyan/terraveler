@@ -1,0 +1,47 @@
+/* The Ledger pages in the night register: what has happened, and who came to
+   read. One series each, drawn in brass; every number stays in the ink. */
+.ldg { min-width: 0; padding: var(--space-6) var(--space-7) var(--space-8); }
+.ldg h1, .ldg h2 { margin: 0; font-weight: inherit; }
+.ldg a { color: var(--brass-text); }
+.ldg a:focus-visible, .ldg button:focus-visible, .ldg summary:focus-visible { outline: var(--radius-2) solid var(--ink); outline-offset: var(--radius-2); }
+.ldg .desk-btn { display: inline-flex; align-items: center; min-height: var(--tap-min); padding-inline: var(--space-5); background: transparent; border: 1px solid var(--ink); border-radius: 0; color: var(--ink); font: var(--step-0)/1 var(--font-ui); cursor: pointer; }
+.ldg .desk-btn-primary { background: var(--ink); color: var(--parchment); font-weight: 600; }
+.ldg-head { padding-bottom: var(--space-5); border-bottom: var(--radius-2) solid var(--ink); }
+.ldg-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3) var(--space-4); margin: var(--space-4) 0 0; }
+.ldg-figure { font: 500 var(--step-7)/0.8 var(--font-display); font-variant-numeric: lining-nums; color: var(--brass-text); }
+.ldg-figure[data-quiet="true"] { color: var(--ink-faint); }
+.ldg-line { font: 500 var(--step-4)/1.05 var(--font-display); }
+.ldg-detail { max-width: var(--measure); margin: var(--space-3) 0 0; font: var(--step-1)/1.4 var(--font-body); color: var(--ink-soft); }
+.ldg .ldg-part { margin: var(--space-7) 0 var(--space-4); font: italic 500 var(--step-4)/1 var(--font-display); }
+.ldg-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.ldg-requests { list-style: none; margin: 0; padding: 0; }
+.ldg-requests li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3) var(--space-5); padding: var(--space-4); border-bottom: 1px solid var(--rule-hair); border-left: var(--radius-2) solid var(--brass); }
+.ldg-request-main { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.ldg-query { font: 500 var(--step-3)/1.15 var(--font-display); overflow-wrap: anywhere; }
+.ldg-meta { font: var(--step--2)/1.5 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; color: var(--ink-soft); }
+.ldg-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+
+/* Fourteen columns on one baseline. The count is written only on the peak and on today; the rest answer on hover. */
+.ldg-days { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--radius-2); block-size: calc(var(--space-9) * 2); border-bottom: 1px solid var(--rule-mid); margin-bottom: var(--space-6); }
+.ldg-days li { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-width: 0; }
+.ldg-day-bar { inline-size: 100%; max-inline-size: var(--space-6); min-block-size: 1px; background: var(--brass); }
+.ldg-day-n { margin-bottom: var(--space-1); font: var(--step--2)/1 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; color: var(--ink); visibility: hidden; }
+.ldg-day-l { position: absolute; inset-block-start: 100%; margin-top: var(--space-2); font: var(--step--2)/1 var(--font-mono); color: var(--ink-soft); white-space: nowrap; visibility: hidden; }
+.ldg-day-n[data-shown="true"], .ldg-day-l[data-shown="true"] { visibility: visible; }
+@media (hover: hover) { .ldg-days li:hover .ldg-day-n, .ldg-days li:hover .ldg-day-l { visibility: visible; } .ldg-days li:hover .ldg-day-bar { background: var(--ink); } }
+.ldg-table > summary { display: flex; align-items: center; min-height: var(--tap-min); font: italic var(--step-0)/1.4 var(--font-ui); color: var(--ink-soft); cursor: pointer; }
+.ldg-table table { border-collapse: collapse; font: var(--step--1)/1.6 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; }
+.ldg-table th, .ldg-table td { padding: var(--space-1) var(--space-5) var(--space-1) 0; text-align: left; font-weight: 400; border-bottom: 1px solid var(--rule-hair); }
+.ldg-table td { text-align: right; padding-right: 0; }
+
+.ldg-pages { list-style: none; margin: 0; padding: 0; max-width: 56em; }
+.ldg-pages li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-4); padding-block: var(--space-2); }
+.ldg-path { font: var(--step--1)/1.4 var(--font-mono); overflow-wrap: anywhere; }
+.ldg-page-n { font: var(--step--1)/1.4 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; color: var(--ink-soft); }
+.ldg-page-bar { grid-column: 1 / -1; block-size: var(--radius-2); min-inline-size: 1px; background: var(--brass); }
+
+[data-layout="phone"] .ldg { padding: var(--space-5) var(--space-4) var(--space-7); }
+.ldg-note { margin: 0 0 var(--space-4); font: var(--step-0)/1.4 var(--font-ui); }
+/* On this ground the accent sits beside the alarm: a live count is written in the ink, and only an alarm takes the alarm's colour. */
+.ldg .dk-demand.is-live .dk-demand-n { color: var(--ink); }

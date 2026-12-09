@@ -1,0 +1,42 @@
+/* Review & publish in the night register: the drafts ready for a decision as
+   the figure, the three lanes as figures that are also the way between them,
+   the work on the left and the assistant on a raised sheet beside it. */
+.ws { min-width: 0; padding: var(--space-6) var(--space-7) var(--space-8); }
+.ws h1 { margin: 0; font-weight: inherit; }
+.ws a { color: var(--brass-text); }
+.ws a:focus-visible, .ws button:focus-visible, .ws summary:focus-visible { outline: var(--radius-2) solid var(--ink); outline-offset: var(--radius-2); }
+.ws .desk-btn { display: inline-flex; align-items: center; min-height: var(--tap-min); padding-inline: var(--space-5); background: transparent; border: 1px solid var(--ink); border-radius: 0; color: var(--ink); font: var(--step-0)/1 var(--font-ui); cursor: pointer; }
+.ws .desk-btn-primary { background: var(--ink); color: var(--parchment); font-weight: 600; }
+.ws .desk-btn:disabled { cursor: default; }
+/* The queue inside this page keeps the page's own gutters. */
+.desk-night .ws .sq { padding: 0; }
+
+.ws-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-4); padding-bottom: var(--space-5); border-bottom: var(--radius-2) solid var(--ink); }
+.ws-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3) var(--space-4); margin: var(--space-4) 0 0; }
+.ws-figure { font: 500 var(--step-7)/0.8 var(--font-display); font-variant-numeric: lining-nums; color: var(--brass-text); }
+.ws-figure[data-quiet="true"] { color: var(--ink-faint); }
+.ws-line { font: 500 var(--step-4)/1.05 var(--font-display); }
+.ws-quiet { min-height: var(--tap-min); padding: 0; background: none; border: 0; color: var(--ink-soft); font: italic var(--step-0)/1 var(--font-ui); text-decoration: underline; cursor: pointer; }
+
+.ws-lanes { display: flex; flex-wrap: wrap; gap: var(--space-5); margin-top: var(--space-5); }
+.ws-lanes button { display: flex; align-items: baseline; gap: var(--space-2); min-width: var(--space-9); min-height: var(--tap-min); padding: 0 0 var(--space-2); background: none; border: 0; border-bottom: var(--radius-2) solid var(--state-idle); color: var(--ink); text-align: left; font: var(--step-0)/1.3 var(--font-ui); cursor: pointer; }
+.ws-lanes b { font: 500 var(--step-5)/1 var(--font-display); font-variant-numeric: lining-nums; }
+.ws-lanes button[data-lane="drafts"] { border-bottom-color: var(--state-review); }
+.ws-lanes button[data-lane="ready"] { border-bottom-color: var(--brass); }
+.ws-lanes button[data-lane="published"] { border-bottom-color: var(--state-ok); }
+.ws-lanes button[aria-pressed="true"] { font-weight: 600; }
+.ws-lanes button[aria-pressed="true"] b { color: var(--brass-text); }
+@media (hover: hover) { .ws-lanes button:hover b { color: var(--brass-text); } }
+.ws-about { max-width: var(--measure); margin: var(--space-4) 0 var(--space-5); font: var(--step-1)/1.4 var(--font-body); color: var(--ink-soft); }
+
+.ws .ed-columns { gap: var(--space-7); }
+.ws .ed-assistant { border-top-width: var(--radius-2); }
+.ws-row { align-items: center; padding-inline: var(--space-4); border-left: var(--radius-2) solid var(--state-ok); }
+.ws .ed-projects .ws-row { border-left-color: var(--state-wait); }
+.ws-row h2, .ws-row h3 { margin: 0; font: 500 var(--step-3)/1.15 var(--font-display); text-decoration: none; }
+.ws-row h2 a { color: var(--ink); text-decoration: none; }
+.ws-row > div:last-child { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); }
+.ws .ed-projects > summary { display: flex; align-items: center; font: italic var(--step-0)/1.4 var(--font-ui); color: var(--ink-soft); }
+
+[data-layout="phone"] .ws { padding: var(--space-5) var(--space-4) var(--space-7); }
+[data-layout="phone"] .ws .ed-columns { grid-template-columns: minmax(0, 1fr); }

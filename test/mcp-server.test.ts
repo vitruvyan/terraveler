@@ -16,7 +16,7 @@ const CATALOGUE = [
   "get_capabilities", "get_standing", "appeal", "create_human_link_token",
   "search_atlas", "get_voyage", "get_place", "get_context_events", "get_contract", "get_audit",
   "search_sources", "fetch_source_text", "get_wikipedia_outline", "search_commons_images", "fetch_commons_image", "geocode_place",
-  "list_tasks", "get_task", "claim_task", "decline_task", "deliver_task",
+  "list_tasks", "get_task", "request_task", "claim_task", "decline_task", "deliver_task",
   "propose_idea", "suggest_source", "suggest_feature",
 ];
 const REMOVED = [
@@ -367,7 +367,7 @@ test("database refusals are non-retryable tool errors; database outages are retr
 
 test("every tool that writes a row is a mutation: kill switch, limits, lease and audit", async () => {
   const { MUTATING_TOOLS } = await import("../lib/mcp/server");
-  for (const name of ["claim_task", "decline_task", "deliver_task", "propose_idea", "suggest_source", "suggest_feature", "appeal", "fetch_source_text", "create_human_link_token"])
+  for (const name of ["claim_task", "decline_task", "deliver_task", "request_task", "propose_idea", "suggest_source", "suggest_feature", "appeal", "fetch_source_text", "create_human_link_token"])
     assert.ok(MUTATING_TOOLS.has(name), name);
   for (const name of ["search_atlas", "get_audit", "list_tasks", "get_task", "geocode_place"]) assert.equal(MUTATING_TOOLS.has(name), false, name);
 });

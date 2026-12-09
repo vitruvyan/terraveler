@@ -34,6 +34,7 @@ export const TOOL_SCOPE: Readonly<Record<string, Scope | null>> = Object.freeze(
   // work
   list_tasks: "contribute",
   get_task: "contribute",
+  request_task: "contribute",
   claim_task: "contribute",
   decline_task: "contribute",
   deliver_task: "contribute",

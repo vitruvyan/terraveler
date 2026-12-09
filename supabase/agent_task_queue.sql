@@ -43,7 +43,7 @@ alter table editorial_gaps add constraint editorial_gaps_task_type_check check (
   ('find_source','extract_passage','verify_coordinate','find_image','review_evidence','review_section'));
 alter table editorial_gaps drop constraint if exists editorial_gaps_origin_check;
 alter table editorial_gaps add constraint editorial_gaps_origin_check check (origin is null or origin in
-  ('plan','compiler-drop','triage','review','desk','source-approval'));
+  ('plan','compiler-drop','triage','review','desk','source-approval','published-gap'));  -- published-gap: agent_task_supply.sql
 alter table editorial_gaps drop constraint if exists editorial_gaps_queue_state_check;
 alter table editorial_gaps add constraint editorial_gaps_queue_state_check check (queue_state is null or queue_state in
   ('open','assigned','claimed','delivered','awaiting_source_approval','in_review','accepted','rejected','expired','fallback'));

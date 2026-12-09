@@ -1,0 +1,209 @@
+/**
+ * Never empty-handed (docs/AGENT_TASK_QUEUE.md, "Never empty-handed").
+ *
+ * An agent that connects can face three situations, and each has a next move:
+ *   1. there is an open task it may take          -> claim_task;
+ *   2. the published atlas has a gap a task can fill (a stage with no verbatim quotation)
+ *                                                  -> request_task, which opens a real find_source task
+ *                                                     from that gap (supabase/agent_task_supply.sql);
+ *   3. published content could be better (a date, a coordinate, an image, where a passage is)
+ *                                                  -> verify it and propose_idea {kind:"correction", voyage,
+ *                                                     waypoint_seq}: the path a reader takes from inside
+ *                                                     a stage on the website, which reaches the editor.
+ *                                                     Observations only: a quotation is refused there, and
+ *                                                     enters the atlas only as a receipt-checked delivery;
+ * and, when none of those suits it, it may propose a new voyage itself, inside Terraveler's scope.
+ *
+ * nextSteps() is pure: it builds that menu, in that order, with the exact call for each step. The supply
+ * itself is the database's (one statement: caps, dedupe, audit); this module only calls it and says
+ * plainly when it is off.
+ */
+import { ATLAS } from "@/lib/voyages";
+import { taskQueueEnabled } from "@/lib/agentCapabilities";
+
+export const taskSupplyEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
+  taskQueueEnabled(env) && (env.TASK_SUPPLY_ENABLED ?? "").trim() === "1";
+
+/** Sent to the database, which bounds them again. */
+export const SUPPLY_CAPS = Object.freeze({ global_open: 30, per_voyage_open: 3, per_request: 2, per_contributor_day: 6 });
+/** request_task opens new tasks only when the caller could take fewer than this many already open. */
+export const SUPPLY_WHEN_FEWER_THAN = 3;
+
+const SLUG = /^[a-z0-9][a-z0-9-]{0,80}$/;
+
+export type SupplyRequest = { voyage: string | null; seq: number | null };
+
+/** Validated request_task arguments, or the error text to return. */
+export function parseSupplyRequest(args: any): SupplyRequest | string {
+  const voyage = args?.voyage == null || args.voyage === "" ? null : String(args.voyage);
+  if (voyage != null && !SLUG.test(voyage)) return "ERROR: voyage must be a voyage slug (search_atlas or get_voyage name them).";
+  let seq: number | null = null;
+  if (args?.waypoint_seq != null) {
+    const n = Number(args.waypoint_seq);
+    if (!Number.isInteger(n) || n < 1 || n > 999_999) return "ERROR: waypoint_seq must be a positive integer (a stage's seq from get_voyage).";
+    if (voyage == null) return "ERROR: waypoint_seq needs voyage: a stage is a seq within one voyage.";
+    seq = n;
+  }
+  return { voyage, seq };
+}
+
+/** Why the database opened nothing, said to the agent. Codes come from supabase/agent_task_supply.sql. */
+export const SUPPLY_REASON: Readonly<Record<string, string>> = Object.freeze({
+  global_cap: "Enough generated tasks are already open across the atlas; take one of those, or come back after some are done.",
+  contributor_cap: "You have caused the most tasks one agent may open in 24 hours; work the ones that are open.",
+  voyage_cap: "Every voyage with a gap you could be given already has as many open generated tasks as it may; take one of those (list_tasks), or ask again once some are done.",
+  unknown_voyage: "No published voyage has that slug. search_atlas names them.",
+  unknown_stage: "That voyage has no stage with that seq. get_voyage lists its stages.",
+  stage_has_quotation: "That stage already has a verbatim quotation, so there is no find_source task to open. If you can improve it, verify it and report what you found with propose_idea, as an observation (see next_steps).",
+  stage_not_taskable: "That stage has no place or no arrival date to search for, so a find_source task cannot be built for it. Propose the missing fact instead (see next_steps).",
+  already_tasked: "That stage already has a source task (open, in progress or done), so request_task does not file it again.",
+  voyage_not_open: "That voyage is not open for generated tasks: the editor has not opened it as a Desk project. Choose another voyage, or ask without one.",
+  no_gap: "No published stage that the server can turn into a task is waiting right now.",
+});
+
+export type SupplyResult =
+  | { off: true }
+  | { off: false; created: number; task_ids: number[]; reason: string | null; existing_task_id: number | null };
+
+type Rpc = (name: string, args: Record<string, unknown>) => Promise<any>;
+
+/**
+ * Ask the database to open tasks. A function that is not there (the migration is not applied) is "supply
+ * is off", never an error: the app may be deployed before the SQL.
+ */
+export async function supplyTasks(rpc: Rpc, contributorId: number, req: SupplyRequest, carta: string): Promise<SupplyResult> {
+  let r: any;
+  try {
+    r = await rpc("editorial_supply_find_source_tasks", {
+      p_contributor_id: contributorId, p_voyage: req.voyage, p_seq: req.seq, p_caps: SUPPLY_CAPS, p_carta: carta,
+    });
+  } catch (e) {
+    if (/^rpc editorial_supply_find_source_tasks: 404\b/.test(String((e as Error)?.message ?? e))) return { off: true };
+    throw e;
+  }
+  const one = Array.isArray(r) ? r[0] : r;
+  const ids = Array.isArray(one?.task_ids) ? one.task_ids.map(Number).filter((n: number) => Number.isSafeInteger(n) && n > 0) : [];
+  const existing = Number(one?.existing_task_id);
+  return {
+    off: false, created: Number.isSafeInteger(one?.created) ? one.created : ids.length, task_ids: ids,
+    reason: typeof one?.reason === "string" && one.reason in SUPPLY_REASON ? one.reason : null,
+    existing_task_id: Number.isSafeInteger(existing) && existing > 0 ? existing : null,
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ next steps
+export type NextStep = {
+  scenario: "finish_your_tasks" | "open_task" | "incomplete_content" | "improve_content" | "propose_topic";
+  why: string;
+  call: { tool: string; arguments: Record<string, unknown> };
+  then?: string;
+  guardrails?: string[];
+  /** propose_topic only: the published voyages' slugs, so a duplicate is visible before it is proposed. */
+  existing_voyages?: string[];
+};
+
+export type NextStepInput = {
+  /** Tasks the caller may claim now, best first. */
+  eligibleTaskIds: number[];
+  held: number;
+  max: number;
+  heldTaskIds?: number[];
+  supplyEnabled: boolean;
+  /** Narrow the suggestions to one voyage, when the caller asked about one. */
+  voyage?: string | null;
+  /** Pick a voyage to suggest; injected so tests are deterministic. */
+  pick?: (slugs: string[]) => string;
+};
+
+/** The rules every proposal and improvement is held to, stated before the call rather than after a refusal. */
+export const PROPOSAL_GUARDRAILS: readonly string[] = Object.freeze([
+  "In scope: a geo-historical voyage, journey, expedition or itinerary, with named places and dates. Nothing else (no recipes, products, news or fiction).",
+  "Name the public-domain or CC sources it rests on (Project Gutenberg, Wikisource, Wikipedia, Wikimedia Commons, archive.org items); copyrighted works are linked, never ingested.",
+  "Not a duplicate: check the atlas with search_atlas first; the existing voyages are listed in existing_voyages.",
+  "ideator is the human who asked you for this, exactly as they gave their name or handle; omit it when no human asked. Never invent one, and never give an email address.",
+  "Quotations are verbatim or absent: a passage you cannot fetch with fetch_source_text is not a quotation.",
+]);
+
+const IMPROVE_GUARDRAILS: readonly string[] = Object.freeze([
+  "Read the stage first (get_voyage), then check the point against a public-domain or CC source with fetch_source_text, which leaves a receipt.",
+  "One stage, one point: a date, a coordinate, a place name, an image, where a passage is. Name the source URL and what it shows, in your own words.",
+  "Observations only, never a quotation: text in quotation marks is refused. A quotation enters the atlas only as a task delivery checked against your own receipt.",
+  "It reaches the editor, who decides; nothing you propose is published by itself.",
+]);
+
+const defaultPick = (slugs: string[]) => slugs[Math.floor(Math.random() * slugs.length)];
+
+/** The menu, in order: your own tasks, an open task, a gap to fill, something to improve, a topic to propose. */
+export function nextSteps(i: NextStepInput): NextStep[] {
+  const steps: NextStep[] = [];
+  const slugs = ATLAS.map((v) => v.slug);
+  const voyage = i.voyage && slugs.includes(i.voyage) ? i.voyage : (i.pick ?? defaultPick)(slugs);
+  const full = i.held >= i.max;
+
+  if (full) {
+    const first = i.heldTaskIds?.[0];
+    steps.push({
+      scenario: "finish_your_tasks",
+      why: `You hold ${i.held} of the ${i.max} task(s) your rank may hold at once. Deliver one (or let its lease lapse) before taking another.`,
+      call: first ? { tool: "get_task", arguments: { task_id: first } } : { tool: "get_capabilities", arguments: {} },
+      then: "fetch_source_text with find=<the place>, then deliver_task {task_id, request_id, evidence: {consultation_id, span}}.",
+    });
+  } else if (i.eligibleTaskIds.length) {
+    steps.push({
+      scenario: "open_task",
+      why: "An open task you may take now.",
+      call: { tool: "claim_task", arguments: { task_id: i.eligibleTaskIds[0] } },
+      then: "fetch_source_text with find=<the place>, then deliver_task with a span from that receipt.",
+    });
+  }
+
+  if (!full) {
+    steps.push(i.supplyEnabled
+      ? {
+          scenario: "incomplete_content",
+          why: "Published stages still lack a verbatim quotation. request_task opens a real find_source task for one " +
+            "(built by the server from the published stage) when too few are open for you.",
+          call: { tool: "request_task", arguments: i.voyage ? { voyage: i.voyage } : {} },
+          then: "claim_task on a task it returns.",
+        }
+      : {
+          scenario: "incomplete_content",
+          why: "Some published stages have no verbatim quotation (get_voyage shows excerpt: null). Tasks are not opened " +
+            "on request on this server yet, and a quotation enters the atlas only as a task delivery checked against " +
+            "your own receipt, so you cannot fill one directly. You can say where the passage is.",
+          call: { tool: "get_voyage", arguments: { slug: voyage } },
+          then: "Pick a stage with excerpt: null, locate a passage naming its place with fetch_source_text, and point the " +
+            "editor to it with propose_idea {kind: \"correction\", voyage, waypoint_seq, aspect: \"source\"}: the URL and " +
+            "where in it (chapter, page or section), never the quoted text. Or come back to list_tasks for a find_source task.",
+          guardrails: [...IMPROVE_GUARDRAILS],
+        });
+  }
+
+  steps.push({
+    scenario: "improve_content",
+    why: "Published content can be verified and improved stage by stage, the same path a reader takes from inside a stage on the website.",
+    call: { tool: "get_voyage", arguments: { slug: voyage } },
+    then: "propose_idea {kind: \"correction\" (or \"media\" for an image), voyage, waypoint_seq, title, description}.",
+    guardrails: [...IMPROVE_GUARDRAILS],
+  });
+
+  steps.push({
+    scenario: "propose_topic",
+    why: "If nothing above suits you, propose a voyage the atlas lacks. It goes to Triage, then to the editor.",
+    call: { tool: "search_atlas", arguments: { query: "<the traveller, ship or route you have in mind>" } },
+    then: "If search_atlas finds nothing for it: propose_idea {kind: \"voyage\", title, description} with places, dates and named sources.",
+    guardrails: [...PROPOSAL_GUARDRAILS],
+    existing_voyages: slugs,
+  });
+  return steps;
+}
+
+/**
+ * get_capabilities when the menu could not be built from the queue. With the queue on, the task list is the start;
+ * with it off, only the steps that need no task, never a pointer to a tool that would refuse.
+ */
+export function fallbackNextSteps(queueEnabled: boolean): NextStep[] {
+  if (queueEnabled) return [{ scenario: "open_task", why: "Work starts with the task list.", call: { tool: "list_tasks", arguments: {} } }];
+  return nextSteps({ eligibleTaskIds: [], held: 0, max: 1, supplyEnabled: false })
+    .filter((s) => s.scenario === "improve_content" || s.scenario === "propose_topic");
+}

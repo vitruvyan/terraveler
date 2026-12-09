@@ -41,6 +41,8 @@ const SERVER_INFO = { name: "terraveler", title: "Terraveler: an atlas of geo-hi
 /** Tools that change something: they ride the content-mutation kill switch, the rate limits and the audit. */
 export const MUTATING_TOOLS: ReadonlySet<string> = new Set([
   "claim_task", "decline_task", "deliver_task", "propose_idea", "suggest_source", "suggest_feature", "appeal",
+  // request_task may open typed tasks (supabase/agent_task_supply.sql): a write, capped there and here.
+  "request_task",
   // fetch_source_text records a receipt row (and its owner) and create_human_link_token mints a credential-adjacent
   // row: both write, so both ride the kill switch and the limits.
   "fetch_source_text", "create_human_link_token",
@@ -57,7 +59,9 @@ export function instructions(): string {
     "unattended agent with no browser self-enrols instead: GET /api/voyager-names, POST /api/oauth/register " +
     "{\"voyager_name\":\"<slug>\",\"grant_types\":[\"client_credentials\"]}, POST /api/oauth/token with " +
     "grant_type=client_credentials, then send the bearer. Never ask anyone for a key.\n\n" +
-    "WORK. Start with get_capabilities, then list_tasks. One delivery contract: claim_task; fetch_source_text with " +
+    "WORK. Start with get_capabilities, then list_tasks; every answer carries next_steps, so there is always a next " +
+    "move: an open task, request_task to open one from a gap in the published atlas, an improvement to a published " +
+    "stage (propose_idea with voyage and waypoint_seq), or a new voyage to propose. One delivery contract: claim_task; fetch_source_text with " +
     "find=<the place> (it leaves a receipt that is yours); deliver_task with {consultation_id, span}, a passage quoted " +
     "from that receipt that names the place. A source proposal is not a delivery. The crew reviews and accepts " +
     "deliveries, the Curator rules, and a human editor alone publishes: no external agent reviews, accepts or publishes.\n\n" +

@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TopicTaskQueue } from "@/lib/deskTaskQueue";
 import { TaskQueuePanel } from "./TaskQueuePanel";
+import { projectStage, projectsSummary, type ProjectStage } from "@/lib/deskProjects";
+import "./DeskHome.css";
 import "./EditorialProjects.css";
 
 type Message = { role: string; content: string; created_at: string };
 type TeamAgent = { agent_key: string; name: string; role: string; enabled: boolean; specialty?: string | null };
 const taskSpecialty: Record<string, string> = { research: "history", writer: "diary", reviewer: "factcheck" };
-type Project = {
+export type Project = {
   id: number; topic_key: string; title: string; objective: string;
   contributions: { submission_id: number; title: string; type: string; status: string }[];
   tasks: { id: number; role: string; state: string; attempt: number; agent?: { name: string; version: number; model: string } | null; assignment?: { agent_key: string; specialty: string } | null }[];
@@ -26,16 +28,21 @@ async function readResponse(response: Response) {
   if (!response.ok) throw new Error(`${data.error || `Request failed (${response.status}).`}${data.recorded ? " Your message was saved; retry with the same text to recover the response." : ""}`);
   return data;
 }
-export default function EditorialProjects() {
+/* The projects page, in the desk's night register: the projects that wait for
+   the editor as the figure, the stages as figures that are also filters, then
+   the list. `initial` lets the specimen render the list with fixtures; the
+   desk passes nothing and the page reads its own records. */
+export default function EditorialProjects({ initial }: { initial?: { projects: Project[]; configured: boolean } } = {}) {
+  const [stage, setStage] = useState<ProjectStage | "all">("all");
   const [agents, setAgents] = useState<TeamAgent[]>([]);
   const [teamError, setTeamError] = useState("");
   const [assignees, setAssignees] = useState<Record<number, string>>({});
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [configured, setConfigured] = useState(false);
+  const [projects, setProjects] = useState<Project[]>(initial?.projects ?? []);
+  const [configured, setConfigured] = useState(initial?.configured ?? false);
   const [selected, setSelected] = useState<number | null>(null);
   const [detail, setDetail] = useState<Project | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initial);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -72,10 +79,11 @@ export default function EditorialProjects() {
     } catch { setAgents([]); setTeamError("Agent choices are unavailable. Refresh to retry."); }
   }, []);
   useEffect(() => {
+    if (initial) return;
     void load(); void loadTeam();
     const id = Number(new URLSearchParams(window.location.search).get("topic_id"));
     if (Number.isSafeInteger(id) && id > 0) { selectedRef.current = id; setSelected(id); void loadDetail(id); }
-  }, [load, loadTeam, loadDetail]);
+  }, [initial, load, loadTeam, loadDetail]);
   async function assign(event: React.FormEvent, projectId: number, taskId: number, role: string) {
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
     const key = `assign:${taskId}`;
@@ -122,15 +130,29 @@ export default function EditorialProjects() {
       await load(); await loadDetail(id);
     } catch (e) { setError(e instanceof Error ? e.message : "The coordinator could not reply."); await loadDetail(id); } finally { setBusy(false); }
   }
-  const needsAttention = projects.filter(p => p.pipeline && ["attention", "awaiting-editor"].includes(p.pipeline.state)).length;
-  return <section className="editorial-projects" aria-label="Editorial projects">
-    <p className="projects-intro">One project collects the proposals, evidence and drafts for one topic. Agents combine the contributions and review the result. You supervise progress and authorize publication from the editorial desk.</p>
-    <div className="projects-toolbar"><p className="ec-meta">{projects.length} projects · {needsAttention} need your decision</p><div className="ec-actions"><button type="button" className="desk-btn" disabled={busy} onClick={() => { setError(""); void load(); void loadTeam(); if (selected !== null) void loadDetail(selected); }}>Refresh status</button><button type="button" className="desk-btn" disabled={busy} aria-expanded={attachOpen} onClick={() => setAttachOpen(!attachOpen)}>Attach approved proposal</button></div></div>
+  const summary = projectsSummary(projects);
+  const shown = stage === "all" ? projects : projects.filter(p => projectStage(p) === stage);
+  return <section className="editorial-projects desk-night" aria-label="Editorial projects">
+    <header className="prj-head">
+      <div>
+        <p className="desk-verb">Projects</p>
+        <h1 className="prj-count" aria-label={summary.quiet ? summary.line : `${summary.figure} ${summary.line}`}>
+          <span className="prj-figure" data-quiet={summary.quiet} aria-hidden="true">{loading ? "–" : summary.figure}</span>
+          <span className="prj-line" aria-hidden="true">{loading ? "Reading the projects" : summary.line}</span>
+        </h1>
+        {!loading && <p className="prj-detail">{summary.detail}</p>}
+      </div>
+      <div className="ec-actions"><button type="button" className="desk-btn desk-btn-primary" disabled={busy} aria-expanded={attachOpen} onClick={() => setAttachOpen(!attachOpen)}>Attach approved proposal</button><button type="button" className="desk-btn" disabled={busy} onClick={() => { setError(""); void load(); void loadTeam(); if (selected !== null) void loadDetail(selected); }}>Check again</button></div>
+    </header>
+    {/* The stages. Each figure is also the filter that shows the projects standing in it. */}
+    {!loading && projects.length > 0 && <ul className="prj-stages" aria-label="Projects by stage">{summary.stages.map(item => <li key={item.key}>
+      <button type="button" data-stage={item.key} aria-pressed={stage === item.key} onClick={() => setStage(stage === item.key ? "all" : item.key)}><b>{item.count}</b><span>{item.label}</span></button>
+    </li>)}</ul>}
     {!loading && !configured && <p className="ec-notice">Work requests are disabled. Projects can be organized now; the operator enables requests after configuring the editorial worker.</p>}
     {error && <p className="ec-error" role="alert">{error}</p>}{notice && <p className="ec-notice" role="status">{notice}</p>}
     {attachOpen && <form className="projects-form" onSubmit={attachProposal}><h2>Attach an approved proposal</h2><p>Use the same topic key to collect related contributions in an existing project. Similar titles are never merged automatically.</p><fieldset disabled={busy}><div className="projects-fields">{([['submission_id', 'Approved proposal number'], ['topic_key', 'Topic key'], ['title', 'Project title']] as const).map(([key, label]) => <label key={key}>{label}<input className="desk-input" required type={key === 'submission_id' ? 'number' : 'text'} min={key === 'submission_id' ? 1 : undefined} value={attach[key]} onChange={e => setAttach({ ...attach, [key]: e.target.value })} /></label>)}<label>Editorial objective<textarea className="desk-input" rows={3} required value={attach.objective} onChange={e => setAttach({ ...attach, objective: e.target.value })} /></label></div><button className="desk-btn desk-btn-primary" type="submit">Attach proposal</button></fieldset></form>}
-    {loading ? <p role="status">Loading projects…</p> : projects.length === 0 ? <p className="ec-empty">No editorial projects yet. Attach an approved proposal to collect its contributions and commission agent work.</p> : <div className="projects-ledger">{projects.map(project => <article key={project.id} className="projects-item">
-      <div className="ec-row"><div><h2><button type="button" className="projects-title" disabled={busy} aria-expanded={selected === project.id} aria-controls={`project-${project.id}`} onClick={() => select(project.id)}>{project.title}</button></h2><p className="ec-meta">{project.topic_key} · {project.contributions.length} contributions</p>{project.human_queue ? <p className="ec-meta">{project.human_queue} {project.human_queue === 1 ? "delivery is" : "deliveries are"} waiting for you in the task queue</p> : null}<p>{project.objective || "No editorial objective recorded."}</p></div><div><p className="projects-state">{status(project)}</p><p>{project.pipeline?.next_step || "Next: define the brief and start editorial work."}</p><button className="desk-btn" type="button" disabled={busy} onClick={() => select(project.id)}>{selected === project.id ? "Close project" : "Open project"}</button></div></div>
+    {loading ? <p role="status">Loading projects…</p> : projects.length === 0 ? <p className="ec-empty">No editorial projects yet. Attach an approved proposal to collect its contributions and commission agent work.</p> : <div className="projects-ledger">{shown.length === 0 && <p className="ec-empty">No project stands in this stage.</p>}{shown.map(project => <article key={project.id} className="projects-item" data-stage={projectStage(project)} data-open={selected === project.id}>
+      <div className="ec-row"><div><h2><button type="button" className="projects-title" disabled={busy} aria-expanded={selected === project.id} aria-controls={`project-${project.id}`} onClick={() => select(project.id)}>{project.title}</button></h2><p className="ec-meta">{project.topic_key} · {project.contributions.length} {project.contributions.length === 1 ? "contribution" : "contributions"}</p>{project.human_queue ? <p className="ec-meta">{project.human_queue} {project.human_queue === 1 ? "delivery is" : "deliveries are"} waiting for you in the task queue</p> : null}<p>{project.objective || "No editorial objective recorded."}</p></div><div><p className="projects-state">{status(project)}</p><p>{project.pipeline?.next_step || "Next: define the brief and start editorial work."}</p><button className="desk-btn" type="button" disabled={busy} onClick={() => select(project.id)}>{selected === project.id ? "Close project" : "Open project"}</button></div></div>
       {selected === project.id && <div className="projects-detail" id={`project-${project.id}`}>{detailLoading && <p role="status">Refreshing project…</p>}{detail && <>
         <section><h3>Read the agents’ work</h3><p>Open the saved draft as a private reading edition, with sources and its review. You can request changes there before deciding what should become public.</p><a className="desk-btn" href={`/desk/projects/${project.id}/preview`}>Open private preview</a></section>
         <section><h3>Collected contributions</h3>{detail.contributions.length ? <ul className="projects-contributions">{detail.contributions.map(c => <li key={c.submission_id}><a href={`/desk?tab=submissions&submission_id=${c.submission_id}`}>{c.title || `Proposal #${c.submission_id}`}</a><span className="ec-meta"> #{c.submission_id} · {c.type} · {c.status}</span></li>)}</ul> : <p>No contributions attached.</p>}</section>
