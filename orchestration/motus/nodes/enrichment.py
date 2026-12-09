@@ -82,8 +82,14 @@ MIN_CARTA = P.AUTO_MIN_CARTA
 CLASS_OF_TASK = {"find_image": "image", "find_source": "quotation", "extract_passage": "quotation"}
 CLASSES = tuple(P.ENRICHMENT_FIELDS)            # ('image', 'quotation')
 ITEM_KIND = {"image": "commons-image", "quotation": "span"}
-IMAGE_CHECKS = ("file_exists", "licence_accepted", "same_file", "credit_present",
+IMAGE_CHECKS = ("file_exists", "licence_accepted", "same_file", "same_record", "credit_present",
                 "licence_captured", "date_present", "not_used_on_stage")
+MIN_FILE_AGE_DAYS = 30
+WIKI_HOSTS = ("wikisource.org", "wikipedia.org")
+# Skip reasons that can change over time: retried after RETRY_AFTER_DAYS. Every other reason is permanent.
+RETRYABLE_RE = r"^(not_positioned|unknown_stage|stage_moved|open_refused:(unknown_stage|stage_moved))"
+RETRY_AFTER_DAYS = 7
+PUBLISH_LOCK_KEY = 7406013
 MAX_CAPTION, MAX_CREDIT, MAX_DATE, MAX_SHORT = 200, 300, 40, 200
 _CODE_RE = re.compile(r"[^a-z0-9_.+-]+")
 
@@ -159,15 +165,61 @@ def plate_from_item(item: dict) -> tuple[dict | None, list]:
 
 
 def _published_position(stage: dict) -> str | None:
+    """Why the published stop cannot anchor a payload (code 'not_positioned'), or None."""
     for f in ("latitude", "longitude"):
         v = stage.get(f)
         if not isinstance(v, (int, float)) or isinstance(v, bool):
-            return f"the published stop has no {f}"
+            return "not_positioned"
     if not A._filled(stage.get("arrival_date")):
-        return "the published stop has no arrival_date"
+        return "not_positioned"
     if not (A._filled(stage.get("place_historical")) or A._filled(stage.get("place_modern"))):
-        return "the published stop has no place name"
+        return "not_positioned"
     return None
+
+
+def stage_moved(contract: dict, stage: dict) -> bool:
+    """True when the published stop at the task's seq is no longer the stop the task named: tasks
+    freeze the seq, and a later publication that inserts stops renumbers them. The contract's own
+    place_historical, place_modern and arrival_date must equal the stop's current values."""
+    contract = contract if isinstance(contract, dict) else {}
+    return (_norm_place(contract.get("place_historical")) != _norm_place(stage.get("place_historical"))
+            or _norm_place(contract.get("place_modern")) != _norm_place(stage.get("place_modern"))
+            or str(contract.get("arrival_date") or "").strip() != str(stage.get("arrival_date") or "").strip()
+            or not _norm_place(contract.get("place_historical")))
+
+
+def is_retryable(reason: str) -> bool:
+    import re as _re
+    return bool(_re.match(RETRYABLE_RE, reason or ""))
+
+
+def _parse_ts(value):
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    try:
+        d = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def file_predates_task(item: dict, task_created_at) -> tuple[bool, str]:
+    """An agent could upload its own file with self-written PD metadata: the current revision of the
+    file must be at least MIN_FILE_AGE_DAYS older than the task."""
+    up, created = _parse_ts(item.get("uploaded_at")), _parse_ts(task_created_at)
+    if up is None:
+        return False, "no_uploaded_at"
+    if created is None:
+        return False, "no_task_date"
+    from datetime import timedelta
+    return (up + timedelta(days=MIN_FILE_AGE_DAYS) <= created), "file_too_recent"
+
+
+def fixed_edition(url) -> bool:
+    """A wiki page can be edited by the agent and then fetched; only a fixed edition is auto-published."""
+    from urllib.parse import urlsplit
+    host = (urlsplit(str(url or "")).hostname or "").lower()
+    return bool(host) and not any(host == h or host.endswith("." + h) for h in WIKI_HOSTS)
 
 
 def _items_of(delivery: dict, cls: str) -> list:
@@ -228,6 +280,8 @@ def build_payload(*, cls: str, delivery: dict, decision: dict, stage: dict, item
     why = _published_position(stage)
     if why:
         return None, why
+    if stage_moved(contract, stage):
+        return None, "stage_moved"
     cid = str(item.get("consultation_id") or "").lower()
     wp = {"seq": 1, "target_seq": seq,
           "place_historical": stage.get("place_historical"), "place_modern": stage.get("place_modern"),
@@ -250,11 +304,11 @@ def build_payload(*, cls: str, delivery: dict, decision: dict, stage: dict, item
         before = {"diary_excerpt": None}
         after = {"reading_span": located["reading_span"], "source_url": located["source_url"],
                  "title": strip_markup(item.get("title"), 200)}
-    model = delivery.get("declared_model")
     return {
         "meta": {
             "type": "waypoint-enrichment", "target_voyage": voyage, "carta_version": carta,
-            "scribe_model": A.clean_text(model, 80) if isinstance(model, str) else None,
+            # Never the agent's typed model name: it is printed on the attribution page.
+            "scribe_model": None,
             "ideator": None,
             "enrichment": {
                 "version": 1, "class": cls, "voyage": voyage, "target_seq": seq,
@@ -341,8 +395,7 @@ def gate_checks(g: dict) -> list:
         check("stage_identity", False, "stage_missing")
     else:
         check("stage_still_empty", cls in CLASSES and stage_field_empty(cls, stage), "stage_filled")
-        check("stage_identity", _norm_place(stage.get("place_historical")) == _norm_place(g.get("task_place"))
-              and bool(_norm_place(g.get("task_place"))), "place_differs")
+        check("stage_identity", not stage_moved(delivery.get("contract"), stage), "stage_moved")
     if item is None or cls not in CLASSES:
         return out
     if cls == "image":
@@ -352,6 +405,8 @@ def gate_checks(g: dict) -> list:
         else:
             bad = [k for k in IMAGE_CHECKS if ic.get(k) is not True]
             check("review_image_checks", not bad, "failed-" + "+".join(bad))
+        ok_age, why_age = file_predates_task(item, delivery.get("task_created_at"))
+        check("file_predates_task", ok_age, why_age)
         plate, problems = plate_from_item(item)
         wp = (payload.get("waypoints") or [{}])[0]
         receipt = g.get("receipt")
@@ -375,6 +430,7 @@ def gate_checks(g: dict) -> list:
             check("span_verified", False, "payload_differs")
         else:
             check("span_verified", True)
+        check("fixed_edition", fixed_edition(item.get("url")), "editable_source")
         check("rights_public_domain", item.get("rights_class") == "public_domain",
               f"rights-{code_of(item.get('rights_class'))}")
     return out
@@ -430,15 +486,19 @@ class PgStore:
             where g.origin = 'published-gap' and g.task_type = any(%s) and d.check_passed
               and dec.decision = 'accepted'
               and not exists (select 1 from editorial_stage_enrichments e where e.delivery_id = d.id)
-              and not exists (select 1 from audit_log a where a.action = %s
-                               and a.findings @> jsonb_build_array(jsonb_build_array('DELIVERY', 0, d.id::text)))
-            order by d.id limit %s""", (list(CLASS_OF_TASK), SKIP_ACTION, limit))
+              and not exists (
+                    select 1 from audit_log a where a.action = %s
+                       and a.findings @> jsonb_build_array(jsonb_build_array('DELIVERY', 0, d.id::text))
+                       and (a.created_at > now() - make_interval(days => %s)
+                            or not exists (select 1 from jsonb_array_elements(a.findings) f
+                                            where f->>0 = 'REASON' and f->>2 ~ %s)))
+            order by d.id limit %s""", (list(CLASS_OF_TASK), SKIP_ACTION, RETRY_AFTER_DAYS, RETRYABLE_RE, limit))
         return [r["id"] for r in rows]
 
     def delivery(self, delivery_id: int) -> dict | None:
         return self._q("""
             select d.id, d.gap_id, d.declared_model, d.evidence, d.mcp_consultation_ids::text[] as mcp_consultation_ids,
-                   d.check_passed, g.task_type, g.origin, g.contract
+                   d.check_passed, g.task_type, g.origin, g.contract, g.created_at as task_created_at
             from editorial_task_deliveries d join editorial_gaps g on g.id = d.gap_id
             where d.id = %s""", (delivery_id,), one=True)
 
@@ -454,13 +514,14 @@ class PgStore:
         return row["check_result"] if row else None
 
     def consultation(self, consultation_id) -> dict | None:
-        if not consultation_id:
-            return None
+        import uuid
         try:
-            return self._q("select id::text as id, tool, response_text, response_sha256 "
-                           "from editorial_mcp_consultations where id = %s::uuid", (str(consultation_id),), one=True)
-        except Exception:                               # a malformed id is no receipt  # noqa: BLE001
+            cid = str(uuid.UUID(str(consultation_id)))
+        except ValueError:                              # a malformed id is no receipt
             return None
+        # Any database error propagates: a transient failure is a step error, retried next run.
+        return self._q("select id::text as id, tool, response_text, response_sha256 "
+                       "from editorial_mcp_consultations where id = %s::uuid", (cid,), one=True)
 
     def published_stage(self, voyage: str, seq: int) -> dict | None:
         return self._q("""
@@ -510,6 +571,25 @@ class PgStore:
         return row["r"]
 
     # -- publish
+    def lock_publish(self) -> bool:
+        """A session advisory lock held until unlock_publish: two runs must not both publish."""
+        import psycopg2
+        conn = psycopg2.connect(**self.pg)
+        conn.autocommit = True
+        with conn.cursor() as cur:
+            cur.execute("select pg_try_advisory_lock(%s)", (PUBLISH_LOCK_KEY,))
+            got = cur.fetchone()[0]
+        if got:
+            self._lock_conn = conn
+        else:
+            conn.close()
+        return bool(got)
+
+    def unlock_publish(self) -> None:
+        conn, self._lock_conn = getattr(self, "_lock_conn", None), None
+        if conn is not None:
+            conn.close()                                 # closing the session releases the lock
+
     def publishable(self, limit: int) -> list:
         return [r["id"] for r in self._q("""
             select s.id from editorial_stage_enrichments e join submissions s on s.id = e.submission_id
@@ -745,8 +825,18 @@ def make_nodes(cfg: EnrichConfig) -> dict:
         if not summary["configured"] or cfg.publisher is None:
             # Nothing is recorded: orchestration/enrich.py says so on stdout; approved enrichments wait.
             return state.with_fact(Fact("publish_summary", summary, "publish", now))
+        if not store.lock_publish():
+            summary["locked"] = True
+            return state.with_fact(Fact("publish_summary", summary, "publish", now))
         try:
-            ids = store.publishable(cfg.limit)
+            return _publish_locked(state, ctx, summary)
+        finally:
+            store.unlock_publish()
+
+    def _publish_locked(state, ctx, summary):
+        now = ctx.now()
+        try:
+            ids = store.publishable(1)                   # at most one publication per run
         except Exception as e:  # noqa: BLE001
             return (state.with_fact(Fact("publish_summary", {**summary, "error": type(e).__name__}, "publish", now))
                     .with_rejection(Rejection("look for approved enrichments", f"{type(e).__name__}: {str(e)[:200]}", now)))

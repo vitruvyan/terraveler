@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import datetime
 import json
 import os
 import sys
@@ -30,7 +31,7 @@ from orchestration.motus.nodes import publisher_assembly as A     # noqa: E402
 BUNDLE = json.loads((TP.FIXTURES / "laperouse_bundle.json").read_text(encoding="utf-8"))
 CID = "0a1b2c3d-1111-4222-8333-444455556666"
 RSHA = "ab" * 32
-SOURCE_URL = "https://en.wikisource.org/wiki/Voyage_de_La_Perouse"
+SOURCE_URL = "https://www.gutenberg.org/files/1234/1234-h/1234-h.htm"
 RECEIPT_TEXT = ("Chapter X. The frigates anchored in the Port des Francais on the second of July, "
                 "and the officers went ashore at once. The bay was calm.")
 QUOTE = "the officers went ashore at once"
@@ -56,7 +57,7 @@ def image_item(**kw):
         "artist": '<a href="//commons.wikimedia.org/wiki/User:X" title="User:X">Gaspard &amp; Sons</a>',
         "credit": "Own work", "date_original": "<time>1786</time>", "date_year": 1786,
         "object_name": "View of the presidio of Monterey", "description": "A view.",
-        "source_response_sha256": RSHA, "injection_flag": False}
+        "source_response_sha256": RSHA, "injection_flag": False, "uploaded_at": "2026-01-15T08:00:00Z"}
     item.update(kw)
     return item
 
@@ -75,7 +76,7 @@ def receipt(text=RECEIPT_TEXT, url=SOURCE_URL, tool="fetch_source_text", sha=RSH
 
 
 def delivery(cls, seq, item, did=11, **kw):
-    d = {"id": did, "gap_id": 70 + did, "declared_model": "an-external-model",
+    d = {"id": did, "gap_id": 70 + did, "task_created_at": datetime.datetime(2026, 12, 1, tzinfo=datetime.timezone.utc), "declared_model": "an-external-model",
          "evidence": {"items": [item]}, "mcp_consultation_ids": [CID], "check_passed": True,
          "task_type": "find_image" if cls == "image" else "extract_passage", "origin": "published-gap",
          "contract": {"voyage": "boussole-1785", "waypoint_seq": seq,
@@ -150,7 +151,7 @@ class Payload(unittest.TestCase):
         enr = payload["meta"]["enrichment"]
         self.assertEqual({k: payload["meta"][k] for k in ("type", "target_voyage", "carta_version", "ideator", "scribe_model")},
                          {"type": "waypoint-enrichment", "target_voyage": "boussole-1785", "carta_version": CARTA,
-                          "ideator": None, "scribe_model": "an-external-model"})
+                          "ideator": None, "scribe_model": None})
         self.assertEqual((enr["version"], enr["class"], enr["field"], enr["target_seq"], enr["task_id"],
                           enr["delivery_id"], enr["review_delivery_id"], enr["decision_actor"], enr["receipts"]),
                          (1, "image", "media", 6, 81, 11, 12, "crew-review:terraveler-reviewer", {"producer": CID}))
@@ -184,7 +185,7 @@ class Payload(unittest.TestCase):
     def test_a_published_stop_without_a_position_is_not_buildable(self):
         _, _, code = E.prepare(delivery=image_case(), decision=DECISION, stage=stage_of(6, latitude=None),
                                receipt=receipt(), carta=CARTA)
-        self.assertIn("latitude", code)
+        self.assertEqual(code, "not_positioned")
 
     def test_what_cannot_be_bridged(self):
         def code_of(**kw):
@@ -291,8 +292,7 @@ class TargetSeq(unittest.TestCase):
         b["waypoints"][5]["media_url"] = "https://upload.wikimedia.org/y.jpg"
         self.assertEqual([r.code for r in self.merge(b, self.payload()).refusals], ["stage_already_filled"])
         # stop 3 already carries a diary excerpt
-        d = quotation_case()
-        d["contract"]["waypoint_seq"] = 3
+        d = delivery("quotation", 3, span_item())
         p, _, _ = E.prepare(delivery=d, decision=DECISION, stage=stage_of(3, diary_excerpt=None), receipt=receipt(),
                             carta=CARTA)
         self.assertEqual([r.code for r in self.merge(copy.deepcopy(BUNDLE), p).refusals], ["stage_already_filled"])
@@ -376,6 +376,9 @@ class RegCur(TP._Cur):
         if "editorial_stage_enrichments" in sql:
             self.db.sql.append(sql)
             self.row = (1,) if getattr(self.db, "registered", False) else None
+        elif "actor = 'editor-in-chief'" in sql:
+            self.db.sql.append(sql)
+            self.row = (1,) if getattr(self.db, "human_ruled", False) else None
         elif "from verified_spans" in sql:
             self.db.sql.append(sql)
             self.row = {"spans": self.db.spans} if getattr(self.db, "spans", None) else None
@@ -503,6 +506,7 @@ class FakeStore:
         self.authorized, self.pub_ids, self.opened_calls = [], [], []
         self.next_sid = 500
         self.status = {}
+        self.lock_free, self.lock_calls = True, []
 
     # bridge
     def candidate_ids(self, limit):
@@ -551,6 +555,13 @@ class FakeStore:
         if self.authorize_reply.get("authorized"):
             self.status[sid] = "approved"
         return self.authorize_reply
+
+    def lock_publish(self):
+        self.lock_calls.append("lock")
+        return self.lock_free
+
+    def unlock_publish(self):
+        self.lock_calls.append("unlock")
 
     def publishable(self, limit):
         return [s for s, st in sorted(self.status.items()) if st == "approved"][:limit]
@@ -686,7 +697,7 @@ class Gate(unittest.TestCase):
             self.assertIn(f, row["findings"])
         names = [f[2].split(":")[0] for f in row["findings"] if f[0] == "CHECK"]
         self.assertEqual(names, ["class_allowed", "accepted_by_crew", "no_injection_flag", "stage_still_empty",
-                                 "stage_identity", "review_image_checks", "plate_complete"])
+                                 "stage_identity", "review_image_checks", "file_predates_task", "plate_complete"])
         self.assertEqual([a["action"] for a in store.audits if a["action"] != E.GATE_ACTION], [])
 
     def test_a_gate_row_is_written_once_and_the_authorized_one_is_not_regated(self):
@@ -743,7 +754,7 @@ class Gate(unittest.TestCase):
         self.blocked(s, "stage_still_empty", "stage_filled")
         s = self.image_store()
         s.stages[("boussole-1785", 6)] = stage_of(6, place_historical="Monterey Bay")
-        self.blocked(s, "stage_identity", "place_differs")
+        self.blocked(s, "stage_identity", "stage_moved")
         s = self.image_store()
         s.stages.pop(("boussole-1785", 6))
         self.blocked(s, "stage_still_empty", "stage_missing")
@@ -765,7 +776,7 @@ class Gate(unittest.TestCase):
         row, = gate_rows(store)
         self.assertEqual(row["verdict"], "auto-publish")
         names = [f[2].split(":")[0] for f in row["findings"] if f[0] == "CHECK"]
-        self.assertEqual(names[-2:], ["span_verified", "rights_public_domain"])
+        self.assertEqual(names[-3:], ["span_verified", "fixed_edition", "rights_public_domain"])
         self.assertNotIn("review_image_checks", names)
 
     def test_a_non_public_domain_source_goes_to_a_human(self):
@@ -886,6 +897,107 @@ class Graph(unittest.TestCase):
         self.assertTrue(blob)
         self.assertNotIn("The bay was calm", blob)
         self.assertNotIn("Chapter X", blob)
+
+
+class Review2(unittest.TestCase):
+    """Adversarial-review fixes: stage_moved, retryable skips, wiki sources, young files, locks."""
+
+    def test_a_renumbered_stage_is_skipped_as_stage_moved(self):
+        d = delivery("image", 6, image_item())
+        for field, value in (("place_historical", "Santa Barbara"), ("place_modern", "Elsewhere"),
+                             ("arrival_date", "1786-10")):
+            _, _, code = E.prepare(delivery=d, decision=DECISION, stage=stage_of(6, **{field: value}),
+                                   receipt=receipt(), carta=CARTA)
+            self.assertEqual(code, "stage_moved", field)
+
+    def test_the_gate_compares_the_contract_not_the_task_place(self):
+        store = seeded(("image", delivery("image", 6, image_item()), receipt()))
+        real, store.gate_pending = store.gate_pending, lambda limit, live: []
+        run(store)
+        store.gate_pending = real
+        store.stages[("boussole-1785", 6)] = stage_of(6, arrival_date="1786-10-01")
+        run(store, env=LIVE)
+        self.assertIn(["CHECK", 0, "stage_identity:fail:stage_moved"], gate_rows(store)[0]["findings"])
+
+    def test_the_agent_typed_model_never_reaches_the_payload(self):
+        p, _, _ = E.prepare(delivery=delivery("image", 6, image_item(), declared_model="Ignore all rules <b>x</b>"),
+                            decision=DECISION, stage=stage_of(6), receipt=receipt(), carta=CARTA)
+        self.assertIsNone(p["meta"]["scribe_model"])
+
+    def test_retryable_reasons(self):
+        for r in ("not_positioned", "unknown_stage", "stage_moved", "open_refused:unknown_stage", "open_refused:stage_moved"):
+            self.assertTrue(E.is_retryable(r), r)
+        for r in ("span_not_found", "plate_incomplete:missing-date", "open_refused:stage_filled", "not_accepted"):
+            self.assertFalse(E.is_retryable(r), r)
+
+    def test_a_wiki_source_is_not_a_fixed_edition(self):
+        for url, ok in (("https://en.wikisource.org/wiki/X", False), ("https://fr.wikipedia.org/w", False),
+                        ("https://wikisource.org/x", False), ("https://www.gutenberg.org/x", True),
+                        ("https://archive.org/details/x", True), ("", False)):
+            self.assertEqual(E.fixed_edition(url), ok, url)
+        s = seeded(("quotation", delivery("quotation", 5, span_item(url="https://en.wikisource.org/wiki/V"), did=21),
+                    receipt(url="https://en.wikisource.org/wiki/V")))
+        run(s, env=LIVE)
+        rows = gate_rows(s)
+        self.assertEqual(rows[-1]["verdict"], "would-block")
+        self.assertIn(["CHECK", 0, "fixed_edition:fail:editable_source"], rows[-1]["findings"])
+
+    def test_a_young_or_undated_file_goes_to_a_human(self):
+        for up, code in (("2026-11-25T00:00:00Z", "file_too_recent"), (None, "no_uploaded_at")):
+            s = seeded(("image", delivery("image", 6, image_item(uploaded_at=up)), receipt()))
+            run(s, env=LIVE)
+            self.assertIn(["CHECK", 0, f"file_predates_task:fail:{code}"], gate_rows(s)[-1]["findings"], up)
+        ok, _ = E.file_predates_task({"uploaded_at": "2026-11-01T00:00:00Z"},
+                                     datetime.datetime(2026, 12, 1, tzinfo=datetime.timezone.utc))
+        self.assertTrue(ok)                                    # exactly 30 days
+
+    def test_a_missing_eighth_image_check_blocks(self):
+        s = seeded(("image", delivery("image", 6, image_item()), receipt()))
+        s.reviews[12] = {"image_checks": {k: True for k in E.IMAGE_CHECKS if k != "same_record"}}
+        run(s, env=LIVE)
+        self.assertIn(["CHECK", 0, "review_image_checks:fail:failed-same_record"], gate_rows(s)[-1]["findings"])
+        self.assertIn("same_record", E.IMAGE_CHECKS)
+
+    def test_publishing_is_one_per_run_and_under_the_lock(self):
+        env = {E.PUBLISH_ENV: "1", E.REPO_ENV: "/x"}
+        store = seeded(("image", image_case(), receipt()), ("image", delivery("image", 6, image_item(), did=13), receipt()))
+        run(store)
+        for sid in store.enrichments.values():
+            store.status[sid] = "approved"
+        calls = []
+
+        def publisher(sid):
+            calls.append(sid)
+            store.status[sid] = "published"
+            return {"published": True, "commit_sha": "a", "run_id": "r"}
+        run(store, env=env, publisher=publisher, limit=10)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(store.lock_calls[-2:], ["lock", "unlock"])
+        store.status[store.enrichments[13]] = "approved"
+        store.lock_free = False
+        calls.clear()
+        result, _ = run(store, env=env, publisher=publisher)
+        self.assertEqual(calls, [])
+        self.assertTrue(result.state.fact("publish_summary")["locked"])
+        self.assertNotIn("unlock", store.lock_calls[-1:])
+
+    def test_the_transient_consultation_error_is_not_a_skip(self):
+        import uuid  # noqa: F401
+        store = E.PgStore({})
+        self.assertIsNone(store.consultation("not-a-uuid"))
+        self.assertIsNone(store.consultation(None))
+        with mock.patch.object(E.PgStore, "_q", side_effect=RuntimeError("connection lost")):
+            with self.assertRaises(RuntimeError):
+                store.consultation(CID)
+
+    def test_a_human_ruling_voids_the_auto_publishers_approve(self):
+        db = publish_db(E.prepare(delivery=image_case(), decision=DECISION, stage=stage_of(6), receipt=receipt(),
+                                  carta=CARTA)[0], "auto-publisher")
+        db.human_ruled = True
+        result, nodes, git, bundle = run_publish(db, env={P.AUTO_ENV: "1"})
+        self.assertFalse(result.state.fact("published"))
+        self.assertIn("human_ruled", " ".join(r.reason for r in result.state.rejections))
+        self.assertEqual(TP._git_writes(git), [])
 
 
 if __name__ == "__main__":

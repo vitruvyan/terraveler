@@ -37,8 +37,8 @@ integer `target_seq` matches ONLY that published stop (publisher_assembly.merge_
 whose `meta.enrichment` fills a field the stop already carries is refused, never overwritten. The
 editor-in-chief's approve is the authorization, unchanged. The `auto-publisher`'s approve counts only
 when AUTO_PUBLISH_ENRICHMENTS == '1', the Carta in force is >= 0.10 (numeric compare), the submission
-is registered in editorial_stage_enrichments and the payload is one image plate XOR one quoted claim
-on one stop (self_auto_refusal). The pin check applies to both.
+is registered in editorial_stage_enrichments, the editor-in-chief has no row on it (human_ruled)
+and the payload is one image plate XOR one quoted claim on one stop (self_auto_refusal). The pin check applies to both.
 
 Also deliberately not attempted here: image matching (`_match_images` in
 the lost version, matching `rag_docs` images to a waypoint's place name).
@@ -608,10 +608,15 @@ def self_auto_refusal(cfg: PublishConfig, sid, payload) -> str | None:
         with conn.cursor() as cur:
             cur.execute("select 1 from editorial_stage_enrichments where submission_id = %s", (sid,))
             registered = cur.fetchone()
+            # A human who has ruled on it owns the decision: the machine's approve no longer counts.
+            cur.execute("select 1 from audit_log where submission_id = %s and actor = 'editor-in-chief' limit 1", (sid,))
+            human_ruled = cur.fetchone()
     finally:
         conn.close()
     if not registered:
         return f"submission #{sid} is not registered in editorial_stage_enrichments"
+    if human_ruled:
+        return f"human_ruled: the editor-in-chief has a row on submission #{sid}"
     return auto_publish_problem(payload)
 
 
