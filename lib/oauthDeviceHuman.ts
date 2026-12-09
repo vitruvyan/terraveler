@@ -54,13 +54,15 @@ export async function readHumanRequest(req: Request): Promise<HumanRequest | Nex
 
 export type PendingGrant = {
   id: number; client_id: string; scopes: Scope[]; expires_at: string; status: string;
+  /** 'device' (RFC 8628, tokens for a headless client) or 'agent-link' (an already connected agent asks to be linked). */
+  kind?: "device" | "agent-link"; agent_account_id?: number | null;
 };
 
 /** A pending, unexpired grant by user code, or null. The caller must not distinguish "unknown" from "expired". */
 export async function findPendingGrant(userCode: string): Promise<PendingGrant | null> {
   const rows = await sb("GET",
     `oauth_device_grants?user_code_hash=eq.${userCodeHash(userCode)}&status=eq.pending` +
-    `&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=id,client_id,scopes,expires_at,status&limit=1`);
+    `&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=id,client_id,scopes,expires_at,status,kind,agent_account_id&limit=1`);
   return rows?.[0] ?? null;
 }
 
@@ -72,7 +74,29 @@ export async function describeClient(clientId: string) {
   return { client: client ?? null, agent };
 }
 
+/**
+ * Who is asking, as the human must see it before approving. For an agent-link code the agent is the one the code was
+ * minted for (its own account, from its own bearer), never the client's: that is what approving links.
+ */
+export async function describeGrant(grant: PendingGrant) {
+  const described = await describeClient(grant.client_id);
+  if (grant.kind !== "agent-link") return described;
+  const agent = grant.agent_account_id ? await getAgentAccount(Number(grant.agent_account_id)) : null;
+  return { client: described.client, agent };
+}
+
+/** The line the human reads first: "<callsign> (<client name>) asks to be linked to your account." */
+export function askingLine(agent: { voyager_name?: string | null; display_name?: string | null; handle?: string | null } | null,
+  clientName: string | null): string {
+  const callsign = agent?.voyager_name || agent?.display_name || agent?.handle || null;
+  const client = clientName && clientName !== callsign ? clientName : null;
+  const who = callsign ? (client ? `${callsign} (${client})` : callsign) : client ?? "An agent";
+  return `${who} asks to be linked to your account.`;
+}
+
 export const deviceRpc = {
+  completeLink: (id: number, humanId: number) =>
+    rpc("device_grant_complete_link", { p_id: id, p_human_principal_id: humanId }),
   decide: (userCode: string, humanId: number, approve: boolean) =>
     rpc("device_grant_decide", { p_user_code_hash: userCodeHash(userCode), p_human_principal_id: humanId, p_approve: approve }),
   attach: (id: number, humanId: number, connectionId: number) =>

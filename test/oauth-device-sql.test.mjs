@@ -13,6 +13,8 @@ async function setup({ prerequisites = true } = {}) {
   create table human_principals(id bigint generated always as identity primary key, auth_sub text unique, email text);
   create table oauth_clients(client_id text primary key);
   create table agent_connections(id bigint generated always as identity primary key, client_id text, revoked_at timestamptz);
+  create table agent_accounts(id bigint generated always as identity primary key);
+  insert into agent_accounts default values; insert into agent_accounts default values;
   insert into human_principals(auth_sub) values ('h1'),('h2');
   insert into oauth_clients values ('tv_a'),('tv_b');
   insert into agent_connections(client_id) values ('tv_a'),('tv_a');`);
@@ -187,5 +189,41 @@ test('device and user code hashes are unique', async () => {
   await grant(db);
   await assert.rejects(grant(db, { dev: 'dev9' }), /unique|duplicate/i, 'user code collision');
   await assert.rejects(grant(db, { usr: 'usr9' }), /unique|duplicate/i, 'device code collision');
+ } finally { await db.close(); }
+});
+
+const linkGrant = (db, { dev = 'devL', usr = 'usrL', agent = 1, ttl = '10 minutes' } = {}) =>
+ db.query(`insert into oauth_device_grants(kind,agent_account_id,device_code_hash,user_code_hash,client_id,scopes,interval_s,expires_at)
+  values ('agent-link',$1,$2,$3,'tv_a','{}',5, now() + $4::interval) returning id`, [agent, H(dev), H(usr), ttl]).then(r => r.rows[0].id);
+const complete = (db, id, human = 1) =>
+ db.query('select device_grant_complete_link($1,$2) as a', [id, human]).then(r => r.rows[0].a);
+
+test('agent-link: bound to one agent, decided once, completed once by the approver, never exchanged for tokens', async () => {
+ const db = await setup(); await db.exec(device);
+ try {
+  const id = await linkGrant(db, { agent: 2 });
+  assert.equal((await poll(db, 'devL')).outcome, 'invalid', 'the token endpoint never serves a link code');
+  assert.equal(await complete(db, id), null, 'not before a decision');
+  assert.equal((await decide(db, 'usrL', 1, true)).length, 1);
+  assert.equal((await decide(db, 'usrL', 2, true)).length, 0, 'one decision wins');
+  assert.equal(await complete(db, id, 2), null, 'only the human who approved');
+  assert.equal(Number(await complete(db, id, 1)), 2, 'returns the agent the code was minted for');
+  assert.equal(await complete(db, id, 1), null, 'single use');
+  assert.equal((await db.query('select device_grant_attach($1,1,1) as a', [id])).rows[0].a, false, 'no connection is ever attached');
+  assert.equal((await poll(db, 'devL')).outcome, 'invalid');
+ } finally { await db.close(); }
+});
+
+test('agent-link: an expired code cannot be decided or completed; a link row must name its agent', async () => {
+ const db = await setup(); await db.exec(device);
+ try {
+  const id = await linkGrant(db, { ttl: '-1 minute' });
+  assert.equal((await decide(db, 'usrL')).length, 0);
+  await db.exec(`update oauth_device_grants set status = 'approved', human_principal_id = 1 where id = ${id}`);
+  assert.equal(await complete(db, id), null, 'expired');
+  await assert.rejects(db.query(`insert into oauth_device_grants(kind,device_code_hash,user_code_hash,client_id,scopes,expires_at)
+   values ('agent-link',$1,$2,'tv_a','{}',now() + interval '5 minutes')`, [H('x1'), H('x2')]), /check/i);
+  await assert.rejects(db.query(`insert into oauth_device_grants(kind,agent_account_id,device_code_hash,user_code_hash,client_id,scopes,expires_at)
+   values ('device',1,$1,$2,'tv_a','{}',now() + interval '5 minutes')`, [H('x3'), H('x4')]), /check/i);
  } finally { await db.close(); }
 });

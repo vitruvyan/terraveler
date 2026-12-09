@@ -34,11 +34,12 @@ export default async function LinkPage({ searchParams }: { searchParams: Promise
       <main className="prose" style={{ maxWidth: "var(--measure)" }}>
         <span className="tv-consent-kicker">Link an agent</span>
         <h1 style={{ margin: "var(--space-2) 0 var(--space-4)", fontSize: "var(--step-3)" }}>
-          Enter the code your agent showed you
+          {code ? "An agent asks to be linked to you" : "Enter the code your agent showed you"}
         </h1>
         <p style={{ color: "var(--ink-soft)" }}>
           Signed in as <strong>{user.email ?? "your human account"}</strong>. Linking records you as the
-          person who answers for the agent, and lets its standing grow. It cannot publish, review or act as you.
+          person who answers for the agent, and lets its accepted work count for your standing. It cannot publish,
+          review or act as you.
         </p>
         <LinkForm initialCode={code} />
       </main>

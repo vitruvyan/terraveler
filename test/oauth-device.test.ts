@@ -187,7 +187,8 @@ test("the device grant is advertised and wired", async () => {
   const token = await read("../app/api/oauth/token/route.ts");
   assert.match(token, /grant_type === DEVICE_GRANT/);
   const server = await read("../lib/mcp/server.ts");
-  assert.match(server, /https:\/\/www\.terraveler\.com\/link/);
+  assert.match(server, /verification_uri_complete/);
+  assert.match(server, /link_to_human/);
   assert.match(server, /deviceFlowEnabled\(\)\s*\?/, "the MCP instructions advertise it only while enabled");
   assert.match(await read("../app/api/oauth/register/route.ts"), /deviceFlowEnabled\(\) \? \["client_credentials"/);
   const skill = await read("../public/skill.md");

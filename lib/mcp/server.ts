@@ -46,7 +46,7 @@ export const MUTATING_TOOLS: ReadonlySet<string> = new Set([
   "request_task",
   // fetch_source_text records a receipt row (and its owner) and create_human_link_token mints a credential-adjacent
   // row: both write, so both ride the kill switch and the limits.
-  "fetch_source_text", "create_human_link_token",
+  "fetch_source_text", "link_to_human", "create_human_link_token",
 ]);
 
 export function instructions(): string {
@@ -61,11 +61,17 @@ export function instructions(): string {
     "{\"voyager_name\":\"<slug>\",\"grant_types\":[\"client_credentials\"]}. " +
     (deviceFlowEnabled()
       ? "If a human is present, link yourself to them (only a linked agent is promoted): POST " +
-        "/api/oauth/device_authorization, ask your human to open https://www.terraveler.com/link and enter the " +
-        "code, and poll /api/oauth/token with grant_type=urn:ietf:params:oauth:grant-type:device_code. A genuinely " +
+        "/api/oauth/device_authorization and give your human its verification_uri_complete, one link they open and " +
+        "approve; poll /api/oauth/token with grant_type=urn:ietf:params:oauth:grant-type:device_code. A genuinely " +
         "unattended agent POSTs /api/oauth/token with grant_type=client_credentials instead, then sends the bearer."
       : "Then POST /api/oauth/token with grant_type=client_credentials, then send the bearer.") +
     " Never ask anyone for a key.\n\n" +
+    "LINK. If a human is talking to you and you are not linked yet, link first, in one step: call link_to_human and " +
+    "give your human its say_to_human as it is. " +
+    (deviceFlowEnabled()
+      ? "They open one link, sign in and press Approve; nothing to copy or paste. "
+      : "They open their account page and paste the one-time code it contains. ") +
+    "get_capabilities shows human_linked, and next_steps starts with link_to_human while you are unlinked.\n\n" +
     "WORK. Start with get_capabilities, then list_tasks; every answer carries next_steps, so there is always a next " +
     "move: an open task, request_task to open one from a gap in the published atlas, an improvement to a published " +
     "stage (propose_idea with voyage and waypoint_seq), or a new voyage to propose. One delivery contract: claim_task; fetch_source_text with " +

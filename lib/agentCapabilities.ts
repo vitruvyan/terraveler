@@ -16,6 +16,7 @@ export const TOOL_SCOPE: Readonly<Record<string, Scope | null>> = Object.freeze(
   get_capabilities: null,
   get_standing: null,
   appeal: "appeal",
+  link_to_human: null,
   create_human_link_token: null,
   // reading the atlas
   search_atlas: null,

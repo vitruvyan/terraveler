@@ -7,6 +7,11 @@
 -- agent's next poll receives tokens on a connection already linked to that
 -- human (linkHumanToAgent, the same function the browser approval calls).
 --
+-- The same table carries one-step linking for an agent that is ALREADY connected
+-- (MCP tool link_to_human): kind 'agent-link', bound to the calling agent's own
+-- account. Approving it links exactly that agent to the signed-in human
+-- (linkHumanToAgent) and touches no connection; it is never exchanged for tokens.
+--
 -- Until this file is applied the feature is inert: the endpoints answer 503
 -- "not enabled" and everything else is untouched.
 --
@@ -20,7 +25,8 @@ do $$
 begin
   if to_regclass('public.oauth_clients') is null
      or to_regclass('public.agent_connections') is null
-     or to_regclass('public.human_principals') is null then
+     or to_regclass('public.human_principals') is null
+     or to_regclass('public.agent_accounts') is null then
     raise exception 'oauth_device.sql requires oauth.sql and agent_identity.sql to be applied first';
   end if;
 end $$;
@@ -49,6 +55,18 @@ comment on table oauth_device_grants is
   'RFC 8628 device grants, hashed, ten minutes long, single use. A grant is '
   'exchanged for tokens exactly once (device_grant_poll); consumed_at is set '
   'rather than the row deleted so a replayed device_code is detectable.';
+
+-- 'device': RFC 8628, a headless client polls for tokens. 'agent-link': an already
+-- connected agent asks its human to link it; no tokens, no connection.
+alter table oauth_device_grants add column if not exists kind text not null default 'device';
+alter table oauth_device_grants add column if not exists agent_account_id bigint references agent_accounts(id);
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'oauth_device_grants_kind_check') then
+    alter table oauth_device_grants add constraint oauth_device_grants_kind_check check (
+      (kind = 'device' and agent_account_id is null) or (kind = 'agent-link' and agent_account_id is not null));
+  end if;
+end $$;
 
 create index if not exists oauth_device_grants_expiry_idx
   on oauth_device_grants (expires_at) where status <> 'consumed';
@@ -87,8 +105,23 @@ language sql volatile as $$
        and g.expires_at > now()
        and g.human_principal_id = p_human_principal_id
        and g.connection_id is null
+       and g.kind = 'device'
     returning 1)
   select exists (select 1 from u);
+$$;
+
+-- An approved agent-link grant, once the human is linked: consumed, by the human who approved it, while it lives.
+create or replace function device_grant_complete_link(p_id bigint, p_human_principal_id bigint)
+returns bigint
+language sql volatile as $$
+  update oauth_device_grants g
+     set status = 'consumed', consumed_at = now()
+   where g.id = p_id
+     and g.kind = 'agent-link'
+     and g.status = 'approved'
+     and g.expires_at > now()
+     and g.human_principal_id = p_human_principal_id
+  returning g.agent_account_id;
 $$;
 
 -- One poll, one transaction. The row lock serialises concurrent polls, so the
@@ -103,7 +136,7 @@ language plpgsql volatile as $$
 declare g oauth_device_grants%rowtype; revoked timestamptz; next_interval integer;
 begin
   select * into g from oauth_device_grants d
-   where d.device_code_hash = p_device_code_hash and d.client_id = p_client_id
+   where d.device_code_hash = p_device_code_hash and d.client_id = p_client_id and d.kind = 'device'
    for update;
   if not found or g.status = 'consumed' then
     return query select 'invalid'::text, null::bigint, null::text[], null::integer; return;
@@ -143,8 +176,13 @@ revoke all on oauth_device_grants from public;
 revoke execute on function device_grant_decide(text, bigint, boolean) from public;
 revoke execute on function device_grant_attach(bigint, bigint, bigint) from public;
 revoke execute on function device_grant_poll(text, text) from public;
+revoke execute on function device_grant_complete_link(bigint, bigint) from public;
 grant select, insert, update, delete on oauth_device_grants to terraveler_service;
 grant usage, select on sequence oauth_device_grants_id_seq to terraveler_service;
 grant execute on function device_grant_decide(text, bigint, boolean) to terraveler_service;
 grant execute on function device_grant_attach(bigint, bigint, bigint) to terraveler_service;
 grant execute on function device_grant_poll(text, text) to terraveler_service;
+grant execute on function device_grant_complete_link(bigint, bigint) to terraveler_service;
+
+-- PostgREST must see the new columns and function before the app that uses them is deployed.
+notify pgrst, 'reload schema';

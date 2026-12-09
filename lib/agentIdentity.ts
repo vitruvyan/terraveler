@@ -146,10 +146,12 @@ export async function createAgentAccount(opts: {
 export const editorRevokeMarker = (humanPrincipalId: number, agentAccountId: number) =>
   `human-${humanPrincipalId}:agent-${agentAccountId}`;
 
+export type LinkOutcome = "linked" | "reactivated" | "unchanged" | "editor-revoked";
+
 export async function linkHumanToAgent(
   humanPrincipalId: number, agentAccountId: number,
   opts: { reactivate?: boolean } = {},
-) {
+): Promise<LinkOutcome> {
   const rows = await sb("GET",
     `human_agent_links?human_principal_id=eq.${humanPrincipalId}` +
     `&agent_account_id=eq.${agentAccountId}&relation=eq.associated` +
@@ -166,15 +168,16 @@ export async function linkHumanToAgent(
       const byEditor = await sb("GET",
         `audit_log?action=eq.users-revoke-link` +
         `&verdict=eq.${encodeURIComponent(editorRevokeMarker(humanPrincipalId, agentAccountId))}&select=id&limit=1`);
-      if (Array.isArray(byEditor) && byEditor.length) return;
+      if (Array.isArray(byEditor) && byEditor.length) return "editor-revoked";
       await sb("PATCH",
         `human_agent_links?human_principal_id=eq.${humanPrincipalId}` +
         `&agent_account_id=eq.${agentAccountId}&relation=eq.associated`,
         { revoked_at: null });
       await recalcHumanRank(humanPrincipalId).catch((e) =>
         console.error(`rank promotion: recalc on reactivate for human #${humanPrincipalId} failed`, e));
+      return "reactivated";
     }
-    return;
+    return "unchanged";
   }
   await sb("POST", "human_agent_links", {
     human_principal_id: humanPrincipalId,
@@ -183,6 +186,7 @@ export async function linkHumanToAgent(
   });
   await recalcHumanRank(humanPrincipalId).catch((e) =>
     console.error(`rank promotion: recalc on link for human #${humanPrincipalId} failed`, e));
+  return "linked";
 }
 
 export type ConnectionIdentity = {

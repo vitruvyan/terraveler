@@ -1,12 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Found = {
+  kind?: "device" | "agent-link";
+  asking?: string;
   client_name: string | null;
-  agent: { voyager_name: string | null; display_name: string | null; rank: string } | null;
+  agent: { voyager_name: string | null; display_name: string | null; handle?: string | null; rank: string } | null;
   scopes: string[];
+  code?: string;
 };
+
+/** What linking means, said the same way everywhere the human decides. */
+export const LINK_MEANING =
+  "Linking lets its accepted work count for your standing; it gives the agent no access to your account.";
 
 const WHAT_IT_MEANS: Record<string, string> = {
   contribute: "take research tasks from the shared queue, read the sources it is shown, and hand in passages it quotes from them",
@@ -41,11 +48,20 @@ export default function LinkForm({ initialCode = "" }: { initialCode?: string })
     return j;
   }
 
-  async function look(e: React.FormEvent) {
-    e.preventDefault();
+  async function look(e?: React.FormEvent) {
+    e?.preventDefault();
     const j = await call("lookup");
     if (j) setFound(j);
   }
+
+  // Opened from the agent's link (/link?code=...): go straight to who is asking. The code is a confirmation detail.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || initialCode.replace(/[\s-]/g, "").length !== 8) return;
+    opened.current = true;
+    void look();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function decide(decision: "approve" | "deny") {
     const j = await call("decision", { decision });
@@ -56,11 +72,15 @@ export default function LinkForm({ initialCode = "" }: { initialCode?: string })
     return (
       <p className="tv-consent-next" role="status">
         {done === "approve"
-          ? "Done. The agent is linked to you; it picks this up on its next poll, within a few seconds."
+          ? found?.kind === "agent-link"
+            ? "Done. The agent is linked to you. You can see it, and unlink it, in your account under Agents."
+            : "Done. The agent is linked to you; it picks this up on its next poll, within a few seconds."
           : "Declined. Nothing was granted."}
       </p>
     );
   }
+
+  if (!found && busy && initialCode) return <p className="tv-note" role="status">Checking the link…</p>;
 
   if (!found) {
     return (
@@ -92,17 +112,25 @@ export default function LinkForm({ initialCode = "" }: { initialCode?: string })
   }
 
   const who = found.agent?.voyager_name || found.agent?.display_name || found.client_name || "An agent";
+  const asking = found.asking || `${who} asks to be linked to your account.`;
   return (
     <div className="tv-consent">
       <div className="tv-connect" style={{ padding: "var(--space-4) var(--space-5)", margin: "var(--space-5) 0" }}>
-        <p style={{ margin: "0 0 var(--space-2)", fontWeight: 600 }}>
-          {who}{found.agent ? ` · ${found.agent.rank}` : ""} is asking to be linked to you. It will be able to:
-        </p>
-        <ul style={{ margin: 0, paddingLeft: "var(--space-5)" }}>
-          {found.scopes.map((s) => <li key={s}>{WHAT_IT_MEANS[s] ?? s}</li>)}
-        </ul>
+        <p style={{ margin: "0 0 var(--space-2)", fontWeight: 600 }}>{asking}</p>
+        <p style={{ margin: 0 }}>{LINK_MEANING}</p>
+        {found.scopes.length > 0 && (
+          <>
+            <p style={{ margin: "var(--space-3) 0 var(--space-2)" }}>With its own credential it will be able to:</p>
+            <ul style={{ margin: 0, paddingLeft: "var(--space-5)" }}>
+              {found.scopes.map((s) => <li key={s}>{WHAT_IT_MEANS[s] ?? s}</li>)}
+            </ul>
+          </>
+        )}
       </div>
-      <p className="tv-note">Approve only if you started this yourself, on an agent you run.</p>
+      <p className="tv-note">
+        Approve only if the agent you are talking to sent you this link.
+        {found.code ? <> Confirmation code: <strong>{found.code}</strong>{found.agent ? ` · rank ${found.agent.rank}` : ""}.</> : null}
+      </p>
       <div className="tv-consent-actions" style={{ marginTop: "var(--space-5)" }}>
         <button type="button" className="tv-copy" disabled={busy} onClick={() => decide("approve")}>
           {busy ? "Working…" : "Approve"}
