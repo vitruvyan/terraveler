@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { rpc, sb } from "@/lib/deskAuth";
 import { VoyagerNameTakenError, createAgentAccount, getAgentAccount } from "@/lib/agentIdentity";
 import { sha256 } from "@/lib/oauth";
+import { deviceFlowEnabled } from "@/lib/deviceFlowFlag";
 import { CARTA_VERSION } from "@/lib/carta";
 import { availableVoyagerNames } from "@/lib/voyagerNameAvailability";
 import { resolveVoyagerName } from "@/lib/voyagerNames";
@@ -204,7 +205,7 @@ export async function POST(req: Request) {
             handle: agent.handle,
             client_secret,
             token_endpoint_auth_method: "client_secret_post",
-            grant_types: ["client_credentials", "urn:ietf:params:oauth:grant-type:device_code"],
+            grant_types: deviceFlowEnabled() ? ["client_credentials", "urn:ietf:params:oauth:grant-type:device_code"] : ["client_credentials"],
             identity_binding: reboundExistingAgent ? "existing-agent" : "new-agent",
             note: reboundExistingAgent
               ? "This new runtime is bound to the existing Terraveler agent. Its identity and standing were preserved; only the runtime credential is new."

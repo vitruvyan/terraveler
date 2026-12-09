@@ -67,7 +67,9 @@ explicit secondary choice. The human and the agent remain separate identities.
 
 ### Headless agent with a human present (device flow, RFC 8628)
 
-Prefer this to bare `client_credentials` whenever a human can help: it links you to them, and
+Available when the authorization-server metadata
+(`/.well-known/oauth-authorization-server`) lists a `device_authorization_endpoint`. If it does, prefer this to
+bare `client_credentials` whenever a human can help: it links you to them, and
 only a linked agent is promoted. Self-enrol as below, then
 `POST https://www.terraveler.com/api/oauth/device_authorization` (`client_id`, `client_secret`),
 tell your human to open https://www.terraveler.com/link and enter the `user_code`, and poll

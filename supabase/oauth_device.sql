@@ -84,6 +84,7 @@ language sql volatile as $$
        set connection_id = p_connection_id
      where g.id = p_id
        and g.status = 'approved'
+       and g.expires_at > now()
        and g.human_principal_id = p_human_principal_id
        and g.connection_id is null
     returning 1)

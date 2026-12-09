@@ -34,13 +34,21 @@ export async function POST(req: Request) {
     // The decision is the atomic step: exactly one caller wins a pending grant.
     const won = (await deviceRpc.decide(userCode, principal.id, approve))?.[0];
     if (!won) return refuse(409, "already_decided", "That code was already used or has expired.");
-    if (!approve) return NextResponse.json({ ok: true, decision: "deny" }, { headers: NO_STORE_HEADERS });
+    if (!approve) {
+      await sb("POST", "audit_log", {
+        submission_id: null, actor: `human:${user.email ?? user.sub}`, action: "associate-agent",
+        verdict: "device-flow-denied",
+        findings: [["INFO", 0, `client ${grant.client_id}; device grant ${grant.id}`]], carta_version: null,
+      }).catch(() => {});
+      return NextResponse.json({ ok: true, decision: "deny" }, { headers: NO_STORE_HEADERS });
+    }
 
-    const { client } = await describeClient(grant.client_id);
     try {
+      const { client } = await describeClient(grant.client_id);
       if (!client) throw new Error("client no longer exists");
       const linked = await connectHumanToDeviceClient(principal.id, client, grant.scopes);
-      await deviceRpc.attach(grant.id, principal.id, linked.connectionId);
+      const attached = await deviceRpc.attach(grant.id, principal.id, linked.connectionId);
+      if (attached !== true) throw Object.assign(new Error("the code expired before it could be attached"), { code: "expired" });
       await sb("POST", "audit_log", {
         submission_id: null,
         actor: `human:${user.email ?? user.sub}`,
@@ -55,8 +63,11 @@ export async function POST(req: Request) {
       // Nothing was granted: put the code back so the human can retry while it lives.
       await sb("PATCH", `oauth_device_grants?id=eq.${grant.id}&status=eq.approved&connection_id=is.null`,
         { status: "pending", human_principal_id: null, decided_at: null }).catch(() => {});
-      if ((e as any)?.code === "agent_inactive")
-        return refuse(403, "invalid_agent_association", "That agent is not active.");
+      const code = (e as any)?.code;
+      if (code === "agent_inactive") return refuse(403, "invalid_agent_association", "That agent is not active.");
+      if (code === "connection_conflict")
+        return refuse(409, "connection_conflict", "You already have a connection for this client that belongs to a different agent.");
+      if (code === "expired") return refuse(409, "already_decided", "That code expired. Ask the agent for a new one.");
       throw e;
     }
   } catch (e) {

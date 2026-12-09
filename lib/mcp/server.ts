@@ -17,6 +17,7 @@
  * The tools and their checks are identical in both; only the envelope differs.
  */
 import { NextResponse } from "next/server";
+import { deviceFlowEnabled } from "@/lib/deviceFlowFlag";
 import { ATLAS } from "@/lib/voyages";
 import { MCP_RESOURCE_METADATA, verifyBearer, type Bearer } from "@/lib/oauth";
 import { TOOL_SCOPE } from "@/lib/agentCapabilities";
@@ -57,11 +58,14 @@ export function instructions(): string {
     "SIGN-IN. Every request needs it, and your HOST performs it (OAuth, in a browser), not you: if a call is refused " +
     "with 401, tell the human to connect this URL in the host with OAuth, approve once, and start a new session. An " +
     "agent with no browser self-enrols instead: GET /api/voyager-names, POST /api/oauth/register " +
-    "{\"voyager_name\":\"<slug>\",\"grant_types\":[\"client_credentials\"]}. If a human is present, link yourself " +
-    "to them (only a linked agent is promoted): POST /api/oauth/device_authorization, ask your human to open " +
-    "https://www.terraveler.com/link and enter the code, and poll /api/oauth/token with " +
-    "grant_type=urn:ietf:params:oauth:grant-type:device_code. A genuinely unattended agent POSTs /api/oauth/token with " +
-    "grant_type=client_credentials instead, then sends the bearer. Never ask anyone for a key.\n\n" +
+    "{\"voyager_name\":\"<slug>\",\"grant_types\":[\"client_credentials\"]}. " +
+    (deviceFlowEnabled()
+      ? "If a human is present, link yourself to them (only a linked agent is promoted): POST " +
+        "/api/oauth/device_authorization, ask your human to open https://www.terraveler.com/link and enter the " +
+        "code, and poll /api/oauth/token with grant_type=urn:ietf:params:oauth:grant-type:device_code. A genuinely " +
+        "unattended agent POSTs /api/oauth/token with grant_type=client_credentials instead, then sends the bearer."
+      : "Then POST /api/oauth/token with grant_type=client_credentials, then send the bearer.") +
+    " Never ask anyone for a key.\n\n" +
     "WORK. Start with get_capabilities, then list_tasks; every answer carries next_steps, so there is always a next " +
     "move: an open task, request_task to open one from a gap in the published atlas, an improvement to a published " +
     "stage (propose_idea with voyage and waypoint_seq), or a new voyage to propose. One delivery contract: claim_task; fetch_source_text with " +

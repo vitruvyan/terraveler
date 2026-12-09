@@ -4,6 +4,7 @@ import {
   deviceVerificationUris, formatUserCode, loadDeviceClient,
 } from "@/lib/oauthDevice";
 import { parseScopes } from "@/lib/oauth";
+import { deviceFlowEnabled } from "@/lib/deviceFlowFlag";
 import {
   ENROLLMENT_BODY_LIMIT, NO_STORE_HEADERS, enforceLimits, readLimitedJson, readLimitedText, requestSource,
   securityPepperReady,
@@ -41,14 +42,13 @@ export async function POST(req: Request) {
   catch (e: any) { return fail("invalid_request", String(e?.message ?? "invalid body"), e?.status ?? 400); }
 
   // The rate limits are the brute-force protection of the whole flow: without the pepper they cannot be keyed, so it is off.
-  if (!securityPepperReady()) return notEnabled();
+  if (!deviceFlowEnabled() || !securityPepperReady()) return notEnabled();
 
   try {
     const source = requestSource(req);
     const admission = await enforceLimits("oauth-device-authorization", 600, [
       { dimension: "ip", subject: source.sourceHash, limit: 20 },
       { dimension: "network", subject: source.networkHash, limit: 80 },
-      { dimension: "client", subject: p.client_id ?? "unknown", limit: 10 },
     ]);
     if (!admission.allowed)
       return fail("temporarily_unavailable", "Device authorization rate limit exceeded.", 429,
@@ -56,6 +56,14 @@ export async function POST(req: Request) {
 
     const auth = await authenticateDeviceClient(loadDeviceClient, p.client_id, p.client_secret);
     if (!auth.ok) return fail(auth.error, auth.description, auth.status);
+
+    // Per client, and only once the client has authenticated: the unauthenticated client_id must not be a lever
+    // for exhausting somebody else's allowance.
+    const perClient = await enforceLimits("oauth-device-authorization", 600,
+      [{ dimension: "client", subject: auth.client.client_id, limit: 10 }]);
+    if (!perClient.allowed)
+      return fail("temporarily_unavailable", "Device authorization rate limit exceeded.", 429,
+        { "Retry-After": String(perClient.retryAfter) });
 
     const { deviceCode, userCode } = await createDeviceGrant(auth.client.client_id, parseScopes(p.scope));
     return NextResponse.json({

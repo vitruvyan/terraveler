@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUser, readCookie, rpc, sb } from "@/lib/deskAuth";
-import { ensureAgentForConnection, getAgentAccount, linkHumanToAgent } from "@/lib/agentIdentity";
-import { chosenAgentName } from "@/lib/agentName";
+import { getAgentAccount, linkHumanToAgent } from "@/lib/agentIdentity";
 import type { Scope } from "@/lib/oauth";
 import {
   type DeviceClient, deviceFlowUnavailable, normalizeUserCode, userCodeHash,
@@ -11,6 +10,8 @@ import {
 } from "@/lib/externalBetaSecurity";
 
 /** The human side of the device flow: who is asking, how often, and what approving does. */
+
+import { deviceFlowEnabled } from "@/lib/deviceFlowFlag";
 
 export const notEnabled = () =>
   NextResponse.json(deviceFlowUnavailable().body, { status: 503, headers: { ...NO_STORE_HEADERS, "Retry-After": "300" } });
@@ -29,7 +30,7 @@ export type HumanRequest = {
  * limits: attempts per signed-in human and per source IP, counted on every call that names a code.
  */
 export async function readHumanRequest(req: Request): Promise<HumanRequest | NextResponse> {
-  if (!securityPepperReady()) return notEnabled();
+  if (!deviceFlowEnabled() || !securityPepperReady()) return notEnabled();
   const token = readCookie(req);
   const user = token ? await getUser(token) : null;
   if (!user) return refuse(401, "not_signed_in", "Sign in first - nothing was granted.");
@@ -84,51 +85,41 @@ export async function humanPrincipal(user: { sub: string; email: string | null }
 }
 
 /**
- * Approving: one connection per (human, client), as in /api/oauth/approve. The agent is the one the client already
- * belongs to (a self-enrolled client_credentials runtime); a public client with none gets a new, human-assisted agent,
- * named from the client's own name. The human is linked by linkHumanToAgent with reactivate, exactly as the browser
- * approval does: the human is acting on that agent right now.
+ * Approving: one connection per (human, client), as in /api/oauth/approve. Only a confidential self-enrolled client
+ * reaches here, so the agent is always the one that client already belongs to. An existing connection of this human
+ * and client is reused only if it already belongs to that same agent: a device approval never attaches to a
+ * connection some other flow created for a different identity. The agent's status is checked before anything is written.
+ * The human is linked by linkHumanToAgent with reactivate, exactly as the browser approval does.
  */
 export async function connectHumanToDeviceClient(
   principalId: number, client: DeviceClient, scopes: Scope[],
 ): Promise<{ connectionId: number; agentPublicId: string; newConnection: boolean }> {
+  const agent = client.agent_account_id ? await getAgentAccount(Number(client.agent_account_id)) : null;
+  if (!agent || agent.status !== "active" || agent.contributor_status !== "active")
+    throw Object.assign(new Error("that agent is not active"), { code: "agent_inactive" });
+
   const existing = await sb("GET",
     `agent_connections?human_principal_id=eq.${principalId}&client_id=eq.${encodeURIComponent(client.client_id)}` +
     `&select=id,scopes,revoked_at,agent_account_id,contributor_id&limit=1`);
   let connection = existing?.[0];
+  if (connection?.agent_account_id != null && Number(connection.agent_account_id) !== agent.id)
+    throw Object.assign(new Error("existing connection belongs to another agent"), { code: "connection_conflict" });
+
   const created = !connection;
   if (connection) {
-    // A re-approval is a fresh grant: scopes are exactly what is approved now. A revoked connection loses its past.
-    const fresh: Record<string, unknown> = { scopes, revoked_at: null };
-    if (connection.revoked_at) { fresh.agent_account_id = null; fresh.contributor_id = null; }
-    await sb("PATCH", `agent_connections?id=eq.${connection.id}`, fresh);
-    if (connection.revoked_at) connection = { ...connection, agent_account_id: null, contributor_id: null };
+    // A re-approval is a fresh grant: scopes are exactly what is approved now.
+    await sb("PATCH", `agent_connections?id=eq.${connection.id}`,
+      { scopes, revoked_at: null, agent_account_id: agent.id, contributor_id: agent.contributor_id });
   } else {
-    connection = (await sb("POST", "agent_connections",
-      { human_principal_id: principalId, client_id: client.client_id, scopes }))?.[0];
+    connection = (await sb("POST", "agent_connections", {
+      human_principal_id: principalId, client_id: client.client_id, scopes,
+      agent_account_id: agent.id, contributor_id: agent.contributor_id,
+    }))?.[0];
   }
   if (!connection?.id) throw new Error("could not create agent connection");
 
   try {
-    let agent;
-    const clientAgent = client.agent_account_id ? await getAgentAccount(Number(client.agent_account_id)) : null;
-    if (clientAgent) {
-      if (clientAgent.status !== "active" || clientAgent.contributor_status !== "active")
-        throw Object.assign(new Error("that agent is not active"), { code: "agent_inactive" });
-      await sb("PATCH", `agent_connections?id=eq.${connection.id}`,
-        { agent_account_id: clientAgent.id, contributor_id: clientAgent.contributor_id });
-      await linkHumanToAgent(principalId, clientAgent.id, { reactivate: true });
-      agent = clientAgent;
-    } else {
-      agent = await ensureAgentForConnection({
-        connectionId: connection.id,
-        agentAccountId: connection.agent_account_id ?? null,
-        contributorId: connection.contributor_id ?? null,
-        humanPrincipalId: principalId,
-        reactivateLink: true,
-        displayName: chosenAgentName(undefined, client.client_name),
-      });
-    }
+    await linkHumanToAgent(principalId, agent.id, { reactivate: true });
     return { connectionId: connection.id, agentPublicId: agent.public_id, newConnection: created };
   } catch (e) {
     if (created) await sb("DELETE", `agent_connections?id=eq.${connection.id}`).catch(() => {});

@@ -1,5 +1,7 @@
 import { randomInt } from "node:crypto";
 import { rpc, sb } from "@/lib/deskAuth";
+import { protectedHash } from "@/lib/externalBetaSecurity";
+import { deviceFlowEnabled } from "@/lib/deviceFlowFlag";
 import {
   type Scope, type TokenPair, ACCESS_TTL_S, MCP_RESOURCE, constantTimeEqual, issueTokens, parseScopes, secret, sha256,
 } from "@/lib/oauth";
@@ -43,7 +45,8 @@ export function normalizeUserCode(input: unknown): string | null {
   return raw;
 }
 
-export const userCodeHash = (normalized: string) => sha256(`user_code:${normalized}`);
+/** HMAC with the server pepper: a user code is only ~34 bits, so a stolen table must not be brute-forceable offline. */
+export const userCodeHash = (normalized: string) => protectedHash(`user_code:${normalized}`);
 export const deviceCodeHash = (deviceCode: string) => sha256(`device_code:${deviceCode}`);
 
 export function deviceVerificationUris(userCode: string) {
@@ -64,7 +67,11 @@ export type DeviceClientCheck =
   | { ok: true; client: DeviceClient }
   | { ok: false; status: number; error: string; description: string };
 
-/** A confidential client must present its secret; a public one is identified by client_id alone. */
+/**
+ * Only a confidential, self-enrolled client (a secret AND its own agent identity) may use the device grant. A public or
+ * CIMD client is identified by a guessable client_id; letting it in would let an attacker phish an approval onto
+ * somebody else's existing connection.
+ */
 export async function authenticateDeviceClient(
   loadClient: (clientId: string) => Promise<DeviceClient | null>,
   clientId: string | undefined, clientSecret: string | undefined,
@@ -72,10 +79,11 @@ export async function authenticateDeviceClient(
   if (!clientId) return { ok: false, status: 400, error: "invalid_request", description: "client_id is required" };
   const client = await loadClient(clientId);
   if (!client) return { ok: false, status: 401, error: "invalid_client", description: "unknown client" };
-  if (client.client_secret_hash) {
-    if (!clientSecret || !constantTimeEqual(sha256(clientSecret), client.client_secret_hash))
-      return { ok: false, status: 401, error: "invalid_client", description: "client authentication failed" };
-  }
+  if (!client.client_secret_hash || !client.agent_account_id)
+    return { ok: false, status: 400, error: "unauthorized_client",
+      description: "the device grant is only available to confidential clients registered with grant_types [\"client_credentials\"]" };
+  if (!clientSecret || !constantTimeEqual(sha256(clientSecret), client.client_secret_hash))
+    return { ok: false, status: 401, error: "invalid_client", description: "client authentication failed" };
   return { ok: true, client };
 }
 
@@ -91,6 +99,7 @@ export type ExchangeDeps = {
   loadClient: (clientId: string) => Promise<DeviceClient | null>;
   poll: (deviceCodeHash: string, clientId: string) => Promise<PollRow | null>;
   issue: (connectionId: number, scopes: Scope[]) => Promise<TokenPair>;
+  enabled: () => boolean;
 };
 
 export const defaultExchangeDeps: ExchangeDeps = {
@@ -98,6 +107,7 @@ export const defaultExchangeDeps: ExchangeDeps = {
   poll: async (hash, clientId) =>
     (await rpc("device_grant_poll", { p_device_code_hash: hash, p_client_id: clientId }))?.[0] ?? null,
   issue: (connectionId, scopes) => issueTokens(connectionId, scopes, MCP_RESOURCE),
+  enabled: deviceFlowEnabled,
 };
 
 export type ExchangeResult = { status: number; body: Record<string, unknown> };
@@ -108,6 +118,7 @@ const oauthError = (status: number, error: string, error_description: string, ex
 /** The token endpoint's device_code step, answered per RFC 8628 section 3.5. */
 export async function exchangeDeviceCode(deps: ExchangeDeps, p: Record<string, string>): Promise<ExchangeResult> {
   const { device_code, client_id } = p;
+  if (!deps.enabled()) return oauthError(400, "unsupported_grant_type", "the device_code grant is not enabled on this server");
   if (!device_code) return oauthError(400, "invalid_request", "device_code is required");
   const auth = await authenticateDeviceClient(deps.loadClient, client_id, p.client_secret);
   if (!auth.ok) return oauthError(auth.status, auth.error, auth.description);

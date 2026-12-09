@@ -131,6 +131,17 @@ test('expired grants cannot be decided or exchanged', async () => {
  } finally { await db.close(); }
 });
 
+test('attach refuses an expired approval', async () => {
+ const db = await setup(); await db.exec(device);
+ try {
+  const id = await grant(db);
+  await decide(db);
+  await db.exec(`update oauth_device_grants set expires_at = now() - interval '1 second'`);
+  assert.equal((await db.query('select device_grant_attach($1,1,1) as ok', [id])).rows[0].ok, false);
+  assert.equal((await db.query('select connection_id from oauth_device_grants')).rows[0].connection_id, null);
+ } finally { await db.close(); }
+});
+
 test('the polling interval is enforced: faster polls get slow_down and a longer interval', async () => {
  const db = await setup(); await db.exec(device);
  try {

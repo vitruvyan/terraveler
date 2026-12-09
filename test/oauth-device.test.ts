@@ -7,6 +7,9 @@ import {
   type DeviceClient, type ExchangeDeps, type PollRow,
 } from "../lib/oauthDevice";
 import { sha256 } from "../lib/oauth";
+import { deviceFlowEnabled } from "../lib/deviceFlowFlag";
+
+process.env.MCP_SECURITY_PEPPER = "p".repeat(40);
 
 const read = (p: string) => readFile(new URL(p, import.meta.url), "utf8");
 
@@ -32,9 +35,15 @@ test("user code input is case-, hyphen- and space-insensitive, and strict otherw
 test("only hashes are stored, and the two hash spaces never collide", () => {
   const raw = "BCDFGHJK";
   assert.notEqual(userCodeHash(raw), raw);
-  assert.match(userCodeHash(raw), /^[0-9a-f]{64}$/);
+  assert.match(userCodeHash(raw), /^[0-9a-f]{40}$/);
   assert.notEqual(userCodeHash(raw), deviceCodeHash(raw), "a user code is not a device code");
   assert.notEqual(userCodeHash(raw), sha256(raw), "domain-separated from the bare hash");
+  assert.notEqual(userCodeHash(raw), sha256(`user_code:${raw}`), "keyed with the server pepper, not a plain sha256");
+  const before = userCodeHash(raw);
+  process.env.MCP_SECURITY_PEPPER = "q".repeat(40);
+  assert.notEqual(userCodeHash(raw), before, "a different pepper gives a different hash");
+  process.env.MCP_SECURITY_PEPPER = "p".repeat(40);
+  assert.equal(userCodeHash(raw), before);
 });
 
 test("verification URIs are the public /link page, with the formatted code prefilled", () => {
@@ -49,12 +58,13 @@ const secretClient: DeviceClient = {
 };
 const publicClient: DeviceClient = { client_id: "tv_p", client_name: "pub", client_secret_hash: null, agent_account_id: null };
 
-function deps(rows: Array<PollRow | null>, issued: Array<[number, string[]]> = []): ExchangeDeps & { polls: Array<[string, string]> } {
+function deps(rows: Array<PollRow | null>, issued: Array<[number, string[]]> = [], enabled = true): ExchangeDeps & { polls: Array<[string, string]> } {
   const polls: Array<[string, string]> = [];
   const q = [...rows];
   return {
     polls,
     loadClient: async (id) => (id === secretClient.client_id ? secretClient : id === publicClient.client_id ? publicClient : null),
+    enabled: () => enabled,
     poll: async (h, c) => { polls.push([h, c]); return q.shift() ?? null; },
     issue: async (conn, scopes) => { issued.push([conn, scopes]); return { access_token: "A", refresh_token: "R", expires_in: 3600 }; },
   };
@@ -63,7 +73,7 @@ const row = (outcome: PollRow["outcome"], extra: Partial<PollRow> = {}): PollRow
   ({ outcome, connection_id: null, scopes: null, interval_s: 5, ...extra });
 const ask = { device_code: "dc", client_id: "tv_c", client_secret: "s3cret" };
 
-test("confidential clients must authenticate; public ones are identified by client_id", async () => {
+test("only confidential self-enrolled clients may use the device grant", async () => {
   const load = deps([]).loadClient;
   assert.equal((await authenticateDeviceClient(load, undefined, undefined)).ok, false);
   assert.deepEqual(await authenticateDeviceClient(load, "nope", undefined), {
@@ -71,7 +81,40 @@ test("confidential clients must authenticate; public ones are identified by clie
   assert.equal((await authenticateDeviceClient(load, "tv_c", undefined)).ok, false);
   assert.equal((await authenticateDeviceClient(load, "tv_c", "wrong")).ok, false);
   assert.equal((await authenticateDeviceClient(load, "tv_c", "s3cret")).ok, true);
-  assert.equal((await authenticateDeviceClient(load, "tv_p", undefined)).ok, true);
+  // a public client, or a confidential one with no agent identity of its own, is refused outright
+  for (const id of ["tv_p", "tv_noagent"]) {
+    const r = await authenticateDeviceClient(async (c) => (c === "tv_noagent"
+      ? { ...secretClient, client_id: "tv_noagent", agent_account_id: null } : load(c)), id, "s3cret");
+    assert.equal(r.ok, false, id);
+    assert.equal((r as any).error, "unauthorized_client", id);
+  }
+});
+
+test("a public client cannot exchange a device code, and never reaches the poll", async () => {
+  const d = deps([row("granted", { connection_id: 1, scopes: ["contribute"] })]);
+  const r = await exchangeDeviceCode(d, { device_code: "dc", client_id: "tv_p" });
+  assert.equal(r.body.error, "unauthorized_client");
+  assert.equal(d.polls.length, 0);
+});
+
+test("with the switch off the device_code grant is unsupported", async () => {
+  const d = deps([row("granted", { connection_id: 1, scopes: ["contribute"] })], [], false);
+  const r = await exchangeDeviceCode(d, ask);
+  assert.equal(r.body.error, "unsupported_grant_type");
+  assert.equal(d.polls.length, 0);
+});
+
+test("the switch is off unless OAUTH_DEVICE_FLOW_ENABLED is exactly 1", () => {
+  const saved = process.env.OAUTH_DEVICE_FLOW_ENABLED;
+  try {
+    delete process.env.OAUTH_DEVICE_FLOW_ENABLED;
+    assert.equal(deviceFlowEnabled(), false);
+    for (const v of ["0", "true", ""]) { process.env.OAUTH_DEVICE_FLOW_ENABLED = v; assert.equal(deviceFlowEnabled(), false, v); }
+    process.env.OAUTH_DEVICE_FLOW_ENABLED = "1";
+    assert.equal(deviceFlowEnabled(), true);
+  } finally {
+    if (saved === undefined) delete process.env.OAUTH_DEVICE_FLOW_ENABLED; else process.env.OAUTH_DEVICE_FLOW_ENABLED = saved;
+  }
 });
 
 test("the token grant maps each state to its RFC 8628 3.5 answer", async () => {
@@ -132,9 +175,10 @@ test("a grant that arrives without a connection is never turned into tokens", as
 
 test("the device grant is advertised and wired", async () => {
   const meta = await read("../app/.well-known/oauth-authorization-server/route.ts");
-  assert.match(meta, /device_authorization_endpoint: `\$\{SITE\}\/api\/oauth\/device_authorization`/);
+  assert.match(meta, /deviceFlowEnabled\(\) \? \{ device_authorization_endpoint: `\$\{SITE\}\/api\/oauth\/device_authorization` \}/);
+  assert.match(meta, /dynamic = "force-dynamic"/, "the switch is read per request");
   assert.match(meta, /DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"/);
-  assert.match(meta, /grant_types_supported:[^\n]*DEVICE_GRANT/);
+  assert.match(meta, /grant_types_supported:[^\n]*deviceFlowEnabled\(\) \? \[DEVICE_GRANT\]/);
   assert.equal(DEVICE_GRANT, "urn:ietf:params:oauth:grant-type:device_code");
   assert.match(meta, /grant_types_supported:[\s\S]*client_credentials/, "existing grants stay");
   const variant = await read("../app/.well-known/oauth-authorization-server/api/mcp/route.ts");
@@ -144,6 +188,8 @@ test("the device grant is advertised and wired", async () => {
   assert.match(token, /grant_type === DEVICE_GRANT/);
   const server = await read("../lib/mcp/server.ts");
   assert.match(server, /https:\/\/www\.terraveler\.com\/link/);
+  assert.match(server, /deviceFlowEnabled\(\)\s*\?/, "the MCP instructions advertise it only while enabled");
+  assert.match(await read("../app/api/oauth/register/route.ts"), /deviceFlowEnabled\(\) \? \["client_credentials"/);
   const skill = await read("../public/skill.md");
   assert.match(skill, /https:\/\/www\.terraveler\.com\/link/);
   assert.ok(skill.includes(DEVICE_GRANT));
@@ -153,13 +199,27 @@ test("the human side reuses the browser sign-in and the browser linking function
   const human = await read("../lib/oauthDeviceHuman.ts");
   assert.match(human, /readCookie\(req\)/);
   assert.match(human, /getUser\(token\)/);
-  assert.match(human, /linkHumanToAgent\(principalId, clientAgent\.id, \{ reactivate: true \}\)/);
+  assert.match(human, /linkHumanToAgent\(principalId, agent\.id, \{ reactivate: true \}\)/);
+  assert.match(human, /deviceFlowEnabled\(\) \|\| !securityPepperReady\(\)/);
+  // the agent is checked before any write, and a connection of another agent is never reused (H1/M1)
+  const body = human.slice(human.indexOf("export async function connectHumanToDeviceClient"));
+  assert.ok(body.indexOf('agent.status !== "active"') < body.indexOf('"PATCH"'), "agent status checked before any PATCH");
+  assert.ok(body.indexOf("connection_conflict") < body.indexOf('"PATCH"'));
+  assert.doesNotMatch(body, /ensureAgentForConnection/, "no new agent is ever created by a device approval");
   assert.match(human, /enforceLimits\("oauth-device-verify"/);
   assert.match(human, /dimension: "ip"/);
   assert.match(human, /dimension: "human"/);
   const auth = await read("../app/api/oauth/device_authorization/route.ts");
   assert.match(auth, /enforceLimits\("oauth-device-authorization"/);
   assert.match(auth, /dimension: "client"/);
+  assert.ok(auth.indexOf("authenticateDeviceClient(loadDeviceClient") < auth.indexOf('dimension: "client"'),
+    "the per-client limit is consumed only after the client authenticated");
+  assert.match(auth, /deviceFlowEnabled\(\) \|\| !securityPepperReady\(\)/);
+  const decision = await read("../app/api/oauth/device/decision/route.ts");
+  assert.match(decision, /attached !== true/, "a failed attach is a failure, not an audited grant");
+  assert.ok(decision.indexOf("describeClient(") > decision.indexOf("try {", decision.indexOf("deviceRpc.decide")),
+    "describeClient runs inside the rollback try");
+  assert.match(decision, /device-flow-denied/, "a denial is audited");
   assert.match(auth, /dimension: "ip"/);
   // inert until the SQL is applied: failures read as 503, never a 500
   for (const f of [auth, await read("../app/api/oauth/device/lookup/route.ts"), await read("../app/api/oauth/device/decision/route.ts")])
