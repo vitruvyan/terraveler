@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import {
   effectiveEndpoints,
   effectiveMode,
+  approvalEffect,
   isEffective,
   isWellFormedPattern,
+  refusalReason,
   resolveTrust,
   SEED_ENDPOINTS,
   type RegistryRow,
@@ -75,8 +77,12 @@ test("an approval only takes effect when it is safe to act on", async (t) => {
     assert.equal(isEffective(row({ id: 42, host_pattern: ".example.org", match_type: "suffix" })), true);
   });
 
-  await t.test("collection_trusted and link_only are never honoured by host alone", () => {
-    assert.equal(isEffective(row({ id: 7, host_pattern: "g.example", trust_mode: "collection_trusted", rights_class: "creative_commons" })), false);
+  await t.test("collection_trusted is honoured, but only as item_verified (never wholesale); link_only never", () => {
+    const pares = row({ id: 22, host_pattern: "pares.mcu.es", trust_mode: "collection_trusted", rights_class: "mixed" });
+    assert.equal(isEffective(pares), true);
+    assert.equal(effectiveMode(pares), "item_verified");
+    assert.equal(isEffective({ ...pares, rights_class: null }), false, "no approve decision in force");
+    assert.equal(isEffective({ ...pares, rights_class: "in_copyright" }), false);
     assert.equal(isEffective(row({ id: 8, host_pattern: "h.example", trust_mode: "link_only", rights_class: "public_domain" })), false);
     assert.equal(isEffective(row({ id: 9, host_pattern: "i.example", trust_mode: null })), false);
   });
@@ -104,7 +110,9 @@ test("effectiveEndpoints: the seed floor plus effective approvals, with revocati
     assert.ok(hosts.includes("www.dbnl.org"), "rights unknown → in force, per item (not left inert)");
     const dbnl = resolveTrust("https://www.dbnl.org/tekst/x", effectiveEndpoints(rows))!;
     assert.equal(dbnl.endpoint.trust_mode, "item_verified", "and never wholesale trust");
-    assert.ok(!hosts.includes("globalise.huygens.knaw.nl"), "collection_trusted needs a collection match");
+    assert.ok(hosts.includes("globalise.huygens.knaw.nl"), "collection_trusted is in force per item");
+    const glob = resolveTrust("https://globalise.huygens.knaw.nl/x", effectiveEndpoints(rows))!;
+    assert.equal(glob.endpoint.trust_mode, "item_verified", "and never wholesale trust");
     assert.ok(!hosts.includes("test-governance-verify.example.org"), "retired");
   });
 
@@ -376,4 +384,22 @@ test("a fetch kind only runs against its own site, however many hosts are govern
     await assert.rejects(() => fetchSourceText("https://ctext.org/analects", "archive"), /not an archive\.org host/);
   });
   resetRegistryCache();
+});
+
+test("refusalReason names the cause, and approvalEffect says what an approval will do", async (t) => {
+  const pares = row({ id: 22, host_pattern: "pares.mcu.es", trust_mode: "collection_trusted", rights_class: "mixed" });
+  await t.test("each cause is distinct", () => {
+    assert.equal(refusalReason("nowhere.example", [pares]).code, "unknown_host");
+    assert.equal(refusalReason("pares.mcu.es", [{ ...pares, status: "quarantined" }]).code, "endpoint_not_active");
+    assert.equal(refusalReason("pares.mcu.es", [{ ...pares, rights_class: null }]).code, "no_approval_in_force");
+    assert.equal(refusalReason("pares.mcu.es", [{ ...pares, rights_class: "in_copyright" }]).code, "in_copyright");
+    assert.equal(refusalReason("pares.mcu.es", [{ ...pares, trust_mode: "link_only" }]).code, "link_only");
+  });
+  await t.test("approvalEffect agrees with isEffective for every mode and rights class", () => {
+    for (const mode of ["domain_trusted", "collection_trusted", "item_verified", "link_only"] as const)
+      for (const rights of ["public_domain", "creative_commons", "mixed", "in_copyright", "unknown"] as const)
+        assert.equal(approvalEffect(mode, rights).in_force, isEffective(row({ id: 1, host_pattern: "a.example", trust_mode: mode, rights_class: rights })), `${mode}/${rights}`);
+    assert.equal(approvalEffect("collection_trusted", "mixed").mode, "item_verified");
+    assert.match(approvalEffect("link_only", "mixed").note, /never fetch/);
+  });
 });

@@ -266,7 +266,7 @@ test("fetch_source_text: dispatch, whitelist gate and truncation", async (t) => 
     await assert.rejects(
       () => withStubbedFetch((async (...args: any[]) => { called = true; throw new Error("must not fetch"); }) as typeof fetch,
         () => fetchSourceText("https://evil.example.com/x.txt", "gutenberg")),
-      /not an active Terraveler source endpoint/,
+      /not a registered Terraveler source \(unknown host\)/,
     );
     assert.equal(called, false);
   });

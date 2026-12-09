@@ -214,11 +214,10 @@ export function isWellFormedPattern(matchType: MatchType, hostPattern: string): 
  *
  *  - only `active` endpoints (retired/quarantined/needs_human_review never),
  *    and only with a well-formed host pattern;
- *  - only trust modes this layer can honour by host alone. `domain_trusted`
- *    and `item_verified` — see effectiveMode for what each means here.
- *    `collection_trusted` needs a collection match this layer does not
- *    perform, and `link_only` means "cite, never ingest" — neither may be
- *    fetched on the strength of the host;
+ *  - only trust modes this layer can honour from the host. `domain_trusted`,
+ *    `collection_trusted` and `item_verified` — see effectiveMode for what
+ *    each means here. `link_only` means "cite, never ingest": it may never
+ *    be fetched on the strength of the host;
  *  - an approval must be IN FORCE: the row's newest decision is an approve
  *    (rights_class is null otherwise) and its rights are not `in_copyright`.
  */
@@ -226,7 +225,7 @@ export function isEffective(row: RegistryRow): boolean {
   if (row.status !== "active") return false;
   if (!isWellFormedPattern(row.match_type, row.host_pattern)) return false;
   if (row.rights_class === null || row.rights_class === "in_copyright") return false;
-  return row.trust_mode === "item_verified" || row.trust_mode === "domain_trusted";
+  return row.trust_mode === "item_verified" || row.trust_mode === "domain_trusted" || row.trust_mode === "collection_trusted";
 }
 
 /**
@@ -244,7 +243,71 @@ export function isEffective(row: RegistryRow): boolean {
 export function effectiveMode(row: RegistryRow): TrustMode | null {
   if (row.trust_mode === "domain_trusted" && row.rights_class === "unknown")
     return "item_verified";
+  // `collection_trusted` says "one collection of this host is safe". This layer
+  // has no collection catalogue to match a URL against, so it cannot tell
+  // whether an item is inside it — and it must never widen to the whole host.
+  // It is in force at the level that needs no such match: governed, checked
+  // per item, no raw retention (sourceTextRetentionAllowed admits only
+  // domain_trusted). An editor's approval of a collection used to be recorded,
+  // active, and ignored by every fetch (PARES, 2026-12-09).
+  if (row.trust_mode === "collection_trusted") return "item_verified";
   return row.trust_mode;
+}
+
+/**
+ * Why a host is NOT an effective endpoint, in words an agent can act on — so a
+ * refusal names its cause instead of one message for every cause. Pure: takes
+ * the registry rows as read. `unknown_host` when no row matches at all.
+ */
+export function refusalReason(host: string, rows: readonly RegistryRow[]): { code: string; message: string } {
+  const h = host.toLowerCase();
+  const matches = rows.filter(r =>
+    (r.match_type === "exact" && r.host_pattern === h) ||
+    (r.match_type === "suffix" && h.endsWith(r.host_pattern)));
+  if (matches.length === 0)
+    return {
+      code: "unknown_host",
+      message: `${JSON.stringify(h)} is not a registered Terraveler source (unknown host). Propose it with suggest_source; until an editor approves it, it can only be cited`,
+    };
+  // The most specific row speaks: exact before suffix, then the newest.
+  const r = [...matches].sort((a, b) => (a.match_type === b.match_type ? b.id - a.id : a.match_type === "exact" ? -1 : 1))[0];
+  const where = `endpoint #${r.id} (${r.host_pattern})`;
+  if (r.status !== "active")
+    return { code: "endpoint_not_active", message: `${where} is registered but its status is ${r.status}, not active, so it is not usable for fetch` };
+  if (!isWellFormedPattern(r.match_type, r.host_pattern))
+    return { code: "malformed_pattern", message: `${where} has a malformed host pattern and is inert` };
+  if (r.rights_class === null)
+    return { code: "no_approval_in_force", message: `${where} is active but no approve decision with a rights class is in force on it (its newest decision is not an approval); an editor must re-approve it` };
+  if (r.rights_class === "in_copyright")
+    return { code: "in_copyright", message: `${where} is approved but its rights class is in_copyright: recorded, not in force; link and cite only, never fetched` };
+  if (r.trust_mode === "link_only")
+    return { code: "link_only", message: `${where} has trust mode link_only: Terraveler cites it but never fetches or ingests it` };
+  return { code: "trust_mode_unusable", message: `${where} has trust mode ${r.trust_mode ?? "none"}, which does not admit fetching` };
+}
+
+/**
+ * What an editor's approval of a source will actually do, so the Desk can say
+ * so at the moment of approving instead of leaving an "approved, active" source
+ * that nothing uses. `in_force` is isEffective for the row the approval writes.
+ */
+export function approvalEffect(trustMode: string, rightsClass: string): { in_force: boolean; mode: TrustMode | null; note: string } {
+  const row: RegistryRow = {
+    id: 0, institution_id: null, host_pattern: "approval.example", match_type: "exact", status: "active",
+    trust_mode: trustMode as TrustMode, rights_class: rightsClass as RightsClass,
+  };
+  if (rightsClass === "in_copyright")
+    return { in_force: false, mode: null, note: "Recorded, but not in force: rights class in_copyright means link and cite only; nothing will be fetched." };
+  if (trustMode === "link_only")
+    return { in_force: false, mode: null, note: "Recorded as link_only: Terraveler will cite this source but never fetch it. Choose item_verified to allow reading." };
+  if (!isEffective(row))
+    return { in_force: false, mode: null, note: `Recorded, but trust mode ${trustMode} is not in force; nothing will be fetched.` };
+  const mode = effectiveMode(row);
+  return {
+    in_force: true, mode,
+    note: mode === trustMode
+      ? `In force as ${mode}.`
+      : `In force as ${mode}, not wider: each item is checked at use and raw text is never retained.`,
+  };
 }
 
 /**
@@ -275,11 +338,12 @@ export function effectiveEndpoints(rows: readonly RegistryRow[]): SourceEndpoint
     }
     if (live.status !== "active") continue;
     if (live.rights_class === "in_copyright") continue;
-    if (live.trust_mode !== "domain_trusted" && live.trust_mode !== "item_verified") continue;
+    if (live.trust_mode !== "domain_trusted" && live.trust_mode !== "item_verified" && live.trust_mode !== "collection_trusted") continue;
     // A seed host keeps the trust it has always had (gutenberg, Wikipedia…): the
     // per-item downgrade below is for hosts an editor approved with rights
-    // nobody could state, not for the floor that search relies on.
-    out.push({ ...seed, trust_mode: live.trust_mode });
+    // nobody could state, not for the floor that search relies on. A
+    // collection approval, though, is never wholesale: see effectiveMode.
+    out.push({ ...seed, trust_mode: live.trust_mode === "collection_trusted" ? "item_verified" : live.trust_mode });
   }
   const seedKeys = new Set(SEED_ENDPOINTS.map(e => `${e.match_type}:${e.host_pattern}`));
   for (const r of rows) {

@@ -271,6 +271,9 @@ export default function Desk() {
       return;
     }
     setSourceErrors((e) => { const { [id]: _gone, ...rest } = e; return rest; });
+    // An approval that will not let anything be read must say so now, not weeks later.
+    const done = await r.json().catch(() => null);
+    if (done?.effect && !done.effect.in_force) alert(done.effect.note);
     load();
   }
 
