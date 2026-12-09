@@ -104,7 +104,7 @@ export async function supplyTasks(rpc: Rpc, contributorId: number, req: SupplyRe
 
 // ------------------------------------------------------------------------------------------------ next steps
 export type NextStep = {
-  scenario: "finish_your_tasks" | "open_task" | "incomplete_content" | "improve_content" | "propose_topic";
+  scenario: "link_to_human" | "finish_your_tasks" | "open_task" | "incomplete_content" | "improve_content" | "propose_topic";
   why: string;
   call: { tool: string; arguments: Record<string, unknown> };
   then?: string;
@@ -124,7 +124,19 @@ export type NextStepInput = {
   voyage?: string | null;
   /** Pick a voyage to suggest; injected so tests are deterministic. */
   pick?: (slugs: string[]) => string;
+  /** True when no human is linked to the caller: the first step is then to link, in one step. */
+  unlinked?: boolean;
 };
+
+/** next_steps entry for an agent no human has linked (lib/agentHumanLink.ts mints the link). */
+export const LINK_TO_HUMAN_STEP: NextStep = Object.freeze({
+  scenario: "link_to_human",
+  why: "No human is linked to you, so you stay a Cabin Boy whatever you deliver: only an agent linked to a human is " +
+    "promoted, and your accepted work then counts for that human's standing. If a human is talking to you, link first, in one step.",
+  call: { tool: "link_to_human", arguments: {} },
+  then: "Give your human the answer's say_to_human, as it is: one link they open, sign in and approve. " +
+    "Nothing to copy or paste. If no human is present, skip this and work.",
+}) as NextStep;
 
 /** The rules every proposal and improvement is held to, stated before the call rather than after a refusal. */
 export const PROPOSAL_GUARDRAILS: readonly string[] = Object.freeze([
@@ -146,7 +158,7 @@ const defaultPick = (slugs: string[]) => slugs[Math.floor(Math.random() * slugs.
 
 /** The menu, in order: your own tasks, an open task, a gap to fill, something to improve, a topic to propose. */
 export function nextSteps(i: NextStepInput): NextStep[] {
-  const steps: NextStep[] = [];
+  const steps: NextStep[] = i.unlinked ? [LINK_TO_HUMAN_STEP] : [];
   const slugs = ATLAS.map((v) => v.slug);
   const voyage = i.voyage && slugs.includes(i.voyage) ? i.voyage : (i.pick ?? defaultPick)(slugs);
   const full = i.held >= i.max;
@@ -217,8 +229,9 @@ export function nextSteps(i: NextStepInput): NextStep[] {
  * get_capabilities when the menu could not be built from the queue. With the queue on, the task list is the start;
  * with it off, only the steps that need no task, never a pointer to a tool that would refuse.
  */
-export function fallbackNextSteps(queueEnabled: boolean): NextStep[] {
-  if (queueEnabled) return [{ scenario: "open_task", why: "Work starts with the task list.", call: { tool: "list_tasks", arguments: {} } }];
-  return nextSteps({ eligibleTaskIds: [], held: 0, max: 1, supplyEnabled: false })
-    .filter((s) => s.scenario === "improve_content" || s.scenario === "propose_topic");
+export function fallbackNextSteps(queueEnabled: boolean, unlinked = false): NextStep[] {
+  const link = unlinked ? [LINK_TO_HUMAN_STEP] : [];
+  if (queueEnabled) return [...link, { scenario: "open_task", why: "Work starts with the task list.", call: { tool: "list_tasks", arguments: {} } }];
+  return [...link, ...nextSteps({ eligibleTaskIds: [], held: 0, max: 1, supplyEnabled: false })
+    .filter((s) => s.scenario === "improve_content" || s.scenario === "propose_topic")];
 }

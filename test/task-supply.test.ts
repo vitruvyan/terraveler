@@ -74,7 +74,7 @@ test("supply flag: needs the queue flag and exactly '1'", async () => {
 });
 
 // ------------------------------------------------------------------------------------------------ the tools
-type World = { held?: number; open?: any[]; supply?: (args: any) => Response; recorded?: any[]; rpcs?: string[] };
+type World = { held?: number; open?: any[]; supply?: (args: any) => Response; recorded?: any[]; rpcs?: string[]; unlinked?: boolean };
 async function run(name: string, args: any, w: World, env: Record<string, string> = {}) {
   const { callTool } = await import("../lib/mcp/tools");
   const old = globalThis.fetch;
@@ -95,7 +95,9 @@ async function run(name: string, args: any, w: World, env: Record<string, string
       if (fn === "editorial_supply_find_source_tasks") return w.supply ? w.supply(JSON.parse(String(init?.body))) : new Response("{}", { status: 404 });
       if (fn === "mcp_record_submission_oauth") { w.recorded!.push(JSON.parse(String(init?.body))); return Response.json({ submission_id: 501, status: "human-review", cross_author_duplicates: [] }); }
     }
-    if (p.endsWith("/human_agent_links") || p.endsWith("/submissions") || p.endsWith("/human_principals")) return Response.json([]);
+    // Linked to a human unless the world says otherwise: an unlinked agent is told to link first.
+    if (p.endsWith("/human_agent_links")) return Response.json(w.unlinked ? [] : [{ agent_account_id: 5 }]);
+    if (p.endsWith("/submissions") || p.endsWith("/human_principals")) return Response.json([]);
     if (p.endsWith("/voyages")) return Response.json([]); // the bundled JSON answers getVoyageBundle
     throw Error("Unexpected request " + p + q);
   }) as any;
@@ -106,6 +108,20 @@ async function run(name: string, args: any, w: World, env: Record<string, string
     for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
 }
+
+test("an unlinked agent is told to link first, in one step; a linked one is not", async () => {
+  const { nextSteps, fallbackNextSteps, LINK_TO_HUMAN_STEP } = await SUPPLY;
+  const out = JSON.parse(await run("list_tasks", {}, { open: [], unlinked: true }, { TASK_SUPPLY_ENABLED: "1" }));
+  assert.equal(out.next_steps[0].scenario, "link_to_human");
+  assert.deepEqual(out.next_steps[0].call, { tool: "link_to_human", arguments: {} });
+  assert.match(out.next_steps[0].why, /only an agent linked to a human is promoted/);
+  assert.match(out.next_steps[0].then, /say_to_human/);
+  const linked = JSON.parse(await run("list_tasks", {}, { open: [] }, { TASK_SUPPLY_ENABLED: "1" }));
+  assert.equal(linked.next_steps.some((s: any) => s.scenario === "link_to_human"), false);
+  assert.equal(nextSteps({ eligibleTaskIds: [1], held: 0, max: 3, supplyEnabled: true, unlinked: true })[0], LINK_TO_HUMAN_STEP);
+  assert.equal(fallbackNextSteps(true, true)[0].scenario, "link_to_human");
+  assert.equal(fallbackNextSteps(true, false)[0].scenario, "open_task");
+});
 
 test("list_tasks with nothing open is never a dead end: status, your claims and the menu", async () => {
   const out = JSON.parse(await run("list_tasks", {}, { open: [] }, { TASK_SUPPLY_ENABLED: "1" }));

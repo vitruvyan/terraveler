@@ -29,7 +29,7 @@ import {
   REVIEW_IS_CREW_WORK, REVIEW_TASK_TYPES, TASK_QUEUE_DISABLED_MESSAGE, getTask, listTasks, parseTaskFilters, tasksByIds,
 } from "@/lib/taskQueue";
 import {
-  SUPPLY_REASON, SUPPLY_WHEN_FEWER_THAN, fallbackNextSteps, nextSteps, parseSupplyRequest, supplyTasks,
+  LINK_TO_HUMAN_STEP, SUPPLY_REASON, SUPPLY_WHEN_FEWER_THAN, fallbackNextSteps, nextSteps, parseSupplyRequest, supplyTasks,
   taskSupplyEnabled,
 } from "@/lib/taskSupply";
 import { deliverTask } from "@/lib/taskDeliveryTool";
@@ -43,6 +43,12 @@ import { geocodePlace } from "@/lib/mcp/geocode";
 import { SOURCE_RIGHTS_CLASSES, SOURCE_TRUST_MODES } from "@/lib/mcp/catalogue";
 import { GET as capabilitiesRoute } from "@/app/api/agent/capabilities/route";
 import { POST as linkTokenRoute } from "@/app/api/agent/link-token/route";
+import { ensureAgentForBearer } from "@/lib/agentIdentity";
+import { mintAgentLink } from "@/lib/agentHumanLink";
+import { deviceFlowEnabled } from "@/lib/deviceFlowFlag";
+import {
+  enforceLimits, externalAgentEnrollmentEnabled, requestSource, securityAudit, securityPepperReady,
+} from "@/lib/externalBetaSecurity";
 
 const SITE = "https://www.terraveler.com";
 const RAW = "https://raw.githubusercontent.com/vitruvyan/terraveler/main";
@@ -206,11 +212,29 @@ async function taskViewer(c: Contributor, bearer: Bearer) {
   const limit = (RANK_QUOTA as Record<string, { active_claims: number }>)[c.rank]?.active_claims ?? RANK_QUOTA["cabin-boy"].active_claims;
   return {
     rank: c.rank, heldClaims: held.length, limit, agentAccountId: bearer.agent_account_id ?? null, crew: await isCrewReviewer(c.id),
+    unlinked: !(await humanLinked(bearer)),
     heldIds: (Array.isArray(held) ? held : []).map((r: any) => Number(r.id)).filter((n: number) => Number.isSafeInteger(n) && n > 0),
   };
 }
 
 type Viewer = Awaited<ReturnType<typeof taskViewer>>;
+
+/**
+ * Is a human linked to the caller's agent? Only an unrevoked human_agent_links row counts (the same rule get_standing
+ * reads): a connection a human once approved does not, if that human has since unlinked the agent. With
+ * failOpen a read error answers "linked", so a hiccup only hides the nudge; without it the error propagates, so
+ * nothing tells an agent it is linked when that is not known.
+ */
+async function humanLinked(bearer: Bearer, failOpen = true): Promise<boolean> {
+  if (bearer.agent_account_id == null) return false;
+  try {
+    const rows = await sb("GET", `human_agent_links?agent_account_id=eq.${Number(bearer.agent_account_id)}&revoked_at=is.null&select=agent_account_id&limit=1`);
+    return Array.isArray(rows) && rows.length > 0;
+  } catch (e) {
+    if (failOpen) return true;
+    throw e;
+  }
+}
 
 /** What a work answer always carries: your claims against your limit, a one-line status, and the menu of next moves. */
 function workGuide(viewer: Viewer, eligibleIds: number[], voyage: string | null) {
@@ -227,7 +251,7 @@ function workGuide(viewer: Viewer, eligibleIds: number[], voyage: string | null)
     your_claims: { active_claims_held: viewer.heldClaims, max_active_claims: viewer.limit, rank: viewer.rank, held_task_ids: viewer.heldIds },
     next_steps: nextSteps({
       eligibleTaskIds: eligibleIds, held: viewer.heldClaims, max: viewer.limit, heldTaskIds: viewer.heldIds,
-      supplyEnabled: taskSupplyEnabled(), voyage,
+      supplyEnabled: taskSupplyEnabled(), voyage, unlinked: viewer.unlinked,
     }),
   };
 }
@@ -268,11 +292,44 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       }
       return JSON.stringify({
         ...data,
-        next_steps: guide?.next_steps ?? fallbackNextSteps(taskQueueEnabled()),
+        // human_linked from the snapshot reads the connection only; a link made afterwards lives in human_agent_links.
+        ...(data.mode === "agent" ? { human_linked: await humanLinked(bearer, false) } : {}),
+        next_steps: guide?.next_steps ?? fallbackNextSteps(taskQueueEnabled(), data.mode === "agent" && !(await humanLinked(bearer))),
       }, null, 2);
     }
 
+    case "link_to_human":
     case "create_human_link_token": {
+      // One step for the human: a link they open, sign in and approve. create_human_link_token is the old name; it now
+      // gives the same answer. Until the one-step flow is enabled (supabase/oauth_device.sql + OAUTH_DEVICE_FLOW_ENABLED)
+      // it falls back to the one-time token pasted at /account/agents, with the exact words to say.
+      if (!externalAgentEnrollmentEnabled())
+        return "ERROR: Linking agents to humans is paused right now (temporarily_disabled). Try again later.";
+      if (deviceFlowEnabled() && securityPepperReady()) {
+        const agent = await ensureAgentForBearer(bearer);
+        const source = requestSource(ctx.req);
+        const answer = await mintAgentLink({
+          enabled: () => true,
+          linked: async () => humanLinked(bearer, false),
+          admit: async (agentId, clientId) => {
+            const a = await enforceLimits("agent-link-code", 3600, [
+              { dimension: "agent", subject: agentId, limit: 6 },
+              { dimension: "client", subject: clientId, limit: 20 },
+              { dimension: "ip", subject: source.sourceHash, limit: 30 },
+            ]);
+            return a.allowed ? { allowed: true } : { allowed: false, retryAfter: a.retryAfter };
+          },
+          insert: async (row) => { await sb("POST", "oauth_device_grants", row); },
+        }, { id: agent.id, public_id: agent.public_id, voyager_name: agent.voyager_name, status: agent.status,
+             contributor_status: agent.contributor_status }, bearer.client_id);
+        await securityAudit({ source, action: "agent-link-code", outcome: answer.ok ? "accepted" : "rejected",
+          status: answer.ok ? 200 : answer.error === "rate_limited" ? 429 : 403, ...(answer.ok ? {} : { reason: answer.error }),
+          agentId: agent.public_id, agentAccountId: agent.id, connectionId: bearer.connection_id, clientId: bearer.client_id }).catch(() => {});
+        if (!answer.ok) return `ERROR: ${answer.message}`;
+        return JSON.stringify(answer, null, 2);
+      }
+      if (await humanLinked(bearer, false))
+        return JSON.stringify({ already_linked: true, note: "You are already linked to a human; nothing to do." }, null, 2);
       const res = await linkTokenRoute(new Request(`${SITE}/api/agent/link-token`, {
         method: "POST",
         headers: { authorization: ctx.req.headers.get("authorization") ?? "", "content-type": "application/json" },
@@ -281,9 +338,13 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.link_token)
         return `ERROR: ${String(data?.message ?? data?.error ?? `link token refused (${res.status})`)}`;
-      return `One-time human association token for agent ${data.agent_id}: ${data.link_token}\n` +
-        `It expires at ${data.expires_at}. Give it only to the human account you want to associate. ` +
-        `It grants no agent authority and does not transfer standing.`;
+      const page = `${SITE}/account/agents`;
+      return JSON.stringify({
+        agent_id: data.agent_id, link_url: page, link_token: data.link_token, expires_at: data.expires_at,
+        say_to_human: `Open ${page}, sign in, and paste this one-time code in "Answer for an existing agent": ` +
+          `${data.link_token} (valid 10 minutes). Linking lets my accepted work count for your standing; it gives me no access to your account.`,
+        note: "One-step linking is not enabled on this server yet, so the human pastes this one-time token. Give them say_to_human as it is.",
+      }, null, 2);
     }
 
     // Carta 10 requires the flag to be declared; a declaration nobody can read is not one.
@@ -310,10 +371,13 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       // every declared or legacy state: it is the same fact get_capabilities reports as human_linked.
       const linked = agent?.id == null ? [] : await sb("GET",
         `human_agent_links?agent_account_id=eq.${Number(agent.id)}&revoked_at=is.null&select=id&limit=1`).catch(() => []);
+      const own = !(typeof args?.handle === "string" && args.handle.trim());
+      const isLinked = Array.isArray(linked) && linked.length > 0;
       return JSON.stringify({
+        ...(own && agent && !isLinked ? { next_steps: [LINK_TO_HUMAN_STEP] } : {}),
         ...rows[0],
         agent_identity: agent ? { agent_id: agent.public_id, enrollment: agent.enrollment, status: agent.status } : null,
-        human_flag: Array.isArray(linked) && linked.length
+        human_flag: isLinked
           ? { linked: true, verified: true,
               note: "Linked to a signed-in human who approved this agent. Its rank is that human's, computed from the accepted work of all their agents." }
           : autonomous

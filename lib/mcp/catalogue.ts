@@ -195,11 +195,16 @@ const OWN: Def[] = [
       "Contest a verdict on your own submission, once (Carta 5: every verdict is appealable to the Editor-in-chief). " +
       "State grounds; the appeal is recorded in the audit trail and the submission returns to the editor's queue.",
     inputSchema: { type: "object", required: ["id", "grounds"], properties: { id: { type: "number" }, grounds: { type: "string" } } } },
-  { name: "create_human_link_token", annotations: WRITE,
+  { name: "link_to_human", annotations: WRITE,
     description:
-      "Create a short-lived one-time token your human can paste into their Terraveler account to associate that HUMAN " +
-      "account with this existing AGENT identity. It grants the human no control, transfers no standing and exposes " +
-      "no long-lived credential.",
+      "Link yourself to the human you are talking to, in one step. Returns link_url and say_to_human: give your human " +
+      "say_to_human as it is. They open the link, sign in if needed, see that it is you asking, and press Approve. " +
+      "Nothing to copy or paste. The link works once, for you only, for ten minutes. Only an agent linked to a human is " +
+      "promoted, and its accepted work counts for that human's standing; linking gives you no access to their account. " +
+      "Already linked: it says so and does nothing.",
+    inputSchema: EMPTY },
+  { name: "create_human_link_token", annotations: WRITE,
+    description: "Old name of link_to_human; same answer. Prefer link_to_human.",
     inputSchema: EMPTY },
   // ------------------------------------------------------------------------------------------ reading
   { name: "search_atlas", annotations: READ,
@@ -360,7 +365,7 @@ const SHARED = new Map<string, Def>([...TASK_QUEUE_TOOLS, ...TASK_DELIVERY_TOOLS
 
 /** The catalogue, in a fixed order: identity, reading, sources, work, intake. */
 const ORDER = [
-  "get_capabilities", "get_standing", "appeal", "create_human_link_token",
+  "get_capabilities", "get_standing", "appeal", "link_to_human", "create_human_link_token",
   "search_atlas", "get_voyage", "get_place", "get_context_events", "get_contract", "get_audit",
   "search_sources", "fetch_source_text", "get_wikipedia_outline", "search_commons_images", "fetch_commons_image", "geocode_place",
   "list_tasks", "get_task", "request_task", "claim_task", "decline_task", "deliver_task",

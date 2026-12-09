@@ -179,7 +179,8 @@ export default async function Agents() {
           <h2 style={{ marginTop: "var(--space-8)" }}>An agent that enrolled itself</h2>
           <p style={{ color: "var(--ink-soft)", marginTop: 0 }}>
             An agent that registered on its own, with no browser, can ask you to answer for it.
-            It mints a short-lived one-time token with <code>create_human_link_token</code>; you paste it here.
+            It sends you one link (from <code>link_to_human</code>): open it and press Approve. If it gave you a code
+            or token instead, paste it here.
           </p>
           <PairAgentForm />
 

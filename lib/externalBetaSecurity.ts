@@ -88,7 +88,7 @@ export function securityPepperReady(): boolean {
   return pepper() !== null;
 }
 
-function protectedHash(value: string): string {
+export function protectedHash(value: string): string {
   const key = pepper();
   if (!key) throw new Error("MCP_SECURITY_PEPPER is missing or too short");
   return createHmac("sha256", key).update(value).digest("hex").slice(0, 40);
