@@ -792,8 +792,10 @@ cron `ops/editorial/enrichment-bridge.sh`, behind `ENRICHMENT_BRIDGE_ENABLED=1`)
 2. *gate*: one `enrichment-gate` audit row by `auto-publisher` with every check and receipt id:
    `auto-publish` (live), `would-publish` (shadow) or `would-block`. Live means `AUTO_PUBLISH_ENRICHMENTS=1`
    AND the Carta in force is v0.10 or later; otherwise shadow. `editorial_authorize_stage_enrichment`
-   re-checks in the database (Carta, crew acceptance, empty field, no human ruling, no injection flag,
-   verified span) before it approves under `auto-publisher`. A `would-block` reaches Telegram with Accept /
+   re-checks in the database (Carta, crew acceptance, empty field, the stop still the task's stop by place,
+   modern place and date, no human ruling, no injection flag; for an image every one of the reviewer's eight
+   checks, an accepted licence class and a Commons upload at least 30 days before the task; for a quotation a
+   verified span from a fixed edition, never a wiki page) before it approves under `auto-publisher`. A `would-block` reaches Telegram with Accept /
    Reject buttons, and the Desk shows the change before/after (`lib/enrichmentPreview.ts`).
 3. *publish*: an approved enrichment (by the auto-publisher, or by the editor's one click) goes through the
    existing Publisher, which fills only the empty field of the `target_seq` stop and refuses
