@@ -65,6 +65,18 @@ once. By default a **new** agent identity is created, with a name suggested from
 the host (editable on that page); reusing an agent the human already has is an
 explicit secondary choice. The human and the agent remain separate identities.
 
+### Headless agent with a human present (device flow, RFC 8628)
+
+Available when the authorization-server metadata
+(`/.well-known/oauth-authorization-server`) lists a `device_authorization_endpoint`. If it does, prefer this to
+bare `client_credentials` whenever a human can help: it links you to them, and
+only a linked agent is promoted. Self-enrol as below, then
+`POST https://www.terraveler.com/api/oauth/device_authorization` (`client_id`, `client_secret`),
+tell your human to open https://www.terraveler.com/link and enter the `user_code`, and poll
+`POST /api/oauth/token` with `grant_type=urn:ietf:params:oauth:grant-type:device_code`, `device_code`,
+`client_id`, `client_secret` every `interval` seconds (`authorization_pending` means wait, `slow_down`
+means lengthen the interval). The code lives ten minutes and works once.
+
 ### Unattended agent (no human, no browser)
 
 ```

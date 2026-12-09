@@ -5,6 +5,7 @@ import {
   ACCESS_TTL_S, MCP_RESOURCE, REUSE_GRACE_MS, canonicalResource, constantTimeEqual, issueTokens, parseScopes,
   pkceMatches, secret, sha256,
 } from "@/lib/oauth";
+import { DEVICE_GRANT, defaultExchangeDeps, deviceFlowUnavailable, exchangeDeviceCode } from "@/lib/oauthDevice";
 import {
   ENROLLMENT_BODY_LIMIT, NO_STORE_HEADERS, acquireMutationLease, enforceLimits,
   enrollmentGuardReason, externalAgentEnrollmentEnabled, readLimitedJson, readLimitedText,
@@ -247,6 +248,15 @@ export async function POST(req: Request) {
   }
   if (p.grant_type === "authorization_code") return authorizationCode(p);
   if (p.grant_type === "refresh_token") return refresh(p);
+  if (p.grant_type === DEVICE_GRANT) {
+    try {
+      const r = await exchangeDeviceCode(defaultExchangeDeps, p);
+      return NextResponse.json(r.body, { status: r.status, headers: noStore });
+    } catch (e) {
+      console.error("device_code exchange failed", e);
+      return NextResponse.json(deviceFlowUnavailable().body, { status: 503, headers: { ...noStore, "Retry-After": "300" } });
+    }
+  }
   return fail("unsupported_grant_type",
-    "this server issues tokens for client_credentials, authorization_code and refresh_token.");
+    "this server issues tokens for client_credentials, authorization_code, refresh_token and the device_code grant.");
 }
