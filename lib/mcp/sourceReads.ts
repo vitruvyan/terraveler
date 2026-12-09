@@ -14,7 +14,13 @@ export const SOURCE_READ_TOOLS = ["search_sources", "get_wikipedia_outline", "se
 export type SourceReadTool = (typeof SOURCE_READ_TOOLS)[number];
 export const isSourceReadTool = (name: string): name is SourceReadTool => (SOURCE_READ_TOOLS as readonly string[]).includes(name);
 
-export async function readSourceTool(name: SourceReadTool, args: any): Promise<string> {
+/**
+ * `recordOwner` (fetch_commons_image only): called with the recorded consultation so the caller can make it the
+ * reader's own receipt, as fetch_source_text does. A find_image delivery is accepted only from its reader's receipt.
+ * A failure to record the owner never fails the read: the receipt simply is not deliverable.
+ */
+export async function readSourceTool(name: SourceReadTool, args: any,
+  opts: { recordOwner?: (consultation: { id: string }) => Promise<void> } = {}): Promise<string> {
   switch (name) {
     case "search_sources": {
       const subject = String(args?.subject ?? "").trim();
@@ -52,7 +58,12 @@ export async function readSourceTool(name: SourceReadTool, args: any): Promise<s
       if (!title) return "ERROR: title is required.";
       const snapshot = await fetchCommonsImage(title);
       const consultation = await recordMCPConsultation("fetch_commons_image", { title: snapshot.title }, snapshot);
-      return JSON.stringify({ ...snapshot, consultation, consultation_status: consultation ? "recorded" : "disabled" }, null, 2);
+      let owned = false;
+      if (consultation && opts.recordOwner) { try { await opts.recordOwner(consultation); owned = true; } catch { /* not deliverable */ } }
+      return JSON.stringify({ ...snapshot, consultation, consultation_status: consultation ? "recorded" : "disabled",
+        ...(opts.recordOwner ? { deliverable: owned,
+          note: owned ? "This read is your receipt: a find_image task you hold is delivered with evidence {consultation_id: consultation.id}."
+            : "This read is not recorded as yours, so it cannot be delivered for a find_image task." } : {}) }, null, 2);
     }
   }
 }

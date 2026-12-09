@@ -15,7 +15,7 @@
  */
 import { CLAIM_TTL_DAYS, RANK_QUOTA } from "./agentCapabilities";
 import { checkDelivery, locateSpan, type RegistryEntry } from "./taskDelivery";
-import { normUrl, reviewDelivery } from "./taskReviewTool";
+import { IMAGE_CHECKS, normUrl, reviewDelivery, type ImageChecks } from "./taskReviewTool";
 import type { TextWindow } from "./sourceTextWindows";
 import { titleFromUrl, type Claimant, type RegistryLookup, type RpcFn, type Sb } from "./taskDeliveryTool";
 
@@ -42,6 +42,18 @@ export type CrewPorts = {
   carta: string;
   log?: (line: string) => void;
   now?: () => Date;
+  image?: ImagePorts;
+};
+
+/**
+ * find_image reviews (supabase/agent_task_find_image.sql). Optional so a runner built before them still compiles:
+ * without these ports an image review task is skipped, never guessed at.
+ */
+export type ImagePorts = {
+  /** Reads the file's Commons record as the reviewer and, unless dryRun, records the reviewer's OWN receipt. Null when the file is gone or refused. */
+  fetchCommonsReceipt: (req: { title: string; dryRun: boolean }) => Promise<{ consultation_id: string | null; snapshot: Record<string, any> } | null>;
+  /** The image URLs (media[].url, media_url) and Commons pages (media[].source_url) the published stage already shows. */
+  stageImages: (voyage: string, seq: number) => Promise<string[]>;
 };
 
 export type CrewItem = {
@@ -130,6 +142,9 @@ export async function runCrewReview(
     const taskId = task.id;
     try {
       const c = task.contract ?? {};
+      if (c.stored_image && typeof c.stored_image === "object") {
+        out.push(await reviewImage(ports, reviewer, task, dry)); continue;
+      }
       const stored = c.stored_span ?? {};
       if (typeof stored.url !== "string" || typeof stored.text !== "string" || !stored.text.trim()) {
         log(`review task #${taskId}: the task carries no stored span`);
@@ -247,4 +262,105 @@ export async function runCrewReview(
     }
   }
   return out;
+}
+
+const ACCEPTED_IMAGE_CLASSES = new Set(["public_domain", "cc0", "cc_by", "cc_by_sa"]);
+const filled = (v: unknown) => typeof v === "string" && v.trim().length > 0;
+/** A Commons address in one comparable form: no scheme, host lower-cased, underscores as spaces, decoded. */
+const imageKey = (u: unknown): string | null => {
+  if (typeof u !== "string" || !u.trim()) return null;
+  try { const x = new URL(u); return `${x.hostname.toLowerCase()}${decodeURIComponent(x.pathname).replace(/_/g, " ")}`; } catch { return null; }
+};
+
+/**
+ * The deterministic image checks, from the reviewer's OWN Commons read (never the producer's snapshot or the
+ * agent's words) against the stored image and the published stage. Pure.
+ */
+export function imageChecks(own: Record<string, any> | null, stored: Record<string, any>, stageImages: string[]): ImageChecks {
+  const used = new Set(stageImages.map(imageKey).filter((k): k is string => !!k));
+  const lic = own?.licence ?? {};
+  return {
+    file_exists: !!own && own.kind === "commons-image" && own.title === stored.title,
+    licence_accepted: !!own && lic.usable === true && ACCEPTED_IMAGE_CLASSES.has(lic.class),
+    same_file: !!own && typeof own.sha1 === "string" && own.sha1 === stored.sha1,
+    credit_present: !!own && (filled(own.artist) || filled(own.credit)),
+    licence_captured: !!own && filled(lic.short_name),
+    date_present: !!own && filled(own.date_original),
+    not_used_on_stage: [own?.image_url, own?.page_url, stored.image_url, stored.page_url].every((u) => { const k = imageKey(u); return !k || !used.has(k); }),
+  };
+}
+
+/**
+ * One find_image review task. The same shape as a span review: independence first, then the reviewer's OWN read
+ * of the file on Commons (its receipt), the deterministic checks, ONE model call on relevance only when every
+ * check passed, and claim last. An image is supported or unverifiable; there is no counter span to contradict it.
+ */
+async function reviewImage(ports: CrewPorts, reviewer: CrewReviewer, task: { id: number; contract: any; resumed: boolean }, dry: boolean): Promise<CrewItem> {
+  const taskId = task.id, c = task.contract ?? {}, stored = c.stored_image ?? {};
+  const log = ports.log ?? (() => {});
+  const dryMark = dry ? { dry_run: true } : {};
+  if (!ports.image) return { task_id: taskId, action: "skipped", detail: "image review ports are not configured", ...dryMark };
+  if (typeof stored.title !== "string" || !stored.title.startsWith("File:")) return { task_id: taskId, action: "skipped", detail: "the task carries no stored image", ...dryMark };
+  if (!task.resumed && Number.isInteger(Number(c.target_delivery_id))) {
+    const refusal = await ports.rpc("editorial_review_refusal", { p_reviewer_contributor_id: reviewer.contributor_id, p_target_delivery_id: Number(c.target_delivery_id) });
+    if (typeof refusal === "string" && refusal) { log(`review task #${taskId}: refused: ${refusal.slice(0, 200)}`); return { task_id: taskId, action: "claim_refused", detail: refusal.slice(0, 200) }; }
+  }
+  // 1. The reviewer's own Commons read. A network failure is infrastructure: nothing is claimed.
+  let own: { consultation_id: string | null; snapshot: Record<string, any> } | null;
+  try { own = await ports.image.fetchCommonsReceipt({ title: stored.title, dryRun: dry }); }
+  catch (e: any) {
+    log(`review task #${taskId}: Commons read failed: ${String(e?.message ?? e).slice(0, 120)}`);
+    return { task_id: taskId, action: "left_open", resumed: task.resumed, detail: "the Commons read failed; nothing claimed or recorded", ...dryMark };
+  }
+  if (own && !dry && !own.consultation_id) return { task_id: taskId, action: "left_open", resumed: task.resumed, detail: "the reviewer's receipt was not recorded" };
+  const receiptId = own?.consultation_id ?? null;
+  // 2. Deterministic checks against the published stage.
+  const voyage = typeof c.voyage === "string" ? c.voyage : "", seq = Number(c.waypoint_seq);
+  const onStage = voyage && Number.isInteger(seq) ? await ports.image.stageImages(voyage, seq) : [];
+  const checks = imageChecks(own?.snapshot ?? null, stored, onStage);
+  const failed = IMAGE_CHECKS.filter((k) => !checks[k]);
+  let verdict: "supported" | "unverifiable" = "unverifiable", reasonCode = failed.length ? `check_${failed[0]}` : "", modelCalled = false;
+  // 3. One model call, on relevance only, when every check passed.
+  if (!failed.length && own) {
+    modelCalled = true;
+    const s = own.snapshot;
+    const raw = await ports.judge({
+      mode: "image", task_id: taskId, model: reviewer.model,
+      contract: { voyage, voyage_title: c.voyage_title, navigator: c.navigator, place_historical: c.place_historical, place_modern: c.place_modern, arrival_date: c.arrival_date },
+      image: { title: s.title, object_name: s.object_name ?? null, description: s.description ?? null, artist: s.artist ?? null, date_original: s.date_original ?? null },
+    });
+    if (nodeInfraFailure(raw)) return { task_id: taskId, action: "left_open", model_called: true, resumed: task.resumed, detail: "the model call failed; nothing claimed or recorded", ...dryMark };
+    const node = parseCrewNodeOutput(raw);
+    if (!node) reasonCode = "model_no_verdict";
+    else { verdict = node.route === "supported" ? "supported" : "unverifiable"; reasonCode = node.reason_code; }
+  }
+  if (dry) return { task_id: taskId, action: "would_record", verdict, reason_code: reasonCode, model_called: modelCalled, resumed: task.resumed, dry_run: true };
+  // 4. Claim last, then record at once.
+  if (!task.resumed) {
+    let claimed: any;
+    try {
+      claimed = await ports.rpc("mcp_claim_gap_oauth", {
+        p_contributor_id: reviewer.contributor_id, p_gap_id: taskId,
+        p_claim_limits: Object.fromEntries(Object.entries(RANK_QUOTA).map(([r, q]) => [r, q.active_claims])),
+        p_ttl_days: CLAIM_TTL_DAYS, p_carta: ports.carta,
+      });
+    } catch (e: any) { claimed = { error: String(e?.message ?? e) }; }
+    if (!claimed || claimed.error || !claimed.claimed) {
+      const why = String(claimed?.error ?? "no claim returned").replace(/\s+/g, " ").slice(0, 200);
+      log(`review task #${taskId}: claim refused: ${why}`);
+      return { task_id: taskId, action: "claim_refused", detail: why };
+    }
+  }
+  const text = await reviewDelivery({ sb: ports.sb, rpc: ports.rpc, registry: ports.registry, carta: ports.carta },
+    { id: reviewer.contributor_id, handle: reviewer.handle, rank: reviewer.rank }, {
+      task_id: taskId, request_id: reviewRequestId(taskId, receiptId ?? reasonCode), verdict,
+      ...(verdict === "supported" ? { source_consultation_id: receiptId } : {}),
+      scribe_model: reviewer.model, image_checks: checks, reason_code: reasonCode,
+    });
+  if (text.startsWith("ERROR:")) {
+    log(`review task #${taskId}: ${text.slice(0, 200)}`);
+    return { task_id: taskId, action: "error", verdict, model_called: modelCalled, resumed: task.resumed, detail: text.slice(0, 200) };
+  }
+  let result: unknown; try { result = JSON.parse(text); } catch { result = undefined; }
+  return { task_id: taskId, action: "recorded", verdict, reason_code: reasonCode, model_called: modelCalled, resumed: task.resumed, result };
 }

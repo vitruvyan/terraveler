@@ -21,10 +21,11 @@ export const DELIVERY_KEYS: Record<string, string[]> = {
   find_source: ["consultation_id", "span", "note"],
   extract_passage: ["consultation_id", "span", "note"],
   review_evidence: ["verdict", "note", "counter"],
+  find_image: ["consultation_id", "note"],
 };
 export const REVIEW_VERDICTS = ["supported", "contradicted", "unverifiable"] as const;
 
-export type TaskType = "find_source" | "extract_passage" | "review_evidence";
+export type TaskType = "find_source" | "extract_passage" | "review_evidence" | "find_image";
 export type TaskContract = {
   place_historical?: string | null; place_modern?: string | null; arrival_date?: string | null;
   source_url?: string | null; gap_id?: string | number | null;
@@ -50,7 +51,14 @@ export type RegistryEntry = {
 export type SourceRegistry = (url: string) => RegistryEntry | null;
 
 export type Delivery = { consultation_id?: string | number; span?: string; [k: string]: unknown };
-export type CheckContext = { receipts: Receipt[]; registry: SourceRegistry };
+/**
+ * A stored fetch_commons_image consultation: the Commons API's own metadata snapshot of one file
+ * (lib/commonsImages.ts CommonsImage), exactly as Terraveler read it. Never the agent's description of it.
+ */
+export type CommonsReceipt = {
+  consultation_id: string | number; tool: string; response_sha256: string; snapshot: Record<string, any>;
+};
+export type CheckContext = { receipts: Receipt[]; registry: SourceRegistry; commons?: CommonsReceipt[] };
 
 export type Finding = { code: string; severity: "fail" | "note"; message: string };
 export type Evidence = {
@@ -62,7 +70,15 @@ export type Evidence = {
   rights_class: string | null; rights_decision_id: string | number | null; title: string | null;
   excerpt: string | null; injection_flag: boolean;
 };
-export type CheckResult = { ok: boolean; findings: Finding[]; evidence: Evidence[] };
+/** A find_image delivery's evidence: every field copied from the Commons receipt, none from the agent. */
+export type ImageEvidence = {
+  kind: "commons-image"; consultation_id: string | number; title: string; page_url: string; page_id: number; revision_id: number;
+  image_url: string; thumb_url: string | null; mime: string; width: number; height: number; sha1: string;
+  licence: { class: string; code: string | null; short_name: string; url: string | null; attribution_required: boolean };
+  artist: string | null; credit: string | null; date_original: string; date_year: number | null;
+  object_name: string | null; description: string | null; source_response_sha256: string; injection_flag: boolean;
+};
+export type CheckResult = { ok: boolean; findings: Finding[]; evidence: Array<Evidence | ImageEvidence> };
 
 export const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
 
@@ -197,6 +213,54 @@ function reviewCheck(task: TaskInput, d: Delivery, ctx: CheckContext): CheckResu
   return spanCheck(task, c, ctx, null);
 }
 
+const ACCEPTED_IMAGE_LICENCES = new Set(["public_domain", "cc0", "cc_by", "cc_by_sa"]);
+const httpsOn = (v: unknown, hosts: string[]) => {
+  if (typeof v !== "string") return false;
+  try { const u = new URL(v); return u.protocol === "https:" && hosts.includes(u.hostname) && !u.username && !u.password; } catch { return false; }
+};
+const textOf = (v: unknown, cap: number): string | null => (typeof v === "string" && v.trim() ? v.replace(/\s+/g, " ").trim().slice(0, cap) : null);
+
+/**
+ * find_image: the delivery names ONE consultation, the claimant's own fetch_commons_image read of a file. Everything
+ * the atlas would print (the file, its licence, author, date) is copied from that receipt: the Commons API's
+ * per-file metadata as Terraveler read it, never anything the agent typed. A file is refused unless its licence is
+ * public domain, CC0, CC BY or CC BY-SA, its original sits on upload.wikimedia.org, and Commons states an author (or
+ * credit), a licence name and a date: a plate carries its provenance or it does not enter (Carta 3.1).
+ */
+function imageCheck(d: Delivery, ctx: CheckContext): CheckResult {
+  const refuse = (f: Finding): CheckResult => ({ ok: false, findings: [f], evidence: [] });
+  if (d.consultation_id === undefined || d.consultation_id === null || d.consultation_id === "") return refuse(fail("no_consultation", "consultation_id is required: your own fetch_commons_image read of the file."));
+  const r = (ctx.commons ?? []).find(x => String(x.consultation_id) === String(d.consultation_id));
+  if (!r) return refuse(fail("receipt_not_found", "No fetch_commons_image receipt of yours has that consultation_id."));
+  if (r.tool !== "fetch_commons_image") return refuse(fail("receipt_wrong_tool", "The consultation is not a fetch_commons_image receipt."));
+  const s = r.snapshot ?? {};
+  if (s.kind !== "commons-image" || typeof s.title !== "string" || !s.title.startsWith("File:")) return refuse(fail("receipt_not_an_image", "The receipt is not a Commons file record."));
+  const lic = s.licence ?? {};
+  if (lic.usable !== true || !ACCEPTED_IMAGE_LICENCES.has(lic.class)) return refuse(fail("licence_not_accepted", "Commons does not record a public-domain, CC0, CC BY or CC BY-SA licence for this file."));
+  if (!httpsOn(s.image_url, ["upload.wikimedia.org"]) || !httpsOn(s.page_url, ["commons.wikimedia.org"])) return refuse(fail("image_host", "The file is not served from Wikimedia Commons."));
+  if (s.thumb_url != null && !httpsOn(s.thumb_url, ["upload.wikimedia.org", "thumb.wikimedia.org"])) return refuse(fail("image_host", "The file's preview is not served from Wikimedia."));
+  if (typeof s.sha1 !== "string" || !/^[0-9a-f]{40}$/.test(s.sha1) || ![s.page_id, s.revision_id, s.width, s.height].every(n => Number.isSafeInteger(n) && n > 0))
+    return refuse(fail("incomplete_file_identity", "The receipt does not identify one revision of one file."));
+  const artist = textOf(s.artist, 500), credit = textOf(s.credit, 500), shortName = textOf(lic.short_name, 200), date = textOf(s.date_original, 200);
+  if (!artist && !credit) return refuse(fail("author_missing", "Commons states no author or credit for this file; choose one whose record names them."));
+  if (!shortName) return refuse(fail("licence_name_missing", "Commons states no licence name for this file."));
+  if (!date) return refuse(fail("date_missing", "Commons states no date for this file; choose one whose record says when it was made."));
+  const description = textOf(s.description, 600), objectName = textOf(s.object_name, 300);
+  const injection_flag = [artist, credit, description, objectName, shortName, date, s.title].some(v => typeof v === "string" && screen(v));
+  const findings: Finding[] = injection_flag
+    ? [{ code: "metadata_injection_pattern", severity: "note", message: "The file's Commons metadata matches an injection pattern; a human looks first." }] : [];
+  return {
+    ok: true, findings,
+    evidence: [{
+      kind: "commons-image", consultation_id: r.consultation_id, title: s.title, page_url: s.page_url, page_id: s.page_id, revision_id: s.revision_id,
+      image_url: s.image_url, thumb_url: s.thumb_url ?? null, mime: String(s.mime ?? ""), width: s.width, height: s.height, sha1: s.sha1,
+      licence: { class: lic.class, code: textOf(lic.code, 100), short_name: shortName, url: textOf(lic.url, 500), attribution_required: lic.attribution_required === true },
+      artist, credit, date_original: date, date_year: Number.isSafeInteger(s.date_year) ? s.date_year : null,
+      object_name: objectName, description, source_response_sha256: r.response_sha256, injection_flag,
+    }],
+  };
+}
+
 /** Mechanical check of one delivery against its task (§3.2). Pure. */
 export function checkDelivery(task: TaskInput, delivery: Delivery, ctx: CheckContext): CheckResult {
   if (!delivery || typeof delivery !== "object") return { ok: false, findings: [fail("bad_delivery", "Delivery must be an object.")], evidence: [] };
@@ -207,6 +271,7 @@ export function checkDelivery(task: TaskInput, delivery: Delivery, ctx: CheckCon
     return spanCheck(task, delivery, ctx, null);
   }
   if (task.type === "review_evidence") return reviewCheck(task, delivery, ctx);
+  if (task.type === "find_image") return imageCheck(delivery, ctx);
   if (task.type === "extract_passage") {
     const url = task.contract.source_url ?? null;
     return spanCheck(task, delivery, ctx, url);

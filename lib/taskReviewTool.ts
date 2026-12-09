@@ -18,11 +18,28 @@ import FAMILIES from "@/vocab/model_families.json";
 import { taskDeliveryEnabled, TASK_QUOTA_BY_RANK } from "./agentCapabilities";
 import { checkDelivery, locateSpan, type Delivery, type RegistryEntry, type TaskInput } from "./taskDelivery";
 import {
-  TASK_DELIVERY_DISABLED_MESSAGE, loadOwnReceipt, titleFromUrl,
+  TASK_DELIVERY_DISABLED_MESSAGE, loadOwnCommonsReceipt, loadOwnReceipt, titleFromUrl,
   type Claimant, type RegistryLookup, type RpcFn, type Sb,
 } from "./taskDeliveryTool";
 
 export const TASK_REVIEW_CHECK_VERSION = "taskReview/1";
+
+/**
+ * The deterministic checks a crew reviewer runs on a find_image delivery before any model is asked
+ * (lib/crewReviewRunner.ts imageChecks). Recorded with the review, so the enrichment gate can read them back.
+ */
+export const IMAGE_CHECKS = [
+  "file_exists", "licence_accepted", "same_file", "credit_present", "licence_captured", "date_present", "not_used_on_stage",
+] as const;
+export type ImageChecks = Record<(typeof IMAGE_CHECKS)[number], boolean>;
+/** Exactly the named checks, booleans only; anything else is null. Pure. */
+export function parseImageChecks(v: unknown): ImageChecks | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (Object.keys(o).some((k) => !(IMAGE_CHECKS as readonly string[]).includes(k))) return null;
+  if (IMAGE_CHECKS.some((k) => typeof o[k] !== "boolean")) return null;
+  return Object.fromEntries(IMAGE_CHECKS.map((k) => [k, o[k] as boolean])) as ImageChecks;
+}
 const REQUEST_ID = /^[A-Za-z0-9_-]{16,100}$/;
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9 ._:/@+-]{0,79}$/;
 
@@ -105,9 +122,27 @@ export async function reviewDelivery(
   const targets = await deps.sb("GET", `editorial_task_deliveries?id=eq.${targetId}&select=declared_model`);
   const producerFamily = modelFamily(Array.isArray(targets) ? targets[0]?.declared_model : null);
 
+  // A find_image delivery: the reviewer's OWN fetch_commons_image read of the same file (same title, same bytes).
+  const storedImage = contract.stored_image && typeof contract.stored_image === "object" ? contract.stored_image : null;
+  let imageChecks: Record<string, boolean> | null = null;
+  if (storedImage) {
+    if (verdict === "contradicted") return "ERROR: an image delivery is supported or unverifiable; a picture has no counter span.";
+    if (args?.counter !== undefined && args.counter !== null) return "ERROR: an image review carries no counter.";
+    imageChecks = parseImageChecks(args?.image_checks);
+    if (verdict === "supported") {
+      const own = await loadOwnCommonsReceipt(deps.sb, reviewer.id, args?.source_consultation_id);
+      if (!own || own.snapshot.title !== storedImage.title || own.snapshot.sha1 !== storedImage.sha1)
+        return "ERROR: cite your own fetch_commons_image consultation of the delivered file as source_consultation_id (read it first).";
+      if (!imageChecks || IMAGE_CHECKS.some((k) => imageChecks![k] !== true))
+        return "ERROR: a supported image review needs every image check passed.";
+    }
+  }
+
   // Nobody judges a span without opening its source: the reviewer's OWN receipt of the stored span's URL.
   let sourceId: string | null = null;
-  if (verdict !== "unverifiable") {
+  if (storedImage) {
+    if (verdict === "supported") sourceId = String(args.source_consultation_id);
+  } else if (verdict !== "unverifiable") {
     const stored = contract.stored_span ?? {};
     const own = await loadOwnReceipt(deps.sb, reviewer.id, args?.source_consultation_id);
     const want = normUrl(stored.url);
@@ -140,7 +175,11 @@ export async function reviewDelivery(
     // Server evidence only: the counter span copied from the receipt. Nothing the agent typed.
     p_counter: result.ok && verdict === "contradicted" ? { items: result.evidence } : null,
     p_check_passed: result.ok,
-    p_check_result: { findings: result.findings.map((f) => ({ code: f.code, severity: f.severity })), task_type: "review_evidence" },
+    p_check_result: {
+      findings: result.findings.map((f) => ({ code: f.code, severity: f.severity })), task_type: "review_evidence",
+      ...(storedImage && imageChecks ? { image_checks: imageChecks } : {}),
+      ...(storedImage && typeof args?.reason_code === "string" && /^[a-z_]{3,40}$/.test(args.reason_code) ? { relevance: { reason_code: args.reason_code } } : {}),
+    },
     p_check_version: TASK_REVIEW_CHECK_VERSION,
     p_mcp_consultation_ids: receipt ? [String(receipt.consultation_id)] : [],
     p_declared_model: declaredModel,

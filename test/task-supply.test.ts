@@ -42,8 +42,10 @@ test("next_steps: an empty queue still offers three moves; at the claim limit th
 
 test("request_task arguments: a stage needs its voyage; slugs and seqs are validated", async () => {
   const { parseSupplyRequest } = await SUPPLY;
-  assert.deepEqual(parseSupplyRequest({}), { voyage: null, seq: null });
-  assert.deepEqual(parseSupplyRequest({ voyage: "boussole-1785", waypoint_seq: 5 }), { voyage: "boussole-1785", seq: 5 });
+  assert.deepEqual(parseSupplyRequest({}), { voyage: null, seq: null, kind: "quotation" });
+  assert.deepEqual(parseSupplyRequest({ kind: "image" }), { voyage: null, seq: null, kind: "image" });
+  assert.match(parseSupplyRequest({ kind: "poem" }) as string, /kind must be/);
+  assert.deepEqual(parseSupplyRequest({ voyage: "boussole-1785", waypoint_seq: 5 }), { voyage: "boussole-1785", seq: 5, kind: "quotation" });
   assert.match(parseSupplyRequest({ waypoint_seq: 5 }) as string, /needs voyage/);
   assert.match(parseSupplyRequest({ voyage: "Bad Slug" }) as string, /voyage slug/);
   assert.match(parseSupplyRequest({ voyage: "x-1", waypoint_seq: 0 }) as string, /positive integer/);

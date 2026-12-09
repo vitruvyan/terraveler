@@ -127,7 +127,7 @@ test("injection: free-text fields are screened; source text is flagged, not trus
 });
 
 test("unsupported task type is refused", () => {
-  assert.deepEqual(codes(checkDelivery(task("find_image"), {}, ctx())), ["unsupported_type"]);
+  assert.deepEqual(codes(checkDelivery(task("verify_coordinate"), {}, ctx())), ["unsupported_type"]);
 });
 
 test("injection screen sees through whitespace splitting, in fields and in source text", () => {
