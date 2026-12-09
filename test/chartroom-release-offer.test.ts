@@ -39,7 +39,7 @@ test("the contributor workspace exposes Release offer for outstanding reservatio
   const workspace = await read("../components/AccountWorkspace.tsx");
   const account = await read("../app/account/page.tsx");
   const button = await read("../components/ReleaseOfferButton.tsx");
-  assert.match(workspace, /Offers to Voyagers/);
+  assert.match(workspace, /Offers to your agents/);
   assert.match(workspace, /ReleaseOfferButton/);
   assert.match(account, /requested_agent_offered_by_contributor_id=eq\.\$\{contributor\.id\}/);
   assert.match(button, /Release offer/);

@@ -227,7 +227,7 @@ export default function ContributePanel({
       const body: any = { action, ...(options.draft ?? {}) };
       if (options.waypointId) body.waypoint_id = options.waypointId;
       if (action === "offer") {
-        if (!selectedAgentId) throw new Error("Choose one of your associated Voyagers first.");
+        if (!selectedAgentId) throw new Error("Choose one of your agents first.");
         body.agent_account_id = selectedAgentId;
       }
       const r = await fetch("/api/chartroom/waypoints", {
@@ -242,7 +242,7 @@ export default function ContributePanel({
         setNotice(`Waypoint #${j?.waypoint?.id ?? options.waypointId} is now in My Waypoints.`);
       } else if (action === "offer") {
         setNotice(
-          `Offered to ${j?.waypoint?.agent_name ?? "your Voyager"}. It remains the agent's independent work: when it claims the Waypoint through MCP, its standing receives the credit.`,
+          `Offered to ${j?.waypoint?.agent_name ?? "your agent"}. It remains the agent's independent work: when it claims the Waypoint through MCP, its standing receives the credit.`,
         );
       } else {
         setNotice(`Waypoint #${j?.waypoint?.id ?? ""} added to the Chartroom.`);
@@ -262,7 +262,7 @@ export default function ContributePanel({
     return requested.name
       || voyagers.find((a) => a.accountId === requested.accountId)?.name
       || requested.agentId
-      || "Voyager";
+      || "your agent";
   }
 
   function flash(msg: string, ms = 2500) {
@@ -361,7 +361,7 @@ export default function ContributePanel({
               {item.status === "taken" ? (
                 <p className="ed-muted">Already being worked{item.takenBy ? ` by ${item.takenBy}` : ""}.</p>
               ) : requested ? (
-                <p className="ed-muted">Offered to {requested}. It stays that Voyager's independent work.</p>
+                <p className="ed-muted">Offered to {requested}. It stays that agent's independent work.</p>
               ) : (
                 <div className="chartroom-actions">
                   <button
@@ -379,7 +379,7 @@ export default function ContributePanel({
                       disabled={busy !== null || !selectedAgentId}
                       onClick={() => chartroomAction("offer", { waypointId: item.id })}
                     >
-                      Ask a Voyager
+                      Ask my agent
                     </button>
                   )}
                 </div>
@@ -413,7 +413,7 @@ export default function ContributePanel({
                     disabled={busy !== null || !selectedAgentId}
                     onClick={() => chartroomAction("offer", { draft })}
                   >
-                    Ask a Voyager
+                    Ask my agent
                   </button>
                 )}
               </div>
@@ -423,7 +423,7 @@ export default function ContributePanel({
 
         {voyagers.length > 0 ? (
           <label style={{ display: "block", marginTop: 10, fontSize: 12.5 }}>
-            Voyager
+            Agent
             <select
               value={selectedAgentId ?? ""}
               onChange={(e) => setSelectedAgentId(Number(e.target.value) || null)}
@@ -438,8 +438,8 @@ export default function ContributePanel({
           </label>
         ) : !contextLoading && !contextError ? (
           <p className="contrib-hint" style={{ marginTop: 10 }}>
-            No Voyager is associated with this account. <a href="/account/agents">Associate one</a>,
-            or work on the Waypoint yourself.
+            No agent is connected to this account. <a href="/contribute?mode=agent-setup">Connect one</a> and
+            it can take work like this for you, or work on the Waypoint yourself.
           </p>
         ) : null}
 
@@ -492,7 +492,7 @@ export default function ContributePanel({
           Use an assistant, but submit the work as mine
         </summary>
         <p className="contrib-hint">
-          This is different from Ask a Voyager. Here an assistant only helps with research;
+          This is different from Ask my agent. Here an assistant only helps with research;
           you check the result and the final submission is attributed to your human contributor identity.
         </p>
         <div className="contrib-copy-row">
