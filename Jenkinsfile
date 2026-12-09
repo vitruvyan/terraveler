@@ -89,6 +89,8 @@ pipeline {
                                 'archive-item-verification': 'python3 -m unittest discover -s ingest -p test_archive_item_verification.py',
                                 'source-item-guard': 'npm run test:source-guard-db',
                                 'editorial-live-metadata': 'python3 -m unittest discover -s scripts -p test_editorial_live_diagnostics.py',
+                                'worker-health-alert': 'python3 -m unittest discover -s scripts -p test_notify_worker_health.py',
+                                'publisher-assembly': 'python3 -m unittest orchestration.test_publisher_assembly',
                                 'editorial-model-benchmark': 'python3 -m unittest discover -s scripts -p test_editorial_model_benchmark.py',
                                 'editorial-worker-budgets': 'python3 -m unittest orchestration.test_editorial_gateway orchestration.test_editorial_handlers',
                                 'editorial-mcp-python': 'python3 -m unittest orchestration.test_editorial_mcp_corpus orchestration.test_editorial_iconography'

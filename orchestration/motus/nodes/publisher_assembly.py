@@ -500,6 +500,9 @@ _YMD = re.compile(r"^(\d{1,4})(?:-(\d{2}))?(?:-(\d{2}))?$")
 CIRCA_YEARS = 1
 
 
+VOYAGE_DATE_MARGIN_YEARS = 10
+
+
 def _date_bounds(value):
     """(first day, last day) of what a date string asserts, or None.
 
@@ -900,6 +903,26 @@ def merge_waypoints(bundle: dict, payload: dict, spans: dict) -> WaypointMerge:
             f"waypoint without a position (waypoints_has_a_position)",
             {"submission_seqs": missing_pos}))
         return out
+    # A new stop dated far outside the published voyage is a wrong date, not an
+    # extension: "6451-01-07" for Xuanzang's return in 645 parsed as a valid
+    # year and would have been placed after every stop. Refused, never placed.
+    known = [iv for iv in ex_ivs if iv is not None]
+    if known:
+        first, last = min(iv[0] for iv in known), max(iv[1] for iv in known)
+        lo, hi = first.year - VOYAGE_DATE_MARGIN_YEARS, last.year + VOYAGE_DATE_MARGIN_YEARS
+        outside = [(w.get("seq"), _place_name(w), w.get("arrival_date")) for _, w in new_items
+                   if not (lo <= _date_bounds(w.get("arrival_date"))[0].year
+                           and _date_bounds(w.get("arrival_date"))[1].year <= hi)]
+        if outside:
+            names = ", ".join(f"submission seq {q} ({n}, arrival_date {d!r})" for q, n, d in outside)
+            out.refusals.append(Refusal(
+                "date_outside_voyage",
+                f"{len(outside)} new waypoint(s) are dated outside the published voyage "
+                f"({first.year}-{last.year}, margin {VOYAGE_DATE_MARGIN_YEARS} years): {names}. "
+                f"That is almost always a wrong date; correct it from the source and resubmit",
+                {"submission_seqs": [q for q, _, _ in outside], "voyage_years": [first.year, last.year]}))
+            return out
+
     slots: dict = {}                                 # slot -> [(sort key, j, sub_wp)]
     pending_notes = []                               # resolved to resulting seqs after numbering
     for j, sub_wp in new_items:

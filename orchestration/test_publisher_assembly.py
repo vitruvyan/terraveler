@@ -1009,6 +1009,14 @@ class ReviewRound1(unittest.TestCase):
         self.assertEqual(names[:4], ["Alderney", "Bergen", "Kinsale", "Cadiz"])   # not seq 1
         self.assertEqual(m.order_uncertain, [{"seq": 3, "with": [1, 2]}])
 
+    def test_xuanzang_return_dated_6451_is_refused_not_placed(self):
+        b = json.loads((ROOT / "data" / "xuanzang-629.json").read_text(encoding="utf-8"))
+        m = self.merge(b, _sub(15, "Chang'an return", "6451-01-07"))
+        self.assertEqual([r.code for r in m.refusals], ["date_outside_voyage"])
+        self.assertIn("6451-01-07", m.refusals[0].reason)
+        ok = self.merge(b, _sub(15, "Chang'an return", "0645-01-07"))
+        self.assertFalse([r for r in ok.refusals if r.code == "date_outside_voyage"])
+
     def test_leo_africanus_real_bundle_new_stop_lands_mid_voyage(self):
         m = self.merge(json.loads((ROOT / "data" / "leoafricanus-1510.json").read_text(encoding="utf-8")),
                        _sub(1, "Ouadane", "1513"))
