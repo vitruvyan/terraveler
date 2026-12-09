@@ -134,12 +134,31 @@ class ApprovalInForce(unittest.TestCase):
         reg, _ = resolve(URL, endpoint=endpoint("item_verified"), decision=None)
         self.assertEqual(reg["decision"], "deny")
 
-    def test_collection_trusted_and_link_only_are_not_honoured_by_host_alone(self):
-        for mode in ("collection_trusted", "link_only", None):
+    def test_collection_trusted_is_honoured_per_item_never_wholesale(self):
+        # PARES, 2026-12-09: an editor approved pares.mcu.es as collection_trusted and every
+        # fetch refused it. Mirrors lib/source-governance.ts::effectiveMode.
+        reg, _ = resolve("https://pares.mcu.es/x", endpoint=endpoint("collection_trusted", "pares.mcu.es"),
+                         decision=decision())
+        self.assertEqual(reg["decision"], "requires_licence_reading")
+        self.assertEqual(reg["trust_mode"], "item_verified", "never reported as wider than per-item")
+        reg, _ = resolve("https://pares.mcu.es/x", endpoint=endpoint("collection_trusted", "pares.mcu.es"),
+                         decision=decision(), rule={"verification_strategy": "pares_description"})
+        self.assertEqual(reg["decision"], "requires_item_verification")
+
+    def test_collection_trusted_still_needs_a_rights_class_in_force(self):
+        reg, _ = resolve("https://pares.mcu.es/x", endpoint=endpoint("collection_trusted", "pares.mcu.es"),
+                         decision=decision(rights="in_copyright"))
+        self.assertEqual(reg["decision"], "deny")
+        reg, _ = resolve("https://pares.mcu.es/x", endpoint=endpoint("collection_trusted", "pares.mcu.es"),
+                         decision=decision(outcome="reject"))
+        self.assertEqual(reg["decision"], "deny")
+
+    def test_link_only_and_no_mode_are_not_honoured(self):
+        for mode in ("link_only", None):
             reg, _ = resolve("https://globalise.huygens.knaw.nl/x",
                              endpoint=endpoint(mode, "globalise.huygens.knaw.nl"), decision=decision())
             self.assertEqual(reg["decision"], "deny", mode)
-            self.assertIn("not honoured by host alone", reg["reason"])
+            self.assertIn("not honoured", reg["reason"])
 
     def test_the_decision_read_is_newest_first_and_limited_to_one(self):
         _, cur = resolve(URL, endpoint=endpoint("item_verified"), decision=decision())
