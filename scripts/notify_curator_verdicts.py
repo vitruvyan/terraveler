@@ -20,6 +20,12 @@ officer's existing autonomy, not an expansion of it:
   - curator-desk / verdict / changes   — sent back to the author, autonomously
   - curator-desk / review  / escalate  — could NOT be ruled alone, needs you
   - curator-gate / verdict / reject    — failed Stage-0 shape checks outright
+  - auto-publisher / verdict / approve — a stage enrichment (one image or one quotation on a
+                                         published stop) authorized by the enrichment gate
+                                         (orchestration/enrich.py); it publishes on the same cycle
+  - auto-publisher / enrichment-gate / would-publish — shadow mode: the gate would have authorized it
+  - auto-publisher / enrichment-gate / would-block   — a gate check failed: ONE CLICK from the editor
+                                                       publishes it (the Accept button below)
 
 Deliberately excluded: curator-gate / verdict / pass-gate. It fires on
 essentially every submission (28 of the 33 historical curator rows at
@@ -31,10 +37,11 @@ what the officer decided."
 Same checkpoint-by-id, cold-start-to-present pattern as
 notify_agent_activity.py, against audit_log instead of mcp_security_audit.
 
-The escalate case is the one WATCHED entry that gets Accept/Reject/Review
-buttons rather than plain text — it's the only one asking the editor to do
-something; approve/changes/reject already happened autonomously and the
-message is purely informational. Accept/Reject are answered by the same
+The escalate case and the enrichment gate's would-block are the WATCHED entries
+that get Accept/Reject/Review buttons rather than plain text — they are the only
+ones asking the editor to do something; approve/changes/reject (and the
+auto-publisher's approve and shadow would-publish) already happened, or only
+report what would have happened, and the message is purely informational. Accept/Reject are answered by the same
 webhook (app/api/telegram/webhook/route.ts) built for source proposals,
 routed through lib/deskVerdict.ts's resolveVerdict() — an approve via
 Telegram always carries an override, since the whole reason a submission
@@ -64,11 +71,16 @@ WATCHED = {
     ("curator-desk", "verdict", "changes"): "📝 sent back for changes, autonomously",
     ("curator-desk", "review", "escalate"): "🔺 escalated — needs your review",
     ("curator-gate", "verdict", "reject"): "❌ rejected at intake (Stage-0 shape check)",
+    ("auto-publisher", "verdict", "approve"): "🖼 enrichment auto-published",
+    ("auto-publisher", "enrichment-gate", "would-publish"): "👁 shadow: would auto-publish",
+    ("auto-publisher", "enrichment-gate", "would-block"): "🔺 enrichment needs you: one click to publish",
+    ("enrichment-bridge", "enrichment-skipped", None): "⏭ enrichment skipped",
 }
 
 # Which WATCHED entries get Accept/Reject/Review buttons instead of plain
 # text — only the one actually asking the editor to decide something.
-ACTIONABLE = {("curator-desk", "review", "escalate")}
+ACTIONABLE = {("curator-desk", "review", "escalate"),
+              ("auto-publisher", "enrichment-gate", "would-block")}
 
 
 def _dotenv() -> dict:
@@ -130,18 +142,18 @@ def fetch_verdicts(conn, since_id: int) -> tuple[list[dict], int]:
         cur.execute(
             """
             select a.id, a.submission_id, a.actor, a.action, a.verdict, a.created_at,
-                   s.type, s.target_voyage
+                   s.type, s.target_voyage, a.findings
             from audit_log a
             left join submissions s on s.id = a.submission_id
             where a.id > %s
-              and a.actor in ('curator-desk', 'curator-gate')
+              and a.actor in ('curator-desk', 'curator-gate', 'auto-publisher', 'enrichment-bridge')
             order by a.id
             """,
             (since_id,),
         )
         rows = cur.fetchall()
     found, max_id = [], since_id
-    for row_id, submission_id, actor, action, verdict, created_at, sub_type, target_voyage in rows:
+    for row_id, submission_id, actor, action, verdict, created_at, sub_type, target_voyage, findings in rows:
         max_id = max(max_id, row_id)
         key = (actor, action, verdict)
         label = WATCHED.get(key)
@@ -150,12 +162,16 @@ def fetch_verdicts(conn, since_id: int) -> tuple[list[dict], int]:
         found.append({
             "id": row_id, "submission_id": submission_id, "label": label,
             "type": sub_type, "target_voyage": target_voyage, "created_at": str(created_at),
-            "actionable": key in ACTIONABLE,
+            "actionable": key in ACTIONABLE, "findings": findings,
         })
     return found, max_id
 
 
 def describe(v: dict) -> str:
+    if v["submission_id"] is None:          # a skipped delivery has no submission: name delivery and reason
+        rows = v.get("findings") or []
+        pick = lambda k: next((r[2] for r in rows if r and r[0] == k), "?")  # noqa: E731
+        return f"{v['label']} — delivery #{pick('DELIVERY')}: {pick('REASON')} — {v['created_at']}"
     where = v["target_voyage"] or v["type"] or "?"
     return f"{v['label']} — submission #{v['submission_id']} ({where}) — {v['created_at']}"
 

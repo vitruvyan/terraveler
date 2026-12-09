@@ -859,7 +859,45 @@ def merge_waypoints(bundle: dict, payload: dict, spans: dict) -> WaypointMerge:
     # 1-2. Identity first, against the published stops only.
     plan = []                                       # (sub_wp, published index | None)
     for sub_wp in payload.get("waypoints") or []:
+        target = sub_wp.get("target_seq")
+        if isinstance(target, int) and not isinstance(target, bool):
+            # An explicit target names ONE published stop and nothing else: it
+            # never falls back to first-match (Cortés's stops 11 and 12 are both
+            # "Mexico") and never becomes a new stop. Place and date must still
+            # hold there, so a stale or wrong target is refused, not applied.
+            idx = next((i for i, ex in enumerate(original) if ex.get("seq") == target), None)
+            if idx is None or not (_places_match(sub_wp, original[idx]) and _dates_close(
+                    sub_wp.get("arrival_date"), original[idx].get("arrival_date"),
+                    original[idx].get("departure_date"))):
+                out.refusals.append(Refusal(
+                    "target_seq_mismatch",
+                    f"submission waypoint {sub_wp.get('seq')} targets published stop {target}, but "
+                    + ("the voyage has no such stop" if idx is None else
+                       f"stop {target} ({_place_name(original[idx])}, "
+                       f"{original[idx].get('arrival_date')}) does not match its place and date")
+                    + "; a targeted enrichment never lands on another stop and never becomes a new one",
+                    {"submission_seq": sub_wp.get("seq"), "target_seq": target}))
+                return out
+            plan.append((sub_wp, idx))
+            continue
         plan.append((sub_wp, find_existing_match_index(sub_wp, original)))
+
+    enrichment = (payload.get("meta") or {}).get("enrichment")
+    if isinstance(enrichment, dict):
+        # A stage enrichment fills ONE empty field. Publishing it onto a stop that
+        # already carries the field would be a no-op or a second image: refused.
+        field_name = enrichment.get("field")
+        for sub_wp, idx in plan:
+            ex = original[idx] if idx is not None else {}
+            filled = ((field_name == "diary_excerpt" and _filled(ex.get("diary_excerpt")))
+                      or (field_name == "media" and (_filled(ex.get("media_url")) or bool(ex.get("media")))))
+            if filled:
+                out.refusals.append(Refusal(
+                    "stage_already_filled",
+                    f"published stop {ex.get('seq')} ({_place_name(ex)}) already carries {field_name}; "
+                    f"a stage enrichment fills an empty field and never overwrites or adds beside one",
+                    {"target_seq": ex.get("seq"), "field": field_name}))
+                return out
 
     new_items = [(j, sub_wp) for j, (sub_wp, idx) in enumerate(plan) if idx is None]
     undated = [sub_wp for _, sub_wp in new_items if _date_bounds(sub_wp.get("arrival_date")) is None]

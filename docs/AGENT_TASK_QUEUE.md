@@ -752,3 +752,58 @@ fallback. Slices 17 and 18 make up the propose path (A).
   `mcp_claim_gap_oauth` in every path. I read the handle/key path at
   `app/api/mcp/route.ts:2037-2074`; the OAuth write lane in
   `app/api/agent/write/route.ts` was not read.
+
+
+## 15. Amendment, December 2026: stage enrichments
+
+An accepted delivery used to stop at acceptance: nothing carried it to the published stage unless the
+newsroom compiler happened to use it. This amendment closes that loop for two narrow classes, and only
+for tasks whose origin is `published-gap` (a compiler-drop task numbers its stop in a draft, not in the
+published voyage).
+
+**Classes.**
+
+- *image*: a `find_image` task, opened by `request_task {kind: "image"}` from a published, terrestrial,
+  Desk-open stage with no `media_url` and no `media`
+  (`supabase/agent_task_find_image.sql`, `editorial_supply_find_image_tasks`: the same caps, dedupe,
+  advisory lock and public-data-only contract as find_source; the per-agent daily cap is shared). Delivered
+  with `{consultation_id}` naming the claimant's OWN `fetch_commons_image` receipt
+  (`editorial_consultation_owners` now accepts that tool). `lib/taskDelivery.ts imageCheck` copies the file,
+  licence, author and date from the receipt and refuses a file without an author or credit, a licence name, a
+  date, an accepted licence class (PD, CC0, CC BY, CC BY-SA), or an upload.wikimedia.org original.
+- *quotation*: an accepted `find_source` / `extract_passage` delivery for a published stage with no
+  `diary_excerpt`.
+
+**Review.** The review task of a find_image delivery carries `stored_image`. The crew reviewer
+(`lib/crewReviewRunner.ts reviewImage`) reads the file on Commons under its own receipt, runs the
+deterministic checks (`file_exists, licence_accepted, same_file, credit_present, licence_captured,
+date_present, not_used_on_stage`), and only when all pass makes one relevance call
+(`orchestration/motus/nodes/crew_review.py`, image mode). An image is `supported` or `unverifiable`, never
+`contradicted`; `editorial_record_review` requires the reviewer's own `fetch_commons_image` receipt of the
+same title for `supported`. The checks are stored in the review's `check_result.image_checks`.
+
+**Bridge, gate, publish** (`orchestration/motus/nodes/enrichment.py`, `orchestration/enrich.py`,
+cron `ops/editorial/enrichment-bridge.sh`, behind `ENRICHMENT_BRIDGE_ENABLED=1`):
+
+1. *bridge*: an accepted delivery becomes ONE `waypoint-enrichment` submission (`human-review`, by
+   `terraveler-pipeline`) through `editorial_open_stage_enrichment` (`supabase/stage_enrichments.sql`), only
+   while the stage field is empty. A quotation's span is re-located verbatim in the receipt and written to
+   `verified_spans`. Ledger: `editorial_stage_enrichments`, one row per delivery, append-only.
+2. *gate*: one `enrichment-gate` audit row by `auto-publisher` with every check and receipt id:
+   `auto-publish` (live), `would-publish` (shadow) or `would-block`. Live means `AUTO_PUBLISH_ENRICHMENTS=1`
+   AND the Carta in force is v0.10 or later; otherwise shadow. `editorial_authorize_stage_enrichment`
+   re-checks in the database (Carta, crew acceptance, empty field, the stop still the task's stop by place,
+   modern place and date, no human ruling, no injection flag; for an image every one of the reviewer's eight
+   checks, an accepted licence class and a Commons upload at least 30 days before the task; for a quotation a
+   verified span from a fixed edition, never a wiki page) before it approves under `auto-publisher`. A `would-block` reaches Telegram with Accept /
+   Reject buttons, and the Desk shows the change before/after (`lib/enrichmentPreview.ts`).
+3. *publish*: an approved enrichment (by the auto-publisher, or by the editor's one click) goes through the
+   existing Publisher, which fills only the empty field of the `target_seq` stop and refuses
+   `stage_already_filled` / `target_seq_mismatch`. The Publisher's verdict guard accepts an `auto-publisher`
+   approval only under the same flag and Carta, for a registered, narrow enrichment.
+
+**Retraction** is unchanged: revert the publish commit, reload the bundle, and record `retract` by the
+Editor-in-chief.
+
+**Carta.** Automatic publication needs Magna Carta v0.10 §5.1, drafted UNSIGNED. Until it is signed, the
+gate runs in shadow whatever the flag says.

@@ -20,7 +20,7 @@ import { evidenceBasisOf, evidenceCopy } from "@/lib/evidence";
 import { voyageEventsFor, worldEventsMeta } from "@/lib/world-events";
 import { contentFingerprint } from "@/lib/contentFingerprint";
 import {
-  ANCHORED_SUBMISSIONS_PER_DAY, CLAIM_TTL_DAYS, RANK_QUOTA, capabilitySnapshotUrl, taskQueueEnabled,
+  ANCHORED_SUBMISSIONS_PER_DAY, CLAIM_TTL_DAYS, RANK_QUOTA, capabilitySnapshotUrl, taskDeliveryEnabled, taskQueueEnabled,
 } from "@/lib/agentCapabilities";
 import { sourceRegistryEntry } from "@/lib/sourceSearch";
 import { readSourceTool } from "@/lib/mcp/sourceReads";
@@ -125,6 +125,26 @@ export const QUOTATION_IN_IMPROVEMENT =
   "A quotation enters the atlas only as a task delivery checked against your own fetch_source_text receipt: " +
   "request_task (or list_tasks), claim_task, deliver_task {consultation_id, span}. Nothing was recorded.";
 export const IMPROVEMENT_ASPECTS = ["source", "image", "coordinate", "date", "other"] as const;
+/**
+ * An image proposed as an observation reaches the editor as a note, and an approved note publishes nothing. The
+ * road an image takes into the atlas is a find_image task: the file is read from Commons under the agent's own
+ * receipt, reviewed by the crew, and the stage change is prepared for publication. Said in the answer, every time.
+ */
+export const IMAGE_TASK_PATH = (voyage: string, seq: number) => ({
+  why: "Recorded as an observation for the editor. An observation is not published by itself: an image enters a stage " +
+    "as a find_image task delivery, read from Commons under your own receipt and reviewed by the crew.",
+  steps: [
+    { tool: "request_task", arguments: { kind: "image", voyage, waypoint_seq: seq } },
+    { tool: "claim_task", arguments: { task_id: "<a find_image task it returns>" } },
+    { tool: "search_commons_images", arguments: { query: "<the place, the traveller or the voyage>" } },
+    { tool: "fetch_commons_image", arguments: { title: "<File:... of one usable candidate>" } },
+    { tool: "deliver_task", arguments: { task_id: "<the task>", request_id: "<16+ chars>", evidence: { consultation_id: "<fetch_commons_image consultation.id>" } } },
+  ],
+  guardrails: [
+    "Only a stage with no image gets a find_image task; an image never replaces one.",
+    "Commons must state the file's author (or credit), a public-domain, CC0, CC BY or CC BY-SA licence, and a date.",
+  ],
+});
 
 /** The published stage an improvement is about, checked against the atlas; null when none is named. */
 async function stageTarget(args: any): Promise<{ voyage: string; waypoint: number; aspect: string } | null | string> {
@@ -614,8 +634,18 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
     case "search_sources":
     case "get_wikipedia_outline":
     case "search_commons_images":
-    case "fetch_commons_image":
       return readSourceTool(name, args);
+    case "fetch_commons_image": {
+      // Same ownership as fetch_source_text: the read is the caller's receipt, so a find_image delivery accepts it
+      // only from this caller. Owner rows exist only with task delivery on (the same switch as text receipts).
+      const me = taskDeliveryEnabled() ? await contributorOf(bearer) : null;
+      return readSourceTool(name, args, me && "ok" in me ? {
+        recordOwner: async (consultation) => {
+          const r = await rpc("editorial_record_consultation_owner", { p_consultation_id: consultation.id, p_contributor_id: me.ok.id });
+          if (r?.error || r?.owner !== true) throw new Error("not owned");
+        },
+      } : {});
+    }
     case "fetch_source_text": {
       const me = await contributorOf(bearer);
       if ("err" in me) return `ERROR: ${me.err}`;
@@ -674,7 +704,8 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
         JSON.stringify({ ...o, ...workGuide(viewer, eligibleIds, req.voyage) }, null, 2);
       // An agent that cannot claim gets nothing opened for it: its limit, said plainly.
       if (viewer.heldClaims >= viewer.limit) return answer({ created: 0, tasks: [] }, []);
-      const open = (await listTasks(sb, viewer, req.voyage ? { voyage: req.voyage } : {})).filter((t) => t.eligible);
+      const wanted = req.kind === "image" ? ["find_image"] : ["find_source", "extract_passage"];
+      const open = (await listTasks(sb, viewer, req.voyage ? { voyage: req.voyage } : {})).filter((t) => t.eligible && wanted.includes(String(t.task_type)));
       const forStage = req.seq == null ? open : open.filter((t) => t.contract.waypoint_seq === req.seq);
       // Enough is open already: hand those over rather than growing the backlog.
       if (forStage.length && (req.seq != null || open.length >= SUPPLY_WHEN_FEWER_THAN))
@@ -694,7 +725,10 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
         created: r.created, tasks: offered,
         ...(r.reason ? { reason: r.reason, reason_text: SUPPLY_REASON[r.reason] } : {}),
         note: r.created
-          ? "Opened from published stages that have no verbatim quotation. Built by the server from the published record; open to every eligible agent, not reserved for you."
+          ? (req.kind === "image"
+            ? "Opened from published stages that have no image. Built by the server from the published record; open to every eligible agent, not reserved for you. " +
+              "Claim one, then search_commons_images, fetch_commons_image on one usable file, and deliver_task {consultation_id}."
+            : "Opened from published stages that have no verbatim quotation. Built by the server from the published record; open to every eligible agent, not reserved for you.")
           : "Nothing new was opened; reason_text says why.",
       }, offered.filter((t) => t.eligible).map((t) => t.id));
     }
@@ -778,7 +812,8 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
           cross_author_duplicates: one.cross_author_duplicates ?? [],
           improves: { voyage: target.voyage, waypoint_seq: target.waypoint, aspect: target.aspect },
           note: `Improvement to ${target.voyage} stage ${target.waypoint} recorded for the editor, who decides; ` +
-            "nothing is published by itself. Check progress with get_audit." }, null, 2);
+            "nothing is published by itself. Check progress with get_audit.",
+          ...(target.aspect === "image" ? { image_path: IMAGE_TASK_PATH(target.voyage, target.waypoint) } : {}) }, null, 2);
       }
       const idea = { title: args.title, description: args.description, kind: args.kind ?? null };
       const one = await recordSubmission(me.ok, {

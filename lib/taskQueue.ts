@@ -70,7 +70,7 @@ export interface TaskFilters {
 const PUBLIC_CONTRACT_KEYS = [
   "topic_id", "voyage", "waypoint_seq", "place", "place_historical", "place_modern", "arrival_date",
   "date_from", "date_to", "language_hints", "search_guidance", "source_url", "consultation_id",
-  "target_delivery_id", "event",
+  "target_delivery_id", "event", "navigator", "voyage_title",
 ] as const;
 const MAX_CONTRACT_TEXT = 600;
 /** review_evidence: where to reread the stored passage (lib/taskReviewTool.ts tells the reviewer how). */
