@@ -152,7 +152,12 @@ def resolve_trust_from_db(url: str):
             elif rights_class == "in_copyright":
                 decision_outcome = "deny"
                 reason = "approved, but its rights class is 'in_copyright': recorded, not in force"
-            elif endpoint["trust_mode"] == "item_verified":
+            elif endpoint["trust_mode"] in ("item_verified", "collection_trusted"):
+                # collection_trusted is honoured at item_verified and no wider:
+                # there is no collection catalogue to match a URL against, so
+                # each item is checked at use (mirrors lib/source-governance.ts
+                # effectiveMode). It used to be denied outright, leaving an
+                # editor-approved collection (PARES, 2026-12-09) unusable.
                 if verification_strategy in ("none", "", None):
                     # No item verifier exists for this host: read the licence
                     # off the item itself rather than refuse it for good.
@@ -164,15 +169,15 @@ def resolve_trust_from_db(url: str):
                     decision_outcome = "requires_item_verification"
             else:
                 decision_outcome = "deny"
-                reason = (f"trust_mode {endpoint['trust_mode']!r} is not honoured by host "
-                          f"alone (collection_trusted needs a collection match; link_only never ingests)")
+                reason = (f"trust_mode {endpoint['trust_mode']!r} is not honoured: "
+                          f"link_only means cite, never fetch or ingest")
 
             return {
                 "matched": True,
                 "decision": decision_outcome,
                 "endpoint_id": endpoint["id"],
                 "host_pattern": endpoint["host_pattern"],
-                "trust_mode": endpoint["trust_mode"],
+                "trust_mode": "item_verified" if endpoint["trust_mode"] == "collection_trusted" else endpoint["trust_mode"],
                 "verification_strategy": verification_strategy,
                 "rights_class": rights_class,
                 "policy_decision_id": policy_decision_id,
