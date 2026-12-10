@@ -6543,6 +6543,45 @@ a.dk-demand:focus-visible { outline: 2px solid var(--accent); outline-offset: va
   line-height: 1.5;
 }
 
+/* What an approval did, once it is recorded. Above the queue and not on the
+   card, because the card is gone the moment the approval lands. In force is a
+   fact to note; not in force is the one the editor would otherwise find out
+   weeks later, so it takes the alarm rule .src-refusal uses. */
+.src-outcomes { list-style: none; margin: 0 0 var(--space-5); padding: 0; display: grid; gap: var(--space-3); }
+.src-outcome {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-2) var(--space-4);
+  align-items: start;
+  padding: var(--space-3) var(--space-4);
+  border-left: 2px solid var(--state-ok);
+  background: var(--parchment-raised);
+  border-radius: var(--radius-2);
+}
+.src-outcome.is-idle { border-left-color: var(--state-alarm); }
+.src-outcome-head {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: baseline;
+  font-family: var(--font-ui);
+  font-size: var(--step-0);
+  color: var(--state-ok);
+}
+.src-outcome.is-idle .src-outcome-head { color: var(--state-alarm); }
+.src-outcome-note {
+  grid-column: 1;
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--step-0);
+  line-height: 1.5;
+  color: var(--ink);
+}
+.src-outcome-close { grid-column: 2; grid-row: 1 / span 2; }
+[data-layout="phone"] .src-outcome { grid-template-columns: 1fr; }
+[data-layout="phone"] .src-outcome-close { grid-column: 1; grid-row: auto; justify-self: start; }
+
 /* ---- the dossier: one row per endpoint, not one row per decision -------
    Replaces the old resolved + flagged tabs. Each <details> is the endpoint;
    opening it shows the decision chain and every proposal that ever named

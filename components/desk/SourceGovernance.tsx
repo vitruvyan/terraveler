@@ -279,6 +279,45 @@ function defaultForm(p: PendingProposal, ctx?: EndpointContext): { trustMode: st
   };
 }
 
+/** What the backend says an approval did (`effect` on the governance POST). */
+export type ApprovalOutcome = { id: number; target: string; inForce: boolean; note: string };
+
+/* The result of an approval, said on the page and left there. It was an
+ * alert(): read once, gone, and no record that "approved" had meant "cite,
+ * never fetch". The headline is derived from in_force; the sentence under it
+ * is the backend's own note, unedited. */
+export function ApprovalOutcomes({
+  outcomes,
+  onDismiss,
+}: {
+  outcomes: ApprovalOutcome[];
+  onDismiss?: (id: number) => void;
+}) {
+  if (outcomes.length === 0) return null;
+  return (
+    <ul className="src-outcomes" aria-label="What your approvals did">
+      {outcomes.map((o) => (
+        <li
+          key={o.id}
+          className={`src-outcome${o.inForce ? "" : " is-idle"}`}
+          role={o.inForce ? "status" : "alert"}
+        >
+          <p className="src-outcome-head">
+            <span className="dk-id">{o.target ? host(o.target) : `Proposal #${o.id}`}</span>
+            <strong>{o.inForce ? "Approved and in force" : "Approved, but nothing will be read"}</strong>
+          </p>
+          <p className="src-outcome-note">{o.note}</p>
+          {onDismiss && (
+            <button type="button" className="desk-btn src-outcome-close" onClick={() => onDismiss(o.id)}>
+              Dismiss
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function PendingSourceProposals({
   proposals,
   busy,
