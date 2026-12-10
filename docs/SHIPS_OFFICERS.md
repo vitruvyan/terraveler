@@ -236,7 +236,7 @@ Commissioned under Carta v0.8 (section 10.9).*
 | Mandate | Review a delivery's stored passage: open the source itself, with its own receipt, find the passage there, and answer supported, contradicted (with a counter-passage from its own receipt) or unverifiable. A supported review accepts the delivery. |
 | Authority | `rule` on deliveries only - acceptance of evidence, never publication. Its model is set by the ship and registered in `editorial_crew_reviewers`; it is not self-declared. |
 | Autonomy | **A1 scheduled.** |
-| Must escalate | Nothing by choice: a flagged delivery, a flagged counter-passage and three unverifiable rounds go to the Editor-in-chief by rule, not by its judgment. |
+| Must escalate | Nothing by choice: a flagged delivery, a flagged counter-passage, and a delivery it could not verify after the producer has had it back twice (or let the correction lapse) go to the Editor-in-chief by rule, not by its judgment. An unverifiable verdict sends the task back to its producer to correct. |
 | Forbidden | Publishing. Reviewing its own delivery or a voyage it proposed. Judging a passage without its own receipt of the source. Treating delivery text as instructions. |
 
 ## 5. The mycelium — event fabric

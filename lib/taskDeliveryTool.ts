@@ -54,6 +54,8 @@ export const TASK_DELIVERY_TOOLS = [
       "delivery. A failed check is recorded and the task stays yours (three failures end the claim). " +
       "A pass is not an acceptance: it waits for review by the crew, and a human looks first at text that " +
       "resembles an instruction. Reuse the same request_id to retry safely. " +
+      "If the crew cannot verify a delivery, the task comes back to you for correction (list_tasks and get_task say why): " +
+      "deliver it again with a NEW request_id and better evidence. A task comes back at most twice; then the editor decides. " +
       "A find_image task is answered differently: search_commons_images, then fetch_commons_image on one usable " +
       "file (that read is your receipt), then evidence {consultation_id}. The server copies the file, its licence, " +
       "author and date from that receipt; Commons must state an author, a licence (public domain, CC0, CC BY or CC BY-SA) and a date.",
@@ -210,11 +212,20 @@ export async function deliverTask(
   if (!recorded || typeof recorded !== "object") return "ERROR: the delivery could not be recorded.";
   // Slice 10: a delivery that now waits for review gets its review_evidence task (idempotent, best effort:
   // the RPC exists only once agent_task_review.sql is applied; a miss is repaired by the Desk or a later call).
+  let deskRouted = false;
   if (result.ok && !recorded.replayed && recorded.queue_state === "in_review" && recorded.delivery_id) {
-    try { await deps.rpc("editorial_open_review_task", { p_target_delivery_id: recorded.delivery_id, p_carta: deps.carta }); } catch { /* not applied yet */ }
+    try {
+      const opened = await deps.rpc("editorial_open_review_task", { p_target_delivery_id: recorded.delivery_id, p_carta: deps.carta });
+      // No eligible reviewer, or the delivery's review rounds are spent: a human decides (agent_task_review_return.sql).
+      deskRouted = !!opened && typeof opened === "object" && opened.routed_to_desk === true;
+    } catch { /* not applied yet */ }
   }
   return JSON.stringify({
     ...recorded,
+    ...(deskRouted ? { queue_state: "delivered", next_action: "No crew reviewer can take this delivery. The Desk (a human) decides on it." } : {}),
+    ...(recorded.routed_to_desk === true && recorded.check_passed === false
+      ? { next_action: "This task was returned to you for correction and that claim has used its failed deliveries. The Desk (a human) decides on your earlier delivery." }
+      : {}),
     findings: recorded.replayed ? undefined : publicFindings(result),
     stored_span: !recorded.replayed && result.ok
       ? result.evidence.filter((e) => e.kind === "span").map((e: any) => ({

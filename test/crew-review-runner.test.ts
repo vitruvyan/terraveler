@@ -121,8 +121,28 @@ test("a refusal (asked before any work, and again by the claim trigger) is logge
 test("work first, claim last: the claim and the record are the last two calls, after the source and the model", async () => {
   const w = world();
   await run(w);
-  assert.deepEqual(w.rpcs.map((r) => r.name), ["editorial_review_refusal", "mcp_claim_gap_oauth", "editorial_record_review"]);
+  // The queue sweep runs once before the pass (lapsed returns and unservable reviews to the Desk); then the work.
+  assert.deepEqual(w.rpcs.map((r) => r.name), ["editorial_review_queue_sweep", "editorial_review_refusal", "mcp_claim_gap_oauth", "editorial_record_review"]);
+  assert.deepEqual(w.rpcs[0].args, { p_carta: CARTA });
   assert.equal(w.fetched.length, 1); assert.equal(w.judged.length, 1);
+});
+
+test("the sweep is skipped in a dry run, and a sweep failure (migration not applied) does not stop the pass", async () => {
+  const dry = world();
+  await run(dry, { dryRun: true });
+  assert.equal(dry.rpcs.some((r) => r.name === "editorial_review_queue_sweep"), false);
+  const w = world();
+  const rpc = w.ports.rpc;
+  w.ports.rpc = async (name, args) => { if (name === "editorial_review_queue_sweep") throw new Error("function not found"); return rpc(name, args); };
+  const [i] = await run(w);
+  assert.equal(i.action, "recorded");
+});
+
+test("the reviewer's closed reason code reaches the record for a span review too (an unverifiable verdict returns the task with it)", async () => {
+  const w = world({ judge: () => ({ route: "unverifiable", verdict: { verdict: "unverifiable", reason_code: "place_not_named", reason: "No place." } }) });
+  const [i] = await run(w);
+  assert.equal(i.verdict, "unverifiable"); assert.equal(i.reason_code, "place_not_named");
+  assert.equal(w.record()[0].args.p_check_result.reason_code, "place_not_named");
 });
 
 test("a claim answered with an error object is skipped too", async () => {
@@ -133,13 +153,10 @@ test("a claim answered with an error object is skipped too", async () => {
 
 test("delivery-level obstacles record unverifiable (one round each), with a reason code and no source consultation", async () => {
   const cases: Array<[string, Parameters<typeof world>[0], string, boolean]> = [
-    ["source cannot be fetched", { fetch: "throw" }, "source_fetch_failed", false],
     ["source not found", { fetch: "null" }, "source_not_found", false],
     ["redirect: fetched url differs from the stored url", { fetchedUrl: "https://archive.org/details/other-item" }, "source_url_mismatch", false],
     ["producer consultation without kind", { producerArgs: { url: URL_OK } }, "producer_consultation_missing", false],
     ["span not in receipt", { text: "nothing here" }, "span_not_in_own_receipt", false],
-    ["model reply is malformed", { judge: () => "garbage" }, "model_no_verdict", true],
-    ["model routes to human", { judge: () => ({ route: "human", verdict: null, why: "reply is not JSON" }) }, "model_no_verdict", true],
   ];
   for (const [name, over, code, called] of cases) {
     const w = world(over);
@@ -198,16 +215,49 @@ test("contradicted with a quote that is not in the own receipt is downgraded to 
   assert.equal(rec.p_verdict, "unverifiable"); assert.equal(rec.p_counter, null); assert.deepEqual(rec.p_mcp_consultation_ids, []);
 });
 
-test("a malformed or human-routed model answer is recorded unverifiable, not left holding a claim", async () => {
+test("a malformed or human-routed model answer is the reviewer's failure: nothing claimed or recorded, counted on the review task", async () => {
   for (const out of [null, "nonsense", { route: "human", verdict: null }, { route: "approved", verdict: {} },
     { route: "supported", verdict: { verdict: "contradicted", reason_code: "names_different_place" } },
     { route: "contradicted", verdict: { verdict: "contradicted", reason_code: "names_different_place" } },
     { route: "supported", verdict: { verdict: "supported", reason_code: "toc_entry_names_arrival", counter_quote: "x".repeat(20) } }]) {
     const w = world({ judge: () => out });
     const [i] = await run(w);
-    assert.equal(i.verdict, "unverifiable", JSON.stringify(out)); assert.equal(i.reason_code, "model_no_verdict");
-    assert.equal(w.record()[0].args.p_verdict, "unverifiable");
+    assert.equal(i.action, "left_open", JSON.stringify(out)); assert.equal(i.reason_code, "model_no_verdict");
+    assert.equal(w.record().length, 0); assert.equal(w.rpcs.some((r) => r.name === "mcp_claim_gap_oauth"), false);
+    assert.deepEqual(w.rpcs.find((r) => r.name === "editorial_review_infra_failure")?.args, { p_review_task_id: 8, p_reason_code: "model_no_verdict", p_carta: CARTA });
   }
+});
+
+test("infrastructure failures are never charged to the producer: a thrown fetch or a failed model call records no verdict, and is counted", async () => {
+  const cases: Array<[Parameters<typeof world>[0], string]> = [
+    [{ fetch: "throw" }, "source_fetch_failed"],
+    [{ judge: () => ({ route: "human", verdict: null, why: "model call failed" }) }, "model_call_failed"],
+    [{ judge: () => { throw new Error("graph exited 1"); } }, "review_runner_error"],
+  ];
+  for (const [over, code] of cases) {
+    const w = world(over);
+    const [i] = await run(w);
+    assert.ok(["left_open", "error"].includes(i.action), code);
+    assert.equal(w.record().length, 0, code); assert.equal(w.rpcs.some((r) => r.name === "mcp_claim_gap_oauth"), false, code);
+    const counted = w.rpcs.filter((r) => r.name === "editorial_review_infra_failure");
+    assert.deepEqual(counted.map((r) => r.args.p_reason_code), [code]);
+  }
+  // At the cap the database closes the review and sends the delivery to the Desk; the runner says so.
+  const capped = world({ fetch: "throw" });
+  const rpc = capped.ports.rpc;
+  capped.ports.rpc = async (name, args) => name === "editorial_review_infra_failure" ? { failures: 5, cap: 5, closed: true, routed_to_desk: true } : rpc(name, args);
+  const [c] = await run(capped);
+  assert.equal(c.action, "left_open"); assert.match(c.detail!, /went to the Desk/); assert.match(capped.logs.join("\n"), /sent to the Desk/);
+  // Before the migration the count is absent: still left open, the pass goes on.
+  const old = world({ fetch: "throw" });
+  const rpc2 = old.ports.rpc;
+  old.ports.rpc = async (name, args) => { if (name === "editorial_review_infra_failure") throw new Error("function not found"); return rpc2(name, args); };
+  assert.equal((await run(old))[0].action, "left_open");
+  // A dry run counts nothing.
+  const dry = world({ fetch: "throw" });
+  const [d] = await run(dry, { dryRun: true });
+  assert.equal(d.action, "left_open"); assert.equal(d.dry_run, true);
+  assert.equal(dry.rpcs.some((r) => r.name === "editorial_review_infra_failure"), false);
 });
 
 test("contradicted whose counter span fails the span rule (it does not name the place) is downgraded, not recorded as a failed check", async () => {
@@ -243,7 +293,7 @@ test("limit bounds the pass; a task with no stored span is skipped and never cla
   const w = world({ open: many });
   assert.equal((await run(w, { limit: 2 })).length, 2);
   const w4 = world({ open: [{ id: 8, contract: { target_delivery_id: 4 } }] });
-  assert.equal((await run(w4))[0].action, "skipped"); assert.equal(w4.rpcs.length, 0);
+  assert.equal((await run(w4))[0].action, "skipped"); assert.deepEqual(w4.rpcs.map((r) => r.name), ["editorial_review_queue_sweep"]);
 });
 
 test("a recorded error from the database (for instance a refusal at review time) is reported, not hidden", async () => {

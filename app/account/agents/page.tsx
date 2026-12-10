@@ -97,6 +97,7 @@ export default async function Agents() {
           taskId: Number(d.gap_id),
           state: latest.get(Number(d.id)) === "accepted" ? "accepted"
             : latest.get(Number(d.id)) === "rejected" ? "rejected"
+            : latest.get(Number(d.id)) === "returned" ? "returned for correction"
             : d.check_passed === true ? "awaiting crew review" : "check failed",
         })),
         approvals: standing?.[0]?.approvals ?? null,
