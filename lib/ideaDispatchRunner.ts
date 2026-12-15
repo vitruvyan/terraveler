@@ -1,30 +1,55 @@
 /**
  * Idea dispatch runner (lib/ideaDispatch.ts), with every outside world injected so it is testable offline.
- * scripts/dispatch_ideas.ts wires the real ports: PostgREST reads and one OpenAI chat completion per idea.
+ * scripts/dispatch_ideas.ts wires the real ports: PostgREST reads, the RPCs of supabase/idea_dispatch.sql
+ * and one OpenAI chat completion per idea.
  *
- * SHADOW SLICE. This runner only reads. It decides what would happen to every open or approved idea and
- * returns the decisions for a report; it writes no row, opens no project and creates no task. The live
- * effects (merge, tasks, commission) come in the next slice, after the editor has read a shadow report.
+ * Two modes.
+ *  - Shadow (default): reads only. It decides what would happen to every open idea and returns the
+ *    decisions for a report; nothing is written.
+ *  - Apply (`apply: true`, IDEA_DISPATCH_ENABLED=1): each decision is recorded with its status effect
+ *    (editorial_record_idea_dispatch), then executed. tasks: the idea joins its voyage's single project and
+ *    the existing supplies open find_image / find_source tasks on exactly the stages named. commission: the
+ *    idea joins its project, and, when `commission` is on, editorial_dispatch_start starts the internal
+ *    pipeline under a daily cap and only while the worker is alive. A commission that could not start is
+ *    retried by every later run.
  *
  * Order matters: ideas are judged oldest first, and each one sees the earlier ideas still standing, so the
  * oldest of a family of duplicates is the one kept and the later ones merge into it.
  */
 import { ATLAS } from "./voyages";
 import {
-  DISPATCH_STATUSES, DISPATCH_TYPES, MAX_EARLIER, SYSTEM, decide, sanitise, ideaText, ideaTitle, ideaVoyage, ideaWaypoint, sha256, userBlock,
-  type AtlasRef, type DispatchVerdict, type EarlierIdea, type IdeaRow, type StageRef,
+  CHANGES_REQUESTED_GRACE_DAYS, DISPATCHER, DISPATCH_STATUSES, DISPATCH_TYPES, MAX_EARLIER, SYSTEM, decide, ideaText, ideaTitle,
+  ideaVoyage, ideaWaypoint, sanitise, sha256, userBlock,
+  type AtlasRef, type DispatchInput, type DispatchVerdict, type EarlierIdea, type IdeaRow, type StageRef,
 } from "./ideaDispatch";
 
 export type Read = (method: string, path: string) => Promise<any>;
+export type Rpc = (name: string, args: Record<string, unknown>) => Promise<any>;
 /** One model call: (system, user) -> raw reply text. Throws on a provider failure. */
 export type ModelCall = (system: string, user: string) => Promise<string>;
+
+export type DispatchPorts = { read: Read; model: ModelCall; rpc?: Rpc; log?: (l: string) => void; now?: () => Date };
+export type DispatchOptions = {
+  limit?: number;
+  /** Record and execute the decisions. Needs ports.rpc. */
+  apply?: boolean;
+  /** Start internal pipelines for commissions (apply only). */
+  commission?: boolean;
+  /** Pipelines the dispatcher may start in any 24 hours. */
+  dailyDrafts?: number;
+  carta?: string;
+  model?: string;
+};
 
 export type DispatchItem = {
   submission_id: number; type: string; status: string; created_at: string | null; title: string; voyage: string | null;
   action: "decided" | "skipped" | "error";
-  /** Why it was skipped: work already started for it. */
+  /** Why it was skipped: work already started for it, or already dispatched. */
   skipped?: string;
   verdict?: DispatchVerdict; prompt_sha256?: string; reply_sha256?: string; detail?: string;
+  /** The model named a published voyage the idea did not, and was asked again with its stages. */
+  second_pass?: boolean;
+  effects?: Record<string, unknown>;
 };
 
 const PAGE = 100, MAX_PAGES = 50;
@@ -33,17 +58,23 @@ export function atlasRefs(): AtlasRef[] {
   return ATLAS.map((a) => ({ slug: a.slug, title: a.title, navigator: a.navigator, years: a.years }));
 }
 
-/** Open or approved intent submissions, oldest first, paged by id. */
-export async function loadIdeas(read: Read, limit: number): Promise<IdeaRow[]> {
+/** Open or approved intent submissions, oldest first, paged by id. A changes-requested idea counts once its author has been silent for the grace period. */
+export async function loadIdeas(read: Read, limit: number, now: Date = new Date()): Promise<IdeaRow[]> {
   const out: IdeaRow[] = [];
+  const cutoff = now.getTime() - CHANGES_REQUESTED_GRACE_DAYS * 86400_000;
   let after = 0;
   for (let page = 0; page < MAX_PAGES && out.length < limit; page++) {
     const rows = await read("GET", `submissions?type=in.(${DISPATCH_TYPES.join(",")})&status=in.(${DISPATCH_STATUSES.join(",")})` +
-      `&id=gt.${after}&order=id.asc&limit=${PAGE}&select=id,type,status,target_voyage,created_at,payload`);
+      `&id=gt.${after}&order=id.asc&limit=${PAGE}&select=id,contributor_id,type,status,target_voyage,created_at,updated_at,payload`);
     if (!Array.isArray(rows) || !rows.length) break;
     for (const r of rows) {
       const id = Number(r?.id);
-      if (Number.isSafeInteger(id) && id > 0 && out.length < limit) out.push({ ...r, id });
+      if (!Number.isSafeInteger(id) || id <= 0 || out.length >= limit) continue;
+      if (r.status === "changes-requested") {
+        const t = Date.parse(r.updated_at ?? r.created_at ?? "");
+        if (!Number.isFinite(t) || t > cutoff) continue;
+      }
+      out.push({ ...r, id });
     }
     after = Math.max(...rows.map((r: any) => Number(r.id) || 0));
     if (rows.length < PAGE) break;
@@ -51,15 +82,18 @@ export async function loadIdeas(read: Read, limit: number): Promise<IdeaRow[]> {
   return out;
 }
 
+async function idsIn(read: Read, table: string, column: string, ids: number[], select = column): Promise<any[]> {
+  const out: any[] = [];
+  for (let i = 0; i < ids.length; i += PAGE) {
+    const rows = await read("GET", `${table}?${column}=in.(${ids.slice(i, i + PAGE).join(",")})&select=${select}`);
+    if (Array.isArray(rows)) out.push(...rows);
+  }
+  return out;
+}
+
 /** Ideas already attached to a project: work has started there, the dispatcher leaves them alone. */
 export async function attachedIds(read: Read, ids: number[]): Promise<Set<number>> {
-  const have = new Set<number>();
-  for (let i = 0; i < ids.length; i += PAGE) {
-    const chunk = ids.slice(i, i + PAGE);
-    const rows = await read("GET", `editorial_topic_submissions?submission_id=in.(${chunk.join(",")})&select=submission_id`);
-    for (const r of Array.isArray(rows) ? rows : []) have.add(Number(r.submission_id));
-  }
-  return have;
+  return new Set((await idsIn(read, "editorial_topic_submissions", "submission_id", ids)).map((r) => Number(r.submission_id)));
 }
 
 /** The stages of a published voyage, with what each already has. Empty when the voyage is not published. */
@@ -78,54 +112,131 @@ export async function loadStages(read: Read, slug: string): Promise<StageRef[]> 
   }] : []);
 }
 
-export async function runDispatch(ports: { read: Read; model: ModelCall; log?: (l: string) => void },
-  opts: { limit?: number } = {}): Promise<DispatchItem[]> {
+/** The caps the published-gap supplies apply to one dispatched idea: only the stage named, at most one task per call. */
+const SUPPLY_CAPS = { per_request: 1 };
+
+async function execute(ports: DispatchPorts & { rpc: Rpc }, row: IdeaRow, v: DispatchVerdict, opts: Required<Pick<DispatchOptions, "commission" | "dailyDrafts" | "carta">>) {
+  const effects: Record<string, unknown> = {};
+  if (v.decision !== "tasks" && v.decision !== "commission") return effects;
+  const attached = await ports.rpc("editorial_dispatch_attach", { p_submission_id: row.id, p_carta: opts.carta });
+  const topic = Number(attached?.topic_id);
+  effects.topic_id = topic;
+  if (v.decision === "tasks") {
+    const contributor = Number(row.contributor_id);
+    const made: unknown[] = [];
+    for (const t of v.tasks) {
+      try {
+        made.push(await ports.rpc(t.kind === "find_image" ? "editorial_supply_find_image_tasks" : "editorial_supply_find_source_tasks",
+          { p_contributor_id: contributor, p_voyage: v.voyage, p_seq: t.seq, p_caps: SUPPLY_CAPS, p_carta: opts.carta }));
+      } catch (e: any) { made.push({ error: String(e?.message ?? e).slice(0, 120), task: t }); }
+    }
+    effects.tasks = made;
+  }
+  if (v.decision === "commission" && opts.commission && Number.isSafeInteger(topic) && topic > 0) {
+    effects.start = await ports.rpc("editorial_dispatch_start", { p_topic_id: topic, p_daily_cap: opts.dailyDrafts, p_carta: opts.carta });
+  }
+  return effects;
+}
+
+/** Commissions recorded earlier whose pipeline never started (cap, silent worker): every run tries again. */
+async function retryStarts(ports: DispatchPorts & { rpc: Rpc }, opts: Required<Pick<DispatchOptions, "dailyDrafts" | "carta">>) {
+  const rows = await ports.read("GET", "editorial_idea_dispatch?decision=eq.commission&select=submission_id&order=submission_id.asc&limit=500");
+  const ids = (Array.isArray(rows) ? rows : []).map((r: any) => Number(r.submission_id)).filter((n: number) => Number.isSafeInteger(n) && n > 0);
+  if (!ids.length) return [];
+  const started = new Set((await idsIn(ports.read, "editorial_idea_dispatch_starts", "submission_id", ids)).map((r) => Number(r.submission_id)));
+  const links = await idsIn(ports.read, "editorial_topic_submissions", "submission_id", ids.filter((i) => !started.has(i)), "submission_id,topic_id");
+  const topics = [...new Set(links.map((l) => Number(l.topic_id)).filter((n) => Number.isSafeInteger(n) && n > 0))];
+  const out: unknown[] = [];
+  for (const t of topics) {
+    try { out.push({ topic_id: t, ...(await ports.rpc("editorial_dispatch_start", { p_topic_id: t, p_daily_cap: opts.dailyDrafts, p_carta: opts.carta })) }); }
+    catch (e: any) { out.push({ topic_id: t, error: String(e?.message ?? e).slice(0, 120) }); }
+  }
+  return out;
+}
+
+export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = {}): Promise<DispatchItem[]> {
   const limit = Math.min(500, Math.max(1, opts.limit ?? 100));
+  const apply = !!opts.apply;
+  if (apply && !ports.rpc) throw new Error("apply needs an rpc port");
+  const run = { commission: !!opts.commission, dailyDrafts: Math.min(20, Math.max(0, opts.dailyDrafts ?? 2)), carta: opts.carta ?? "unknown" };
   const log = ports.log ?? (() => {});
   const atlas = atlasRefs();
   const published = new Set(atlas.map((a) => a.slug));
-  const ideas = await loadIdeas(ports.read, limit);
-  const attached = await attachedIds(ports.read, ideas.map((i) => i.id));
+  // Every open idea is read (dispatched ones stand as earlier ideas for dedupe); `limit` caps the model calls.
+  const ideas = await loadIdeas(ports.read, 500, ports.now?.() ?? new Date());
+  let judged = 0;
+  const ids = ideas.map((i) => i.id);
+  const attached = await attachedIds(ports.read, ids);
+  const dispatched = apply
+    ? new Map((await idsIn(ports.read, "editorial_idea_dispatch", "submission_id", ids, "submission_id,decision")).map((r) => [Number(r.submission_id), String(r.decision)]))
+    : new Map<number, string>();
   const stageCache = new Map<string, StageRef[]>();
+  const stagesOf = async (slug: string | null) => {
+    if (!slug || !published.has(slug)) return [];
+    if (!stageCache.has(slug)) stageCache.set(slug, await loadStages(ports.read, slug));
+    return stageCache.get(slug)!;
+  };
   const standing: EarlierIdea[] = [];
   const out: DispatchItem[] = [];
 
   for (const row of ideas) {
     const title = ideaTitle(row), voyage = ideaVoyage(row);
     const item: DispatchItem = { submission_id: row.id, type: row.type, status: row.status, created_at: row.created_at ?? null, title, voyage, action: "decided" };
-    if (attached.has(row.id)) {
-      out.push({ ...item, action: "skipped", skipped: "already attached to a project" });
-      standing.push({ id: row.id, type: row.type, voyage, title });
-      continue;
-    }
+    const stands = () => standing.push({ id: row.id, type: row.type, voyage, title });
+    if (attached.has(row.id)) { out.push({ ...item, action: "skipped", skipped: "already attached to a project" }); stands(); continue; }
+    if (dispatched.has(row.id)) { out.push({ ...item, action: "skipped", skipped: `already dispatched (${dispatched.get(row.id)})` }); stands(); continue; }
+    if (judged >= limit) { out.push({ ...item, action: "skipped", skipped: "left for the next run (limit)" }); stands(); continue; }
+    judged++;
     try {
-      let stages: StageRef[] = [];
-      if (voyage && published.has(voyage)) {
-        if (!stageCache.has(voyage)) stageCache.set(voyage, await loadStages(ports.read, voyage));
-        stages = stageCache.get(voyage)!;
-      }
-      const input = {
-        idea: { id: row.id, type: row.type, voyage, waypoint: ideaWaypoint(row), title, text: ideaText(row) },
-        atlas, stages, earlier: [...standing].reverse().slice(0, MAX_EARLIER),
+      const ask = async (v: string | null): Promise<{ input: DispatchInput; user: string; raw: string; verdict: DispatchVerdict }> => {
+        const input: DispatchInput = {
+          idea: { id: row.id, type: row.type, voyage: v, waypoint: ideaWaypoint(row), title, text: ideaText(row) },
+          atlas, stages: await stagesOf(v), earlier: [...standing].reverse().slice(0, MAX_EARLIER),
+        };
+        const user = userBlock(input);
+        const raw = await ports.model(SYSTEM, user);
+        return { input, user, raw: String(raw ?? ""), verdict: decide(typeof raw === "string" ? raw : "", input) };
       };
-      const user = userBlock(input);
-      let raw: string;
-      try { raw = await ports.model(SYSTEM, user); }
-      catch (e: any) {
+      let r: Awaited<ReturnType<typeof ask>>;
+      try {
+        r = await ask(voyage);
+        // The idea named no voyage, the model recognised a published one and could not act without its stages: ask again with them.
+        if (!voyage && r.verdict.voyage && published.has(r.verdict.voyage) && r.verdict.decision === "desk") {
+          const second = await ask(r.verdict.voyage);
+          r = second; item.second_pass = true; item.voyage = second.input.idea.voyage;
+        }
+      } catch (e: any) {
         log(`idea #${row.id}: model call failed: ${String(e?.message ?? e).slice(0, 120)}`);
-        out.push({ ...item, action: "error", detail: "model call failed", prompt_sha256: sha256(user) });
-        standing.push({ id: row.id, type: row.type, voyage, title });
+        out.push({ ...item, action: "error", detail: "model call failed" });
+        stands();
         continue;
       }
-      const verdict = decide(typeof raw === "string" ? raw : "", input);
-      out.push({ ...item, verdict, prompt_sha256: sha256(user), reply_sha256: sha256(String(raw)) });
+      const verdict = r.verdict;
+      const decided: DispatchItem = { ...item, verdict, prompt_sha256: sha256(r.user), reply_sha256: sha256(r.raw) };
+      if (apply) {
+        await ports.rpc!("editorial_record_idea_dispatch", {
+          p_submission_id: row.id, p_decision: verdict.decision, p_reason_code: verdict.reason_code,
+          p_reason: sanitise(verdict.reason, 300), p_confidence: verdict.confidence, p_merge_into: verdict.merge_into,
+          p_voyage: verdict.decision === "commission" && verdict.reason_code === "new_voyage" ? null : verdict.voyage,
+          p_tasks: verdict.tasks, p_brief: verdict.brief,
+          p_dispatcher: { ...DISPATCHER, model: opts.model ?? null, prompt_sha256: decided.prompt_sha256, reply_sha256: decided.reply_sha256, second_pass: !!item.second_pass },
+          p_request_id: `idea-dispatch:${row.id}:v${DISPATCHER.version}`, p_carta: run.carta,
+        });
+        try { decided.effects = await execute(ports as DispatchPorts & { rpc: Rpc }, row, verdict, run); }
+        catch (e: any) { decided.effects = { error: String(e?.message ?? e).slice(0, 160) }; log(`idea #${row.id}: effects: ${decided.effects.error}`); }
+      }
+      out.push(decided);
       // Only an idea that still stands can absorb later duplicates.
-      if (verdict.decision !== "merge" && verdict.decision !== "reject") standing.push({ id: row.id, type: row.type, voyage, title });
+      if (verdict.decision !== "merge" && verdict.decision !== "reject") stands();
     } catch (e: any) {
       log(`idea #${row.id}: ${String(e?.message ?? e).slice(0, 160)}`);
       out.push({ ...item, action: "error", detail: String(e?.message ?? e).slice(0, 160) });
-      standing.push({ id: row.id, type: row.type, voyage, title });
+      stands();
     }
+  }
+  if (apply && run.commission) {
+    const retried = await retryStarts(ports as DispatchPorts & { rpc: Rpc }, run);
+    if (retried.length) log(`pending commissions: ${JSON.stringify(retried).slice(0, 400)}`);
   }
   return out;
 }
@@ -142,13 +253,13 @@ const LABEL: Record<string, string> = {
 /** A table cell for the editor: proposer text is sanitised and every Markdown control character escaped. */
 const cell = (s: string) => sanitise(s, 1400).replace(/[\\`*_{}\[\]()#+!|<>~]/g, (c) => `\\${c}`);
 
-/** A Markdown report for the editor: what would happen to each idea, grouped by decision. */
-export function renderReport(items: DispatchItem[], meta: { model: string; at: string }): string {
+/** A Markdown report for the editor: what happened (or would happen) to each idea, grouped by decision. */
+export function renderReport(items: DispatchItem[], meta: { model: string; at: string; applied?: boolean }): string {
   const decided = items.filter((i) => i.action === "decided" && i.verdict);
   const count = (d: string) => decided.filter((i) => i.verdict!.decision === d).length;
   const lines = [
-    `# Idea dispatch — shadow report`, ``,
-    `Run ${meta.at} with ${meta.model}. Shadow mode: nothing was written, opened or created.`, ``,
+    `# Idea dispatch — ${meta.applied ? "run" : "shadow report"}`, ``,
+    `Run ${meta.at} with ${meta.model}. ${meta.applied ? "Decisions were recorded and executed." : "Shadow mode: nothing was written, opened or created."}`, ``,
     `${items.length} ideas read: ${count("commission")} commission, ${count("tasks")} tasks, ${count("merge")} merge, ` +
       `${count("reject")} close, ${count("desk")} to a human, ${items.filter((i) => i.action === "skipped").length} skipped, ` +
       `${items.filter((i) => i.action === "error").length} errors.`, ``,
@@ -162,7 +273,8 @@ export function renderReport(items: DispatchItem[], meta: { model: string; at: s
       const detail = d === "merge" ? `into #${v.merge_into}`
         : d === "tasks" ? v.tasks.map((t) => `${t.kind === "find_image" ? "image" : "quotation"} @ stage ${t.seq}`).join(", ")
         : d === "commission" ? `${v.reason_code}: ${v.brief}` : v.reason_code;
-      lines.push(`| ${i.submission_id} | ${cell(i.title)} | ${v.voyage ?? i.voyage ?? "—"} | ${cell(v.reason)}${v.overridden ? ` _(server: ${cell(v.overridden)})_` : ""} | ${cell(detail)} |`);
+      const notes = [v.overridden && `server: ${v.overridden}`, i.second_pass && "second pass with the voyage's stages"].filter(Boolean).join("; ");
+      lines.push(`| ${i.submission_id} | ${cell(i.title)} | ${cell(v.voyage ?? i.voyage ?? "—")} | ${cell(v.reason)}${notes ? ` _(${cell(notes)})_` : ""} | ${cell(detail)} |`);
     }
     lines.push(``);
   }

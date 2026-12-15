@@ -28,7 +28,9 @@ export const DEFAULT_DISPATCH_MODEL = "gpt-5.5";
 /** Submission types the dispatcher reads. feature-suggestion is product feedback, not editorial work. */
 export const DISPATCH_TYPES = ["idea", "content-suggestion"] as const;
 /** Statuses that still mean "nothing has happened to this idea yet". */
-export const DISPATCH_STATUSES = ["submitted", "human-review", "approved"] as const;
+export const DISPATCH_STATUSES = ["submitted", "human-review", "approved", "changes-requested"] as const;
+/** A changes-requested idea is dispatched only once its author has been silent this long. */
+export const CHANGES_REQUESTED_GRACE_DAYS = 14;
 
 export const DECISIONS = ["reject", "merge", "tasks", "commission", "desk"] as const;
 export type Decision = (typeof DECISIONS)[number];
@@ -52,6 +54,7 @@ export interface StageRef { seq: number; place: string; dated: boolean; has_imag
 export interface EarlierIdea { id: number; type: string; voyage: string | null; title: string }
 export interface IdeaRow {
   id: number; type: string; status: string; target_voyage: string | null; created_at?: string | null; payload: any;
+  contributor_id?: number | null; updated_at?: string | null;
 }
 export interface DispatchInput {
   idea: { id: number; type: string; voyage: string | null; waypoint: number | null; title: string; text: string };
@@ -207,11 +210,16 @@ export function decide(raw: string, input: DispatchInput): DispatchVerdict {
 
   if (decision === "tasks") {
     if (!input.stages.length) return { ...desk("invalid_reply", "Tasks were asked for a voyage that is not published.", voyage) };
+    // A tasks reply must list well-formed tasks; a missing or malformed list is not evidence of anything.
+    if (!Array.isArray(d.tasks) || !d.tasks.length) return desk("invalid_reply", "A tasks decision came without a task list.", voyage);
+    const wellFormed = d.tasks.filter((t: any) => t && typeof t === "object" && (t.kind === "find_image" || t.kind === "find_source")
+      && Number.isSafeInteger(t.seq) && t.seq > 0);
+    if (!wellFormed.length) return desk("invalid_reply", "No task in the list was well formed.", voyage);
     const bySeq = new Map(input.stages.map((s) => [s.seq, s]));
     const seen = new Set<string>(), tasks: DispatchTask[] = [];
-    for (const t of Array.isArray(d.tasks) ? d.tasks : []) {
-      const kind = t?.kind, seq = Number(t?.seq), stage = bySeq.get(seq);
-      if ((kind !== "find_image" && kind !== "find_source") || !stage || !stage.dated) continue;
+    for (const t of wellFormed) {
+      const kind = t.kind as DispatchTask["kind"], seq = Number(t.seq), stage = bySeq.get(seq);
+      if (!stage || !stage.dated) continue;
       if (kind === "find_image" ? stage.has_image : stage.has_quotation) continue;
       const key = `${kind}:${seq}`;
       if (!seen.has(key) && tasks.length < MAX_TASKS) { seen.add(key); tasks.push({ kind, seq }); }

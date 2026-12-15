@@ -21,7 +21,7 @@ One model call per idea (gpt-5.5, `IDEA_DISPATCH_MODEL` overrides it). Ideas are
 each one sees the earlier ideas still standing. There are five outcomes, each with a closed vocabulary of
 reason codes (`lib/ideaDispatch.ts`):
 
-| Decision | Meaning | Live effect (next slice) |
+| Decision | Meaning | Live effect (slice 2) |
 |---|---|---|
 | `reject` | out of scope, no PD/CC source, too vague, already covered or satisfied | close, with the reason recorded |
 | `merge` | repeats an earlier open idea, named by id | close into that idea; the proposer stays credited |
@@ -40,15 +40,37 @@ The server's rules over the reply:
   cannot be one already in the atlas, and a revision must name a published voyage.
 - The proposer's words reach the model only inside one JSON block marked as untrusted data.
 
+## What the shadow run taught (15 Dec 2026, 30 ideas)
+
+Closures, merges and tasks were sound. Commissions were not: five separate drafts would have started on
+boudeuse-1766, three on the same Tahiti stage, and one idea without a voyage went to a human although the
+model had recognised Bougainville. Ideas in `changes-requested` were never read, and their authors never
+come back. The worker had also been silent for a day, and no editorial task had been created since 29 Nov.
+Slice 2 answers each of these.
+
 ## Slices
 
-1. **Shadow (this slice).** `npx tsx scripts/dispatch_ideas.ts --report /tmp/ideas.md` reads every open or
-   approved `idea` and `content-suggestion`, prints the decisions and writes a Markdown report. It writes
-   nothing to the database. Ideas already attached to a project are skipped.
-2. **Live effects.** An append-only decision table and one RPC per effect, behind `IDEA_DISPATCH_ENABLED`,
-   run by cron after `crew-review.sh`. Merge and reject change the idea's status with an audit row by the
-   dispatcher; tasks and commission reuse `editorial_attach`, the find_image / find_source supply functions
-   and `editorial_start_pipeline`.
+1. **Shadow** (#232). `npx tsx scripts/dispatch_ideas.ts --report /tmp/ideas.md` decides and writes nothing.
+2. **Live effects** (`supabase/idea_dispatch.sql`, `--apply`, `ops/editorial/idea-dispatch.sh` from cron).
+   - `editorial_record_idea_dispatch` records one append-only decision per idea and its status effect in one
+     transaction: reject and merge close the idea (`rejected`, with an audit row by `idea-dispatch` naming the
+     idea it merged into); tasks and commission approve it; desk leaves it where it is. The schema is enforced
+     again in SQL: no low-confidence action, a merge into a standing idea only, tasks on existing stages only.
+   - **One project per voyage.** `editorial_dispatch_attach` puts every tasks or commission idea about a
+     published voyage into that voyage's single project (`voyage-<slug>`, or the one project already bound to
+     it), which is also the binding the find_image and find_source supplies require. A new voyage gets
+     `idea-<id>`. No proposer words are copied into the snapshot. Two projects on one voyage is an error left to
+     a human.
+   - **tasks** then call the existing supplies for exactly the stages named, one task per stage.
+   - **commission** calls `editorial_dispatch_start`, which starts ONE pipeline per project covering every
+     commissioned idea not yet covered, with a server-framed brief. It refuses while a pipeline is active on
+     the project, beyond `IDEA_DISPATCH_DAILY_DRAFTS` (default 2) starts per 24 hours, and while any of the
+     three worker roles has not beaten in 15 minutes. Every later run retries what could not start.
+   - **Second pass:** an idea that names no voyage, judged `desk` while the model recognised a published
+     voyage, is asked again with that voyage's stages.
+   - **changes-requested** ideas are read once their author has been silent for 14 days.
+   - Flags: `IDEA_DISPATCH_ENABLED=1` for `--apply`; `IDEA_DISPATCH_COMMISSION_ENABLED=1` to start drafts.
+   - The editorial worker's compose service now restarts unless stopped on purpose.
 3. **Publication.** Not in force. Today Carta v0.9 reserves publication to the Editor-in-chief (§5, §10.4).
    Gap fills would publish under Carta v0.10 (#227, unsigned). For new voyages and new stages the owner chose
    (15 Dec 2026) to draft a Carta v0.11: a draft the crew reviewer has passed would publish itself after a

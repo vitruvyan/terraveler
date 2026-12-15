@@ -1,0 +1,294 @@
+-- Idea dispatch, live effects (docs/IDEA_DISPATCH.md, slice 2). Canonical VPS PostgreSQL, not Supabase Auth.
+--
+-- Apply AFTER editorial_workflow.sql, editorial_pipeline.sql, appeals.sql, agent_task_queue.sql,
+-- agent_task_supply.sql and agent_task_find_image.sql. The operator applies it; no repo tooling does.
+-- Re-runnable. Nothing calls these functions unless the operator runs scripts/dispatch_ideas.ts --apply
+-- with IDEA_DISPATCH_ENABLED=1 (ops/editorial/idea-dispatch.sh).
+--
+-- Carta v0.9 §2: the Curator, or a triage agent under commission, assesses every proposal before work
+-- begins. The dispatcher is that agent. It decides; it never publishes. What a commissioned draft becomes
+-- is still ruled at the Desk.
+--
+-- 1. editorial_idea_dispatch: one append-only decision per idea, server-sanitised text only.
+-- 2. editorial_record_idea_dispatch: records the decision and applies its status effect in one transaction
+--    (reject and merge close the idea; tasks and commission approve it; desk leaves it where it is), with
+--    an audit row by the dispatcher.
+-- 3. editorial_dispatch_attach: attaches a tasks/commission idea to its project. ONE PROJECT PER VOYAGE:
+--    every idea about a published voyage joins that voyage's single project (the binding the find_image and
+--    find_source supplies already require); a new voyage gets its own project. No proposer words are copied.
+-- 4. editorial_dispatch_start: starts the internal pipeline for a project with every commissioned idea it
+--    has not covered yet, under a rolling 24-hour cap, and only while all three worker roles have beaten in
+--    the last 15 minutes. The brief is assembled here from stored briefs.
+begin;
+
+do $$
+declare missing text;
+begin
+  select string_agg(n, ', ') into missing from unnest(array[
+    'public.submissions', 'public.audit_log', 'public.voyages', 'public.waypoints', 'public.editorial_topics',
+    'public.editorial_topic_submissions', 'public.editorial_pipeline_runs']) n
+   where to_regclass(n) is null;
+  if missing is null and not exists (select 1 from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
+                                      where ns.nspname = 'public' and p.proname = 'editorial_start_pipeline') then
+    missing := 'editorial_start_pipeline';
+  end if;
+  if missing is null and not exists (select 1 from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
+                                      where ns.nspname = 'public' and p.proname = 'editorial_append_only') then
+    missing := 'editorial_append_only';
+  end if;
+  if missing is not null then
+    raise exception 'idea_dispatch.sql requires editorial_workflow.sql and editorial_pipeline.sql first: missing %', missing;
+  end if;
+end $$;
+
+-- ------------------------------------------------------------------ 1. the decisions
+create table if not exists public.editorial_idea_dispatch (
+  id bigint generated always as identity primary key,
+  submission_id bigint not null unique references public.submissions(id),
+  decision text not null check (decision in ('reject', 'merge', 'tasks', 'commission', 'desk')),
+  reason_code text not null check (reason_code ~ '^[a-z_]{1,40}$'),
+  reason text not null check (length(reason) between 1 and 300),
+  confidence text not null check (confidence in ('high', 'medium', 'low')),
+  merge_into bigint references public.submissions(id),
+  voyage text check (voyage is null or voyage ~ '^[a-z0-9][a-z0-9-]{0,98}$'),
+  tasks jsonb not null default '[]'::jsonb check (jsonb_typeof(tasks) = 'array' and jsonb_array_length(tasks) <= 12),
+  brief text check (brief is null or length(brief) between 1 and 1200),
+  dispatcher jsonb not null check (jsonb_typeof(dispatcher) = 'object'),
+  request_id text not null unique check (request_id ~ '^[A-Za-z0-9:_-]{8,160}$'),
+  carta_version text not null,
+  created_at timestamptz not null default clock_timestamp(),
+  check ((decision = 'merge') = (merge_into is not null)),
+  check ((decision = 'commission') = (brief is not null)),
+  check ((decision = 'tasks') = (jsonb_array_length(tasks) > 0))
+);
+
+-- Which commissioned ideas a pipeline run covers, so each idea is written once.
+create table if not exists public.editorial_idea_dispatch_starts (
+  submission_id bigint primary key references public.submissions(id),
+  run_id bigint not null references public.editorial_pipeline_runs(id),
+  topic_id bigint not null references public.editorial_topics(id),
+  created_at timestamptz not null default clock_timestamp()
+);
+create index if not exists editorial_idea_dispatch_starts_time_idx on public.editorial_idea_dispatch_starts(created_at);
+
+do $$ declare n text; r text; begin
+  foreach n in array array['editorial_idea_dispatch', 'editorial_idea_dispatch_starts'] loop
+    execute format('alter table public.%I enable row level security', n);
+    execute format('revoke all on public.%I from public, terraveler_service', n);
+    foreach r in array array['anon', 'authenticated', 'terraveler_anon', 'terraveler_editorial_worker'] loop
+      if exists (select 1 from pg_roles where rolname = r) then execute format('revoke all on public.%I from %I', n, r); end if;
+    end loop;
+    execute format('grant select on public.%I to terraveler_service', n);
+    execute format('drop policy if exists idea_dispatch_service_read on public.%I', n);
+    execute format('create policy idea_dispatch_service_read on public.%I for select to terraveler_service using (true)', n);
+    execute format('drop trigger if exists idea_dispatch_immutable on public.%I', n);
+    execute format('create trigger idea_dispatch_immutable before update or delete or truncate on public.%I for each statement execute function public.editorial_append_only()', n);
+  end loop;
+end $$;
+
+-- ------------------------------------------------------------------ 2. record a decision and its status effect
+create or replace function public.editorial_record_idea_dispatch(
+  p_submission_id bigint, p_decision text, p_reason_code text, p_reason text, p_confidence text,
+  p_merge_into bigint, p_voyage text, p_tasks jsonb, p_brief text, p_dispatcher jsonb, p_request_id text, p_carta text
+) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public, pg_temp as $$
+declare s public.submissions; prior public.editorial_idea_dispatch; t public.submissions; vid bigint;
+  e jsonb; new_status text; row_id bigint; level text;
+begin
+  if p_submission_id is null or p_submission_id <= 0
+     or p_decision is null or p_decision not in ('reject', 'merge', 'tasks', 'commission', 'desk')
+     or p_reason_code is null or p_reason_code !~ '^[a-z_]{1,40}$'
+     or p_reason is null or length(btrim(p_reason)) not between 1 and 300 or p_reason ~ '[<>`{}\\]'
+     or p_confidence is null or p_confidence not in ('high', 'medium', 'low')
+     or (p_voyage is not null and p_voyage !~ '^[a-z0-9][a-z0-9-]{0,98}$')
+     or p_tasks is null or jsonb_typeof(p_tasks) <> 'array' or jsonb_array_length(p_tasks) > 12
+     or (p_brief is not null and (length(btrim(p_brief)) not between 1 and 1200 or p_brief ~ '[<>`{}\\]'))
+     or p_dispatcher is null or jsonb_typeof(p_dispatcher) <> 'object' or (p_dispatcher ->> 'agent_key') is distinct from 'idea-dispatch'
+     or p_request_id is null or p_request_id !~ '^[A-Za-z0-9:_-]{8,160}$'
+     or p_carta is null or length(p_carta) not between 1 and 40 then
+    raise exception 'invalid idea dispatch';
+  end if;
+  -- Code executes this decision, so the schema the application enforces is enforced here again.
+  if (p_decision = 'merge') <> (p_merge_into is not null)
+     or (p_decision = 'commission') <> (p_brief is not null)
+     or (p_decision = 'tasks') <> (jsonb_array_length(p_tasks) > 0)
+     or (p_decision = 'tasks' and p_voyage is null)
+     or (p_decision <> 'desk' and p_confidence = 'low') then
+    raise exception 'inconsistent idea dispatch';
+  end if;
+
+  select * into prior from public.editorial_idea_dispatch where request_id = p_request_id;
+  if found then
+    if prior.submission_id <> p_submission_id or prior.decision <> p_decision then raise exception 'idea dispatch idempotency conflict'; end if;
+    return jsonb_build_object('id', prior.id, 'replayed', true);
+  end if;
+
+  select * into s from public.submissions where id = p_submission_id for update;
+  if not found or s.type not in ('idea', 'content-suggestion') then raise exception 'an idea or content suggestion is required'; end if;
+  if exists (select 1 from public.editorial_idea_dispatch where submission_id = p_submission_id) then raise exception 'idea already dispatched'; end if;
+  if s.status not in ('submitted', 'human-review', 'approved', 'changes-requested') then raise exception 'idea is not open'; end if;
+  if exists (select 1 from public.editorial_topic_submissions where submission_id = p_submission_id) then raise exception 'idea already attached to a project'; end if;
+
+  if p_decision = 'merge' then
+    if p_merge_into = p_submission_id then raise exception 'an idea cannot merge into itself'; end if;
+    select * into t from public.submissions where id = p_merge_into;
+    if not found or t.type not in ('idea', 'content-suggestion') or t.status in ('rejected', 'curator-rejected')
+       or exists (select 1 from public.editorial_idea_dispatch where submission_id = p_merge_into and decision in ('merge', 'reject')) then
+      raise exception 'merge target is not a standing idea';
+    end if;
+  end if;
+  if p_voyage is not null then
+    select id into vid from public.voyages where slug = p_voyage;
+    if not found then
+      -- A new voyage carries no slug; any slug named must be published.
+      raise exception 'voyage not found';
+    end if;
+  end if;
+  if p_decision = 'tasks' then
+    for e in select * from jsonb_array_elements(p_tasks) loop
+      if jsonb_typeof(e) <> 'object' or (e ->> 'kind') not in ('find_image', 'find_source')
+         or jsonb_typeof(e -> 'seq') <> 'number' or (e ->> 'seq') !~ '^[0-9]{1,6}$'
+         or not exists (select 1 from public.waypoints w where w.voyage_id = vid and w.seq = (e ->> 'seq')::int) then
+        raise exception 'invalid dispatch task';
+      end if;
+    end loop;
+  end if;
+
+  insert into public.editorial_idea_dispatch(submission_id, decision, reason_code, reason, confidence, merge_into, voyage,
+                                             tasks, brief, dispatcher, request_id, carta_version)
+  values (p_submission_id, p_decision, p_reason_code, btrim(p_reason), p_confidence, p_merge_into, p_voyage,
+          p_tasks, nullif(btrim(coalesce(p_brief, '')), ''), p_dispatcher, p_request_id, p_carta)
+  returning id into row_id;
+
+  new_status := case p_decision when 'reject' then 'rejected' when 'merge' then 'rejected'
+                                when 'tasks' then 'approved' when 'commission' then 'approved' else s.status end;
+  if new_status <> s.status then
+    update public.submissions set status = new_status, updated_at = now() where id = s.id;
+  end if;
+  level := case when p_decision in ('reject', 'merge') then 'ERROR' else 'INFO' end;
+  insert into public.audit_log(submission_id, actor, action, verdict, findings, carta_version)
+  values (s.id, 'idea-dispatch', 'dispatch', p_decision,
+          jsonb_build_array(jsonb_build_array(level, 0, format('%s (%s): %s', p_decision, p_reason_code, btrim(p_reason))))
+            || case when p_decision = 'merge' then jsonb_build_array(jsonb_build_array('INFO', 0, format('merged into #%s; the proposer stays credited', p_merge_into)))
+                    else '[]'::jsonb end,
+          p_carta);
+  return jsonb_build_object('id', row_id, 'replayed', false, 'status', new_status);
+end $$;
+
+-- ------------------------------------------------------------------ 3. one project per voyage
+create or replace function public.editorial_dispatch_attach(p_submission_id bigint, p_carta text)
+returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public, pg_temp as $$
+declare d public.editorial_idea_dispatch; s public.submissions; v public.voyages; topic public.editorial_topics;
+  existing bigint; n int; key text; title text; objective text;
+begin
+  if p_submission_id is null or p_submission_id <= 0 or p_carta is null or length(p_carta) not between 1 and 40 then
+    raise exception 'invalid dispatch attach';
+  end if;
+  select * into d from public.editorial_idea_dispatch where submission_id = p_submission_id;
+  if not found or d.decision not in ('tasks', 'commission') then raise exception 'no tasks or commission dispatch for this idea'; end if;
+  select * into s from public.submissions where id = p_submission_id for update;
+  if s.status <> 'approved' then raise exception 'dispatched idea is no longer approved'; end if;
+
+  select topic_id into existing from public.editorial_topic_submissions where submission_id = p_submission_id;
+  if found then return jsonb_build_object('topic_id', existing, 'replayed', true); end if;
+
+  if d.voyage is not null then
+    select * into v from public.voyages where slug = d.voyage;
+    perform pg_advisory_xact_lock(hashtextextended('editorial-voyage-project:' || d.voyage, 0));
+    select count(distinct ts.topic_id), min(ts.topic_id) into n, existing
+      from public.editorial_topic_submissions ts where ts.snapshot ->> 'target_voyage' = d.voyage;
+    if n > 1 then raise exception 'voyage % has several projects; a human must choose one', d.voyage; end if;
+    if n = 1 then
+      select * into topic from public.editorial_topics where id = existing;
+    else
+      key := left('voyage-' || d.voyage, 100);
+      title := left(coalesce(nullif(btrim(v.title), ''), d.voyage), 240);
+      objective := format('Improve the published voyage %s: the ideas attached here, dispatched automatically, say what to add or correct.', d.voyage);
+      select * into topic from public.editorial_topics where topic_key = key;
+      if not found then
+        insert into public.editorial_topics(topic_key, title, objective) values (key, title, objective) returning * into topic;
+      end if;
+    end if;
+  else
+    key := 'idea-' || p_submission_id;
+    select * into topic from public.editorial_topics where topic_key = key;
+    if not found then
+      insert into public.editorial_topics(topic_key, title, objective)
+      values (key, format('Proposed voyage (idea #%s)', p_submission_id),
+              format('Research and draft the new voyage proposed in idea #%s, following the dispatcher brief.', p_submission_id))
+      returning * into topic;
+    end if;
+  end if;
+
+  -- No proposer words in the snapshot: it is read by agents as dossier material.
+  insert into public.editorial_topic_submissions(submission_id, topic_id, snapshot)
+  values (s.id, topic.id, jsonb_build_object('id', s.id, 'type', s.type, 'origin', 'idea-dispatch',
+                                             'decision', d.decision, 'target_voyage', d.voyage));
+  insert into public.audit_log(submission_id, actor, action, verdict, findings, carta_version)
+  values (s.id, 'idea-dispatch', 'dispatch-attached', null,
+          jsonb_build_array(jsonb_build_array('INFO', 0, format('attached to project %s (%s); nothing published', topic.id, topic.topic_key))),
+          p_carta);
+  return jsonb_build_object('topic_id', topic.id, 'replayed', false);
+end $$;
+
+-- ------------------------------------------------------------------ 4. start the pipeline, under a cap
+create or replace function public.editorial_dispatch_start(p_topic_id bigint, p_daily_cap int, p_carta text)
+returns jsonb
+language plpgsql security definer set search_path = pg_catalog, public, pg_temp as $$
+declare ids bigint[]; used int; brief text; req text; started jsonb; sid bigint;
+begin
+  if p_topic_id is null or p_topic_id <= 0 or p_daily_cap is null or p_daily_cap not between 0 and 20
+     or p_carta is null or length(p_carta) not between 1 and 40 then
+    raise exception 'invalid dispatch start';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('editorial-idea-dispatch-start', 0));
+  perform 1 from public.editorial_topics where id = p_topic_id for update;
+  if not found then raise exception 'topic not found'; end if;
+
+  select array_agg(d.submission_id order by d.submission_id) into ids
+    from public.editorial_idea_dispatch d
+    join public.editorial_topic_submissions ts on ts.submission_id = d.submission_id and ts.topic_id = p_topic_id
+    join public.submissions s on s.id = d.submission_id and s.status = 'approved'
+   where d.decision = 'commission'
+     and not exists (select 1 from public.editorial_idea_dispatch_starts x where x.submission_id = d.submission_id);
+  if ids is null then return jsonb_build_object('started', false, 'reason', 'nothing_to_start'); end if;
+  if exists (select 1 from public.editorial_pipeline_runs where topic_id = p_topic_id and state in ('researching', 'writing', 'reviewing')) then
+    return jsonb_build_object('started', false, 'reason', 'pipeline_active');
+  end if;
+  -- No draft is started into a silent newsroom: it would wait, then fail into attention.
+  if to_regclass('public.editorial_worker_heartbeats') is null or (
+       select count(distinct h.role) from public.editorial_worker_heartbeats h
+        where h.role in ('research', 'writer', 'reviewer') and h.last_seen_at > clock_timestamp() - interval '15 minutes') < 3 then
+    return jsonb_build_object('started', false, 'reason', 'worker_silent');
+  end if;
+  select count(distinct run_id) into used from public.editorial_idea_dispatch_starts where created_at > clock_timestamp() - interval '24 hours';
+  if used >= p_daily_cap then return jsonb_build_object('started', false, 'reason', 'daily_cap'); end if;
+
+  -- Server-framed: the stored briefs were sanitised when recorded and carry no proposer quotation.
+  select left('Commissioned by the idea dispatcher. Research first, then draft. Every claim needs a public-domain or CC source, '
+              || 'and every quotation must be verbatim from a receipt, or absent. Nothing is published without the Desk.'
+              || E'\n\n' || string_agg(format('Idea #%s: %s', d.submission_id, d.brief), E'\n\n' order by d.submission_id), 12000)
+    into brief
+    from public.editorial_idea_dispatch d where d.submission_id = any(ids);
+  req := left(format('idea-dispatch:t%s:%s', p_topic_id, md5(array_to_string(ids, ','))), 160);
+  started := public.editorial_start_pipeline(p_topic_id, brief, req);
+  foreach sid in array ids loop
+    insert into public.editorial_idea_dispatch_starts(submission_id, run_id, topic_id) values (sid, (started ->> 'run_id')::bigint, p_topic_id);
+    insert into public.audit_log(submission_id, actor, action, verdict, findings, carta_version)
+    values (sid, 'idea-dispatch', 'dispatch-started', null,
+            jsonb_build_array(jsonb_build_array('INFO', 0, format('pipeline run %s started for project %s; nothing published', started ->> 'run_id', p_topic_id))),
+            p_carta);
+  end loop;
+  return jsonb_build_object('started', true, 'run_id', (started ->> 'run_id')::bigint, 'ideas', to_jsonb(ids));
+end $$;
+
+do $$ declare f record; begin
+  for f in select p.oid::regprocedure sig from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
+            where ns.nspname = 'public' and p.proname in ('editorial_record_idea_dispatch', 'editorial_dispatch_attach', 'editorial_dispatch_start') loop
+    execute format('revoke all on function %s from public', f.sig);
+    execute format('grant execute on function %s to terraveler_service', f.sig);
+  end loop;
+end $$;
+notify pgrst, 'reload schema';
+commit;
