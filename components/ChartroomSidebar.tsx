@@ -57,15 +57,15 @@ export default function ChartroomSidebar({
     <nav className="tv-fork" aria-label="Chartroom sections">
       <div className="tv-fork-group">
         <span className="tv-fork-title">I&rsquo;m a human</span>
-        <Link className="tv-fork-link" aria-current={mode === "ongoing"} href={chartroomHref("ongoing", category, tab)}>
-          Ongoing Projects
-          {openCount > 0 && <span className="tv-fork-badge">{openCount}</span>}
-        </Link>
         <Link className="tv-fork-link" aria-current={mode === "propose"} href={chartroomHref("propose", category, "open")}>
           Propose
         </Link>
         <Link className="tv-fork-link" aria-current={mode === "sources"} href={chartroomHref("sources", "all", "open")}>
           Sources
+        </Link>
+        <Link className="tv-fork-link" aria-current={mode === "ongoing"} href={chartroomHref("ongoing", category, tab)}>
+          Ongoing Projects
+          {openCount > 0 && <span className="tv-fork-badge">{openCount}</span>}
         </Link>
       </div>
 

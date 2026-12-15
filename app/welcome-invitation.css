@@ -133,9 +133,10 @@
 
 .welcome-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 16px;
-  width: min(760px, 100%);
+  align-items: stretch;
+  width: min(900px, 100%);
   margin: 18px auto 0;
 }
 
@@ -154,6 +155,8 @@
   border-radius: var(--radius-1);
   background: rgba(248,240,222,.84);
   color: var(--ink);
+  font: inherit;
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
   box-shadow:
@@ -224,14 +227,6 @@
   height: 14px;
   accent-color: var(--accent);
 }
-.welcome-note {
-  margin: 0;
-  font-family: var(--font-ui);
-  font-size: var(--step--2);
-  line-height: 1.35;
-  color: var(--ink-soft);
-  text-shadow: 0 1px 0 rgba(248,240,222,.98);
-}
 
 /* Phone keeps the same engraved artwork but lets the card grow vertically so
    the invitation remains readable without an inner scrollbar. */
@@ -253,8 +248,7 @@
 [data-layout="phone"] .welcome-actions { grid-template-columns: 1fr; gap: 8px; margin-top: 13px; }
 [data-layout="phone"] .welcome-choice { min-height: 60px; }
 [data-layout="phone"] .welcome-foot { margin-top: 10px; gap: 5px; }
-[data-layout="phone"] .welcome-note { display: none; }
-
+[data-layout="phone"] 
 @media (prefers-reduced-motion: reduce) {
   .welcome-choice { transition: none; }
 }

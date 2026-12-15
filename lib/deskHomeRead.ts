@@ -94,6 +94,8 @@ const TASK: Record<string, { kind: DeskDecision["kind"]; action: string; questio
     question: "This delivery, or a review of it, carries text that reads like an instruction. No agent may accept it; only you can." },
   unverifiable_three_rounds: { kind: "delivery", action: "Read the delivery",
     question: "Three crew reviews could not verify this delivery against its source. It waits for a human reading." },
+  review_needs_desk: { kind: "delivery", action: "Read the delivery",
+    question: "The crew could not verify this delivery and its agent did not correct it (out of returns, or out of time), or no reviewer was left to check it. It waits for a human reading." },
   returned_twice: { kind: "returned", action: "Reword or withdraw",
     question: "Work on this question has been returned twice. The task itself may be the problem." },
   claim_past_ttl: { kind: "claim", action: "Release the claim",

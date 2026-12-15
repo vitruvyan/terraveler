@@ -3,7 +3,7 @@ import { getWithExtraCa } from "@/lib/tlsFetch";
 import { MAX_FULL_TEXT_CHARS } from "@/lib/sourceTextWindows";
 import PARES_SHAPE from "@/vocab/pares.json";
 import {
-  effectiveEndpoints, resolveTrust, SEED_ENDPOINTS, SEED_DECISIONS,
+  effectiveEndpoints, refusalReason, resolveTrust, SEED_ENDPOINTS, SEED_DECISIONS,
   type RegistryRow, type RightsClass, type SourceEndpoint,
 } from "@/lib/source-governance";
 
@@ -164,6 +164,11 @@ export function isAllowedHost(url: string): boolean {
  */
 export function isGovernedHost(url: string): boolean {
   return resolveTrust(url, currentEndpoints()) !== null;
+}
+
+/** Why `host` is not governed, from the loaded registry view (see refusalReason). */
+export function governedRefusal(host: string): string {
+  return refusalReason(host, registry?.rows ?? []).message;
 }
 
 // ------------------------------------------------------------------ the live registry
@@ -1084,9 +1089,7 @@ export async function fetchSourceText(
       "fetch_source_text: the source registry cannot be read right now, so no host can be confirmed as governed — refusing to fetch (fail closed). Retry shortly.",
     );
   if (!isGovernedHost(rawUrl))
-    throw new Error(
-      `fetch_source_text: ${JSON.stringify(url.host)} is not an active Terraveler source endpoint — refusing to fetch.`,
-    );
+    throw new Error(`fetch_source_text: ${governedRefusal(url.hostname)} — refusing to fetch.`);
 
   // Slice 3b: an archive.org item with a standing clearance may be retained as
   // that ONE item. Off by default; with it off this is exactly the check it replaced.
@@ -1133,7 +1136,11 @@ export async function fetchSourceText(
     }
     case "pares":
       if (host !== PARES_SHAPE.host)
-        throw new Error(`fetch_source_text: kind="pares" but ${JSON.stringify(host)} is not ${PARES_SHAPE.host}.`);
+        throw new Error(
+          `fetch_source_text: kind="pares" reads one record description at a time, and only on ${PARES_SHAPE.host} ` +
+          `(https://${PARES_SHAPE.host}/ParesBusquedas20/catalogo/description/<id>); ${JSON.stringify(host)} is not that host. ` +
+          `A search page, or the legacy pares.mcu.es portal, is not a record: find the record's description URL and use that. ` +
+          `A record returns the archivist's finding aid in Spanish (title, signatura, dates, "Alcance y Contenido"), not the text of the document, which is scanned images.`);
       text = await fetchParesRecord(rawUrl);
       break;
     case "archive":

@@ -128,6 +128,12 @@ export const taskDeliveryEnabled = (env: Record<string, string | undefined> = pr
 export const TASK_DELIVERY_FAILURE_CAP = 3;
 
 /**
+ * Times one task may go back to its producer after an `unverifiable` crew review before the Desk decides
+ * (supabase/agent_task_review_return.sql). MUST match editorial_task_return_cap() in SQL.
+ */
+export const TASK_RETURN_CAP = 2;
+
+/**
  * Closed loop (docs/AGENT_TASK_QUEUE.md §7): a confirmed dossier compile turns each waypoint
  * it dropped for want of a naming passage into a find_source task. Needs the Slice 5 and
  * Slice 12 migrations applied first. Off unless the operator sets it.

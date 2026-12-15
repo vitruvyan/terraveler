@@ -261,3 +261,15 @@ test("the SQL refuses proposal evidence outright (raises before it records anyth
   assert.match(sql, /p_source_proposal_id is not null[\s\S]*kind' = 'proposal'[\s\S]*raise exception 'a source proposal is not a delivery/);
   assert.equal(sql.includes("awaiting_source_approval"), false, "nothing writes the retired state");
 });
+
+test("a passed delivery the Desk must take (no eligible reviewer) says so instead of 'awaiting review'; a returned claim's failure cap says the Desk decides", async () => {
+  const fx = fixture();
+  const rpc = fx.deps.rpc;
+  fx.deps.rpc = async (name: string, args: any) => name === "editorial_open_review_task"
+    ? (fx.rpcs.push({ name, args }), { created: false, no_eligible_reviewer: true, routed_to_desk: true }) : rpc(name, args);
+  const out = JSON.parse(await call(fx, { consultation_id: CID, span: SPAN }));
+  assert.equal(out.queue_state, "delivered"); assert.match(out.next_action, /The Desk \(a human\) decides/);
+  const capped = fixture({ rpcResult: { delivery_id: 9, check_passed: false, queue_state: "delivered", replayed: false, failures_remaining: 0, claim_ended: true, routed_to_desk: true } });
+  const c = JSON.parse(await call(capped, { consultation_id: CID, span: SPAN }));
+  assert.match(c.next_action, /returned to you for correction .* The Desk \(a human\) decides on your earlier delivery/);
+});

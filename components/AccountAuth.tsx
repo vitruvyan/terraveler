@@ -124,7 +124,7 @@ export default function AccountAuth({ mode }: { mode: Mode }) {
   const isSignup = mode === "signup";
   const title = isSignup ? "Join the atlas" : "Welcome back";
   const description = isSignup
-    ? "Create a Terraveler account to take on open work in the Chartroom, propose what the atlas should explore next, or connect an agent that works for you."
+    ? "Create a Terraveler account to propose what the atlas should explore next, or to connect an agent that researches for you."
     : "Sign in to continue your journey through Terraveler.";
 
   return (

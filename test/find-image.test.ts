@@ -171,6 +171,12 @@ test("image review: infrastructure holds nothing; no ports skips; dry run record
   const failed = world({ judge: () => ({ route: "human", why: "model call failed" }) });
   assert.equal((await run(failed))[0].action, "left_open");
   assert.equal(failed.record().length, 0);
+  // No usable verdict is the reviewer's failure, not the producer's: nothing recorded, so nothing returned; counted.
+  const mute = world({ judge: () => "garbage" });
+  const [m] = await run(mute);
+  assert.equal(m.action, "left_open"); assert.equal(m.reason_code, "model_no_verdict"); assert.equal(mute.record().length, 0);
+  assert.deepEqual(mute.rpcs.filter((r) => r.name === "editorial_review_infra_failure").map((r) => r.args.p_reason_code), ["model_no_verdict"]);
+  assert.deepEqual(down.rpcs.filter((r) => r.name === "editorial_review_infra_failure").map((r) => r.args.p_reason_code), ["commons_read_failed"]);
   const none = world({ noPorts: true });
   assert.equal((await run(none))[0].action, "skipped");
   const dry = world();
