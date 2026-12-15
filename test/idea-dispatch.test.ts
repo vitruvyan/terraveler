@@ -190,12 +190,14 @@ test("apply: records every decision, then executes tasks and commissions; drafts
 
 });
 
-function commissionWorld(gate: any, prepare: (req: any, c: any) => Promise<any>, dispatch: (req: any) => Promise<any> = async () => ({ run_id: 9 })) {
+function commissionWorld(gate: any, prepare: (req: any, c: any) => Promise<any>, dispatch: (req: any) => Promise<any> = async () => ({ run_id: 9 }),
+  preparations: { own?: any[]; topic?: any[] } = {}) {
   const calls: Array<[string, any]> = [], prepared: any[] = [], dispatched: any[] = [];
   const read = async (_m: string, path: string) => {
     if (path.startsWith("editorial_idea_dispatch?decision=eq.commission")) return [{ submission_id: 42 }, { submission_id: 47 }];
     if (path.startsWith("editorial_topic_submissions?")) return [{ submission_id: 42, topic_id: 3 }, { submission_id: 47, topic_id: 3 }];
-    if (path.startsWith("editorial_plan_preparations?topic_id=eq.3")) return [];
+    if (path.startsWith("editorial_plan_preparations?request_id=eq.")) return preparations.own ?? [];
+    if (path.startsWith("editorial_plan_preparations?topic_id=eq.3")) return preparations.topic ?? [];
     return [];
   };
   const rpc = async (name: string, args: any) => { calls.push([name, args]); return name === "editorial_dispatch_gate" ? gate : { recorded: 2 }; };
@@ -304,4 +306,25 @@ test("apply: a recorded decision whose project attach failed is attached again o
   assert.deepEqual(w.asked, []);
   assert.deepEqual(w.calls.map(([n]) => n), ["editorial_dispatch_attach", "editorial_supply_find_image_tasks"]);
   assert.equal(w.calls[1][1].p_contributor_id, 5);
+});
+
+test("commission: a batch's own preparation is replayed with the URL it was asked with, not the project's latest", async () => {
+  const ok = async () => ({ plan_id: 5, review: { verdict: "adequate-for-next-stage", issues: [] } });
+  const w = commissionWorld(GATE, ok, undefined, { own: [{ requested_url: null }], topic: [{ resolved_url: "https://en.wikipedia.org/wiki/Desk_pick" }] });
+  await run(w); assert.equal(w.prepared[0][0].wikipedia_url, null);
+  const fresh = commissionWorld(GATE, ok, undefined, { topic: [{ resolved_url: "https://en.wikipedia.org/wiki/Earlier" }] });
+  await run(fresh); assert.equal(fresh.prepared[0][0].wikipedia_url, "https://en.wikipedia.org/wiki/Earlier");
+});
+
+test("commission: real data-API errors are read for their message; an outage is not a verdict", async () => {
+  const ok = async () => ({ plan_id: 5, review: { verdict: "adequate-for-next-stage", issues: [] } });
+  const busy = commissionWorld(GATE, ok, async () => { throw new Error('rpc editorial_dispatch_plan: 400 {"code":"P0001","details":null,"hint":null,"message":"active work must be resolved"}'); });
+  await run(busy); assert.deepEqual(busy.calls.map(([n]) => n), ["editorial_dispatch_gate"]);
+  const down = commissionWorld(GATE, ok, async () => { throw new Error("rpc editorial_dispatch_plan: 503 upstream unavailable"); });
+  await run(down); assert.deepEqual(down.calls.map(([n]) => n), ["editorial_dispatch_gate"]);
+  const stale = commissionWorld(GATE, ok, async () => { throw new Error('rpc editorial_dispatch_plan: 400 {"code":"P0001","details":null,"hint":null,"message":"stale plan version"}'); });
+  await run(stale); assert.equal(stale.calls[1][1].p_outcome, "dispatch_failed"); assert.equal(stale.calls[1][1].p_detail, "stale-plan-version");
+  const silentModel = commissionWorld(GATE, async () => { throw Object.assign(new Error("x"), { code: "orientation-selection-required", candidates: [{ title: "A", url: "https://en.wikipedia.org/wiki/A" }] }); });
+  silentModel.model = async () => { throw new Error("provider 503"); };
+  await run(silentModel); assert.deepEqual(silentModel.calls.map(([n]) => n), ["editorial_dispatch_gate"]);
 });

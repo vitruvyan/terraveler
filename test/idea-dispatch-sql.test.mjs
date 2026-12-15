@@ -134,22 +134,31 @@ test('gate and record: one batch per project through the plan path, a silent new
     assert.match(g.batch, /^idea-dispatch-t\d+-[0-9a-f]{16}$/);
     await db.exec('reset role');
     assert.deepEqual(g.commissions, [{ idea: 42, brief: 'Add French references.' }, { idea: 47, brief: 'Fix a transcription at Tahiti.' }]);
+    // a second gate call before any record resumes the same batch, whatever the Desk did meanwhile
+    await db.exec('reset role');
+    await db.exec(`update submissions set status='changes-requested' where id=47`);
+    await db.exec('set role terraveler_service');
+    const again = await one(db, 'select editorial_dispatch_gate($1,1,$2)', [v, CARTA]);
+    assert.equal(again.batch, g.batch); assert.deepEqual(again.ideas, [42, 47]);
     // the runner prepared plan 1 and dispatched it as graph run 1
+    await db.exec('reset role');
     await db.exec(`insert into editorial_plans(topic_id,version,request_id) values (${v},1,'${g.batch}');
                    insert into editorial_graph_runs(topic_id,plan_id,request_id) values (${v},1,'${g.batch}-run');`);
     await db.exec('set role terraveler_service');
-    await assert.rejects(db.query('select editorial_dispatch_record_start($1,$2,$3,$4,$5,$6,$7)', [v, 'idea-dispatch-t1-0000000000000000', 'dispatched', 1, 1, null, CARTA]), /batch changed/);
-    await assert.rejects(db.query('select editorial_dispatch_record_start($1,$2,$3,$4,$5,$6,$7)', [v, g.batch, 'dispatched', 1, null, null, CARTA]), /graph run/);
-    const r = await one(db, 'select editorial_dispatch_record_start($1,$2,$3,$4,$5,$6,$7)', [v, g.batch, 'dispatched', 1, 1, null, CARTA]);
-    assert.equal(r.recorded, 2);
+    const rec = (b, o, plan, run) => db.query('select editorial_dispatch_record_start($1,$2,$3,$4,$5,$6,$7) as r', [v, b, o, plan, run, null, CARTA]).then(x => x.rows[0].r);
+    await assert.rejects(rec('idea-dispatch-t1-0000000000000000', 'dispatched', 1, 1), /unknown batch/);
+    await assert.rejects(rec(g.batch, 'dispatched', 1, null), /graph run/);
+    assert.equal((await rec(g.batch, 'dispatched', 1, 1)).recorded, 2);
+    assert.equal((await rec(g.batch, 'dispatched', 1, 1)).replayed, true);
+    await assert.rejects(rec(g.batch, 'dispatch_failed', 1, null), /already recorded/);
     assert.equal((await one(db, 'select editorial_dispatch_gate($1,5,$2)', [v, CARTA])).reason, 'nothing_to_start');
     await db.exec('reset role');
     assert.equal(await one(db, "select count(*)::int from audit_log where action='dispatch-started'"), 2);
-    // the cap counts batches: a second project's batch waits a day
+    // the cap counts opened batches: a further batch waits a day
     await record(db, 41, 'commission', { code: 'revise_published', voyage: 'boudeuse-1766', brief: 'Period imagery.' });
     await one(db, 'select editorial_dispatch_attach(41,$1)', [CARTA]);
     assert.equal((await one(db, 'select editorial_dispatch_gate($1,1,$2)', [v, CARTA])).reason, 'daily_cap');
-    // work queued on the project holds the next batch back
+    // work queued on the project holds a new batch back
     await db.exec(`insert into editorial_tasks(topic_id,role,task_key,input,state) values (${v},'research','k','{}','queued')`);
     assert.equal((await one(db, 'select editorial_dispatch_gate($1,5,$2)', [v, CARTA])).reason, 'pipeline_active');
   } finally { await db.close(); }

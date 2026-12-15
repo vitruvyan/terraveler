@@ -83,6 +83,10 @@ Slice 2 answers each of these.
      reviewer passes is dispatched with `editorial_dispatch_plan`. `editorial_dispatch_record_start` records the
      outcome. A plan the reviewer does not pass, or a preparation that cannot succeed, goes to the Desk once
      (`dispatch-needs-desk`). A service that is down is simply tried again.
+     A batch (at most 20 ideas) is fixed when the gate opens it, in `editorial_idea_dispatch_batches`: until it
+     is recorded every run resumes the same batch, so a later Desk verdict on one idea, or a crash between
+     dispatch and record, can never plan or dispatch the same ideas twice. The cap counts opened batches.
+     A commission on a new voyage waits (`needs_voyage_corpus`) until the voyage has a published corpus.
    - **Task supplies** that opened nothing (the per-voyage cap of three open tasks, an error) are asked again on
      later runs for two weeks. A supply never opens a second task for a stage that ever had one.
    - **Second pass:** an idea that names no voyage, judged `desk` while the model recognised a published

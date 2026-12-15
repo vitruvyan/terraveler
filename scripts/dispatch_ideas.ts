@@ -55,6 +55,8 @@ async function main() {
   const li = argv.indexOf("--limit"), ri = argv.indexOf("--report");
   const limit = li >= 0 ? Number(argv[li + 1]) || 100 : 100;
   const dailyDrafts = Number.parseInt(process.env.IDEA_DISPATCH_DAILY_DRAFTS ?? "2", 10);
+  if (apply && on("IDEA_DISPATCH_COMMISSION_ENABLED") && process.env.EDITORIAL_PREPARATION_ENABLED !== "1")
+    console.error("idea dispatch: commissions are on but EDITORIAL_PREPARATION_ENABLED is not 1; drafts will wait (preparation-disabled)");
   const items = await runDispatch({ read: dataApi, rpc: dataRpc, model: openai, log: (l) => console.error(l),
     prepare: (req, commissions) => prepareEditorialPlan(req, { commissions, observe: (e) => console.error(JSON.stringify(e)) }),
     dispatchPlan: (req) => dispatchPlan(req) }, {

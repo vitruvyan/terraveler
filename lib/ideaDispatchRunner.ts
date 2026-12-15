@@ -169,6 +169,14 @@ async function retryAttach(ports: DispatchPorts & { rpc: Rpc }, opts: Required<P
 /** Preparation failures that pass with time (switched off, a service down): the batch is simply tried again. */
 const TRANSIENT_PREPARATION = /(-unavailable$|^preparation-disabled$|^limen-not-configured$|^preparation-conflict$|^preparation-persistence-failed$)/;
 const slug = (v: unknown) => String(v ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "unknown";
+/** The database's own message out of a PostgREST error ("rpc x: 400 {...,"message":"..."}"), else the error's code or text. */
+function errorText(e: any): string {
+  const raw = String(e?.message ?? "");
+  const at = raw.indexOf("{");
+  if (at >= 0) { try { const m = JSON.parse(raw.slice(at))?.message; if (typeof m === "string" && m) return m; } catch { /* cut short */ } }
+  const cut = /"message":"([^"]+)/.exec(raw);  // the data API keeps only the first 160 characters of a reply
+  return cut ? cut[1] : String(e?.code ?? raw);
+}
 
 /** When the orientation search returns several articles, the model picks one of them, or none. Only a listed URL is accepted. */
 async function chooseOrientation(model: ModelCall, voyage: string, candidates: { title: string; url: string }[]): Promise<string | null> {
@@ -210,9 +218,15 @@ async function startTopic(ports: DispatchPorts & { rpc: Rpc }, topic: number, op
   const record = (outcome: string, plan: number | null, run: number | null, detail: string | null) =>
     ports.rpc("editorial_dispatch_record_start", { p_topic_id: topic, p_batch: batch, p_outcome: outcome, p_plan_id: plan,
       p_graph_run_id: run, p_detail: detail, p_carta: opts.carta });
-  // The project's last orientation, if it was ever prepared, is reused: one voyage, one article.
-  const prior = await ports.read("GET", `editorial_plan_preparations?topic_id=eq.${topic}&select=resolved_url&order=created_at.desc&limit=1`);
-  let url: string | null = Array.isArray(prior) && typeof prior[0]?.resolved_url === "string" ? prior[0].resolved_url : null;
+  // A preparation already saved for this batch is replayed with exactly the URL it was asked with. Otherwise the
+  // project's last orientation, if it was ever prepared, is reused: one voyage, one article.
+  const own = await ports.read("GET", `editorial_plan_preparations?request_id=eq.${batch}&select=requested_url&limit=1`);
+  let url: string | null;
+  if (Array.isArray(own) && own[0]) url = typeof own[0].requested_url === "string" ? own[0].requested_url : null;
+  else {
+    const prior = await ports.read("GET", `editorial_plan_preparations?topic_id=eq.${topic}&select=resolved_url&order=created_at.desc&limit=1`);
+    url = Array.isArray(prior) && typeof prior[0]?.resolved_url === "string" ? prior[0].resolved_url : null;
+  }
   const commissions = Array.isArray(gate.commissions) ? gate.commissions : [];
   const request = () => ports.prepare!({ topic_id: topic, expected_version: Number(gate.expected_version), request_id: batch, wikipedia_url: url }, commissions);
   let saved: any;
@@ -220,12 +234,13 @@ async function startTopic(ports: DispatchPorts & { rpc: Rpc }, topic: number, op
     try { saved = await request(); }
     catch (e: any) {
       if (e?.code !== "orientation-selection-required" || url || !Array.isArray(e?.candidates) || !e.candidates.length) throw e;
-      url = await chooseOrientation(ports.model, String(gate.voyage), e.candidates);
+      try { url = await chooseOrientation(ports.model, String(gate.voyage), e.candidates); }
+      catch { throw Object.assign(new Error("orientation choice unavailable"), { code: "orientation-choice-unavailable" }); }
       if (!url) throw e;
       saved = await request();
     }
   } catch (e: any) {
-    const code = slug(e?.code ?? e?.message);
+    const code = slug(e?.code ?? errorText(e));
     if (TRANSIENT_PREPARATION.test(code)) return { started: false, reason: `preparation:${code}` };
     await record("preparation_failed", null, null, code);
     return { started: false, reason: "preparation_failed", detail: code };
@@ -239,8 +254,10 @@ async function startTopic(ports: DispatchPorts & { rpc: Rpc }, topic: number, op
   let dispatched: any;
   try { dispatched = await ports.dispatchPlan({ topic_id: topic, plan_id: plan, request_id: `${batch}-run` }); }
   catch (e: any) {
-    const code = slug(e?.message);
-    if (/active-work/.test(code)) return { started: false, reason: "pipeline_active" };
+    const text = errorText(e), code = slug(text);
+    if (/active work must be resolved/.test(text)) return { started: false, reason: "pipeline_active" };
+    // A data plane that did not answer is not a verdict on the plan: try again next run.
+    if (!/P0001|exception|raise/i.test(String(e?.message ?? "")) && /\b5\d\d\b|fetch failed|timeout|ECONN/i.test(String(e?.message ?? ""))) return { started: false, reason: "dispatch_unavailable" };
     await record("dispatch_failed", plan, null, code);
     return { started: false, reason: "dispatch_failed", detail: code };
   }

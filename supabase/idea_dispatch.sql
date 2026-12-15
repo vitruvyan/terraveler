@@ -66,6 +66,13 @@ create table if not exists public.editorial_idea_dispatch (
 );
 
 -- Which commissioned ideas a pipeline run covers, so each idea is written once.
+-- An earlier draft of this table had a run_id column; refuse to build on it rather than drift.
+do $$ begin
+  if to_regclass('public.editorial_idea_dispatch_starts') is not null and not exists (
+       select 1 from information_schema.columns where table_schema = 'public' and table_name = 'editorial_idea_dispatch_starts' and column_name = 'batch') then
+    raise exception 'editorial_idea_dispatch_starts has an old shape: drop it (it holds no published state) and apply again';
+  end if;
+end $$;
 create table if not exists public.editorial_idea_dispatch_starts (
   submission_id bigint primary key references public.submissions(id),
   batch text not null check (batch ~ '^idea-dispatch-t[0-9]{1,18}-[0-9a-f]{16}$'),
@@ -76,10 +83,18 @@ create table if not exists public.editorial_idea_dispatch_starts (
   created_at timestamptz not null default clock_timestamp(),
   check ((outcome = 'dispatched') = (graph_run_id is not null))
 );
+-- A batch is opened by the gate before any preparation, and fixed from then on: whatever the Desk does to one
+-- of its ideas later, every retry and the final record refer to the same ideas, so nothing is planned twice.
+create table if not exists public.editorial_idea_dispatch_batches (
+  batch text primary key check (batch ~ '^idea-dispatch-t[0-9]{1,18}-[0-9a-f]{16}$'),
+  topic_id bigint not null references public.editorial_topics(id),
+  ideas bigint[] not null check (cardinality(ideas) between 1 and 20),
+  created_at timestamptz not null default clock_timestamp()
+);
 create index if not exists editorial_idea_dispatch_starts_time_idx on public.editorial_idea_dispatch_starts(created_at);
 
 do $$ declare n text; r text; begin
-  foreach n in array array['editorial_idea_dispatch', 'editorial_idea_dispatch_starts'] loop
+  foreach n in array array['editorial_idea_dispatch', 'editorial_idea_dispatch_starts', 'editorial_idea_dispatch_batches'] loop
     execute format('alter table public.%I enable row level security', n);
     execute format('revoke all on public.%I from public, terraveler_service', n);
     foreach r in array array['anon', 'authenticated', 'terraveler_anon', 'terraveler_editorial_worker'] loop
@@ -262,13 +277,23 @@ begin
   perform 1 from public.editorial_topics where id = p_topic_id for update;
   if not found then raise exception 'topic not found'; end if;
 
-  select array_agg(d.submission_id order by d.submission_id) into ids
-    from public.editorial_idea_dispatch d
-    join public.editorial_topic_submissions ts on ts.submission_id = d.submission_id and ts.topic_id = p_topic_id
-    join public.submissions s on s.id = d.submission_id and s.status = 'approved'
-   where d.decision = 'commission'
-     and not exists (select 1 from public.editorial_idea_dispatch_starts x where x.submission_id = d.submission_id);
-  if ids is null then return jsonb_build_object('ok', false, 'reason', 'nothing_to_start'); end if;
+  -- A batch already opened for this project and not yet recorded is resumed as it is.
+  select b.batch, b.ideas into batch, ids from public.editorial_idea_dispatch_batches b
+   where b.topic_id = p_topic_id and not exists (select 1 from public.editorial_idea_dispatch_starts x where x.batch = b.batch)
+   order by b.created_at limit 1;
+  if batch is null then
+    -- At most 20 ideas per batch (what the planner is shown); the rest form the next batch.
+    select array_agg(q.submission_id order by q.submission_id) into ids from (
+      select d.submission_id
+        from public.editorial_idea_dispatch d
+        join public.editorial_topic_submissions ts on ts.submission_id = d.submission_id and ts.topic_id = p_topic_id
+        join public.submissions s on s.id = d.submission_id and s.status = 'approved'
+       where d.decision = 'commission'
+         and not exists (select 1 from public.editorial_idea_dispatch_starts x where x.submission_id = d.submission_id)
+         and not exists (select 1 from public.editorial_idea_dispatch_batches b where d.submission_id = any(b.ideas))
+       order by d.submission_id limit 20) q;
+    if ids is null then return jsonb_build_object('ok', false, 'reason', 'nothing_to_start'); end if;
+  end if;
   if to_regclass('public.editorial_graph_runs') is null or to_regclass('public.editorial_plan_preparations') is null then
     return jsonb_build_object('ok', false, 'reason', 'plan_dispatch_not_installed');
   end if;
@@ -278,7 +303,7 @@ begin
   if v_voyage is null then return jsonb_build_object('ok', false, 'reason', 'needs_voyage_corpus'); end if;
   if exists (select 1 from public.editorial_tasks t where t.topic_id = p_topic_id and t.state in ('queued', 'running'))
      or exists (select 1 from public.editorial_pipeline_runs r where r.topic_id = p_topic_id and r.state in ('researching', 'writing', 'reviewing', 'awaiting-editor')) then
-    return jsonb_build_object('ok', false, 'reason', 'pipeline_active');
+    if batch is null then return jsonb_build_object('ok', false, 'reason', 'pipeline_active'); end if;
   end if;
   -- No draft is started into a silent newsroom: it would wait, then fail into attention.
   if to_regclass('public.editorial_worker_heartbeats') is null or (
@@ -286,10 +311,13 @@ begin
         where h.role in ('research', 'writer', 'reviewer') and h.last_seen_at > clock_timestamp() - interval '15 minutes') < 3 then
     return jsonb_build_object('ok', false, 'reason', 'worker_silent');
   end if;
-  select count(distinct x.batch) into used from public.editorial_idea_dispatch_starts x where x.created_at > clock_timestamp() - interval '24 hours';
-  if used >= p_daily_cap then return jsonb_build_object('ok', false, 'reason', 'daily_cap'); end if;
-
-  batch := format('idea-dispatch-t%s-%s', p_topic_id, left(md5(array_to_string(ids, ',')), 16));
+  if batch is null then
+    -- The cap counts opened batches: each one costs a preparation.
+    select count(*) into used from public.editorial_idea_dispatch_batches b where b.created_at > clock_timestamp() - interval '24 hours';
+    if used >= p_daily_cap then return jsonb_build_object('ok', false, 'reason', 'daily_cap'); end if;
+    batch := format('idea-dispatch-t%s-%s', p_topic_id, left(md5(array_to_string(ids, ',')), 16));
+    insert into public.editorial_idea_dispatch_batches(batch, topic_id, ideas) values (batch, p_topic_id, ids);
+  end if;
   -- The stored briefs were sanitised when recorded and carry no proposer quotation. They reach the planner
   -- and the plan reviewer as a separate, framed context field: the project's own objective is immutable history.
   select jsonb_agg(jsonb_build_object('idea', d.submission_id, 'brief', d.brief) order by d.submission_id) into v_commissions
@@ -305,7 +333,7 @@ create or replace function public.editorial_dispatch_record_start(
   p_topic_id bigint, p_batch text, p_outcome text, p_plan_id bigint, p_graph_run_id bigint, p_detail text, p_carta text
 ) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, public, pg_temp as $$
-declare ids bigint[]; sid bigint; note text;
+declare ids bigint[]; sid bigint; note text; prior text;
 begin
   if p_topic_id is null or p_topic_id <= 0 or p_batch is null or p_batch !~ '^idea-dispatch-t[0-9]{1,18}-[0-9a-f]{16}$'
      or p_outcome not in ('dispatched', 'plan_not_adequate', 'preparation_failed', 'dispatch_failed')
@@ -314,15 +342,13 @@ begin
     raise exception 'invalid dispatch outcome';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('editorial-idea-dispatch-start', 0));
-  select array_agg(d.submission_id order by d.submission_id) into ids
-    from public.editorial_idea_dispatch d
-    join public.editorial_topic_submissions ts on ts.submission_id = d.submission_id and ts.topic_id = p_topic_id
-   where d.decision = 'commission'
-     and not exists (select 1 from public.editorial_idea_dispatch_starts x where x.submission_id = d.submission_id);
-  if ids is null then return jsonb_build_object('recorded', 0, 'replayed', true); end if;
-  -- The batch names exactly the ideas the gate saw: nothing joined or left in between.
-  if p_batch <> format('idea-dispatch-t%s-%s', p_topic_id, left(md5(array_to_string(ids, ',')), 16)) then
-    raise exception 'batch changed since the gate';
+  -- The ideas are the batch's, fixed when the gate opened it.
+  select b.ideas into ids from public.editorial_idea_dispatch_batches b where b.batch = p_batch and b.topic_id = p_topic_id;
+  if ids is null then raise exception 'unknown batch'; end if;
+  select x.outcome into prior from public.editorial_idea_dispatch_starts x where x.batch = p_batch limit 1;
+  if prior is not null then
+    if prior <> p_outcome then raise exception 'batch already recorded as %', prior; end if;
+    return jsonb_build_object('recorded', 0, 'replayed', true);
   end if;
   if p_plan_id is not null and not exists (select 1 from public.editorial_plans where id = p_plan_id and topic_id = p_topic_id) then
     raise exception 'plan does not belong to the project';
