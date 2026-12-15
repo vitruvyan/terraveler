@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import VoyageExperience from "@/components/VoyageExperience";
 import SpaceVoyageExperience from "@/components/SpaceVoyageExperience";
-import { ATLAS, resolveRender } from "@/lib/voyages";
+import { ATLAS, resolveRender, voyagePath } from "@/lib/voyages";
+import { featuredVoyage } from "@/lib/featured";
+import VoyageAddress from "@/components/map/VoyageAddress";
 import Pigafetta from "@/components/Pigafetta";
 import WelcomeCartouche from "@/components/WelcomeCartouche";
 import { getVoyageBundle } from "@/lib/data";
@@ -15,17 +17,23 @@ import type { Waypoint, SpaceWaypoint } from "@/lib/types";
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { voyage, navigator } = await getVoyageBundle();
-  const m = voyageMetadata("boudeuse-1766", voyage, navigator);
-  // The homepage keeps the site title; the voyage supplies the description.
-  return { ...m, title: "Terraveler — History, mapped by humans and agents." };
+  /* The same voyage the page shows — the featured one — so the description,
+     the share card and the JSON-LD below all speak of what is on the map. */
+  const slug = featuredVoyage();
+  const { voyage, navigator } = await getVoyageBundle(slug);
+  const m = voyageMetadata(slug, voyage, navigator);
+  // The homepage keeps the site title and its own address.
+  return {
+    ...m,
+    title: "Terraveler — History, mapped by humans and agents.",
+    alternates: { canonical: "/" },
+    openGraph: { ...m.openGraph, url: "/" },
+  };
 }
 
 export default async function Home() {
-  // Choose a random voyage from the Atlas on each refresh.
-  const randomIndex = Math.floor(Math.random() * ATLAS.length);
-  const randomVoyage = ATLAS[randomIndex];
-  const slug = randomVoyage.slug;
+  // This week's featured voyage — see lib/featured.ts.
+  const slug = featuredVoyage();
 
   const { navigator, voyage, waypoints } = await getVoyageBundle(slug);
   const render = resolveRender(voyage);
@@ -49,6 +57,7 @@ export default async function Home() {
         />
       )}
       <Pigafetta voyage={slug} />
+      <VoyageAddress path={voyagePath(slug)} />
       <WelcomeCartouche />
       <script
         type="application/ld+json"

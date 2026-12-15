@@ -8,6 +8,7 @@ import dynamic from "next/dynamic";
 import type { MediaItem, Navigator, Voyage, VoyageKind, SpaceWaypoint } from "@/lib/types";
 import spaceEventsData from "@/data/space_events.json";
 import DraggableWindow from "@/components/DraggableWindow";
+import { useEscape } from "@/lib/escape";
 import MapTop from "@/components/map/MapTop";
 import MapNote from "@/components/map/MapNote";
 import TransportBar from "@/components/map/TransportBar";
@@ -174,15 +175,8 @@ export default function SpaceVoyageExperience({
   const [atlasFilter, setAtlasFilter] = useState<VoyageKind>(voyage.kind ?? "space");
   const [lightbox, setLightbox] = useState<{ item: MediaItem; place: string } | null>(null);
 
-  // Esc closes the imagery lightbox.
-  useEffect(() => {
-    if (!lightbox) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLightbox(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [lightbox]);
+  // Esc closes the imagery lightbox — and only it, when it sits over a panel.
+  useEscape(Boolean(lightbox), () => setLightbox(null));
 
   /* Step between flybys — lives here because the buttons live on the log. */
   function stepStop(dir: 1 | -1) {

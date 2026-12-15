@@ -42,7 +42,7 @@ const ATLAS_ENTRIES = [
   {
     slug: "boudeuse-1766",
     visualProfile: "mariner",
-    href: "/",
+    href: "/voyage/boudeuse-1766",
     title: "The First French Circumnavigation of the Globe",
     navigator: "Louis-Antoine de Bougainville",
     years: "1766–1769",
@@ -293,17 +293,17 @@ export function isVoyageSlug(slug: string): slug is VoyageSlug {
   return ATLAS.some((v) => v.slug === slug);
 }
 
-/** Where a voyage lives. Bougainville is served at the site root, so the
- *  mapping lives here once instead of being special-cased at each call site. */
+/* Every voyage has one address, Bougainville's included. It used to be "/",
+ * from when the home page always showed him; once the home page began to
+ * choose its voyage, "/" stopped meaning Bougainville and every link that
+ * still said so — the atlas card, search, his own log's "back to the map" —
+ * opened whichever voyage the home page happened to pick. */
 export function voyagePath(slug: string): string {
-  return slug === "boudeuse-1766" ? "/" : `/voyage/${slug}`;
-}
-
-/** The canonical, linkable path — the root voyage still needs an explicit
- *  address in the sitemap and in its own log's "back to the map" link. */
-export function voyageMapPath(slug: string): string {
   return `/voyage/${slug}`;
 }
+
+/** Kept as a name for callers that predate voyagePath meaning the same. */
+export const voyageMapPath = voyagePath;
 
 export function voyageLogPath(slug: string): string {
   return `/voyage/${slug}/log`;
