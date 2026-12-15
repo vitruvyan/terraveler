@@ -98,7 +98,7 @@ Slice 2 answers each of these.
    - Flags: `IDEA_DISPATCH_ENABLED=1` for `--apply`; `IDEA_DISPATCH_COMMISSION_ENABLED=1` to start drafts.
    - The editorial worker's compose service now restarts unless stopped on purpose.
 3. **Publication.** Not in force. Today Carta v0.9 reserves publication to the Editor-in-chief (§5, §10.4).
-   Gap fills would publish under Carta v0.10 (#227, unsigned). For new voyages and new stages the owner chose
+   Gap fills publish under Carta v0.10 (#227, signed on 2026-12-15). For new voyages and new stages the owner chose
    (15 Dec 2026) to draft a Carta v0.11: a draft the crew reviewer has passed would publish itself after a
    48-hour veto window, unless the Editor-in-chief blocks it. It takes effect only when he signs it, after
    real cases have run in shadow, as with v0.10.
