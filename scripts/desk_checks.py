@@ -210,6 +210,15 @@ class Findings:
 
 # ------------------------------------------------------------- the checks
 
+def _carta_key(version: str) -> tuple:
+    """'0.10' -> (0, 10): Carta versions compare numerically, never as strings
+    (as strings, "0.5" <= "0.10" is False). An unparseable version sorts first."""
+    try:
+        return tuple(int(p) for p in str(version).split("."))
+    except ValueError:
+        return ()
+
+
 def check_shape(payload: dict, f: Findings, carta: str,
                 sub_type: str | None = None) -> None:
     """The clauses a draft must satisfy to be publishable at all.
@@ -229,7 +238,7 @@ def check_shape(payload: dict, f: Findings, carta: str,
         # a quotation IS, so a draft built before it carries text a scribe
         # retyped rather than a span copied from the source, and the quotation
         # check below will say so line by line. Anything else is a note.
-        material = bool(drafted_under and drafted_under < "0.5" <= carta)
+        material = bool(drafted_under and _carta_key(drafted_under) < (0, 5) <= _carta_key(carta))
         (f.fail if material else f.note)(
             "meta", "CARTA_STALE_MATERIAL" if material else "CARTA_STALE_NOTED",
             drafted_under=drafted_under, carta=carta)
