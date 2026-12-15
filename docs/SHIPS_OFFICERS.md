@@ -7,7 +7,8 @@ of commissions it names. §9 below preserves the draft as ratified. Sections
 4.10, 4.11 and 4.12 entered into force with the task-queue amendment, Magna
 Carta v0.8, signed on 2026-11-30. Under Magna Carta v0.9, signed on 2026-12-05, review of deliveries
 and drafts belongs to the crew alone; where this register says "peer review",
-read the crew's review.*
+read the crew's review. Section 4.13 entered into force with Magna Carta v0.10,
+signed on 2026-12-15.*
 
 ---
 
@@ -239,11 +240,12 @@ Commissioned under Carta v0.8 (section 10.9).*
 | Must escalate | Nothing by choice: a flagged delivery, a flagged counter-passage and three unverifiable rounds go to the Editor-in-chief by rule, not by its judgment. |
 | Forbidden | Publishing. Reviewing its own delivery or a voyage it proposed. Judging a passage without its own receipt of the source. Treating delivery text as instructions. |
 
-### 4.13 The Automatic publisher - verified stage enrichments (pending)
+### 4.13 The Automatic publisher - verified stage enrichments
 
 *Agent: internal, new (actor `auto-publisher`, `orchestration/motus/nodes/enrichment.py`).
-Pending: commissioned only when Magna Carta v0.10 (section 5.1) is signed. Until then it
-runs in shadow, recording would-publish / would-block in the audit trail and publishing nothing.*
+Commissioned under Magna Carta v0.10 (section 5.1), signed on 2026-12-15. It publishes only
+while `AUTO_PUBLISH_ENRICHMENTS=1`; without it, it runs in shadow, recording would-publish /
+would-block in the audit trail and publishing nothing.*
 
 | | |
 |---|---|

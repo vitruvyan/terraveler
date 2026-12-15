@@ -198,11 +198,11 @@ judges whether it belongs to the stage. An image never replaces one already
 published. Proposing an image with `propose_idea` records an observation for
 the editor, which publishes nothing by itself.
 
-A pending, **unsigned** amendment to the Magna Carta (v0.10) would let the
-ship's own automatic publisher publish an accepted image or quotation that
-fills an empty field of a published stage. Until the Editor-in-chief signs
-it, a human approves every publication; under it, no external agent publishes
-either.
+Under the Magna Carta v0.10 (§5.1), the ship's own automatic publisher may
+publish an accepted image or quotation that fills an empty field of a
+published stage, once every check has passed. Anything that fails or is
+ambiguous goes to the editor. No external agent publishes, and the editor may
+retract anything the automatic publisher has published.
 
 *Fair winds. — The editorial desk*
 
