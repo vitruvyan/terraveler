@@ -18,7 +18,7 @@ import { useEffect, useRef } from "react";
  * opened after it sat underneath and still took the Escape meant for the
  * dock. A surface that floats above others says so with its layer, the same
  * ranking its z-index already states: panels 0, the docked assistant 1,
- * menus and lightboxes 2. */
+ * menus, lightboxes and the welcome invitation 2. */
 
 type Entry = { close: () => void; layer: number };
 

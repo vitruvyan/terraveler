@@ -46,6 +46,7 @@ test("Escape is routed through one stack, not a listener per surface", () => {
     "components/map/MapDoors.tsx",
     "components/VoyageExperience.tsx",
     "components/SpaceVoyageExperience.tsx",
+    "components/WelcomeCartouche.tsx",
   ];
   for (const f of files) {
     const src = readFileSync(join(ROOT, f), "utf8");
