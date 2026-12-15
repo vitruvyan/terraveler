@@ -583,24 +583,6 @@
       "media_url": null
     },
     {
-      "id": 32,
-      "voyage_id": 1,
-      "seq": 32,
-      "place_historical": "Ceylon",
-      "place_modern": "Sri Lanka",
-      "latitude": 7,
-      "longitude": 81,
-      "arrival_date": "c. 412",
-      "departure_date": null,
-      "date_note": null,
-      "event": "Fa-Hian, the Chinese Buddhist pilgrim, arrived in Ceylon (Sri Lanka) after a sea voyage and resided on the island for two years, studying and copying Buddhist texts.",
-      "diary_excerpt": "Fa-hian, however, resided in the island for two years (cap. 40).",
-      "diary_source_citation": "Si-Yu-Ki: Buddhist Records of the Western World, Vols I–II (trans. Samuel Beal, 1884)",
-      "diary_source_url": "https://archive.org/download/in.ernet.dli.2015.49333/2015.49333.Buddhist-Records-Of-The-Western-World--Vol-1-2_djvu.txt",
-      "confidence": "certain",
-      "media_url": null
-    },
-    {
       "id": 33,
       "voyage_id": 1,
       "seq": 33,
