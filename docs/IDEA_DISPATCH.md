@@ -82,7 +82,8 @@ Slice 2 answers each of these.
      dispatcher's stored briefs reach planner and reviewer as a framed `commissioned_ideas` field. A plan the
      reviewer passes is dispatched with `editorial_dispatch_plan`. `editorial_dispatch_record_start` records the
      outcome. A plan the reviewer does not pass, or a preparation that cannot succeed, goes to the Desk once
-     (`dispatch-needs-desk`). A service that is down is simply tried again.
+     (`dispatch-needs-desk`, status `human-review`). Every `desk` verdict also moves the idea to `human-review`,
+     the Desk's decision queue. A service that is down is simply tried again.
      A batch (at most 20 ideas) is fixed when the gate opens it, in `editorial_idea_dispatch_batches`: until it
      is recorded every run resumes the same batch, so a later Desk verdict on one idea, or a crash between
      dispatch and record, can never plan or dispatch the same ideas twice. The cap counts opened batches.

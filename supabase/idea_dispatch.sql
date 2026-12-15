@@ -188,7 +188,9 @@ begin
   returning id into row_id;
 
   new_status := case p_decision when 'reject' then 'rejected' when 'merge' then 'rejected'
-                                when 'tasks' then 'approved' when 'commission' then 'approved' else s.status end;
+                                when 'tasks' then 'approved' when 'commission' then 'approved'
+                                -- desk: the idea joins the Desk's decision queue, whatever its status was
+                                else 'human-review' end;
   if new_status <> s.status then
     update public.submissions set status = new_status, updated_at = now() where id = s.id;
   end if;
@@ -370,6 +372,10 @@ begin
     when 'dispatched' then format('plan %s reviewed and dispatched as graph run %s for project %s; nothing published', p_plan_id, p_graph_run_id, p_topic_id)
     when 'plan_not_adequate' then format('plan %s for project %s was not judged adequate by the plan reviewer; the Desk decides', p_plan_id, p_topic_id)
     else format('%s for project %s (%s); the Desk decides', replace(p_outcome, '_', ' '), p_topic_id, coalesce(p_detail, 'no detail')) end;
+  -- Anything short of a dispatch is handed to the Desk's decision queue.
+  if p_outcome <> 'dispatched' then
+    update public.submissions set status = 'human-review', updated_at = now() where id = any(ids) and status = 'approved';
+  end if;
   foreach sid in array ids loop
     insert into public.editorial_idea_dispatch_starts(submission_id, batch, topic_id, plan_id, graph_run_id, outcome)
     values (sid, p_batch, p_topic_id, p_plan_id, p_graph_run_id, p_outcome);

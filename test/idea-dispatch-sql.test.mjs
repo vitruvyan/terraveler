@@ -83,8 +83,9 @@ test('record refuses what code must not execute', async () => {
     await db.exec(`insert into audit_log(submission_id,actor,action,verdict) values (42,'editor-in-chief','verdict','approve')`);
     await assert.rejects(record(db, 42, 'reject', { code: 'too_vague', req: 'idea-dispatch:42:merit' }), /Editor-in-chief approved/);
     assert.equal((await record(db, 42, 'reject', { code: 'already_covered', req: 'idea-dispatch:42:fact' })).status, 'rejected');
-    // desk records the decision and leaves the status alone
+    // desk puts the idea in the Desk's decision queue, even an approved one
     assert.equal((await record(db, 47, 'desk', { code: 'uncertain', confidence: 'low' })).status, 'human-review');
+    assert.equal((await record(db, 35, 'desk', { code: 'uncertain', confidence: 'low' })).status, 'human-review');
   } finally { await db.close(); }
 });
 
@@ -165,9 +166,12 @@ test('gate and record: one batch per project through the plan path, a silent new
     assert.equal((await one(db, 'select editorial_dispatch_gate($1,5,$2)', [v, CARTA])).reason, 'draft_awaiting_editor');
     await db.exec(`update editorial_graph_status set created_at = now() - interval '8 days'`);
     assert.equal((await one(db, 'select editorial_dispatch_gate($1,5,$2)', [v, CARTA])).ok, true);
-    // work queued on the project holds a new batch back
-    await db.exec(`insert into editorial_tasks(topic_id,role,task_key,input,state) values (${v},'research','k','{}','queued')`);
-    // an opened batch is resumed (its own dispatch may be what is running); a new one would wait
-    assert.deepEqual((await one(db, 'select editorial_dispatch_gate($1,5,$2)', [v, CARTA])).ideas, [41]);
+    // a batch that cannot be dispatched hands its ideas to the Desk queue
+    const b41 = await one(db, 'select editorial_dispatch_gate($1,5,$2)', [v, CARTA]);
+    await db.exec('set role terraveler_service');
+    assert.equal((await rec(b41.batch, 'preparation_failed', null, null)).recorded, 1);
+    await db.exec('reset role');
+    assert.equal(await one(db, 'select status from submissions where id=41'), 'human-review');
+    assert.equal(await one(db, "select count(*)::int from audit_log where action='dispatch-needs-desk'"), 1);
   } finally { await db.close(); }
 });
