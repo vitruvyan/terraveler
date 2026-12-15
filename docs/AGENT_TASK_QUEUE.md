@@ -889,5 +889,5 @@ cron `ops/editorial/enrichment-bridge.sh`, behind `ENRICHMENT_BRIDGE_ENABLED=1`)
 **Retraction** is unchanged: revert the publish commit, reload the bundle, and record `retract` by the
 Editor-in-chief.
 
-**Carta.** Automatic publication needs Magna Carta v0.10 §5.1, drafted UNSIGNED. Until it is signed, the
-gate runs in shadow whatever the flag says.
+**Carta.** Automatic publication rests on Magna Carta v0.10 §5.1, signed on 2026-12-15. Under any earlier
+version the gate runs in shadow whatever the flag says.
