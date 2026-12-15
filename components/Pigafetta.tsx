@@ -67,7 +67,7 @@ export default function Pigafetta({ voyage }: { voyage?: string }) {
   const suggestions = !voyage || voyage === "boudeuse-1766" ? HOME_SUGGESTIONS : SUGGESTIONS;
   /* Docked, he is a panel like any other and Escape closes him. Floating, the
      shared window already does it. */
-  useEscape(open && docked, () => setOpen(false));
+  useEscape(open && docked, () => setOpen(false), 1);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });

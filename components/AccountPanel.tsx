@@ -49,7 +49,7 @@ export default function AccountPanel({ open, onClose }: { open: boolean; onClose
       .catch(() => setMe({ signed_in: false }));
   }, [open]);
 
-  useEscape(open, onClose);
+  useEscape(open, onClose, 2);
 
   if (!open) return null;
 

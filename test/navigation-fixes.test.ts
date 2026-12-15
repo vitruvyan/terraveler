@@ -59,3 +59,16 @@ test("landfall markers are named buttons", () => {
   assert.match(src, /document\.createElement\("button"\)/);
   assert.match(src, /setAttribute\("aria-label", `Landfall/);
 });
+
+test("Escape reaches the surface on top: layer first, then the last opened", async () => {
+  const { topOf } = await import("../lib/escape");
+  const log = { id: "log", layer: 0 };
+  const dock = { id: "dock", layer: 1 };
+  const lightbox = { id: "lightbox", layer: 2 };
+  // The docked assistant stands above a log opened after it.
+  assert.equal(topOf([dock, log])?.id, "dock");
+  // On one layer, the later one wins.
+  assert.equal(topOf([log, { id: "atlas", layer: 0 }])?.id, "atlas");
+  assert.equal(topOf([log, dock, lightbox])?.id, "lightbox");
+  assert.equal(topOf([]), undefined);
+});

@@ -176,7 +176,7 @@ export default function SpaceVoyageExperience({
   const [lightbox, setLightbox] = useState<{ item: MediaItem; place: string } | null>(null);
 
   // Esc closes the imagery lightbox — and only it, when it sits over a panel.
-  useEscape(Boolean(lightbox), () => setLightbox(null));
+  useEscape(Boolean(lightbox), () => setLightbox(null), 2);
 
   /* Step between flybys — lives here because the buttons live on the log. */
   function stepStop(dir: 1 | -1) {

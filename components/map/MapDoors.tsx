@@ -31,7 +31,7 @@ export default function MapDoors({ contextLink }: { contextLink?: { href: string
      map until you happened to hit it — and a reader who taps the map to get
      rid of something and watches it stay has learnt the wrong thing about the
      whole surface. The pattern is not reinvented here, it is the same one. */
-  useEscape(menuOpen, () => setMenuOpen(false));
+  useEscape(menuOpen, () => setMenuOpen(false), 2);
 
   return (
     <div className="tr-cluster">

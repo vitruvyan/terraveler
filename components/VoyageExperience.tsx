@@ -256,7 +256,7 @@ export default function VoyageExperience({
   }, []);
 
   // Esc closes the plate lightbox — and only it, when it sits over a panel.
-  useEscape(Boolean(lightbox), () => setLightbox(null));
+  useEscape(Boolean(lightbox), () => setLightbox(null), 2);
 
 
   const containerRef = useRef<HTMLDivElement>(null);
