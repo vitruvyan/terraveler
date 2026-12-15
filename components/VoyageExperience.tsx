@@ -20,7 +20,7 @@ import TransportBar from "@/components/map/TransportBar";
 import ContributePanel from "@/components/ContributePanel";
 import { voyageLogPath } from "@/lib/voyages";
 import AtlasBrowser from "@/components/AtlasBrowser";
-import { OTHER_COLOR, empireColorExpression, epochFor } from "@/lib/historical-maps";
+import { MAX_EPOCH_DISTANCE, OTHER_COLOR, empireColorExpression, epochFor, voyageYear } from "@/lib/historical-maps";
 import { unwrapLngFrom } from "@/lib/route-geometry";
 import { basemapStyle, bodyBlurb, TILE_ATTRIBUTION, collapseAttributionOnPhone } from "@/lib/basemaps";
 import {
@@ -167,13 +167,16 @@ export default function VoyageExperience({
 }) {
   const isEarth = body === "earth";
   // Which political reconstruction this voyage is drawn over: the nearest in
-  // time, not a fixed year. Stable for the map's lifetime, so the source URL
-  // and the legend can both read it.
-  const epoch = epochFor(voyage.start_date);
-  const voyageYears = [voyage.start_date, voyage.end_date]
-    .map((d) => (d ? String(d).slice(0, 4) : ""))
-    .filter(Boolean)
-    .join("–");
+  // time, not a fixed year — or none, when no reconstruction is close enough.
+  // Stable for the map's lifetime, so the source URL and the legend can both
+  // read it. Dated by the stops when the voyage has no start date of its own.
+  const year = voyageYear(voyage.start_date, waypoints);
+  const epoch = isEarth ? epochFor(year) : null;
+  const voyageYears =
+    [voyage.start_date, voyage.end_date]
+      .map((d) => (d ? String(d).slice(0, 4) : ""))
+      .filter(Boolean)
+      .join("–") || (year !== null ? `c. ${year}` : "");
   const legs = useMemo(() => buildLegs(waypoints), [waypoints]);
   const minTime = legs.length ? legs[0].arrival : 0;
   const maxTime = legs.length ? legs[legs.length - 1].departure : 1;
@@ -339,7 +342,7 @@ export default function VoyageExperience({
         collapseAttributionOnPhone(containerRef.current);
         const full = L.map((l) => [l.lng, l.lat] as [number, number]);
 
-        if (body === "earth") {
+        if (body === "earth" && epoch) {
           // The political world nearest in time to THIS voyage — see epoch above.
           map.addSource("hist", { type: "geojson", data: epoch.file });
           const empireColor: any = empireColorExpression(epoch);
@@ -373,7 +376,10 @@ export default function VoyageExperience({
               histPopup.remove();
               return;
             }
-            const emp = p.EMPIRE && p.EMPIRE !== "Other" ? String(p.EMPIRE) : "";
+            // The sovereign, when upstream names one other than the territory itself
+            // ("Great Khanate" · "Mongol Empire"). Skip truncations like "Persia" · "Persi".
+            const sub = String(p.SUBJECTO || "").trim();
+            const emp = sub && !name.startsWith(sub) ? sub : "";
             histPopup
               .setLngLat(e.lngLat)
               .setHTML(
@@ -579,7 +585,7 @@ export default function VoyageExperience({
     if (playing && t >= maxTime) setPlaying(false);
   }, [t, playing, maxTime]);
 
-  // Toggle the 1715 political overlay (Earth only — non-Earth bodies never
+  // Toggle the period political overlay (Earth only — non-Earth bodies never
   // add the "hist-*" layers, see the map.on("load") block above).
   useEffect(() => {
     const map = mapRef.current;
@@ -797,7 +803,7 @@ export default function VoyageExperience({
       <div style={{ position: "absolute", inset: 0 }}>
         <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
 
-        {isEarth && (
+        {isEarth && epoch && (
           <MapNote
             className="hist-note"
             ref={noteRef}
@@ -810,6 +816,13 @@ export default function VoyageExperience({
             <a href="https://github.com/aourednik/historical-basemaps" target="_blank" rel="noreferrer">
               Borders: aourednik, CC&nbsp;BY-SA&nbsp;4.0
             </a>
+          </MapNote>
+        )}
+        {isEarth && !epoch && (
+          <MapNote className="hist-note" ref={noteRef} label="No period borders" short="—">
+            No period borders: no reconstruction lies within {MAX_EPOCH_DISTANCE} years of this
+            voyage{voyageYears ? ` (${voyageYears})` : ""}, and borders from another century
+            would mislead. The map underneath is today&rsquo;s.
           </MapNote>
         )}
 
@@ -825,7 +838,7 @@ export default function VoyageExperience({
             {lens === "ask" ? (
               <PigafettaChat convo={pigafetta} />
             ) : lens === "carto" ? (
-              isEarth ? (
+              isEarth && epoch ? (
               <>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                   <span style={{ fontSize: 12, color: "var(--brass)", letterSpacing: "0.08em" }}>
@@ -858,6 +871,21 @@ export default function VoyageExperience({
                   />
                   Show period borders &amp; territories
                 </label>
+              </>
+              ) : isEarth ? (
+              <>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                  <span style={{ fontSize: 12, color: "var(--brass)", letterSpacing: "0.08em" }}>
+                    Map key
+                  </span>
+                  {voyageYears && <span className="conf-badge">{voyageYears}</span>}
+                </div>
+                <h2 style={{ margin: "4px 0 6px", fontSize: "1.3rem" }}>No period borders</h2>
+                <p style={{ fontSize: 13, lineHeight: 1.5, color: "var(--ink-soft)", margin: "0 0 10px" }}>
+                  The atlas holds no border reconstruction within {MAX_EPOCH_DISTANCE} years of
+                  this voyage. Rather than draw the powers of another century, no period layer
+                  is shown: the map underneath is today&rsquo;s, with today&rsquo;s borders.
+                </p>
               </>
               ) : (
               <>
