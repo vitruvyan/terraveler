@@ -194,8 +194,8 @@ const ONLY_PHONE: Split[] = [
     how: "albero",
   },
   {
-    what: "La rail delle lenti collassa in un bottone che mostra la lente attiva, e si richiude con una ×.",
-    where: "VoyageExperience.tsx · SpaceVoyageExperience.tsx",
+    what: "Gli strumenti diventano schede con nome in testa al foglio in basso (la barra di trasporto): nessun bottone flottante sopra la rotta.",
+    where: "ToolRail.tsx · TransportBar.tsx · .rail-tabs",
     how: "albero",
   },
   {
@@ -274,7 +274,7 @@ export default function PhonePage() {
           <span className="spec-eyebrow">i &middot; i due alberi</span>
           <p className="spec-prose dropcap" style={{ maxWidth: "var(--measure)" }}>
             {
-              "The same voyage, at two sizes, both live. Not two renderings of a picture: two viewports, each running the site and each deciding for itself which arrangement it is in. What the narrow one shows is not the wide one made smaller — a panel has become a page, a note has become a chip, a rail has become a button. Put side by side, that divergence stops being something discovered on a phone and becomes something decided on a desk."
+              "The same voyage, at two sizes, both live. Not two renderings of a picture: two viewports, each running the site and each deciding for itself which arrangement it is in. What the narrow one shows is not the wide one made smaller — a panel has become the upper half of a sheet, a note has become a chip, a rail has become a row of tabs. Put side by side, that divergence stops being something discovered on a phone and becomes something decided on a desk."
             }
           </p>
 

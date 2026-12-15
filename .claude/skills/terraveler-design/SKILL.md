@@ -301,6 +301,17 @@ exception.
   While you are reading the log you are not looking at the map, and pretending
   otherwise is what cost the text its legibility.
 
+  **Amended December 2026: a panel opens as the upper half of ONE sheet.** The
+  bottom of a phone is a single parchment block — the instruments as named
+  tabs, then the transport bar — and a panel attaches on top of it at about
+  half the screen, raising to a full page with one tap; the voyage switcher
+  opens as a page directly. Every cause named above is gone rather than worked
+  around: no rail on the title (the rail is the tab row below it), no launcher
+  (the assistant is a tab), no bar across the text (the bar is under it), no
+  note through it (opaque), and the panel scrolls on its own. What it buys is
+  the map: a landfall's log is read with the landfall in view. If a half sheet
+  ever again has something laid over it, the rule above is what applies.
+
 - **On a phone the chrome must not outweigh the subject.** With the derived
   stack in place and not one overlapping pair, the map page still spent **46%
   of a phone screen on chrome** and gave the voyage about 4% — five
@@ -568,9 +579,15 @@ are editing is already migrated; check it. As of the typography commit:
   with nothing to show, and ends with the assistant, which opens in the same
   panel as the lenses rather than through a door of its own. Lens colours are
   keyed on `data-tool`, never on the words, because the words now change.
-- **The instruments are four bands on a phone and should be one sheet.** The
-  derived stack holds them apart correctly. Holding them apart is not the
-  same as arranging them.
+- ~~The instruments are four bands on a phone and should be one sheet.~~
+  **Repaid (December 2026).** The rail is a row of named tabs inside the
+  transport bar (`TransportBar`'s `head`), so the derived stack measures them
+  together; the assistant's door is gone; panels attach to the top of that
+  sheet. `--rung-above-note` went with the last two things that stood on it.
+  The price, measured at 390×844 on a production build: chrome share
+  **22.6%**, up about four points, because every instrument now prints its
+  name where a 48px button printed none. Overlapping pairs 0. Under 44px: the
+  wordmark, the 12px landfall marks and MapLibre's own controls.
 - **Touch: hover and the press are repaid, the sizes are not.** All **78** hover
   rules across both stylesheets now sit inside `@media (hover: hover)`, so none
   of them fires on tap and sticks; `test/layout.test.ts` fails the build if one

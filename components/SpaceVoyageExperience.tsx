@@ -309,6 +309,24 @@ export default function SpaceVoyageExperience({
     [milestoneLegs]
   );
 
+  /* The instruments. On a wide screen a rail at the left edge; on a phone the
+     same list as tabs at the head of the bottom sheet (the transport bar). */
+  const instruments = (
+    <ToolRail
+      tools={tools}
+      active={panelOpen ? lens : null}
+      onSelect={(id) => {
+        if (panelOpen && lens === id) {
+          setPanelOpen(false);
+        } else {
+          setLens(id);
+          setPanelOpen(true);
+        }
+      }}
+      phone={isMobile}
+    />
+  );
+
   return (
     <div className={realmOf(voyage).register ?? "space"} style={{ position: "relative", height: "100dvh", overflow: "hidden" }}>
       <h1 className="sr-only">
@@ -326,19 +344,7 @@ export default function SpaceVoyageExperience({
 
       {/* The same rail as every other experience; the mission's own words
           come from lib/lexicon.ts. */}
-      <ToolRail
-        tools={tools}
-        active={panelOpen ? lens : null}
-        onSelect={(id) => {
-          if (panelOpen && lens === id) {
-            setPanelOpen(false);
-          } else {
-            setLens(id);
-            setPanelOpen(true);
-          }
-        }}
-        phone={isMobile}
-      />
+      {!isMobile && instruments}
 
       {pickerOpen && (
         <AtlasBrowser
@@ -641,6 +647,7 @@ export default function SpaceVoyageExperience({
 
       <TransportBar
         barRef={barRef}
+        head={isMobile ? instruments : undefined}
         playing={playing}
         onTogglePlay={togglePlay}
         dateLabel={dateLabel}

@@ -55,6 +55,7 @@ export type IconName =
   | "stage-next"
   | "mariner"
   | "chevron-down"
+  | "chevron-up"
   | "chevron-left"
   | "chevron-right";
 
@@ -319,6 +320,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
      it opens. Drawn rather than typed, because ▾ falls back to whatever face
      the system has, and the door is in mono. */
   "chevron-down": <path d="M6.6 9.4 12 14.8l5.4-5.4" />,
+  "chevron-up": <path d="M6.6 14.6 12 9.2l5.4 5.4" />,
   "chevron-left": <path d="M14.6 6.6 9.2 12l5.4 5.4" />,
   "chevron-right": <path d="M9.4 6.6 14.8 12l-5.4 5.4" />,
 };

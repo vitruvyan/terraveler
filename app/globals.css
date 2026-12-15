@@ -1870,15 +1870,13 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
    Keyed on data-tool, not on the button's words: the words change with the
    voyage now (Ship's Log, Travel journal, Mission Log), the instrument does
    not. */
-.lens-rail .lens-btn[data-tool="log"] { color: var(--lens-log); }
-.lens-rail .lens-btn[data-tool="chart"] { color: var(--lens-chart); }
-.lens-rail .lens-btn[data-tool="carto"] { color: var(--lens-carto); }
-.lens-rail .lens-btn[data-tool="plates"] { color: var(--lens-plates); }
+[data-tool="log"] > svg { color: var(--lens-log); }
+[data-tool="chart"] > svg { color: var(--lens-chart); }
+[data-tool="carto"] > svg { color: var(--lens-carto); }
+[data-tool="plates"] > svg { color: var(--lens-plates); }
 /* The assistant is the one instrument that is a person, and takes the accent
    every register already re-declares at AA, rather than a fifth lens token. */
-.lens-rail .lens-btn[data-tool="ask"] { color: var(--accent); }
-.lens-rail .rail-close { color: var(--ink-soft); }
-.lens-rail .rail-div { background: var(--parchment-deep); }
+[data-tool="ask"] > svg { color: var(--accent); }
 .cart-emblem:focus-visible,
 .tr-btn:focus-visible,
 .lens-rail .lens-btn:focus-visible {
@@ -3092,18 +3090,6 @@ main.prose {
     width: auto;
     bottom: calc(var(--edge) + var(--tv-bar-h, 96px));
   }
-  /* The rung above the note. It gets a NAME because two things stand on it
-     now — the assistant's door on the right and the lens rail on the left —
-     and a level written out twice is the disease this stack was built to end.
-     They were at different heights on opposite edges, which read as accident
-     rather than arrangement, and it was called ugly by the person looking at
-     it, which is the only test that matters for this. */
-  :root {
-    --rung-above-note: calc(
-      var(--edge) + var(--tv-bar-h, 96px) + var(--tv-attr-h, 40px) + var(--band)
-      + var(--tv-note-h, 72px) + var(--band)
-    );
-  }
 }
 
 
@@ -3153,43 +3139,7 @@ main.prose {
   padding: 4px;
   box-shadow: 0 6px 18px rgba(43, 33, 23, 0.3);
 }
-/* On a phone it stands on the same rung as the assistant's door, one at each
-   edge, instead of floating at mid-height while the door sat lower on the
-   other side — which read as accident rather than arrangement, and was called
-   ugly by the person looking at it, which is the only test that decides this.
-   The rung has a name (--rung-above-note, published with the derived stack)
-   because two things stand on it now, and a level written out twice is the
-   disease that stack exists to end.
-
-   Their SHAPES are deliberately not brought into line. A door is dark and
-   round; an instrument is a parchment rectangle; that difference is how the
-   two classes are told apart in one look. Matching them would spend a
-   distinction to buy a symmetry. They share the rung, not the material. */
-[data-layout="phone"] .lens-rail {
-  top: auto;
-  transform: none;
-  bottom: var(--rung-above-note);
-}
-/* Collapsed, it takes the door's exact 48 so the two align on their CENTRES
-   and not merely on their bottoms. Sharing a baseline while differing by 5px
-   in height is what "slightly misaligned" looks like, and it is the kind of
-   thing only an eye catches. */
-[data-layout="phone"] .lens-rail .rail-toggle {
-  /* 38 + 4px of rail padding either side + 1px of border either side = 48,
-     which is the door’s diameter exactly. At 40 the rail came out 50 and the
-     two centres sat a pixel apart — invisible in a measurement, visible to
-     whoever is looking at it. */
-  width: 38px;
-  height: 38px;
-  padding: 0 !important;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
 .lens-rail .lens-btn-ico { font-size: var(--step-1); padding: 8px 8px; }
-.rail-div { height: 1px; background: var(--parchment-deep); margin: 3px 5px; }
-.rail-toggle { font-size: var(--step-0) !important; padding: 7px 9px !important; }
-.rail-close { font-size: var(--step-0) !important; color: var(--ink-soft); }
 
 /* The labelled rail. Each instrument prints its name beside its mark: the
    names used to live in title= tooltips, which say nothing under a finger and
@@ -3233,6 +3183,74 @@ main.prose {
   color: var(--ink-soft);
 }
 
+/* THE BOTTOM SHEET (phone). One parchment block at the foot of the screen:
+   the instruments as named tabs on top, where you are in the voyage below.
+   It replaced a floating rail button on one side, the assistant's door on the
+   other and two timelines competing for the bottom edge. The tabs are inside
+   the bar, so the derived stack measures them with it and nothing above the
+   bar needed a new number. */
+.tb-head {
+  flex: 1 1 100%;
+  order: -1;
+  min-width: 0;
+  margin: calc(-1 * var(--space-1)) 0 0;
+  border-bottom: 1px solid var(--parchment-deep);
+}
+.rail-tabs {
+  display: flex;
+  gap: 2px;
+}
+/* Every instrument fits the width, named: the mark above, the word below,
+   as many columns as the voyage has instruments. A scrolling row hid the
+   last of them — the assistant — off the edge, which is a door nobody finds. */
+.rail-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: var(--tap-min);
+  padding: var(--space-1) 2px 5px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.rail-tab .rail-label {
+  font-size: var(--step--2);
+  line-height: 1.15;
+  white-space: normal;
+  text-align: center;
+  letter-spacing: 0.01em;
+}
+/* Pressed is a rule under the word, the way a tab is marked on paper, and the
+   word takes the accent. It does not go dark: dark is the doors' material. */
+.rail-tab.active { border-bottom-color: var(--accent); }
+.rail-tab.active .rail-label { color: var(--accent-deep); }
+.rail-tab:focus-visible { outline: 2px solid var(--brass); outline-offset: -2px; }
+
+/* A panel opens as the sheet's upper half: the map stays in view above it,
+   the instruments and the timeline stay in reach below it, and it raises to
+   a full page with one tap. It is opaque, scrolls on its own and nothing is
+   laid over it — the half sheet that was retired here had the rail on its
+   title, the launcher and the bar across its text and the note legible
+   through it, and none of those exist any more. */
+[data-layout="phone"] .win.is-sheet {
+  inset: auto 12px calc(var(--edge) + var(--tv-bar-h, 96px) - 1px) 12px;
+  width: auto;
+  height: min(58dvh, calc(100dvh - var(--edge) - var(--tv-bar-h, 96px) - 72px));
+  border: 1px solid var(--parchment-deep);
+  border-bottom: 0;
+  border-radius: var(--radius-2) var(--radius-2) 0 0;
+  box-shadow: 0 -6px 18px rgba(43, 33, 23, 0.18);
+}
+[data-layout="phone"] .win.is-sheet .win-body { padding-bottom: var(--space-5); }
+[data-layout="phone"] .space .win.is-sheet { box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.4); }
+.win-btn.win-size { display: inline-flex; align-items: center; justify-content: center; }
+
 /* Voyage picker cards */
 .voy-card {
   display: flex;
@@ -3259,8 +3277,6 @@ main.prose {
 @media (max-width: 680px) {
   /* The bottom sheet and its drawn-but-inert drag handle are gone: a panel is
      a page here now, declared beside the base rule under [data-layout]. */
-  .lens-rail { left: 8px; padding: 4px; border-radius: var(--radius-2); }
-  .lens-rail .lens-btn-ico { font-size: var(--step-1); padding: 7px 8px; }
 
   .plates-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
   .plates-thumb-btn img { height: 76px; }

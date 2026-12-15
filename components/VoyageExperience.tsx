@@ -649,6 +649,24 @@ export default function VoyageExperience({
   const placeName = current?.place_historical || current?.place_modern || "";
   const panelTitle = lex.tools[lens].label;
 
+  /* The instruments. On a wide screen a rail at the left edge; on a phone the
+     same list as tabs at the head of the bottom sheet (the transport bar). */
+  const instruments = (
+    <ToolRail
+      tools={tools}
+      active={panelOpen ? lens : null}
+      onSelect={(id) => {
+        if (panelOpen && lens === id) {
+          setPanelOpen(false);
+        } else {
+          setLens(id);
+          setPanelOpen(true);
+        }
+      }}
+      phone={isMobile}
+    />
+  );
+
   return (
     /* This component draws two of the three atlases. Which one is a property
        of the BODY, not of the renderer: a surface traverse reaches MapLibre by
@@ -692,19 +710,7 @@ export default function VoyageExperience({
       {/* The instruments: one rail for every experience, its words supplied
           by the voyage — see components/map/ToolRail.tsx. Choosing the open
           instrument again closes its panel. */}
-      <ToolRail
-        tools={tools}
-        active={panelOpen ? lens : null}
-        onSelect={(id) => {
-          if (panelOpen && lens === id) {
-            setPanelOpen(false);
-          } else {
-            setLens(id);
-            setPanelOpen(true);
-          }
-        }}
-        phone={isMobile}
-      />
+      {!isMobile && instruments}
 
       {/* The Atlas panel */}
       {pickerOpen && (
@@ -1140,6 +1146,7 @@ export default function VoyageExperience({
 
       <TransportBar
         barRef={barRef}
+        head={isMobile ? instruments : undefined}
         playing={playing}
         onTogglePlay={togglePlay}
         dateLabel={dateLabel}

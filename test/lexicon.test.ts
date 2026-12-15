@@ -59,3 +59,13 @@ test("one rail for every experience, and no separate assistant door", () => {
     assert.doesNotMatch(src, /<Pigafetta\b/, `${f} mounts no floating assistant`);
   }
 });
+
+test("on a phone the instruments live in the bottom sheet, and the switcher opens as a page", () => {
+  for (const f of ["components/VoyageExperience.tsx", "components/SpaceVoyageExperience.tsx"]) {
+    const src = readFileSync(join(ROOT, f), "utf8");
+    assert.match(src, /head=\{isMobile \? instruments : undefined\}/, `${f} puts the tabs in the bar`);
+    assert.match(src, /\{!isMobile && instruments\}/, `${f} floats no rail on a phone`);
+  }
+  const atlas = readFileSync(join(ROOT, "components/AtlasBrowser.tsx"), "utf8");
+  assert.match(atlas, /phoneHeight="full"/);
+});
