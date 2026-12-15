@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { PRIMARY, PROJECT } from "@/lib/nav";
+import { MENU } from "@/lib/nav";
 
 /** Rich, full-width footer for editorial pages. */
 export default function SiteFooter() {
@@ -20,29 +20,36 @@ export default function SiteFooter() {
             company.
           </div>
         </div>
-        {/* The same two groups the header makes, from the same list: what the
-            site is and how to take part, then the project itself. This column
-            was missing the crew entirely and About sat under Explore. */}
+        {/* The menu's own shape: the two plain doors under Explore, then a
+            column per group with the pages behind it. The legal pages close
+            the About column, where a reader looks for them. */}
         <div className="sf-col">
           <h4>Explore</h4>
-          {PRIMARY.map((d) => (
+          {MENU.filter((e) => !e.items).map((d) => (
             <Link key={d.href} href={d.href}>
               {d.label}
             </Link>
           ))}
         </div>
-        <div className="sf-col">
-          <h4>Governance</h4>
-          {PROJECT.map((d) => (
-            <Link key={d.href} href={d.href}>
-              {d.label}
-            </Link>
-          ))}
-          <Link href="/privacy">Privacy</Link>
-          <Link href="/terms">Terms</Link>
-          <Link href="/cookies">Cookies</Link>
-          <Link href="/data-deletion">Data deletion</Link>
-        </div>
+        {MENU.filter((e) => e.items).map((group) => (
+          <div className="sf-col" key={group.href}>
+            <h4>
+              <Link href={group.href}>{group.label}</Link>
+              {group.descriptor && <span className="nav-desc">{group.descriptor}</span>}
+            </h4>
+            {group.items!.map((d) => (
+              <Link key={d.href} href={d.href}>
+                {d.label}
+              </Link>
+            ))}
+            {group.disclosure && (
+              <>
+                <Link href="/privacy">Privacy</Link>
+                <Link href="/terms">Terms</Link>
+              </>
+            )}
+          </div>
+        ))}
         <div className="sf-col">
           <h4>Contact</h4>
           <a href="mailto:dbaldoni@gmail.com">Write to the desk</a>

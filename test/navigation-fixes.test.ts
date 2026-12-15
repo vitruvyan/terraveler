@@ -73,3 +73,14 @@ test("Escape reaches the surface on top: layer first, then the last opened", asy
   assert.equal(topOf([log, dock, lightbox])?.id, "lightbox");
   assert.equal(topOf([]), undefined);
 });
+
+test("one menu shape: every shell draws MENU, four entries, Chartroom always glossed", async () => {
+  const { MENU } = await import("../lib/nav");
+  assert.deepEqual(MENU.map((e) => e.label), ["Atlas", "How it works", "The Chartroom", "About"]);
+  assert.equal(MENU.find((e) => e.label === "The Chartroom")?.descriptor, "Contribute");
+  for (const f of ["components/SiteHeader.tsx", "components/map/MapDoors.tsx", "components/SiteFooter.tsx"]) {
+    const src = readFileSync(join(ROOT, f), "utf8");
+    assert.match(src, /MENU\.(map|filter)\(/, `${f} must draw the shared MENU`);
+    assert.doesNotMatch(src, /\b(PRIMARY|PROJECT|ALL)\.map\(/, `${f} draws a partial list`);
+  }
+});

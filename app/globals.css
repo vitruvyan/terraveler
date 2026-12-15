@@ -2001,6 +2001,43 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
 @media (hover: hover) {
   .tr-menu > a:hover { background: rgba(43, 33, 23, 0.08); }
 }
+/* The groups: the door, then the pages behind it, set in one step smaller and
+   indented so the menu reads as four entries rather than eleven. */
+.tr-menu-group { display: flex; flex-direction: column; }
+.tr-menu-group > a {
+  padding: 8px 10px;
+  border-radius: var(--radius-2);
+  text-decoration: none;
+  color: var(--ink);
+  font-size: var(--step-0);
+  font-family: var(--font-ui);
+}
+.tr-menu-group > a.tr-menu-sub {
+  padding: 4px 10px 4px 22px;
+  font-size: var(--step--1);
+  color: var(--ink-soft);
+}
+.tr-menu-group + .tr-menu-group { margin-top: 2px; }
+@media (hover: hover) {
+  .tr-menu-group > a:hover { background: rgba(43, 33, 23, 0.08); color: var(--ink); }
+}
+/* The plain word beside a branded name: the margin's voice, so it reads as a
+   gloss on the name rather than as a second destination. */
+.nav-desc {
+  font-family: var(--font-mono);
+  font-size: var(--step--2);
+  color: var(--ink-soft);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+/* In the one-line bar the gloss follows the name; wherever a menu has lines
+   to spare it sits under the name instead of wrapping beside it. */
+.sh-nav .nav-desc { margin-left: 0.45em; }
+.tr-menu-group .nav-desc,
+.sf-col h4 .nav-desc,
+.sh-mobile-group .nav-desc { display: block; margin-top: 1px; }
+.sh-mobile-group { display: flex; flex-direction: column; }
 .tr-menu-foot {
   margin-top: 6px;
   padding: 8px 10px 4px;
@@ -2273,7 +2310,7 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   margin: 0 auto;
   padding: 34px 22px 22px;
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr 1fr;
+  grid-template-columns: 2fr repeat(4, 1fr);
   gap: 26px;
 }
 .sf-col { display: flex; flex-direction: column; gap: 7px; font-size: var(--step--1); }
@@ -2285,6 +2322,7 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   color: var(--brass-text);
 }
 .sf-col a { color: var(--ink); text-decoration: none; }
+.sf-col h4 a { color: inherit; }
 @media (hover: hover) {
   .sf-col a:hover { color: var(--ink); text-decoration: underline; }
 }
@@ -3734,7 +3772,8 @@ main.prose {
 .space .world-strip,
 .space .transport-bar { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); }
 @media (hover: hover) {
-  .space .tr-menu > a:hover { background: rgba(255, 255, 255, 0.08); }
+  .space .tr-menu > a:hover,
+  .space .tr-menu-group > a:hover { background: rgba(255, 255, 255, 0.08); }
 }
 /* The mount takes --parchment-raised, which .space re-declares for itself, so
    the starfield no longer needs an overlay of its own here. */
