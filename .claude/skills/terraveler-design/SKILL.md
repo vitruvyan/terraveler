@@ -754,10 +754,15 @@ are editing is already migrated; check it. As of the typography commit:
   The orrery has no MapLibre, so the attribution collapse has no second home to
   drift from; everything else lands in both atlases from one file.
 
-- **`button.map-atlas-door` carries a `title` and no `aria-label`.** It is the
-  door to the whole atlas — "18 voyages" — and on touch it says nothing, to a
-  finger or to a screen reader. It is 65×29, also under the floor. The measuring
-  script flags `title-only` controls for this reason.
+- ~~`button.map-atlas-door` carries a `title` and no `aria-label`.~~ **Repaid
+  (December 2026 navigation redesign).** The door is the voyage switcher now:
+  it always prints the realm and the voyage ("EARTH | Drake's Circumnavigation
+  ⌄"), carries an `aria-label` that names both, and owns the 44px floor. It
+  had also been collapsed into a medallion by `map-vintage-controls.css`, with
+  its words shown only under a hovering mouse — the first defect the review
+  found. Only the assistant's door still rests as a medallion. Door labels take
+  `--door-ink`, constant across registers, because `--parchment-raised` is a
+  dark ground inside `.space` and the doors read dark on dark there.
 - **The viewport unit and the safe area are repaid.** No bare `vh` remains in
   either stylesheet: 14 `dvh` where a thing must fit the screen now, 6 `svh`
   where it must not move, each classified by what the rule is for rather than

@@ -36,6 +36,11 @@
   --parchment: #f2e6cf;
   --parchment-deep: #e7d5b0;
   --parchment-raised: #f8f0de;  /* panels that lift off the page */
+  /* The words on a map door. Every door is the same dark material in every
+     register, so its ink does not change with the register — and must not be
+     --parchment-raised, which .space re-declares as a dark ground: in the
+     orrery the doors' labels were dark on dark. Declared once on purpose. */
+  --door-ink: #f8f0de;
 
   /* -- INK: everything written on it. Three weights, all AA. ------------- */
   --ink: #2b2117;               /* 12.75:1 — primary */
@@ -1805,6 +1810,24 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   .map-atlas-door:hover { background: var(--accent); color: var(--parchment); }
 }
 .map-atlas-door:focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
+/* Inside the switcher: the realm in the door's own mono capitals, then the
+   voyage in the institution's face, set apart by a hairline. The title is
+   capped and ends in an ellipsis; the whole of it is in the accessible name
+   and in the panel the door opens. */
+.map-atlas-door .door-realm { flex: 0 0 auto; }
+.map-atlas-door .door-title {
+  max-width: 28ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding-left: var(--space-2);
+  border-left: 1px solid rgba(var(--paper-rgb), 0.35);
+  font-family: var(--font-ui);
+  font-size: var(--step--1);
+  letter-spacing: 0;
+  text-transform: none;
+}
+[data-layout="phone"] .map-atlas-door .door-title { display: none; }
 /* On the map the .wordmark class sits on the anchor, which wraps the tagline
    too — so all-small-caps and the 0.2em tracking inherited straight into it
    and the strapline came out as a 400px-wide band of spaced capitals running
@@ -2822,6 +2845,23 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   text-decoration: none;
   border-bottom: 1px solid rgba(70, 96, 138, 0.28);
 }
+.ed-voyage-footer { justify-content: space-between; gap: var(--space-3); }
+.ed-voyage-footer a.ed-voyage-open { font-weight: 600; }
+.ed-voyage-footer a.ed-voyage-log { color: var(--ink-soft); border-bottom-color: var(--rule-hair); }
+/* The realm index over the list: the switcher's tabs, as a contents line. */
+.ed-realm-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: var(--space-6) 0 var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--rule-hair);
+  font-family: var(--font-ui);
+  font-size: var(--step-0);
+}
+.ed-realm-index a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--brass); }
+.ed-realm-index span { font-family: var(--font-mono); font-size: var(--step--2); color: var(--ink-soft); }
+.ed-index-section[id] { scroll-margin-top: var(--space-9); }
 @media (hover: hover) {
   .ed-voyage-footer a:hover {
     color: var(--ink);
@@ -3131,12 +3171,6 @@ main.prose {
   .pig-launch { right: 12px; bottom: var(--rung-above-note); }
 }
 
-/* Narrower than this the labelled door and the two round doors cannot share a
-   row: at 360px the imprint has 244px, the mark takes 144 of it with its gap,
-   and the pill wants 131. The word goes and the count stays. */
-@media (max-width: 400px) {
-  .map-door-word { display: none; }
-}
 
 /* --- Cartouche atlas index (voyage picker) --- */
 .cart-atlas {
@@ -3297,35 +3331,29 @@ main.prose {
 .atlas-chip.cur { border-color: var(--brass); color: var(--ink); background: rgba(169, 119, 47, 0.12); }
 .atlas-chip.off { opacity: 0.55; }
 
-/* --- New Atlas Browser --- */
-.atlas-browser-orientation {
-  margin-bottom: var(--space-2);
+/* --- The voyage switcher's panel (components/AtlasBrowser.tsx) --- */
+.switcher-now {
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--parchment-deep);
 }
-.atlas-orientation-title {
-  font-family: var(--font-ui);
-  font-size: var(--step--1);
-  font-weight: 600;
-  color: var(--ink);
-  margin-top: 2px;
+.switcher-now .log-full-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
 }
 .realm-explanation {
   font-size: var(--step--2);
   color: var(--ink-soft);
   font-style: italic;
   line-height: 1.4;
-  margin-bottom: var(--space-3);
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--parchment-deep);
-}
-.current-voyage-section {
-  margin-top: var(--space-4);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--parchment-deep);
+  margin: 0 0 var(--space-3);
 }
 .current-voyage-title {
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   font-size: var(--step-0);
-  font-weight: bold;
+  font-weight: 600;
   color: var(--ink);
   margin-top: 2px;
   line-height: 1.35;
@@ -3335,38 +3363,50 @@ main.prose {
   color: var(--ink-soft);
   margin-top: 2px;
 }
-.current-voyage-ships {
-  font-size: var(--step--2);
+.switcher-list { margin-top: var(--space-3); }
+.switcher-group + .switcher-group { margin-top: var(--space-3); }
+/* The century is the margin speaking: a running head, not a title. */
+.switcher-group-head {
+  margin: 0 0 var(--space-1);
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--rule-hair);
+  font-family: var(--font-mono);
+  font-size: var(--step--3);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   color: var(--ink-soft);
-  font-style: italic;
-  margin-top: 1px;
 }
-.current-voyage-actions {
-  margin-top: var(--space-2);
+.switcher-item {
+  display: block;
+  padding: 6px 8px 6px 10px;
+  border-left: 2px solid transparent;
+  border-radius: var(--radius-1);
+  text-decoration: none;
+  color: var(--ink);
+  font-size: var(--step--1);
+  line-height: 1.35;
 }
-.atlas-grow-cta {
-  margin-top: var(--space-4);
-  padding-top: var(--space-3);
-  border-top: 1px dashed var(--parchment-deep);
+.switcher-item strong { display: block; font-weight: 600; font-family: var(--font-ui); }
+.switcher-item span { display: block; font-size: var(--step--2); color: var(--ink-soft); }
+/* The voyage on the map, marked with the brass rule "current" wears elsewhere. */
+.switcher-item[aria-current="page"] { border-left-color: var(--brass); background: rgba(169, 119, 47, 0.08); }
+@media (hover: hover) {
+  .switcher-item:hover { background: rgba(255, 255, 255, 0.55); }
+  .space .switcher-item:hover { background: rgba(255, 255, 255, 0.08); }
 }
-.cta-text {
-  font-size: var(--step--2);
-  color: var(--ink-soft);
-  line-height: 1.45;
-  margin: 4px 0 8px;
-}
-.cta-link {
+.switcher-item:focus-visible { outline: 2px solid var(--brass); outline-offset: 1px; }
+.switcher-full {
   display: inline-block;
+  margin-top: var(--space-4);
   font-family: var(--font-ui);
-  font-size: var(--step--2);
+  font-size: var(--step--1);
+  font-weight: 600;
   color: var(--accent);
   text-decoration: none;
-  font-weight: bold;
+  border-bottom: 1px solid var(--parchment-deep);
 }
 @media (hover: hover) {
-  .cta-link:hover {
-    text-decoration: underline;
-  }
+  .switcher-full:hover { color: var(--ink); border-bottom-color: var(--brass); }
 }
 
 /* --- Pigafetta suggested questions --- */

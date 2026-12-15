@@ -99,13 +99,11 @@ export default function SpaceVoyageExperience({
   navigator,
   voyage,
   waypoints,
-  atlasCount,
 }: {
   navigator: Navigator;
   voyage: Voyage;
   waypoints: SpaceWaypoint[];
   /** A number, not the list — ATLAS stays out of this bundle. */
-  atlasCount?: number;
 }) {
   const legs = useMemo(() => buildSpaceLegs(waypoints), [waypoints]);
   const minTime = legs.length ? legs[0].arrival : 0;
@@ -323,7 +321,7 @@ export default function SpaceVoyageExperience({
           the map's three classes whichever body it is showing. */}
       <MapTop
         title={voyage.title}
-        atlasCount={atlasCount}
+        realm={realmOf(voyage).label}
         pickerOpen={pickerOpen}
         onTogglePicker={() => setPickerOpen((o) => !o)}
       />
@@ -422,7 +420,9 @@ export default function SpaceVoyageExperience({
           onMouseEnter={() => setStripHover(true)}
           onMouseLeave={() => setStripHover(false)}
         >
-          <div className="ws-kicker">\n            {events.length > 0 ? "Meanwhile on Earth" : "No Earth events catalogued for this mission"}\n          </div>
+          <div className="ws-kicker">
+            {events.length > 0 ? "Meanwhile on Earth" : "No Earth events catalogued for this mission"}
+          </div>
           <div className="wt-track">
             {events.map((ev) => (
               <button

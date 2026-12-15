@@ -153,7 +153,6 @@ export default function VoyageExperience({
   voyage,
   waypoints,
   body = "earth",
-  atlasCount,
 }: {
   navigator: Navigator;
   voyage: Voyage;
@@ -161,7 +160,6 @@ export default function VoyageExperience({
   body?: BodyId;
   /** How many voyages the atlas holds. A number, not the list — ATLAS stays
    *  out of this bundle on purpose, and a count is what the imprint needs. */
-  atlasCount?: number;
 }) {
   const isEarth = body === "earth";
   // Which political reconstruction this voyage is drawn over: the nearest in
@@ -674,7 +672,7 @@ export default function VoyageExperience({
           is that this is one chart of many, and how to see the others. */}
       <MapTop
         title={voyage.title}
-        atlasCount={atlasCount}
+        realm={realmOf(voyage).label}
         pickerOpen={pickerOpen}
         onTogglePicker={() => setPickerOpen((o) => !o)}
         researchLink={voyage.slug === "pizarro-1532" ? {

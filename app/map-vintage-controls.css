@@ -1,9 +1,14 @@
 /* Map chrome refinement — controls should feel like engraved instruments,
    not generic app buttons. Keep all tap targets and behaviour unchanged. */
 
-/* The two map doors rest as medallions so the controls do not occupy the map
-   while idle. A real pointer (or keyboard focus) opens the engraved label. */
-.map-atlas-door,
+/* The assistant's door rests as a medallion and opens its engraved label on a
+   real pointer or keyboard focus.
+
+   The voyage switcher used to rest the same way, and that was the defect the
+   December 2026 navigation review found first: an unlabelled round button on
+   the map, whose only words appeared under a hovering mouse — so never on a
+   phone, and never for a reader who did not already know to look. A legible
+   control does not need to be taught. The switcher keeps its words. */
 .pig-pill {
   width: var(--tap-min);
   height: var(--tap-min);
@@ -21,7 +26,6 @@
     border-radius var(--dur-1) var(--ease),
     background var(--dur-1) var(--ease);
 }
-.map-atlas-door > span,
 .pig-pill-word {
   max-width: 0;
   overflow: hidden;
@@ -37,7 +41,7 @@
   background:
     linear-gradient(rgba(43, 33, 23, .93), rgba(43, 33, 23, .97)),
     var(--parchment);
-  color: var(--parchment-raised);
+  color: var(--door-ink);
   box-shadow:
     0 5px 14px rgba(43, 33, 23, .22),
     inset 0 0 0 2px rgba(216, 178, 92, .10),
@@ -64,7 +68,7 @@
   position: relative;
   border: 1px solid rgba(216, 178, 92, .62);
   background: rgba(43, 33, 23, .95);
-  color: var(--parchment-raised);
+  color: var(--door-ink);
   box-shadow:
     0 5px 14px rgba(43, 33, 23, .20),
     inset 0 0 0 2px rgba(216, 178, 92, .10),
@@ -84,7 +88,7 @@
   position: relative;
   border: 1px solid rgba(216, 178, 92, .76);
   background: rgba(43, 33, 23, .96);
-  color: var(--parchment-raised);
+  color: var(--door-ink);
   box-shadow:
     0 5px 14px rgba(43, 33, 23, .24),
     inset 0 0 0 2px rgba(216, 178, 92, .11),
@@ -99,24 +103,16 @@
 }
 
 @media (hover: hover) {
-  .map-atlas-door:hover,
-  .map-atlas-door:focus-visible {
-    width: 190px;
-  }
   .pig-pill:hover,
   .pig-pill:focus-visible {
     width: 174px;
   }
-  .map-atlas-door:hover,
-  .map-atlas-door:focus-visible,
   .pig-pill:hover,
   .pig-pill:focus-visible {
     padding: 0 var(--space-3);
     gap: var(--space-2);
     border-radius: var(--radius-2);
   }
-  .map-atlas-door:hover > span,
-  .map-atlas-door:focus-visible > span,
   .pig-pill:hover .pig-pill-word,
   .pig-pill:focus-visible .pig-pill-word {
     max-width: 160px;
@@ -233,7 +229,7 @@
   .pig-pill:hover,
   .tr-cluster .tr-btn:hover {
     background: var(--accent-deep);
-    color: var(--parchment-raised);
+    color: var(--door-ink);
     border-color: var(--brass-on-dark);
   }
   .transport-bar .play-btn:hover {

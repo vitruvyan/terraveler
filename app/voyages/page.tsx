@@ -4,47 +4,14 @@ import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import AtlasSearch from "@/components/AtlasSearch";
 import { ATLAS, voyageLogPath, type AtlasEntry } from "@/lib/voyages";
-import { DEFAULT_REALM, realmOf } from "@/lib/realms";
+import { NATURES, natureOf, realmOf, realmsWithCounts } from "@/lib/realms";
+import { groupByEra } from "@/lib/atlasIndex";
 
 export const metadata: Metadata = {
   title: "The Atlas",
   description: "Every voyage published on Terraveler: choose a route and sail it through time.",
 };
 
-
-/** Grouped by era rather than printed as one flat list: at six voyages the
- *  difference is cosmetic, at a hundred it is the difference between an index
- *  and a scroll. The heading a voyage falls under comes from its own dates, so
- *  the grouping grows with the atlas and needs no upkeep. */
-const BEYOND_EARTH_KEY: Record<string, number> = { surface: 9998, space: 9999 };
-
-/** 1st, 2nd, 3rd, 4th — and 11th through 13th, which break the pattern. The
- *  old code printed "th" onto every number, so a correct grouping still came
- *  out as "21th century". */
-function ordinal(n: number): string {
-  const tens = n % 100;
-  if (tens >= 11 && tens <= 13) return `${n}th`;
-  return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
-}
-
-function era(v: AtlasEntry): { key: number; label: string } {
-  const realm = realmOf(v);
-  // Voyages off Earth group by realm, not by century — and each realm gets its
-  // own key, or a Moon traverse lands under Space.
-  if (realm.id !== DEFAULT_REALM) {
-    return { key: BEYOND_EARTH_KEY[realm.id] ?? 9997, label: realm.label };
-  }
-  /* `years` reads "629–645", and slice(0, 4) took "629–" — Number() of that is
-     NaN, NaN + 1 is NaN, and every voyage whose start year has three digits
-     landed in one bogus bucket that rendered as "1th century". Xuanzang and
-     Faxian were in it. Match the first run of digits instead of counting
-     characters, and treat a year we cannot read as unknown rather than as
-     century one. */
-  const year = Number(v.years.match(/\d{3,4}/)?.[0]);
-  if (!Number.isFinite(year)) return { key: 9996, label: "Undated" };
-  const century = Math.floor((year - 1) / 100) + 1;
-  return { key: century, label: `${ordinal(century)} century` };
-}
 
 export default async function Voyages({
   searchParams,
@@ -54,13 +21,17 @@ export default async function Voyages({
   /* The atlas absorbed /search, which was forty-three lines wrapping this same
      component in a hero. Results belong where the things are. */
   const q = (await searchParams).q?.trim() ?? "";
-  const groups = new Map<number, { label: string; items: AtlasEntry[] }>();
-  for (const v of ATLAS) {
-    const { key, label } = era(v);
-    if (!groups.has(key)) groups.set(key, { label, items: [] });
-    groups.get(key)!.items.push(v);
-  }
-  const ordered = [...groups.entries()].sort(([a], [b]) => a - b);
+  const ordered = groupByEra(ATLAS);
+  const realms = realmsWithCounts(ATLAS);
+  /* The first section of each realm carries its anchor, so the realm index
+     above the list lands on Earth's first century or on Worlds itself. */
+  const anchored = new Set<string>();
+  const anchorFor = (g: (typeof ordered)[number]) => {
+    const id = realmOf(g.items[0]).id;
+    if (anchored.has(id)) return undefined;
+    anchored.add(id);
+    return `realm-${id}`;
+  };
 
   return (
     <>
@@ -95,8 +66,17 @@ export default async function Voyages({
           <AtlasSearch initialQuery={q} autoFocus={Boolean(q)} />
         </section>
 
-        {ordered.map(([key, g]) => (
-          <section key={key} className="ed-index-section">
+        {/* The same realms, in the same words, as the switcher on the map. */}
+        <nav className="ed-realm-index" aria-label="Realms">
+          {realms.map(({ realm, count }) => (
+            <a key={realm.id} href={`#realm-${realm.id}`}>
+              {realm.label} <span>· {count}</span>
+            </a>
+          ))}
+        </nav>
+
+        {ordered.map((g) => (
+          <section key={g.key} id={anchorFor(g)} className="ed-index-section">
             <h2>
               {g.label}
               <span> · {g.items.length}</span>
@@ -105,13 +85,21 @@ export default async function Voyages({
               {g.items.map((v) => (
                 <article key={v.slug} className="ed-voyage-card">
                   <a className="ed-voyage-main" href={v.href}>
-                    <span className="ed-voyage-kicker">{realmOf(v).label}</span>
+                    {/* Realm and nature, every time: documented and imagined
+                        must never be told apart only by context. */}
+                    <span className="ed-voyage-kicker">
+                      {realmOf(v).label} · {NATURES.find((n) => n.id === natureOf(v))!.label}
+                    </span>
                     <strong>{v.title}</strong>
                     <span className="voy-meta">{v.navigator} · {v.years}</span>
                     <span className="voy-blurb">{v.blurb}</span>
                   </a>
+                  {/* Opening the voyage on the map was only ever a click on
+                      the title, which nothing said; the one stated action was
+                      the secondary one. Both are said now, in that order. */}
                   <div className="ed-voyage-footer">
-                    <a href={voyageLogPath(v.slug)}>Read the log as text →</a>
+                    <a className="ed-voyage-open" href={v.href}>Open on the map →</a>
+                    <a className="ed-voyage-log" href={voyageLogPath(v.slug)}>Read the log</a>
                   </div>
                 </article>
               ))}

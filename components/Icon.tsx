@@ -53,7 +53,8 @@ export type IconName =
   | "pause"
   | "stage-prev"
   | "stage-next"
-  | "mariner";
+  | "mariner"
+  | "chevron-down";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   /* The atlas itself: a sphere reduced to its graticule, the way a globe is
@@ -312,6 +313,10 @@ const PATHS: Record<IconName, React.ReactNode> = {
 
   "stage-prev": <path d="M16.4 5.4 9.6 12l6.8 6.6M7.2 5.4v13.2" />,
   "stage-next": <path d="M7.6 5.4 14.4 12l-6.8 6.6M16.8 5.4v13.2" />,
+  /* The switcher's "there is more here": a plain chevron pointing at the panel
+     it opens. Drawn rather than typed, because ▾ falls back to whatever face
+     the system has, and the door is in mono. */
+  "chevron-down": <path d="M6.6 9.4 12 14.8l5.4-5.4" />,
 };
 
 /* Everything here is stroked except the morion, which arrives as a filled

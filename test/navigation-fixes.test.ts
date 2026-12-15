@@ -84,3 +84,26 @@ test("one menu shape: every shell draws MENU, four entries, Chartroom always glo
     assert.doesNotMatch(src, /\b(PRIMARY|PROJECT|ALL)\.map\(/, `${f} draws a partial list`);
   }
 });
+
+test("the switcher says where you are and is never a bare medallion", () => {
+  const imprint = readFileSync(join(ROOT, "components/map/MapImprint.tsx"), "utf8");
+  assert.match(imprint, /door-realm/);
+  assert.match(imprint, /door-title/);
+  const vintage = readFileSync(join(ROOT, "app/map-vintage-controls.css"), "utf8");
+  // The medallion collapse (label only on hover) must not reach the switcher.
+  assert.doesNotMatch(vintage, /\.map-atlas-door\s*>\s*span/);
+  assert.doesNotMatch(vintage, /\.map-atlas-door:hover,\s*\n\s*\.map-atlas-door:focus-visible\s*\{\s*\n\s*width/);
+  const browser = readFileSync(join(ROOT, "components/AtlasBrowser.tsx"), "utf8");
+  assert.match(browser, /title="Choose a voyage"/);
+  assert.doesNotMatch(browser, /title="The Atlas"/);
+});
+
+test("no literal \\n escapes in JSX text", () => {
+  const src = readFileSync(join(ROOT, "components/SpaceVoyageExperience.tsx"), "utf8");
+  assert.doesNotMatch(src, />\\n\s/);
+});
+
+test("the /voyages cards say 'Open on the map' first", () => {
+  const src = readFileSync(join(ROOT, "app/voyages/page.tsx"), "utf8");
+  assert.ok(src.indexOf("Open on the map") > 0 && src.indexOf("Open on the map") < src.indexOf("Read the log"));
+});

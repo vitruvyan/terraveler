@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import VoyageExperience from "@/components/VoyageExperience";
 import SpaceVoyageExperience from "@/components/SpaceVoyageExperience";
-import { ATLAS, resolveRender, voyagePath } from "@/lib/voyages";
+import { resolveRender, voyagePath } from "@/lib/voyages";
 import { featuredVoyage } from "@/lib/featured";
 import VoyageAddress from "@/components/map/VoyageAddress";
 import Pigafetta from "@/components/Pigafetta";
@@ -45,14 +45,12 @@ export default async function Home() {
           navigator={navigator}
           voyage={voyage}
           waypoints={waypoints as SpaceWaypoint[]}
-          atlasCount={ATLAS.length}
         />
       ) : (
         <VoyageExperience
           navigator={navigator}
           voyage={voyage}
           waypoints={waypoints as Waypoint[]}
-          atlasCount={ATLAS.length}
           body={voyage.body ?? "earth"}
         />
       )}

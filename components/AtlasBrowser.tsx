@@ -1,13 +1,29 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Icon from "@/components/Icon";
 import AtlasSearch from "@/components/AtlasSearch";
 import DraggableWindow from "@/components/DraggableWindow";
-import { ATLAS, voyageLogPath } from "@/lib/voyages";
+import { ATLAS, voyageLogPath, voyagePath } from "@/lib/voyages";
+import { ATLAS as ATLAS_PAGE } from "@/lib/nav";
+import { natureOf, naturesOnOffer, realmOf, realmsWithCounts, type Nature, type RealmId } from "@/lib/realms";
+import { groupByEra } from "@/lib/atlasIndex";
 import type { Voyage, Navigator } from "@/lib/types";
-import { realmOf, realmsWithCounts, type RealmId } from "@/lib/realms";
 
+/* THE SWITCHER'S PANEL — "which world, which voyage, and how do I change it?"
+ *
+ * It was called "The Atlas", which is also the name of /voyages, a different
+ * page with its own search: one name for two experiences. And it listed
+ * nothing. A reader had to already know what to type; on some loads a list of
+ * five appeared, fetched from the VPS, absent whenever the backend was slow or
+ * the realm held only the voyage being read.
+ *
+ * Now the list is the realm, whole, grouped as /voyages groups it, built from
+ * the index the bundle already carries — so it is there on every load. In
+ * order: what you are looking at; which realm; (which nature, once there is
+ * more than one); search; the list; the way out to the full atlas. Search sits
+ * above the list rather than below it, because below twenty-two voyages it
+ * would be a field nobody scrolls to. */
 export default function AtlasBrowser({
   onClose,
   voyage,
@@ -17,90 +33,128 @@ export default function AtlasBrowser({
   voyage: Voyage;
   navigator: Navigator;
 }) {
-  /* Tabs, counts and the sentence under them all come from lib/realms.ts:
-     the panel no longer knows how many realms there are or what they are
-     called. */
   const realms = useMemo(() => realmsWithCounts(ATLAS), []);
-  const total = ATLAS.length;
-  const [activeKind, setActiveKind] = useState<RealmId>(() => realmOf(voyage).id);
-
+  const [activeRealm, setActiveRealm] = useState<RealmId>(() => realmOf(voyage).id);
+  const natures = useMemo(() => naturesOnOffer(ATLAS), []);
+  const [activeNature, setActiveNature] = useState<Nature | null>(null);
   const [isSearching, setIsSearching] = useState(false);
+  const onActiveChange = useCallback((a: boolean) => setIsSearching(a), []);
 
-  const explanation = realmOf({ kind: activeKind }).descriptor;
+  const realm = realmOf({ kind: activeRealm });
+  const groups = useMemo(
+    () =>
+      groupByEra(
+        ATLAS.filter(
+          (v) => realmOf(v).id === activeRealm && (!activeNature || natureOf(v) === activeNature),
+        ),
+      ),
+    [activeRealm, activeNature],
+  );
 
-  const currentVoyageLabel = voyage.kind === "space" ? "CURRENT MISSION" : "CURRENT VOYAGE";
+  const years =
+    navigator.birth_year
+      ? voyage.kind === "space"
+        ? `launched ${navigator.birth_year}`
+        : `${navigator.birth_year}–${navigator.death_year ?? ""}`
+      : "";
 
   return (
-    <DraggableWindow title="The Atlas" onClose={onClose} width={390} initial={{ left: 72, top: 168 }}>
-      <section aria-label="The Atlas" className="atlas-browser">
-        {!isSearching && (
-          <div className="atlas-browser-orientation">
-            <span className="cart-kicker">THE ATLAS</span>
-            <div className="atlas-orientation-title">
-              {total} voyages across {realms.length === 1 ? "one realm" : `${realms.length} realms`}
-            </div>
+    <DraggableWindow title="Choose a voyage" onClose={onClose} width={390} initial={{ left: 72, top: 168 }}>
+      <section aria-label="Choose a voyage" className="atlas-browser">
+        {/* What you are looking at, first: the switcher's own question. */}
+        <div className="switcher-now">
+          <span className="cart-kicker">Now showing · {realmOf(voyage).label}</span>
+          <div className="current-voyage-title">{voyage.title}</div>
+          <div className="current-voyage-nav">
+            <strong>{navigator.name}</strong>
+            {years && ` (${years})`}
+          </div>
+          <a className="log-full-link" href={voyageLogPath(voyage.slug)}>
+            <Icon name="scroll" size={15} /> Read the log as text
+          </a>
+        </div>
+
+        {realms.length > 1 && (
+          <div className="atlas-chips switcher-realms" role="group" aria-label="Realm">
+            {realms.map(({ realm: r, count }) => (
+              <button
+                key={r.id}
+                type="button"
+                className={`atlas-chip ${activeRealm === r.id ? "cur" : ""}`}
+                aria-pressed={activeRealm === r.id}
+                onClick={() => setActiveRealm(r.id)}
+              >
+                {r.label} · {count}
+              </button>
+            ))}
           </div>
         )}
+        <p className="realm-explanation">{realm.descriptor}</p>
 
-        {!isSearching && (
-          <div className="atlas-chips" role="group" aria-label="Realm">
-            {realms.map(({ realm, count }) => (
+        {/* Offered only once a second nature has content: see lib/realms.ts. */}
+        {natures.length > 0 && (
+          <div className="atlas-chips switcher-natures" role="group" aria-label="Nature">
+            <button
+              type="button"
+              className={`atlas-chip ${activeNature === null ? "cur" : ""}`}
+              aria-pressed={activeNature === null}
+              onClick={() => setActiveNature(null)}
+            >
+              All
+            </button>
+            {natures.map((n) => (
               <button
-                key={realm.id}
+                key={n.id}
                 type="button"
-                className={`atlas-chip ${activeKind === realm.id ? "cur" : ""}`}
-                aria-pressed={activeKind === realm.id}
-                onClick={() => setActiveKind(realm.id)}
+                className={`atlas-chip ${activeNature === n.id ? "cur" : ""}`}
+                aria-pressed={activeNature === n.id}
+                title={n.descriptor}
+                onClick={() => setActiveNature(n.id)}
               >
-                {realm.label} · {count}
+                {n.label}
               </button>
             ))}
           </div>
         )}
 
-        {!isSearching && <div className="realm-explanation">{explanation}</div>}
-
         <AtlasSearch
           placeholder="Search voyages, navigators, places…"
-          kind={activeKind}
-          excludeSlug={voyage.slug}
-          onActiveChange={setIsSearching}
+          kind={activeRealm}
+          onActiveChange={onActiveChange}
           browseAll={false}
+          browse={false}
         />
 
         {!isSearching && (
-          <div className="current-voyage-section">
-            <span className="cart-kicker">{currentVoyageLabel}</span>
-            <div className="current-voyage-title">{voyage.title}</div>
-            <div className="current-voyage-nav">
-              <strong>{navigator.name}</strong>
-              {navigator.birth_year
-                ? voyage.kind === "space"
-                  ? ` (launched ${navigator.birth_year})`
-                  : ` (${navigator.birth_year}–${navigator.death_year ?? ""})`
-                : ""}
-            </div>
-            <div className="current-voyage-ships">{voyage.ships}</div>
-
-            <div className="current-voyage-actions">
-              <a className="log-full-link" href={voyageLogPath(voyage.slug)}>
-                <Icon name="scroll" size={15} /> Read voyage log as text →
-              </a>
-            </div>
-          </div>
+          <nav className="switcher-list" aria-label={`Voyages · ${realm.label}`}>
+            {groups.map((g) => (
+              <div key={g.key} className="switcher-group">
+                {/* A realm that is its own group needs no second heading. */}
+                {groups.length > 1 && <div className="switcher-group-head">{g.label}</div>}
+                {g.items.map((v) => {
+                  const here = v.slug === voyage.slug;
+                  return (
+                    <a
+                      key={v.slug}
+                      className="switcher-item"
+                      href={voyagePath(v.slug)}
+                      aria-current={here ? "page" : undefined}
+                    >
+                      <strong>{v.title}</strong>
+                      <span>
+                        {v.navigator} · {v.years}
+                      </span>
+                    </a>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
         )}
 
-        {!isSearching && (
-          <div className="atlas-grow-cta">
-            <span className="cart-kicker">HELP THE ATLAS GROW</span>
-            <p className="cta-text">
-              Know of a missing voyage or unresolved story? Explore open Waypoints in the Chartroom.
-            </p>
-            <a className="cta-link" href="/contribute">
-              Visit the Chartroom →
-            </a>
-          </div>
-        )}
+        <a className="switcher-full" href={ATLAS_PAGE.href}>
+          See the full Atlas →
+        </a>
       </section>
     </DraggableWindow>
   );
