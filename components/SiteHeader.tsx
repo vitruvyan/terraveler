@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import AccountPanel from "@/components/AccountPanel";
+import { useEscape } from "@/lib/escape";
 
 /* Seven links, presented identically, were three different kinds of thing:
  *
@@ -55,18 +56,9 @@ export default function SiteHeader() {
     if (searching) field.current?.focus();
   }, [searching]);
 
-  useEffect(() => {
-    if (!searching && !projectOpen && !menuOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setSearching(false);
-        setProjectOpen(false);
-        setMenuOpen(false);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [searching, projectOpen, menuOpen]);
+  useEscape(searching, () => setSearching(false));
+  useEscape(projectOpen, () => setProjectOpen(false));
+  useEscape(menuOpen, () => setMenuOpen(false));
 
   useEffect(() => {
     if (!menuOpen) return;

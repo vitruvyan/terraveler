@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Icon from "@/components/Icon";
+import { useEscape } from "@/lib/escape";
 import Mark from "@/components/Mark";
 import Ornament from "@/components/Ornament";
 
@@ -51,18 +52,10 @@ export default function WelcomeCartouche() {
     } catch {}
   };
 
-  useEffect(() => {
-    if (!open || atlasOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      const target = e.target;
-      if (target instanceof Element && target.closest("input, textarea, select, [contenteditable=true]")) return;
-      try { localStorage.setItem(SEEN_KEY, "1"); } catch {}
-      setOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, atlasOpen]);
+  /* Escape goes through the shared stack. With a listener of its own the
+     invitation lost the key to any panel opened under it, though it stands
+     above them all (z-index 45): it is on the menus' layer. */
+  useEscape(open && !atlasOpen, dismiss, 2);
 
   if (!open || atlasOpen) return null;
 

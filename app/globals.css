@@ -287,6 +287,16 @@ a { color: var(--ink); text-decoration-color: var(--brass); }
   cursor: pointer;
   box-shadow: 0 0 0 2px rgba(var(--paper-rgb), 0.85);
   transition: transform 0.15s ease;
+  /* It is a <button> now (a landfall is a door into the log), so the
+     platform's own padding and font must not resize the dot. */
+  padding: 0;
+  font: inherit;
+  appearance: none;
+}
+.wp-dot:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  transform: scale(1.45);
 }
 @media (hover: hover) {
   .wp-dot:hover { transform: scale(1.45); }

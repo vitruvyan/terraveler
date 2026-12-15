@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as RPointerEvent, ReactNode } from "react";
 import { useLayoutMode } from "@/lib/layout";
+import { useEscape } from "@/lib/escape";
 
 /**
  * A floating, draggable window with a title bar (minimize + close).
@@ -36,6 +37,8 @@ export default function DraggableWindow({
   const [minimized, setMinimized] = useState(false);
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   const phone = useLayoutMode() === "phone";
+  /* A window that can be closed closes on Escape — the top-most one only. */
+  useEscape(Boolean(onClose), onClose);
 
   function parentRect(): DOMRect | null {
     const parent = (ref.current?.offsetParent as HTMLElement | null) ?? null;
