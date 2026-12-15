@@ -8,6 +8,7 @@ import { useLayoutMode, isPhoneNow } from "@/lib/layout";
 import type { BodyId, MediaItem, Navigator, Voyage, VoyageKind, Waypoint } from "@/lib/types";
 import { voyageEventsFor, formatHistoricalMonthYear, parsePartialDate, type VoyageContextEvent } from "@/lib/world-events";
 import DraggableWindow from "@/components/DraggableWindow";
+import { useEscape } from "@/lib/escape";
 import MapTop from "@/components/map/MapTop";
 import MapNote from "@/components/map/MapNote";
 import TransportBar from "@/components/map/TransportBar";
@@ -257,15 +258,8 @@ export default function VoyageExperience({
       .catch(() => setSignedIn(false));
   }, []);
 
-  // Esc closes the plate lightbox.
-  useEffect(() => {
-    if (!lightbox) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLightbox(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [lightbox]);
+  // Esc closes the plate lightbox — and only it, when it sits over a panel.
+  useEscape(Boolean(lightbox), () => setLightbox(null), 2);
 
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -406,18 +400,26 @@ export default function VoyageExperience({
         });
 
         // Waypoint markers (click to jump there in time).
+        /* A landfall is a door into the log, so it is a button: reachable by
+           Tab, opened by Enter or Space, and named for what it leads to.
+           MapLibre writes its generic "Map marker" label in addTo(), so the
+           name goes on after it. */
         L.forEach((l) => {
-          const el = document.createElement("div");
+          const el = document.createElement("button");
+          el.type = "button";
           const hasMedia = !!l.wp.media && l.wp.media.length > 0;
           el.className = `wp-dot conf-${l.wp.confidence}${hasMedia ? " has-media" : ""}`;
-          el.title = l.wp.place_historical ?? l.wp.place_modern ?? "";
+          const place = l.wp.place_historical ?? l.wp.place_modern ?? "";
+          el.title = place;
           el.addEventListener("click", () => openLogRef.current(l.arrival));
           new gl.Marker({ element: el }).setLngLat([l.lng, l.lat]).addTo(map!);
+          el.setAttribute("aria-label", `Landfall ${l.wp.seq}${place ? ` — ${place}` : ""}`);
         });
 
         // The moving ship.
         const shipEl = document.createElement("div");
         shipEl.className = "ship-marker";
+        shipEl.setAttribute("aria-hidden", "true");
         shipEl.innerHTML = isEarth ? SHIP_SVG : BOOT_SVG;
         shipMarkerRef.current = new gl.Marker({ element: shipEl })
           .setLngLat([L[0].lng, L[0].lat])

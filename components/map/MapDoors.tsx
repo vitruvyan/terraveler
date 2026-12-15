@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useEscape } from "@/lib/escape";
 import Icon from "@/components/Icon";
 import AccountPanel from "@/components/AccountPanel";
 import { ALL } from "@/lib/nav";
@@ -30,14 +31,7 @@ export default function MapDoors({ contextLink }: { contextLink?: { href: string
      map until you happened to hit it — and a reader who taps the map to get
      rid of something and watches it stay has learnt the wrong thing about the
      whole surface. The pattern is not reinvented here, it is the same one. */
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [menuOpen]);
+  useEscape(menuOpen, () => setMenuOpen(false), 2);
 
   return (
     <div className="tr-cluster">
