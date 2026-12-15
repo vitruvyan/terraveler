@@ -40,7 +40,6 @@ test("the home page does not choose at random", () => {
 test("Escape is routed through one stack, not a listener per surface", () => {
   const files = [
     "components/DraggableWindow.tsx",
-    "components/Pigafetta.tsx",
     "components/AccountPanel.tsx",
     "components/SiteHeader.tsx",
     "components/map/MapDoors.tsx",
@@ -58,7 +57,7 @@ test("Escape is routed through one stack, not a listener per surface", () => {
 test("landfall markers are named buttons", () => {
   const src = readFileSync(join(ROOT, "components/VoyageExperience.tsx"), "utf8");
   assert.match(src, /document\.createElement\("button"\)/);
-  assert.match(src, /setAttribute\("aria-label", `Landfall/);
+  assert.match(src, /setAttribute\("aria-label", `\$\{lexRef\.current\.stop\}/);
 });
 
 test("Escape reaches the surface on top: layer first, then the last opened", async () => {

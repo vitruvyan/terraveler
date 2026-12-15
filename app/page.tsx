@@ -4,7 +4,6 @@ import SpaceVoyageExperience from "@/components/SpaceVoyageExperience";
 import { resolveRender, voyagePath } from "@/lib/voyages";
 import { featuredVoyage } from "@/lib/featured";
 import VoyageAddress from "@/components/map/VoyageAddress";
-import Pigafetta from "@/components/Pigafetta";
 import WelcomeCartouche from "@/components/WelcomeCartouche";
 import { getVoyageBundle } from "@/lib/data";
 import { voyageJsonLd, voyageMetadata } from "@/lib/seo";
@@ -54,7 +53,6 @@ export default async function Home() {
           body={voyage.body ?? "earth"}
         />
       )}
-      <Pigafetta voyage={slug} />
       <VoyageAddress path={voyagePath(slug)} />
       <WelcomeCartouche />
       <script

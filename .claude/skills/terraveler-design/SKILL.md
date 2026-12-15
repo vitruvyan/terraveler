@@ -441,8 +441,8 @@ it was measured.
 
 - **Hover does not exist under a finger.** Repaid: all 78 rules are gated and a
   guard holds the line. What remains is the **63 `title=`** tooltips — Close,
-  Menu, Collapse, The Atlas, the whole icon-only rail — which say nothing to a
-  thumb and never will.
+  Menu, Collapse — which say nothing to a thumb and never will. The rail is no
+  longer among them: it prints its names (December 2026).
 
 - **The token layer inverts**, for the canvas reason above.
 
@@ -453,10 +453,9 @@ it was measured.
   context for everything else. The layout mode already has its hook and is the
   pattern to copy.
 
-- **The instruments want a shared arrangement with a per-subject lexicon**, which
-  is already the named debt. Two hand-built copies are two things to fix every
-  time; one arrangement taking a lexicon is one. The same holds for "four bands
-  should be one sheet".
+- ~~The instruments want a shared arrangement with a per-subject lexicon.~~
+  **Repaid for the rail and the transport bar** — see the debt list. "Four
+  bands should be one sheet" is still owed.
 
 And one thing to stop assuming, which follows from the subsetting trap below: the
 typographic argument rests on OpenType features asked for in CSS — `lnum`,
@@ -560,11 +559,15 @@ are editing is already migrated; check it. As of the typography commit:
   `components/map/MapImprint.tsx` and `components/map/MapDoors.tsx` are shared
   by both experiences — they were identical JSX, and the Space copy had
   already lost the comments explaining why each piece is shaped as it is. The
-  **instruments** are still built twice. They cannot simply be lifted: the rail
-  and the transport bar have the same structure and a different vocabulary per
-  subject (`Ship's Log` / `Mission Log`, `Off Brest` / `Near Neptune`, anchor /
-  antenna). They want a shared arrangement that the voyage supplies a lexicon
-  to — which is a design decision, not a move, and is not made yet.
+  **instruments are now built once too**: `components/map/ToolRail.tsx` and
+  `TransportBar.tsx`, with the words supplied by `lib/lexicon.ts` — keyed on
+  the realm and, on Earth, on the voyage's `mode`, because an overland journey
+  told in a ship's words (Xuanzang's "Ship's Log", "Days at sea") was the
+  same defect one level down. The rail prints its names on a wide screen (a
+  reader can fold them away, and the rail remembers), offers no instrument
+  with nothing to show, and ends with the assistant, which opens in the same
+  panel as the lenses rather than through a door of its own. Lens colours are
+  keyed on `data-tool`, never on the words, because the words now change.
 - **The instruments are four bands on a phone and should be one sheet.** The
   derived stack holds them apart correctly. Holding them apart is not the
   same as arranging them.
@@ -596,7 +599,7 @@ are editing is already migrated; check it. As of the typography commit:
   learnt one storey down — past a certain point the defect stops being a number
   and becomes an arrangement — and both want measuring on a real engine first.
   Also owed: the **63 `title=`** tooltips, invisible on touch and absent on
-  native, including the whole icon-only rail; and the fact that there is no
+  native (the rail is no longer one of them); and the fact that there is no
   `:active` treatment anywhere, so the platform highlight is now the only press
   feedback the site has.
 
@@ -658,7 +661,8 @@ are editing is already migrated; check it. As of the typography commit:
   the strip itself moved.
 
 - **Two things standing on one rung get a token for it, not a copied calc.**
-  The assistant's door and the lens rail sat at different heights on opposite
+  (The assistant's door has since joined the rail, so only the rail stands on
+  `--rung-above-note` now; the rule stands.) The assistant's door and the lens rail sat at different heights on opposite
   edges — an accident that read as one, and was called ugly by the person
   looking at it, which is the test that decides this. They share
   `--rung-above-note` now and their bottoms land on the same line. Their

@@ -59,7 +59,7 @@ export default function AtlasBrowser({
       : "";
 
   return (
-    <DraggableWindow title="Choose a voyage" onClose={onClose} width={390} initial={{ left: 72, top: 168 }}>
+    <DraggableWindow title="Choose a voyage" onClose={onClose} width={390} initial={{ left: 216, top: 96 }}>
       <section aria-label="Choose a voyage" className="atlas-browser">
         {/* What you are looking at, first: the switcher's own question. */}
         <div className="switcher-now">

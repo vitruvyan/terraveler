@@ -54,7 +54,9 @@ export type IconName =
   | "stage-prev"
   | "stage-next"
   | "mariner"
-  | "chevron-down";
+  | "chevron-down"
+  | "chevron-left"
+  | "chevron-right";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   /* The atlas itself: a sphere reduced to its graticule, the way a globe is
@@ -317,6 +319,8 @@ const PATHS: Record<IconName, React.ReactNode> = {
      it opens. Drawn rather than typed, because ▾ falls back to whatever face
      the system has, and the door is in mono. */
   "chevron-down": <path d="M6.6 9.4 12 14.8l5.4-5.4" />,
+  "chevron-left": <path d="M14.6 6.6 9.2 12l5.4 5.4" />,
+  "chevron-right": <path d="M9.4 6.6 14.8 12l-5.4 5.4" />,
 };
 
 /* Everything here is stroked except the morion, which arrives as a filled

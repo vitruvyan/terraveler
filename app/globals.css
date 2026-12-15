@@ -7,7 +7,7 @@
 
    Write the compact rule BESIDE the rule it replaces. A media query forces it
    to be written somewhere else in the file, and that is not a stylistic
-   matter: .pig-launch has four `bottom` declarations across four responsive
+   matter: .pig-launch had four `bottom` declarations across four responsive
    blocks, the furthest 1300 lines apart, and which one wins is decided by
    source order alone. That is the same failure as the four hand-set numbers on
    the map's bottom edge — a thing no discipline can hold consistent by hand.
@@ -1285,77 +1285,19 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   cursor: pointer;
 }
 
-/* --- Pigafetta chat --- */
-.pig-launch { position: fixed; right: 18px; bottom: 116px; /* Below open windows. At 20 the launcher sat on top of the Atlas and the
-     Contribute panels — a floating button covering the thing it is standing
-     next to, which is the one place a launcher must not be. */
-  z-index: 11; }
-/* The same pill as the atlas door. It used to be bordeaux on the grounds that
-   it was an invitation rather than a way through — a distinction real enough
-   to write down and invisible to anyone actually looking at the map, where it
-   just read as a second kind of button. Every door is one material. */
-.pig-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--ink);
-  color: var(--parchment);
-  cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: var(--step--2);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  box-shadow: 0 4px 14px rgba(43, 33, 23, 0.34);
-  transition: background var(--dur-1) var(--ease);
-}
-/* Round on a phone, and 48px so a finger has something to hit — the round
-   doors above are 40 and that is already under the floor. */
-[data-layout="phone"] .pig-pill {
-  width: 48px;
-  height: 48px;
-  padding: 0;
-  justify-content: center;
-  gap: 0;
-}
-[data-layout="phone"] .pig-pill-word { display: none; }
-@media (hover: hover) {
-  .pig-pill:hover { background: var(--accent-deep); }
-}
-.pig-pill:focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
-.pig-mini {
-  position: absolute; right: 0; bottom: 52px; width: 250px;
-  background: rgba(var(--paper-rgb), 0.98); border: 1px solid var(--parchment-deep);
-  border-radius: var(--radius-2); padding: 12px 14px; box-shadow: 0 8px 24px rgba(43, 33, 23, 0.25);
-}
-.pig-mini-title { font-family: var(--font-ui); font-size: var(--step-0); color: var(--ink); }
-.pig-mini-sub { font-size: var(--step--2); color: var(--ink-soft); margin: 3px 0 8px; line-height: 1.4; }
-.pig-dock-toggle { display: flex; align-items: center; gap: 7px; font-size: var(--step--1); color: var(--ink-soft); cursor: pointer; }
-
-.pig-dock {
-  position: fixed; top: 0; right: 0; height: 100dvh; width: min(380px, 92vw);
-  z-index: 20; display: flex; flex-direction: column;
-  background: rgba(var(--paper-rgb), 0.97); border-left: 1px solid var(--parchment-deep);
-  box-shadow: -6px 0 24px rgba(43, 33, 23, 0.18);
-}
-.pig-dock-bar {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 8px 8px 8px 14px; background: var(--parchment-deep);
-  border-bottom: 1px solid rgba(43, 33, 23, 0.12);
-}
-.pig-float-tools { display: flex; justify-content: flex-end; margin: -4px 0 6px; }
-.pig-dock-btn {
-  border: 1px solid var(--parchment-deep); background: transparent; color: var(--ink-soft);
-  font-size: var(--step--2); border-radius: var(--radius-2); padding: 3px 8px; cursor: pointer;
-}
-@media (hover: hover) {
-  .pig-dock-btn:hover { background: rgba(43, 33, 23, 0.08); color: var(--ink); }
-}
-
+/* --- Pigafetta chat ---
+   The assistant is the last instrument on the rail and opens in the same
+   panel as the lenses. Its launcher, hover card, dock and floating window are
+   gone with it: one place a panel appears, one way to close it. */
 .pig-chat { display: flex; flex-direction: column; height: 52dvh; }
-.pig-dock .pig-chat { height: auto; flex: 1; padding: 12px 14px 14px; }
+/* On a phone the panel is a page, so the conversation fills it and the input
+   sits at the foot of the screen, where a thumb expects it. */
+[data-layout="phone"] .win-body:has(> .pig-chat) {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(var(--space-4) + var(--safe-b));
+}
+[data-layout="phone"] .win-body > .pig-chat { flex: 1 1 auto; height: auto; min-height: 0; }
 .pig-msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
 .pig-msg { display: flex; flex-direction: column; }
 .pig-msg.pig-user { align-items: flex-end; }
@@ -1398,10 +1340,6 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   .autopause-toggle { order: 4; }
   .voyage-track { flex: 1 1 100% !important; order: 5; }
 
-  .pig-launch { right: 12px; bottom: 116px; }
-  .pig-pill { font-size: var(--step--1); padding: 8px 14px; }
-  .pig-dock { width: 100vw; }
-  .pig-chat { height: 60dvh; }
 }
 
 /* --- Editorial desk --- */
@@ -1927,12 +1865,18 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
    is that the four were literals, so they were Earth's four everywhere: over
    regolith the Cartographer's amber fell to 2.77:1, below even the 3:1 floor
    that applies to a graphic. They are a declared layer now, and every theme
-   states its four. Ratios are against that theme's rail. */
-.lens-rail .lens-btn[aria-label="Ship's Log"] { color: var(--lens-log); }
-.lens-rail .lens-btn[aria-label="Navigation Chart"] { color: var(--lens-chart); }
-.lens-rail .lens-btn[aria-label="Cartographer"] { color: var(--lens-carto); }
-.lens-rail .lens-btn[aria-label="Plates"] { color: var(--lens-plates); }
-.lens-rail .lens-btn[aria-label="Peoples (coming soon)"] { color: #896657; }
+   states its four. Ratios are against that theme's rail.
+
+   Keyed on data-tool, not on the button's words: the words change with the
+   voyage now (Ship's Log, Travel journal, Mission Log), the instrument does
+   not. */
+.lens-rail .lens-btn[data-tool="log"] { color: var(--lens-log); }
+.lens-rail .lens-btn[data-tool="chart"] { color: var(--lens-chart); }
+.lens-rail .lens-btn[data-tool="carto"] { color: var(--lens-carto); }
+.lens-rail .lens-btn[data-tool="plates"] { color: var(--lens-plates); }
+/* The assistant is the one instrument that is a person, and takes the accent
+   every register already re-declares at AA, rather than a fifth lens token. */
+.lens-rail .lens-btn[data-tool="ask"] { color: var(--accent); }
 .lens-rail .rail-close { color: var(--ink-soft); }
 .lens-rail .rail-div { background: var(--parchment-deep); }
 .cart-emblem:focus-visible,
@@ -2169,14 +2113,6 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
 @media (max-width: 680px) {
   .world-strip { width: calc(100vw - 176px); top: 12px; left: 64px; transform: none; }
   .transport-bar { flex-wrap: wrap; gap: 8px 12px; bottom: 10px; }
-  /* `.pig-launch { bottom: 150px !important }` is repaid and gone. It was one
-     of four competing `bottom` declarations, and the only reason the derived
-     stack's own rule needed `!important` was to beat this one. Both lose the
-     bang: the stack rung is the single anchor now, and the ratchet in
-     test/layout.test.ts drops from four blocks to three. */
-}
-@media (min-width: 681px) {
-  .pig-launch { bottom: 88px; }
 }
 
 /* ============ Site chrome v2: bold header/footer, account panel, prose ============ */
@@ -3168,7 +3104,6 @@ main.prose {
       + var(--tv-note-h, 72px) + var(--band)
     );
   }
-  .pig-launch { right: 12px; bottom: var(--rung-above-note); }
 }
 
 
@@ -3255,6 +3190,48 @@ main.prose {
 .rail-div { height: 1px; background: var(--parchment-deep); margin: 3px 5px; }
 .rail-toggle { font-size: var(--step-0) !important; padding: 7px 9px !important; }
 .rail-close { font-size: var(--step-0) !important; color: var(--ink-soft); }
+
+/* The labelled rail. Each instrument prints its name beside its mark: the
+   names used to live in title= tooltips, which say nothing under a finger and
+   nothing to a reader who does not already know to hover. The name is the
+   institution's voice; the mark keeps the instrument's hue. */
+.lens-rail .lens-btn-ico {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.lens-rail.is-labelled .lens-btn-ico {
+  justify-content: flex-start;
+  padding: 7px 14px 7px 8px;
+}
+.rail-label {
+  font-family: var(--font-ui);
+  font-size: var(--step--1);
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.lens-rail .lens-btn.active .rail-label { color: var(--accent-deep); }
+/* Folding the names away is a reader's preference, so it is the quietest
+   thing on the rail: the margin's voice, under a hairline. */
+.lens-rail .rail-fold {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: 2px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--parchment-deep);
+  border-radius: 0;
+  color: var(--ink-soft);
+}
+.rail-fold-label {
+  font-family: var(--font-mono);
+  font-size: var(--step--3);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
 
 /* Voyage picker cards */
 .voy-card {

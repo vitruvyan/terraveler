@@ -33,7 +33,6 @@ const BANDS = [
   ".world-strip",
   ".hist-note",
   ".transport-bar",
-  ".pig-launch",
   ".maplibregl-ctrl-bottom-right",
   ".lens-rail",
 ] as const;
@@ -200,9 +199,9 @@ const ONLY_PHONE: Split[] = [
     how: "albero",
   },
   {
-    what: "La pill di Pigafetta è tonda, 48px, e perde la parola: le porte tonde accanto sono 40 e sono già sotto il minimo del dito.",
-    where: ".pig-pill · .pig-pill-word",
-    how: "stile",
+    what: "Pigafetta non è più una porta a sé: è l'ultimo strumento della rail e si apre nello stesso pannello delle lenti.",
+    where: "ToolRail.tsx · .lens-rail",
+    how: "albero",
   },
   {
     what: "Il play della barra di trasporto torna a 44px, e la riga in alto stringe i margini.",
@@ -228,8 +227,8 @@ const ONLY_WIDE: Split[] = [
     how: "albero",
   },
   {
-    what: "La rail mostra tutte le lenti insieme, e la pill porta la sua parola.",
-    where: ".lens-rail · .pig-pill",
+    what: "La rail mostra tutti gli strumenti insieme, ciascuno con il suo nome; il lettore può ripiegare i nomi.",
+    where: ".lens-rail.is-labelled · .rail-fold",
     how: "albero",
   },
 ];
