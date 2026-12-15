@@ -9,6 +9,7 @@ import type { BodyId, MediaItem, Navigator, Voyage, VoyageKind, Waypoint } from 
 import { voyageEventsFor, formatHistoricalMonthYear, parsePartialDate, type VoyageContextEvent } from "@/lib/world-events";
 import DraggableWindow from "@/components/DraggableWindow";
 import { useEscape } from "@/lib/escape";
+import { realmOf } from "@/lib/realms";
 import MapTop from "@/components/map/MapTop";
 import MapNote from "@/components/map/MapNote";
 import TransportBar from "@/components/map/TransportBar";
@@ -648,7 +649,7 @@ export default function VoyageExperience({
        the same road an Age-of-Sail voyage does, and used to arrive wearing its
        parchment. data-body carries the accent; see .worlds in globals.css. */
     <div
-      className={isEarth ? undefined : "worlds"}
+      className={realmOf(voyage).register ?? (isEarth ? undefined : "worlds")}
       data-body={isEarth ? undefined : body}
       style={{ position: "relative", height: "100dvh", overflow: "hidden" }}
     >

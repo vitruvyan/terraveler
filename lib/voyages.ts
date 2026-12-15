@@ -1,4 +1,5 @@
 import type { VoyageKind } from "./types";
+import type { Nature, TravelMode } from "./realms";
 import type { VisualProfile } from "./voyageIllustrations";
 
 /**
@@ -28,8 +29,13 @@ export interface AtlasEntry {
   navigator: string;
   years: string;
   blurb: string;
-  /** Omitted means "earth" — see VoyageKind. Drives the Atlas panel's chips. */
+  /** The realm. Omitted means "earth" — see lib/realms.ts. */
   kind?: VoyageKind;
+  /** Epistemic status. Omitted means "documented" — see lib/realms.ts. */
+  nature?: Nature;
+  /** How an Earth voyage travelled; picks the instruments' vocabulary.
+   *  Omitted means "sea" — see lib/realms.ts. */
+  mode?: TravelMode;
 }
 
 /** `as const satisfies` (not a plain annotation) so each slug keeps its
@@ -71,6 +77,7 @@ const ATLAS_ENTRIES = [
   },
   {
     slug: "cortes-1519",
+    mode: "land",
     visualProfile: "mesoamerica",
     href: "/voyage/cortes-1519",
     title: "The Conquest of Mexico by Hernán Cortés",
@@ -123,6 +130,7 @@ const ATLAS_ENTRIES = [
   },
   {
     slug: "pizarro-1532",
+    mode: "mixed",
     visualProfile: "andes",
     href: "/voyage/pizarro-1532",
     title: "Pizarro and the Fall of Tawantinsuyu (1532-1533)",
@@ -153,6 +161,7 @@ const ATLAS_ENTRIES = [
   },
   {
     slug: "xuanzang-629",
+    mode: "land",
     visualProfile: "unillustrated",
     href: "/voyage/xuanzang-629",
     title: "Xuanzang's Journey to the Western Regions (629-645)",
@@ -203,6 +212,7 @@ const ATLAS_ENTRIES = [
   },
   {
     slug: "leoafricanus-1510",
+    mode: "land",
     visualProfile: "unillustrated",
     href: "/voyage/leoafricanus-1510",
     title: "Leo Africanus in Africa (c. 1510-1520)",
@@ -213,6 +223,7 @@ const ATLAS_ENTRIES = [
   },
   {
     slug: "faxian-399",
+    mode: "mixed",
     visualProfile: "unillustrated",
     href: "/voyage/faxian-399",
     title: "Faxian's Journey to the Buddhist Kingdoms (399-414)",
@@ -223,6 +234,7 @@ const ATLAS_ENTRIES = [
   },
   {
     slug: "polo-1271",
+    mode: "mixed",
     visualProfile: "unillustrated",
     href: "/voyage/polo-1271",
     title: "The Travels of Marco Polo (1271-1295)",
@@ -233,6 +245,7 @@ const ATLAS_ENTRIES = [
   },
   {
     slug: "lewisclark-1804",
+    mode: "land",
     visualProfile: "unillustrated",
     href: "/voyage/lewisclark-1804",
     title: "Lewis and Clark: the Corps of Discovery (1804-1806)",
@@ -243,6 +256,7 @@ const ATLAS_ENTRIES = [
   },
   {
     slug: "mungopark-1795",
+    mode: "land",
     visualProfile: "unillustrated",
     href: "/voyage/mungopark-1795",
     title: "Mungo Park on the Niger (1795-1797)",
@@ -253,6 +267,7 @@ const ATLAS_ENTRIES = [
   },
   {
     slug: "ibnbattuta-1325",
+    mode: "mixed",
     visualProfile: "unillustrated",
     href: "/voyage/ibnbattuta-1325",
     title: "The Rihla of Ibn Battuta (1325-1354)",

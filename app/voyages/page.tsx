@@ -4,17 +4,13 @@ import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import AtlasSearch from "@/components/AtlasSearch";
 import { ATLAS, voyageLogPath, type AtlasEntry } from "@/lib/voyages";
+import { DEFAULT_REALM, realmOf } from "@/lib/realms";
 
 export const metadata: Metadata = {
   title: "The Atlas",
   description: "Every voyage published on Terraveler: choose a route and sail it through time.",
 };
 
-const KIND_LABEL: Record<string, string> = {
-  earth: "Age of Sail",
-  surface: "Other worlds",
-  space: "Space voyages",
-};
 
 /** Grouped by era rather than printed as one flat list: at six voyages the
  *  difference is cosmetic, at a hundred it is the difference between an index
@@ -32,11 +28,11 @@ function ordinal(n: number): string {
 }
 
 function era(v: AtlasEntry): { key: number; label: string } {
-  const kind = v.kind ?? "earth";
-  // Voyages off Earth group by where they went, not by century — and each kind
-  // gets its own key, or a Moon traverse lands under "Space voyages".
-  if (kind !== "earth") {
-    return { key: BEYOND_EARTH_KEY[kind] ?? 9997, label: KIND_LABEL[kind] ?? "Beyond Earth" };
+  const realm = realmOf(v);
+  // Voyages off Earth group by realm, not by century — and each realm gets its
+  // own key, or a Moon traverse lands under Space.
+  if (realm.id !== DEFAULT_REALM) {
+    return { key: BEYOND_EARTH_KEY[realm.id] ?? 9997, label: realm.label };
   }
   /* `years` reads "629–645", and slice(0, 4) took "629–" — Number() of that is
      NaN, NaN + 1 is NaN, and every voyage whose start year has three digits
@@ -109,7 +105,7 @@ export default async function Voyages({
               {g.items.map((v) => (
                 <article key={v.slug} className="ed-voyage-card">
                   <a className="ed-voyage-main" href={v.href}>
-                    <span className="ed-voyage-kicker">{KIND_LABEL[v.kind ?? "earth"] ?? "Voyage"}</span>
+                    <span className="ed-voyage-kicker">{realmOf(v).label}</span>
                     <strong>{v.title}</strong>
                     <span className="voy-meta">{v.navigator} · {v.years}</span>
                     <span className="voy-blurb">{v.blurb}</span>

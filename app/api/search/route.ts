@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { rank, searchIndex, topics, type EntryType } from "@/lib/search-index";
 import { ATLAS, voyagePath } from "@/lib/voyages";
+import { realmOf } from "@/lib/realms";
 import { POSTGREST_SERVICE_KEY, POSTGREST_URL } from "@/lib/backendConfig";
 
 export const runtime = "nodejs";
@@ -62,7 +63,8 @@ export async function GET(req: Request) {
   const idx = await searchIndex();
 
   if (!q.trim()) {
-    const all = ATLAS.filter((v) => (v.kind ?? "earth") === (kind || "earth"));
+    const realm = realmOf({ kind: kind || null }).id;
+    const all = ATLAS.filter((v) => realmOf(v).id === realm);
     return NextResponse.json({
       q: "",
       groups: [],

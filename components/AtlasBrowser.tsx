@@ -6,6 +6,7 @@ import AtlasSearch from "@/components/AtlasSearch";
 import DraggableWindow from "@/components/DraggableWindow";
 import { ATLAS, voyageLogPath } from "@/lib/voyages";
 import type { Voyage, Navigator } from "@/lib/types";
+import { realmOf, realmsWithCounts, type RealmId } from "@/lib/realms";
 
 export default function AtlasBrowser({
   onClose,
@@ -16,26 +17,16 @@ export default function AtlasBrowser({
   voyage: Voyage;
   navigator: Navigator;
 }) {
-  const counts = useMemo(() => {
-    const earth = ATLAS.filter((v) => (v.kind ?? "earth") === "earth").length;
-    const surface = ATLAS.filter((v) => v.kind === "surface").length;
-    const space = ATLAS.filter((v) => v.kind === "space").length;
-    return { earth, surface, space, total: ATLAS.length };
-  }, []);
-
-  const [activeKind, setActiveKind] = useState<"earth" | "surface" | "space">(() => {
-    if (voyage.kind === "space") return "space";
-    if (voyage.kind === "surface") return "surface";
-    return "earth";
-  });
+  /* Tabs, counts and the sentence under them all come from lib/realms.ts:
+     the panel no longer knows how many realms there are or what they are
+     called. */
+  const realms = useMemo(() => realmsWithCounts(ATLAS), []);
+  const total = ATLAS.length;
+  const [activeKind, setActiveKind] = useState<RealmId>(() => realmOf(voyage).id);
 
   const [isSearching, setIsSearching] = useState(false);
 
-  const explanation = {
-    earth: "Historical maritime expeditions and voyages across Earth.",
-    surface: "Surface traverses and overland exploration of other celestial bodies.",
-    space: "Deep space missions and robotic exploration of the solar system.",
-  }[activeKind];
+  const explanation = realmOf({ kind: activeKind }).descriptor;
 
   const currentVoyageLabel = voyage.kind === "space" ? "CURRENT MISSION" : "CURRENT VOYAGE";
 
@@ -45,35 +36,25 @@ export default function AtlasBrowser({
         {!isSearching && (
           <div className="atlas-browser-orientation">
             <span className="cart-kicker">THE ATLAS</span>
-            <div className="atlas-orientation-title">{counts.total} voyages across three realms</div>
+            <div className="atlas-orientation-title">
+              {total} voyages across {realms.length === 1 ? "one realm" : `${realms.length} realms`}
+            </div>
           </div>
         )}
 
         {!isSearching && (
-          <div className="atlas-chips">
-            <button
-              type="button"
-              className={`atlas-chip ${activeKind === "earth" ? "cur" : ""}`}
-              onClick={() => setActiveKind("earth")}
-            >
-              Age of Sail · {counts.earth}
-            </button>
-            <button
-              type="button"
-              className={`atlas-chip ${activeKind === "surface" ? "cur" : ""}`}
-              title="Boots on other worlds"
-              onClick={() => setActiveKind("surface")}
-            >
-              Worlds · {counts.surface}
-            </button>
-            <button
-              type="button"
-              className={`atlas-chip ${activeKind === "space" ? "cur" : ""}`}
-              title="The probes kept logs too"
-              onClick={() => setActiveKind("space")}
-            >
-              Space · {counts.space}
-            </button>
+          <div className="atlas-chips" role="group" aria-label="Realm">
+            {realms.map(({ realm, count }) => (
+              <button
+                key={realm.id}
+                type="button"
+                className={`atlas-chip ${activeKind === realm.id ? "cur" : ""}`}
+                aria-pressed={activeKind === realm.id}
+                onClick={() => setActiveKind(realm.id)}
+              >
+                {realm.label} · {count}
+              </button>
+            ))}
           </div>
         )}
 

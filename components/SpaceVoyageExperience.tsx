@@ -9,6 +9,7 @@ import type { MediaItem, Navigator, Voyage, VoyageKind, SpaceWaypoint } from "@/
 import spaceEventsData from "@/data/space_events.json";
 import DraggableWindow from "@/components/DraggableWindow";
 import { useEscape } from "@/lib/escape";
+import { realmOf } from "@/lib/realms";
 import MapTop from "@/components/map/MapTop";
 import MapNote from "@/components/map/MapNote";
 import TransportBar from "@/components/map/TransportBar";
@@ -313,7 +314,7 @@ export default function SpaceVoyageExperience({
   );
 
   return (
-    <div className="space" style={{ position: "relative", height: "100dvh", overflow: "hidden" }}>
+    <div className={realmOf(voyage).register ?? "space"} style={{ position: "relative", height: "100dvh", overflow: "hidden" }}>
       <h1 className="sr-only">
         {voyage.title} — {navigator.name} — Terraveler
       </h1>
