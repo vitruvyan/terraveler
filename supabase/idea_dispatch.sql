@@ -305,6 +305,14 @@ begin
      or exists (select 1 from public.editorial_pipeline_runs r where r.topic_id = p_topic_id and r.state in ('researching', 'writing', 'reviewing', 'awaiting-editor')) then
     if batch is null then return jsonb_build_object('ok', false, 'reason', 'pipeline_active'); end if;
   end if;
+  -- A plan-pinned draft waiting for the editor holds the next one back for a week. The graph has no terminal
+  -- state after the editor acts, so the wait is bounded: a project is never closed for good by one draft.
+  if batch is null and to_regclass('public.editorial_graph_status') is not null then
+    if exists (select 1 from public.editorial_graph_status gs where gs.topic_id = p_topic_id
+                and (gs.state in ('queued', 'running') or (gs.state = 'awaiting-editor' and gs.created_at > clock_timestamp() - interval '7 days'))) then
+      return jsonb_build_object('ok', false, 'reason', 'draft_awaiting_editor');
+    end if;
+  end if;
   -- No draft is started into a silent newsroom: it would wait, then fail into attention.
   if to_regclass('public.editorial_worker_heartbeats') is null or (
        select count(distinct h.role) from public.editorial_worker_heartbeats h

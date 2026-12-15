@@ -87,6 +87,8 @@ Slice 2 answers each of these.
      is recorded every run resumes the same batch, so a later Desk verdict on one idea, or a crash between
      dispatch and record, can never plan or dispatch the same ideas twice. The cap counts opened batches.
      A commission on a new voyage waits (`needs_voyage_corpus`) until the voyage has a published corpus.
+     A plan-pinned draft on the project that is still running, or waiting for the editor for less than seven
+     days, holds the next batch back (`draft_awaiting_editor`); the graph has no state after the editor acts.
    - **Task supplies** that opened nothing (the per-voyage cap of three open tasks, an error) are asked again on
      later runs for two weeks. A supply never opens a second task for a stage that ever had one.
    - **Second pass:** an idea that names no voyage, judged `desk` while the model recognised a published

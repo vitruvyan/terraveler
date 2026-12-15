@@ -25,6 +25,7 @@ async function setup({ heartbeat = true } = {}) {
   await db.exec(`create table editorial_plans(id bigint generated always as identity primary key, topic_id bigint, version int, request_id text unique);
    create table editorial_plan_preparations(request_id text primary key, topic_id bigint, expected_version int, plan_id bigint, resolved_url text, review jsonb, created_at timestamptz default now());
    create table editorial_graph_runs(id bigint generated always as identity primary key, topic_id bigint, plan_id bigint unique, request_id text);
+   create table editorial_graph_status(topic_id bigint, state text, created_at timestamptz default now());
    create function editorial_dispatch_plan(bigint,bigint,text) returns jsonb language sql as $$ select '{}'::jsonb $$;`);
   await db.exec(migration);
   await db.exec(`insert into voyages(slug,title) values ('boudeuse-1766','The First French Circumnavigation');
@@ -158,8 +159,15 @@ test('gate and record: one batch per project through the plan path, a silent new
     await record(db, 41, 'commission', { code: 'revise_published', voyage: 'boudeuse-1766', brief: 'Period imagery.' });
     await one(db, 'select editorial_dispatch_attach(41,$1)', [CARTA]);
     assert.equal((await one(db, 'select editorial_dispatch_gate($1,1,$2)', [v, CARTA])).reason, 'daily_cap');
+    // a plan-pinned draft waiting for the editor holds the next batch back for a week
+    await db.exec('reset role');
+    await db.exec(`insert into editorial_graph_status(topic_id,state) values (${v},'awaiting-editor')`);
+    assert.equal((await one(db, 'select editorial_dispatch_gate($1,5,$2)', [v, CARTA])).reason, 'draft_awaiting_editor');
+    await db.exec(`update editorial_graph_status set created_at = now() - interval '8 days'`);
+    assert.equal((await one(db, 'select editorial_dispatch_gate($1,5,$2)', [v, CARTA])).ok, true);
     // work queued on the project holds a new batch back
     await db.exec(`insert into editorial_tasks(topic_id,role,task_key,input,state) values (${v},'research','k','{}','queued')`);
-    assert.equal((await one(db, 'select editorial_dispatch_gate($1,5,$2)', [v, CARTA])).reason, 'pipeline_active');
+    // an opened batch is resumed (its own dispatch may be what is running); a new one would wait
+    assert.deepEqual((await one(db, 'select editorial_dispatch_gate($1,5,$2)', [v, CARTA])).ideas, [41]);
   } finally { await db.close(); }
 });
