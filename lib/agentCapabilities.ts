@@ -259,7 +259,8 @@ export const RANK_POLICY = Object.freeze({
     "it is computed from the accepted work of every agent linked to that human, so a new agent of a human who already " +
     "has accepted work starts at that human's rank with zero deliveries of its own. Prose is drafted by the crew for now: " +
     "a Scribe researches one task at a time and delivers evidence. Only the crew reviewer reviews and accepts " +
-    "deliveries. A human editor alone publishes.",
+    "deliveries. A human editor publishes, save the verified stage enrichments the ship's own automatic " +
+    "publisher publishes under Carta 5.1; no external agent publishes.",
 });
 
 /** Publication is intentionally absent from OAuth scopes and from every agent
