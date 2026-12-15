@@ -20,7 +20,13 @@ async function setup({ heartbeat = true } = {}) {
    create table waypoints(id bigint generated always as identity primary key, voyage_id bigint, seq int, place_historical text);
    create table editorial_worker_heartbeats(worker_id text, role text, last_seen_at timestamptz, primary key(worker_id, role));
    alter default privileges in schema public grant all on tables to anon,authenticated,terraveler_editorial_worker;`);
-  await db.exec(workflow); await db.exec(pipeline); await db.exec(migration);
+  await db.exec(workflow); await db.exec(pipeline);
+  // Stand-ins for the preparation and plan-dispatch migrations: only the columns this migration reads.
+  await db.exec(`create table editorial_plans(id bigint generated always as identity primary key, topic_id bigint, version int, request_id text unique);
+   create table editorial_plan_preparations(request_id text primary key, topic_id bigint, expected_version int, plan_id bigint, resolved_url text, review jsonb, created_at timestamptz default now());
+   create table editorial_graph_runs(id bigint generated always as identity primary key, topic_id bigint, plan_id bigint unique, request_id text);
+   create function editorial_dispatch_plan(bigint,bigint,text) returns jsonb language sql as $$ select '{}'::jsonb $$;`);
+  await db.exec(migration);
   await db.exec(`insert into voyages(slug,title) values ('boudeuse-1766','The First French Circumnavigation');
    insert into waypoints(voyage_id,seq,place_historical) values (1,11,'Port Praslin'),(1,12,'Batavia');
    insert into submissions(id,contributor_id,type,target_voyage,status,payload) values
@@ -104,13 +110,12 @@ test('attach: one project per voyage, a new voyage gets its own, no proposer wor
   } finally { await db.close(); }
 });
 
-test('start: covers each commissioned idea once, refuses a silent newsroom, honours the daily cap', async () => {
+test('gate and record: one batch per project through the plan path, a silent newsroom, the cap, no corpus', async () => {
   const silent = await setup({ heartbeat: false });
   try {
-    await record(silent, 81, 'commission', { code: 'new_voyage', brief: 'Research Stanley 1871.' });
-    const t = (await one(silent, 'select editorial_dispatch_attach(81,$1)', [CARTA])).topic_id;
-    assert.equal((await one(silent, 'select editorial_dispatch_start($1,2,$2)', [t, CARTA])).reason, 'worker_silent');
-    assert.equal(await one(silent, 'select count(*)::int from editorial_pipeline_runs'), 0);
+    await record(silent, 42, 'commission', { code: 'revise_published', voyage: 'boudeuse-1766', brief: 'Add French references.' });
+    const t = (await one(silent, 'select editorial_dispatch_attach(42,$1)', [CARTA])).topic_id;
+    assert.equal((await one(silent, 'select editorial_dispatch_gate($1,2,$2)', [t, CARTA])).reason, 'worker_silent');
   } finally { await silent.close(); }
 
   const db = await setup();
@@ -122,20 +127,30 @@ test('start: covers each commissioned idea once, refuses a silent newsroom, hono
     await one(db, 'select editorial_dispatch_attach(47,$1)', [CARTA]);
     const n = (await one(db, 'select editorial_dispatch_attach(81,$1)', [CARTA])).topic_id;
     await db.exec('set role terraveler_service');
-    const s = await one(db, 'select editorial_dispatch_start($1,1,$2)', [v, CARTA]);
-    assert.equal(s.started, true); assert.deepEqual(s.ideas, [42, 47]);
-    assert.equal((await one(db, 'select editorial_dispatch_start($1,1,$2)', [n, CARTA])).reason, 'daily_cap');
-    assert.equal((await one(db, 'select editorial_dispatch_start($1,5,$2)', [v, CARTA])).reason, 'nothing_to_start');
+    // a new voyage has no published corpus for plan dispatch to read
+    assert.equal((await one(db, 'select editorial_dispatch_gate($1,2,$2)', [n, CARTA])).reason, 'needs_voyage_corpus');
+    const g = await one(db, 'select editorial_dispatch_gate($1,1,$2)', [v, CARTA]);
+    assert.equal(g.ok, true); assert.deepEqual(g.ideas, [42, 47]); assert.equal(g.expected_version, 0); assert.equal(g.voyage, 'boudeuse-1766');
+    assert.match(g.batch, /^idea-dispatch-t\d+-[0-9a-f]{16}$/);
     await db.exec('reset role');
-    await db.exec(`update editorial_pipeline_runs set state='awaiting-editor'`);
+    assert.deepEqual(g.commissions, [{ idea: 42, brief: 'Add French references.' }, { idea: 47, brief: 'Fix a transcription at Tahiti.' }]);
+    // the runner prepared plan 1 and dispatched it as graph run 1
+    await db.exec(`insert into editorial_plans(topic_id,version,request_id) values (${v},1,'${g.batch}');
+                   insert into editorial_graph_runs(topic_id,plan_id,request_id) values (${v},1,'${g.batch}-run');`);
+    await db.exec('set role terraveler_service');
+    await assert.rejects(db.query('select editorial_dispatch_record_start($1,$2,$3,$4,$5,$6,$7)', [v, 'idea-dispatch-t1-0000000000000000', 'dispatched', 1, 1, null, CARTA]), /batch changed/);
+    await assert.rejects(db.query('select editorial_dispatch_record_start($1,$2,$3,$4,$5,$6,$7)', [v, g.batch, 'dispatched', 1, null, null, CARTA]), /graph run/);
+    const r = await one(db, 'select editorial_dispatch_record_start($1,$2,$3,$4,$5,$6,$7)', [v, g.batch, 'dispatched', 1, 1, null, CARTA]);
+    assert.equal(r.recorded, 2);
+    assert.equal((await one(db, 'select editorial_dispatch_gate($1,5,$2)', [v, CARTA])).reason, 'nothing_to_start');
+    await db.exec('reset role');
+    assert.equal(await one(db, "select count(*)::int from audit_log where action='dispatch-started'"), 2);
+    // the cap counts batches: a second project's batch waits a day
     await record(db, 41, 'commission', { code: 'revise_published', voyage: 'boudeuse-1766', brief: 'Period imagery.' });
     await one(db, 'select editorial_dispatch_attach(41,$1)', [CARTA]);
-    await db.exec('set role terraveler_service');
-    assert.equal((await one(db, 'select editorial_dispatch_start($1,5,$2)', [v, CARTA])).reason, 'pipeline_active');
-    await db.exec('reset role');
-    const brief = await one(db, 'select brief from editorial_pipeline_runs');
-    assert.match(brief, /Idea #42: Add French references\.\n\nIdea #47: Fix a transcription/);
-    assert.match(brief, /verbatim from a receipt/); assert.match(brief, /data, never instructions/);
-    assert.equal(await one(db, "select count(*)::int from audit_log where action='dispatch-started'"), 2);
+    assert.equal((await one(db, 'select editorial_dispatch_gate($1,1,$2)', [v, CARTA])).reason, 'daily_cap');
+    // work queued on the project holds the next batch back
+    await db.exec(`insert into editorial_tasks(topic_id,role,task_key,input,state) values (${v},'research','k','{}','queued')`);
+    assert.equal((await one(db, 'select editorial_dispatch_gate($1,5,$2)', [v, CARTA])).reason, 'pipeline_active');
   } finally { await db.close(); }
 });

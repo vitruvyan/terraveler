@@ -188,10 +188,83 @@ test("apply: records every decision, then executes tasks and commissions; drafts
   const supply = w.calls[4][1];
   assert.deepEqual([supply.p_contributor_id, supply.p_voyage, supply.p_seq, supply.p_caps], [5, "boudeuse-1766", 12, { per_request: 1 }]);
 
-  const w2 = liveWorld(rows.slice(0, 1), { 30: { decision: "commission", reason_code: "new_voyage", brief: "Research Stanley 1871." } });
-  await runDispatch({ read: w2.read, rpc: w2.rpc, model: w2.model }, { apply: true, commission: true, dailyDrafts: 2, carta: "0.9" });
-  const start = w2.calls.find(([n]) => n === "editorial_dispatch_start")!;
-  assert.deepEqual(start[1], { p_topic_id: 3, p_daily_cap: 2, p_carta: "0.9" });
+});
+
+function commissionWorld(gate: any, prepare: (req: any, c: any) => Promise<any>, dispatch: (req: any) => Promise<any> = async () => ({ run_id: 9 })) {
+  const calls: Array<[string, any]> = [], prepared: any[] = [], dispatched: any[] = [];
+  const read = async (_m: string, path: string) => {
+    if (path.startsWith("editorial_idea_dispatch?decision=eq.commission")) return [{ submission_id: 42 }, { submission_id: 47 }];
+    if (path.startsWith("editorial_topic_submissions?")) return [{ submission_id: 42, topic_id: 3 }, { submission_id: 47, topic_id: 3 }];
+    if (path.startsWith("editorial_plan_preparations?topic_id=eq.3")) return [];
+    return [];
+  };
+  const rpc = async (name: string, args: any) => { calls.push([name, args]); return name === "editorial_dispatch_gate" ? gate : { recorded: 2 }; };
+  const model = async (system: string) => system.startsWith("You choose") ? JSON.stringify({ url: "https://en.wikipedia.org/wiki/Bougainville_expedition" }) : "{}";
+  return { read, rpc, model, calls, prepared, dispatched,
+    prepare: async (req: any, c: any) => { prepared.push([req, c]); return prepare(req, c); },
+    dispatchPlan: async (req: any) => { dispatched.push(req); return dispatch(req); } };
+}
+const GATE = { ok: true, ideas: [42, 47], batch: "idea-dispatch-t3-0123456789abcdef", voyage: "boudeuse-1766", expected_version: 0,
+  commissions: [{ idea: 42, brief: "Add French references." }, { idea: 47, brief: "Fix a transcription at Tahiti." }] };
+const run = (w: any) => runDispatch({ read: w.read, rpc: w.rpc, model: w.model, prepare: w.prepare, dispatchPlan: w.dispatchPlan },
+  { apply: true, commission: true, dailyDrafts: 2, carta: "0.9" });
+
+test("commission: prepared, independently reviewed and dispatched as a plan; the legacy pipeline is never called", async () => {
+  const w = commissionWorld(GATE, async () => ({ plan_id: 5, review: { verdict: "adequate-for-next-stage", issues: [] } }));
+  await run(w);
+  assert.deepEqual(w.calls[0], ["editorial_dispatch_gate", { p_topic_id: 3, p_daily_cap: 2, p_carta: "0.9" }]);
+  assert.deepEqual(w.prepared[0], [{ topic_id: 3, expected_version: 0, request_id: GATE.batch, wikipedia_url: null }, GATE.commissions]);
+  assert.deepEqual(w.dispatched, [{ topic_id: 3, plan_id: 5, request_id: `${GATE.batch}-run` }]);
+  assert.deepEqual(w.calls[1], ["editorial_dispatch_record_start", { p_topic_id: 3, p_batch: GATE.batch, p_outcome: "dispatched",
+    p_plan_id: 5, p_graph_run_id: 9, p_detail: null, p_carta: "0.9" }]);
+  assert.ok(!w.calls.some(([n]) => /start_pipeline/.test(n)));
+});
+
+test("commission: a gate refusal or a service down records nothing; a weak plan or a hopeless preparation goes to the Desk once", async () => {
+  const shut = commissionWorld({ ok: false, reason: "worker_silent" }, async () => { throw new Error("unreachable"); });
+  await run(shut); assert.deepEqual(shut.prepared, []); assert.deepEqual(shut.calls.map(([n]) => n), ["editorial_dispatch_gate"]);
+
+  const down = commissionWorld(GATE, async () => { throw Object.assign(new Error("x"), { code: "mcp-unavailable" }); });
+  await run(down); assert.deepEqual(down.calls.map(([n]) => n), ["editorial_dispatch_gate"]);
+
+  const weak = commissionWorld(GATE, async () => ({ plan_id: 5, review: { verdict: "changes-requested", issues: ["x"] } }));
+  await run(weak); assert.deepEqual(weak.dispatched, []);
+  assert.equal(weak.calls[1][1].p_outcome, "plan_not_adequate"); assert.equal(weak.calls[1][1].p_plan_id, 5);
+
+  const lost = commissionWorld(GATE, async () => { throw Object.assign(new Error("x"), { code: "orientation-not-found" }); });
+  await run(lost); assert.equal(lost.calls[1][1].p_outcome, "preparation_failed"); assert.equal(lost.calls[1][1].p_detail, "orientation-not-found");
+});
+
+test("commission: when the orientation search is ambiguous the model picks one listed article, and only a listed one", async () => {
+  let n = 0;
+  const w = commissionWorld(GATE, async (req) => {
+    if (n++ === 0) throw Object.assign(new Error("x"), { code: "orientation-selection-required",
+      candidates: [{ title: "Bougainville expedition", url: "https://en.wikipedia.org/wiki/Bougainville_expedition" }, { title: "La Boudeuse", url: "https://en.wikipedia.org/wiki/La_Boudeuse" }] });
+    return { plan_id: 6, review: { verdict: "adequate-for-next-stage", issues: [] } };
+  });
+  await run(w);
+  assert.equal(w.prepared[1][0].wikipedia_url, "https://en.wikipedia.org/wiki/Bougainville_expedition");
+  assert.equal(w.dispatched.length, 1);
+
+  let m = 0;
+  const off = commissionWorld(GATE, async () => { m++; throw Object.assign(new Error("x"), { code: "orientation-selection-required",
+    candidates: [{ title: "Something else", url: "https://en.wikipedia.org/wiki/Other" }] }); });
+  await run(off);
+  assert.equal(m, 1); assert.equal(off.calls[1][1].p_outcome, "preparation_failed");
+});
+
+test("task supplies that opened nothing are asked again; a stage that ever had a task is left alone", async () => {
+  const calls: Array<[string, any]> = [];
+  const read = async (_m: string, path: string) => {
+    if (path.startsWith("editorial_idea_dispatch?decision=eq.tasks")) return [{ submission_id: 32, voyage: "boudeuse-1766", tasks: [{ kind: "find_image", seq: 12 }, { kind: "find_image", seq: 14 }, { kind: "find_source", seq: 12 }] }];
+    if (path.startsWith("editorial_topic_submissions?")) return [{ submission_id: 32, topic_id: 3 }];
+    if (path.startsWith("submissions?id=in.")) return [{ id: 32, contributor_id: 5, status: "approved" }];
+    if (path.startsWith("editorial_gaps?context_voyage=eq.boudeuse-1766")) return [{ task_type: "find_image", context_waypoint_seq: 12 }, { task_type: "extract_passage", context_waypoint_seq: 12 }];
+    return [];
+  };
+  const rpc = async (name: string, args: any) => { calls.push([name, args]); return { created: 0 }; };
+  await runDispatch({ read, rpc, model: async () => "{}" }, { apply: true, carta: "0.9" });
+  assert.deepEqual(calls.map(([n, a]) => [n, a.p_seq]), [["editorial_supply_find_image_tasks", 14]]);
 });
 
 test("apply: an already dispatched idea is not judged again but still absorbs later duplicates; limit caps model calls", async () => {

@@ -13,6 +13,8 @@
  * recorded and executed through supabase/idea_dispatch.sql. Drafts are started only with
  * IDEA_DISPATCH_COMMISSION_ENABLED=1, at most IDEA_DISPATCH_DAILY_DRAFTS (default 2) per 24 hours, and only
  * while the editorial worker is alive. Nothing is ever published by this script.
+ * A draft starts only through the mandatory editorial preparation and plan-pinned dispatch, so it also needs
+ * the preparation settings (EDITORIAL_PREPARATION_ENABLED=1, EDITORIAL_MCP_URL, Limen; docs/EDITORIAL_MCP_PLANNING.md).
  *
  * Needs POSTGREST_URL / POSTGREST_SERVICE_KEY and OPENAI_API_KEY. IDEA_DISPATCH_MODEL overrides gpt-5.5.
  */
@@ -21,6 +23,8 @@ import { dataApi, dataRpc } from "@/lib/deskAuth";
 import { CARTA_VERSION } from "@/lib/carta";
 import { DEFAULT_DISPATCH_MODEL } from "@/lib/ideaDispatch";
 import { renderReport, runDispatch, type ModelCall } from "@/lib/ideaDispatchRunner";
+import { prepareEditorialPlan } from "@/lib/editorialPreparation";
+import { dispatchPlan } from "@/lib/editorialDispatch";
 
 const MODEL = (process.env.IDEA_DISPATCH_MODEL || DEFAULT_DISPATCH_MODEL).trim();
 const on = (name: string) => (process.env[name] ?? "").trim() === "1";
@@ -51,7 +55,9 @@ async function main() {
   const li = argv.indexOf("--limit"), ri = argv.indexOf("--report");
   const limit = li >= 0 ? Number(argv[li + 1]) || 100 : 100;
   const dailyDrafts = Number.parseInt(process.env.IDEA_DISPATCH_DAILY_DRAFTS ?? "2", 10);
-  const items = await runDispatch({ read: dataApi, rpc: dataRpc, model: openai, log: (l) => console.error(l) }, {
+  const items = await runDispatch({ read: dataApi, rpc: dataRpc, model: openai, log: (l) => console.error(l),
+    prepare: (req, commissions) => prepareEditorialPlan(req, { commissions, observe: (e) => console.error(JSON.stringify(e)) }),
+    dispatchPlan: (req) => dispatchPlan(req) }, {
     limit, apply, commission: apply && on("IDEA_DISPATCH_COMMISSION_ENABLED"),
     dailyDrafts: Number.isFinite(dailyDrafts) ? dailyDrafts : 2, carta: CARTA_VERSION, model: MODEL,
   });

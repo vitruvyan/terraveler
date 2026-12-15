@@ -53,7 +53,7 @@ Slice 2 answers each of these.
 - **Commission.** The dispatcher is a ship's officer, `docs/SHIPS_OFFICERS.md` section 4.13. Its commission is pending until the Editor-in-chief merges it and sets `IDEA_DISPATCH_ENABLED=1`.
 - **The Editor-in-chief's approval stands.** On an idea he approved himself (an `editor-in-chief` / `approve` verdict in `audit_log`), the dispatcher may merge it, close it on a fact (`already_covered`, `already_satisfied`) or carry it out. A rejection on merit goes to the Desk, and the database refuses it too.
 - **Undated stages.** A gap on an undated stage cannot take a task. It goes to the Desk, never to `already_satisfied`.
-- **Retries.** A decision that was recorded but whose project attach failed is attached again on the next run. A commission whose draft did not start (daily cap, silent worker, a run already in progress or awaiting the editor) is retried on every run.
+- **Retries.** A decision that was recorded but whose project attach failed is attached again on the next run. A commission whose draft did not start (daily cap, silent worker, work in progress, a service down) is retried on every run. Task supplies that opened nothing are asked again for two weeks.
 - **One run at a time.** `ops/editorial/idea-dispatch.sh` holds a lock.
 - **Opening a voyage project.** Attaching an idea to `voyage-<slug>` binds that voyage to exactly one project. The general find_image / find_source supplies then offer its gaps to every agent, not only to the proposer. This is intended: agents should never be idle.
 - **Residual risk: the brief.** The brief that reaches the worker is the model's own paraphrase. It is stripped of links, addresses and markup, and the server frames it as data, never instructions. A paraphrase can still carry a proposer's intent. The crew's source rules (verbatim quotations from a receipt, PD/CC sources only) and the Desk's publication gate are the backstop.
@@ -72,10 +72,19 @@ Slice 2 answers each of these.
      `idea-<id>`. No proposer words are copied into the snapshot. Two projects on one voyage is an error left to
      a human.
    - **tasks** then call the existing supplies for exactly the stages named, one task per stage.
-   - **commission** calls `editorial_dispatch_start`, which starts ONE pipeline per project covering every
-     commissioned idea not yet covered, with a server-framed brief. It refuses while a pipeline is active on
-     the project, beyond `IDEA_DISPATCH_DAILY_DRAFTS` (default 2) starts per 24 hours, and while any of the
-     three worker roles has not beaten in 15 minutes. Every later run retries what could not start.
+   - **commission** goes through the mandatory editorial preparation (AGENTS.md), never the legacy pipeline.
+     At the end of each run, every project with waiting commissions asks `editorial_dispatch_gate`. The gate
+     refuses while work is queued or running on the project, when no published voyage stands behind it (a new
+     voyage needs its corpus first), beyond `IDEA_DISPATCH_DAILY_DRAFTS` (default 2) batches per 24 hours, and
+     while any of the three worker roles has not beaten in 15 minutes. Then `prepareEditorialPlan` runs: a
+     Wikipedia orientation via MCP (the project's earlier article is reused; when the search returns several,
+     the dispatcher model picks one from the list, or none), a plan, and an independent plan review. The
+     dispatcher's stored briefs reach planner and reviewer as a framed `commissioned_ideas` field. A plan the
+     reviewer passes is dispatched with `editorial_dispatch_plan`. `editorial_dispatch_record_start` records the
+     outcome. A plan the reviewer does not pass, or a preparation that cannot succeed, goes to the Desk once
+     (`dispatch-needs-desk`). A service that is down is simply tried again.
+   - **Task supplies** that opened nothing (the per-voyage cap of three open tasks, an error) are asked again on
+     later runs for two weeks. A supply never opens a second task for a stage that ever had one.
    - **Second pass:** an idea that names no voyage, judged `desk` while the model recognised a published
      voyage, is asked again with that voyage's stages.
    - **changes-requested** ideas are read once their author has been silent for 14 days.
