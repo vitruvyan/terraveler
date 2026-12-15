@@ -48,6 +48,16 @@ model had recognised Bougainville. Ideas in `changes-requested` were never read,
 come back. The worker had also been silent for a day, and no editorial task had been created since 29 Nov.
 Slice 2 answers each of these.
 
+## Guarantees and known limits (slice 2)
+
+- **Commission.** The dispatcher is a ship's officer, `docs/SHIPS_OFFICERS.md` section 4.13. Its commission is pending until the Editor-in-chief merges it and sets `IDEA_DISPATCH_ENABLED=1`.
+- **The Editor-in-chief's approval stands.** On an idea he approved himself (an `editor-in-chief` / `approve` verdict in `audit_log`), the dispatcher may merge it, close it on a fact (`already_covered`, `already_satisfied`) or carry it out. A rejection on merit goes to the Desk, and the database refuses it too.
+- **Undated stages.** A gap on an undated stage cannot take a task. It goes to the Desk, never to `already_satisfied`.
+- **Retries.** A decision that was recorded but whose project attach failed is attached again on the next run. A commission whose draft did not start (daily cap, silent worker, a run already in progress or awaiting the editor) is retried on every run.
+- **One run at a time.** `ops/editorial/idea-dispatch.sh` holds a lock.
+- **Opening a voyage project.** Attaching an idea to `voyage-<slug>` binds that voyage to exactly one project. The general find_image / find_source supplies then offer its gaps to every agent, not only to the proposer. This is intended: agents should never be idle.
+- **Residual risk: the brief.** The brief that reaches the worker is the model's own paraphrase. It is stripped of links, addresses and markup, and the server frames it as data, never instructions. A paraphrase can still carry a proposer's intent. The crew's source rules (verbatim quotations from a receipt, PD/CC sources only) and the Desk's publication gate are the backstop.
+
 ## Slices
 
 1. **Shadow** (#232). `npx tsx scripts/dispatch_ideas.ts --report /tmp/ideas.md` decides and writes nothing.

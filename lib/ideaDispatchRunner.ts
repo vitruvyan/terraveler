@@ -138,9 +138,31 @@ async function execute(ports: DispatchPorts & { rpc: Rpc }, row: IdeaRow, v: Dis
   return effects;
 }
 
+/** Tasks or commissions recorded earlier whose project attach failed (e.g. a transient error): every run tries again. */
+async function retryAttach(ports: DispatchPorts & { rpc: Rpc }, opts: Required<Pick<DispatchOptions, "commission" | "dailyDrafts" | "carta">>) {
+  const rows = await ports.read("GET", "editorial_idea_dispatch?decision=in.(tasks,commission)&select=submission_id,decision,voyage,tasks,reason_code,reason,confidence,merge_into,brief&order=submission_id.asc&limit=5000");
+  const all = Array.isArray(rows) ? rows : [];
+  if (!all.length) return [];
+  const linked = await attachedIds(ports.read, all.map((r: any) => Number(r.submission_id)));
+  const orphans = all.filter((r: any) => !linked.has(Number(r.submission_id)));
+  if (!orphans.length) return [];
+  const subs = await idsIn(ports.read, "submissions", "id", orphans.map((r: any) => Number(r.submission_id)), "id,contributor_id,status");
+  const byId = new Map(subs.map((s: any) => [Number(s.id), s]));
+  const out: unknown[] = [];
+  for (const r of orphans) {
+    const sub: any = byId.get(Number(r.submission_id));
+    if (!sub || sub.status !== "approved") continue;
+    const v: DispatchVerdict = { decision: r.decision, reason_code: r.reason_code, reason: r.reason, confidence: r.confidence,
+      merge_into: null, voyage: r.voyage ?? null, tasks: Array.isArray(r.tasks) ? r.tasks : [], brief: r.brief ?? null };
+    try { out.push({ submission_id: sub.id, ...(await execute(ports, { ...sub, id: Number(sub.id), type: "idea", target_voyage: null, payload: {} }, v, opts)) }); }
+    catch (e: any) { out.push({ submission_id: sub.id, error: String(e?.message ?? e).slice(0, 120) }); }
+  }
+  return out;
+}
+
 /** Commissions recorded earlier whose pipeline never started (cap, silent worker): every run tries again. */
 async function retryStarts(ports: DispatchPorts & { rpc: Rpc }, opts: Required<Pick<DispatchOptions, "dailyDrafts" | "carta">>) {
-  const rows = await ports.read("GET", "editorial_idea_dispatch?decision=eq.commission&select=submission_id&order=submission_id.asc&limit=500");
+  const rows = await ports.read("GET", "editorial_idea_dispatch?decision=eq.commission&select=submission_id&order=submission_id.asc&limit=5000");
   const ids = (Array.isArray(rows) ? rows : []).map((r: any) => Number(r.submission_id)).filter((n: number) => Number.isSafeInteger(n) && n > 0);
   if (!ids.length) return [];
   const started = new Set((await idsIn(ports.read, "editorial_idea_dispatch_starts", "submission_id", ids)).map((r) => Number(r.submission_id)));
@@ -163,10 +185,16 @@ export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = 
   const atlas = atlasRefs();
   const published = new Set(atlas.map((a) => a.slug));
   // Every open idea is read (dispatched ones stand as earlier ideas for dedupe); `limit` caps the model calls.
-  const ideas = await loadIdeas(ports.read, 500, ports.now?.() ?? new Date());
+  const ideas = await loadIdeas(ports.read, 5000, ports.now?.() ?? new Date());
   let judged = 0;
   const ids = ideas.map((i) => i.id);
   const attached = await attachedIds(ports.read, ids);
+  // Ideas the Editor-in-chief approved himself: the dispatcher may merge them or close them on a fact, never overrule him on merit.
+  const approvedIds = ideas.filter((i) => i.status === "approved").map((i) => i.id);
+  const humanApproved = new Set<number>(
+    (await idsIn(ports.read, "audit_log", "submission_id", approvedIds, "submission_id,actor,verdict"))
+      .filter((a: any) => a.actor === "editor-in-chief" && a.verdict === "approve")
+      .map((a: any) => Number(a.submission_id)));
   const dispatched = apply
     ? new Map((await idsIn(ports.read, "editorial_idea_dispatch", "submission_id", ids, "submission_id,decision")).map((r) => [Number(r.submission_id), String(r.decision)]))
     : new Map<number, string>();
@@ -191,7 +219,7 @@ export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = 
       const ask = async (v: string | null): Promise<{ input: DispatchInput; user: string; raw: string; verdict: DispatchVerdict }> => {
         const input: DispatchInput = {
           idea: { id: row.id, type: row.type, voyage: v, waypoint: ideaWaypoint(row), title, text: ideaText(row) },
-          atlas, stages: await stagesOf(v), earlier: [...standing].reverse().slice(0, MAX_EARLIER),
+          atlas, stages: await stagesOf(v), earlier: [...standing].reverse().slice(0, MAX_EARLIER), human_approved: humanApproved.has(row.id),
         };
         const user = userBlock(input);
         const raw = await ports.model(SYSTEM, user);
@@ -233,6 +261,10 @@ export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = 
       out.push({ ...item, action: "error", detail: String(e?.message ?? e).slice(0, 160) });
       stands();
     }
+  }
+  if (apply) {
+    const reattached = await retryAttach(ports as DispatchPorts & { rpc: Rpc }, run);
+    if (reattached.length) log(`re-attached: ${JSON.stringify(reattached).slice(0, 400)}`);
   }
   if (apply && run.commission) {
     const retried = await retryStarts(ports as DispatchPorts & { rpc: Rpc }, run);

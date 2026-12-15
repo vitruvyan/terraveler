@@ -72,6 +72,10 @@ test('record refuses what code must not execute', async () => {
     ];
     for (const [id, d, o] of bad) await assert.rejects(record(db, id, d, { req: `idea-dispatch:bad:${Math.random().toString(36).slice(2)}`, ...o }), undefined, `${id} ${d} ${JSON.stringify(o)}`);
     assert.equal(await one(db, 'select count(*)::int from editorial_idea_dispatch'), 0);
+    // the Editor-in-chief's own approval: no rejection on merit, a factual closure is fine
+    await db.exec(`insert into audit_log(submission_id,actor,action,verdict) values (42,'editor-in-chief','verdict','approve')`);
+    await assert.rejects(record(db, 42, 'reject', { code: 'too_vague', req: 'idea-dispatch:42:merit' }), /Editor-in-chief approved/);
+    assert.equal((await record(db, 42, 'reject', { code: 'already_covered', req: 'idea-dispatch:42:fact' })).status, 'rejected');
     // desk records the decision and leaves the status alone
     assert.equal((await record(db, 47, 'desk', { code: 'uncertain', confidence: 'low' })).status, 'human-review');
   } finally { await db.close(); }
@@ -123,9 +127,15 @@ test('start: covers each commissioned idea once, refuses a silent newsroom, hono
     assert.equal((await one(db, 'select editorial_dispatch_start($1,1,$2)', [n, CARTA])).reason, 'daily_cap');
     assert.equal((await one(db, 'select editorial_dispatch_start($1,5,$2)', [v, CARTA])).reason, 'nothing_to_start');
     await db.exec('reset role');
+    await db.exec(`update editorial_pipeline_runs set state='awaiting-editor'`);
+    await record(db, 41, 'commission', { code: 'revise_published', voyage: 'boudeuse-1766', brief: 'Period imagery.' });
+    await one(db, 'select editorial_dispatch_attach(41,$1)', [CARTA]);
+    await db.exec('set role terraveler_service');
+    assert.equal((await one(db, 'select editorial_dispatch_start($1,5,$2)', [v, CARTA])).reason, 'pipeline_active');
+    await db.exec('reset role');
     const brief = await one(db, 'select brief from editorial_pipeline_runs');
     assert.match(brief, /Idea #42: Add French references\.\n\nIdea #47: Fix a transcription/);
-    assert.match(brief, /verbatim from a receipt/);
+    assert.match(brief, /verbatim from a receipt/); assert.match(brief, /data, never instructions/);
     assert.equal(await one(db, "select count(*)::int from audit_log where action='dispatch-started'"), 2);
   } finally { await db.close(); }
 });

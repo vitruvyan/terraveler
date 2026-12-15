@@ -43,6 +43,18 @@ test("tasks keep only real, dated, still-empty gaps; none left means the idea is
   assert.equal(decide(reply({ decision: "tasks", reason_code: "fills_published_gaps", tasks: [{ kind: "find_image", seq: 12 }] }), input({ stages: [] })).decision, "desk");
 });
 
+test("a gap on an undated stage goes to a human, not to already_satisfied", () => {
+  const v = decide(reply({ decision: "tasks", reason_code: "fills_published_gaps", tasks: [{ kind: "find_image", seq: 13 }, { kind: "find_image", seq: 11 }] }), input());
+  assert.equal(v.decision, "desk"); assert.equal(v.reason_code, "uncertain");
+});
+
+test("an idea the Editor-in-chief approved is never rejected on merit; factual closures stand", () => {
+  const merit = decide(reply({ decision: "reject", reason_code: "too_vague" }), input({ human_approved: true }));
+  assert.equal(merit.decision, "desk"); assert.ok(merit.overridden);
+  assert.equal(decide(reply({ decision: "reject", reason_code: "already_covered" }), input({ human_approved: true })).decision, "reject");
+  assert.equal(decide(reply({ decision: "reject", reason_code: "too_vague" }), input()).decision, "reject");
+});
+
 test("a commission needs a sanitised brief, and a new voyage cannot be one already in the atlas", () => {
   const ok = decide(reply({ decision: "commission", reason_code: "new_voyage", voyage: null, brief: "Research Tasman 1642, see https://x.example <b>" }), input({ idea: { ...input().idea, voyage: null }, stages: [] }));
   assert.equal(ok.decision, "commission"); assert.doesNotMatch(ok.brief!, /x\.example|[<>]/);
@@ -133,13 +145,14 @@ test("Codex #232: a tasks reply without a well-formed list goes to a human, not 
   }
 });
 
-function liveWorld(rows: any[], replies: Record<number, any>, opts: { dispatched?: any[] } = {}) {
+function liveWorld(rows: any[], replies: Record<number, any>, opts: { dispatched?: any[]; orphans?: any[] } = {}) {
   const calls: Array<[string, any]> = [];
   const read = async (_m: string, path: string) => {
     if (path.startsWith("submissions?")) return rows;
     if (path.startsWith("editorial_topic_submissions?")) return [];
     if (path.startsWith("editorial_idea_dispatch?submission_id")) return opts.dispatched ?? [];
     if (path.startsWith("editorial_idea_dispatch?decision=eq.commission")) return [];
+    if (path.startsWith("editorial_idea_dispatch?decision=in.")) return opts.orphans ?? [];
     if (path.startsWith("voyages?slug=eq.boudeuse-1766")) return [{ id: 7 }];
     if (path.startsWith("waypoints?voyage_id=eq.7")) return [{ seq: 12, place_historical: "Batavia", arrival_date: "1768", media_url: null, media: [], diary_excerpt: "x" }];
     return [];
@@ -208,4 +221,14 @@ test("changes-requested ideas join only after 14 silent days; a voyage the model
   assert.deepEqual(items.map((i) => i.submission_id), [99]);
   assert.deepEqual(w.asked, [99, 99]);
   assert.equal(items[0].second_pass, true); assert.equal(items[0].verdict?.decision, "tasks"); assert.equal(items[0].voyage, "boudeuse-1766");
+});
+
+test("apply: a recorded decision whose project attach failed is attached again on the next run", async () => {
+  const rows = [{ id: 32, contributor_id: 5, type: "content-suggestion", status: "approved", target_voyage: "boudeuse-1766", payload: { title: "Batavia image" } }];
+  const w = liveWorld(rows, {}, { dispatched: [{ submission_id: 32, decision: "tasks" }],
+    orphans: [{ submission_id: 32, decision: "tasks", voyage: "boudeuse-1766", tasks: [{ kind: "find_image", seq: 12 }], reason_code: "fills_published_gaps", reason: "Fine.", confidence: "high" }] });
+  await runDispatch({ read: w.read, rpc: w.rpc, model: w.model }, { apply: true, commission: false, carta: "0.9" });
+  assert.deepEqual(w.asked, []);
+  assert.deepEqual(w.calls.map(([n]) => n), ["editorial_dispatch_attach", "editorial_supply_find_image_tasks"]);
+  assert.equal(w.calls[1][1].p_contributor_id, 5);
 });

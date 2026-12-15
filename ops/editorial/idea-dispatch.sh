@@ -13,6 +13,8 @@
 #              IDEA_DISPATCH_DAILY_DRAFTS (default 2), IDEA_DISPATCH_LIMIT (default 20 ideas per run),
 #              IDEA_DISPATCH_MODEL (default gpt-5.5).
 set -euo pipefail
+exec 9>/tmp/idea-dispatch.lock
+flock -n 9 || exit 0   # one run at a time: a slow model call must not overlap the next tick
 [ "${IDEA_DISPATCH_ENABLED:-}" = "1" ] || { echo "idea dispatch disabled"; exit 0; }
 : "${POSTGREST_URL:?}" "${POSTGREST_SERVICE_KEY:?}" "${OPENAI_API_KEY:?}"
 [ -z "${TASK_NODE_BIN_DIR:-}" ] || PATH="$TASK_NODE_BIN_DIR:$PATH"
