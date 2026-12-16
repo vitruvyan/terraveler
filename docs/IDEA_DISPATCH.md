@@ -61,8 +61,10 @@ Slice 2 answers each of these.
 What the model reads of an idea: its title, its description or reason, and, when present, the category,
 the context and the sources the proposer named (the human proposal wizard asks for these in its later steps;
 before dispatcher v2 they were dropped). The source rule follows Carta §3.2: public domain or CC, which
-includes works of the U.S. federal government such as NASA/JPL, so modern journeys like the space section's
-are judged on their merits rather than closed for want of pre-1930 sources.
+includes works of the U.S. federal government such as NASA's (as held by the whitelisted archives; JPL material
+is Caltech's and is not assumed free), so modern journeys like the space section's are judged on their merits
+rather than closed for want of pre-1930 sources. No NASA host is on the source whitelist
+(lib/source-governance.ts): a commissioned space voyage still needs its corpus from the whitelisted archives.
 
 ## Slices
 

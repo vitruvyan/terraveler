@@ -147,7 +147,8 @@ test("a human proposal reaches the model whole: category, context and the source
 });
 
 test("the source rule names U.S. federal works, so a NASA-sourced journey is not closed for want of PD sources", () => {
-  assert.match(SYSTEM, /U\.S\. federal government such as NASA\/JPL/);
+  assert.match(SYSTEM, /U\.S\. federal government such as NASA's, as held by those archives/);
+  assert.doesNotMatch(SYSTEM, /JPL/);
   assert.match(SYSTEM, /space section/);
 });
 
