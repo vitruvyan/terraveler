@@ -134,6 +134,23 @@ def caption_of(item: dict):
     return strip_markup(title, MAX_CAPTION)
 
 
+# What every browser shows in an <img>. A TIFF or a DjVu original is not one of them.
+WEB_MIMES = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp", "image/svg+xml"})
+
+
+def web_url_of(item: dict) -> str | None:
+    """The image the site will show: Commons' thumbnail rendition (a JPEG or PNG the server already
+    fetched with the receipt, sized for the page), else the original only when a browser can show
+    it. A TIFF original with no thumbnail gives None, and the plate is refused as missing its url."""
+    thumb = item.get("thumb_url")
+    if isinstance(thumb, str) and thumb.strip():
+        return thumb
+    original = item.get("image_url")
+    if isinstance(original, str) and original.strip() and str(item.get("mime") or "").lower() in WEB_MIMES:
+        return original
+    return None
+
+
 def plate_from_item(item: dict) -> tuple[dict | None, list]:
     """(plate, problems). Every required field comes from the server-copied item; nothing is
     invented. problems lists missing fields and whatever the Publisher's own plate rules refuse, so a
@@ -149,7 +166,7 @@ def plate_from_item(item: dict) -> tuple[dict | None, list]:
         date = str(year) if isinstance(year, int) and not isinstance(year, bool) else None
     cid = item.get("consultation_id")
     plate = {
-        "url": item.get("image_url"),
+        "url": web_url_of(item),
         "caption": caption_of(item),
         "credit": strip_markup(item.get("artist"), MAX_CREDIT) or strip_markup(item.get("credit"), MAX_CREDIT),
         "license": strip_markup(lic.get("short_name"), MAX_SHORT),
