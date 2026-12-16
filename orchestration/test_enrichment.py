@@ -104,7 +104,7 @@ class Plate(unittest.TestCase):
         plate, problems = E.plate_from_item(image_item())
         self.assertEqual(problems, [])
         self.assertEqual(plate, {
-            "url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Monterey_1786_view.jpg",
+            "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Monterey_1786_view.jpg/640px-x.jpg",
             "caption": "View of the presidio of Monterey", "credit": "Gaspard & Sons", "license": "Public domain",
             "source_url": "https://commons.wikimedia.org/wiki/File:Monterey_1786_view.jpg", "date": "1786",
             "receipt_id": CID, "receipt_sha256": RSHA})
@@ -116,9 +116,11 @@ class Plate(unittest.TestCase):
         self.assertEqual(plate["credit"], "Library of Congress")
 
     def test_a_missing_field_is_not_buildable_and_nothing_is_invented(self):
-        for field in ("image_url", "page_url", "date_original"):
+        for field in ("page_url", "date_original"):
             plate, problems = E.plate_from_item(image_item(**{field: None, "date_year": None}))
             self.assertTrue(problems, field)
+        _, problems = E.plate_from_item(image_item(image_url=None, thumb_url=None))
+        self.assertIn("missing:url", problems)
         _, problems = E.plate_from_item(image_item(artist=None, credit=None))
         self.assertIn("missing:credit", problems)
         _, problems = E.plate_from_item(image_item(licence={"class": "cc0"}))
@@ -136,10 +138,27 @@ class Plate(unittest.TestCase):
     def test_the_publishers_own_plate_rules_apply(self):
         _, problems = E.plate_from_item(image_item(licence={"short_name": "CC BY-NC 4.0", "class": "cc_by"}))
         self.assertTrue(any("licence" in p for p in problems), problems)
-        _, problems = E.plate_from_item(image_item(image_url="https://evil.example/x.jpg"))
+        _, problems = E.plate_from_item(image_item(thumb_url="https://evil.example/x.jpg"))
         self.assertTrue(any("domain" in p for p in problems), problems)
         _, problems = E.plate_from_item(image_item(source_response_sha256="nothex"))
         self.assertTrue(any("receipt_sha256" in p for p in problems), problems)
+
+
+class WebRendition(unittest.TestCase):
+    TIF = "https://upload.wikimedia.org/wikipedia/commons/2/2b/Plano_LOC.tif"
+    TIF_THUMB = "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2b/Plano_LOC.tif/lossy-page1-1280px-Plano_LOC.tif.jpg"
+
+    def test_a_tiff_original_is_published_as_its_thumbnail(self):
+        plate, problems = E.plate_from_item(image_item(image_url=self.TIF, thumb_url=self.TIF_THUMB, mime="image/tiff"))
+        self.assertEqual((plate["url"], problems), (self.TIF_THUMB, []))
+
+    def test_an_original_stands_in_only_when_a_browser_can_show_it(self):
+        plate, problems = E.plate_from_item(image_item(thumb_url=None))
+        self.assertEqual((plate["url"], problems),
+                         ("https://upload.wikimedia.org/wikipedia/commons/a/ab/Monterey_1786_view.jpg", []))
+        plate, problems = E.plate_from_item(image_item(image_url=self.TIF, thumb_url=None, mime="image/tiff"))
+        self.assertIsNone(plate["url"])
+        self.assertIn("missing:url", problems)
 
 
 class Payload(unittest.TestCase):
