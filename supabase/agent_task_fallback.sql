@@ -61,6 +61,9 @@ begin
        and (queue_state in ('open','assigned','expired','claimed')
             or (queue_state = 'rejected' and status = 'open'))
        and coalesce(fallback_after, created_at + make_interval(hours => p_default_hours)) < now()
+       -- An unclaimed task with no project is open stock (agent_task_stock.sql): the newsroom reads fallbacks
+       -- by project only, so moving it would retire its stage from agent work for good. It stays open.
+       and not (origin = 'published-gap' and topic_id is null and queue_state in ('open','assigned','expired'))
      order by id
      for update skip locked
   ),

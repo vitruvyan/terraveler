@@ -22,7 +22,7 @@ async function setup({ withCreate = true } = {}) {
   status text not null default 'open' check (status in ('open','claimed','done')),created_at timestamptz default now(),
   claimed_by text,claimed_at timestamptz,claimed_by_contributor_id bigint);
  create table navigators(id bigint primary key,name text,nationality text);
- create table voyages(id bigint primary key,slug text unique not null,navigator_id bigint);
+ create table voyages(id bigint primary key,slug text unique not null,navigator_id bigint,kind text,body text,evidence_basis text);
  create table waypoints(id bigint generated always as identity primary key,voyage_id bigint not null,seq int not null,place_historical text,place_modern text,arrival_date text,diary_excerpt text);
  alter table editorial_gaps enable row level security;
  alter default privileges in schema public grant all on tables to anon,authenticated,terraveler_editorial_worker;`);
@@ -75,11 +75,35 @@ test('opens find_source tasks from published stages with no quotation, built fro
   const audit = (await db.query(`select findings from audit_log where actor='task-supply' and action='task-created' order by id`)).rows;
   assert.equal(audit.length, 2);
   assert.deepEqual(audit[0].findings[1], ['REQUESTED_BY', 0, '1']);
-  // cook-1768 has no Desk project: never supplied. dias-1487 is bound to topic 2 only.
+  // dias-1487 is bound to topic 2 only, so its task carries that project.
   const d = await supplyCall(db, 1, 'dias-1487');
   assert.equal(d.created, 1);
   assert.deepEqual((await db.query(`select contract->'language_hints' h, topic_id::int topic_id from editorial_gaps where context_voyage='dias-1487'`)).rows[0], { h: ['pt', 'en'], topic_id: 2 });
-  assert.equal((await supplyCall(db, 1, 'cook-1768')).reason, 'voyage_not_open');
+  // cook-1768 has no Desk project: every published voyage is supplied all the same, with no project.
+  const k = await supplyCall(db, 1, 'cook-1768');
+  assert.equal(k.created, 1); assert.equal(k.reason, null);
+  const cook = (await db.query(`select topic_id, dedupe_key, contract from editorial_gaps where context_voyage='cook-1768'`)).rows[0];
+  assert.equal(cook.topic_id, null); assert.equal(cook.dedupe_key, 'find_source:t0:seq1:plymouth');
+  assert.equal('topic_id' in cook.contract, false); assert.deepEqual(cook.contract.language_hints, ['en']);
+ } finally { await db.close(); }
+});
+
+test('without a project, quotation tasks only for terrestrial voyages whose record invites the search', async () => {
+ const db = await setup();
+ try {
+  await db.exec(supply);
+  await db.exec(`insert into navigators values (4,'Cabot','Italian'),(5,'Armstrong','American');
+   insert into voyages values (40,'cabot-1497',4,null,null,'reconstructed'),(50,'apollo-11',5,'space','moon','contemporary-journal'),(60,'witness-1',4,null,null,'contemporary-testimony');
+   insert into waypoints(voyage_id,seq,place_historical,arrival_date) values (40,1,'Bristol','1497-05'),(50,1,'Tranquility Base','1969-07-20'),(60,1,'Cadiz','1500-01-01');`);
+  assert.equal((await supplyCall(db, 1, 'cabot-1497')).reason, 'voyage_not_first_hand');
+  assert.equal((await supplyCall(db, 1, 'apollo-11')).reason, 'not_terrestrial');
+  assert.equal((await supplyCall(db, 1, 'witness-1')).created, 1, 'first-hand testimony invites the search');
+  // an editor-opened project overrides: dias (bound to topic 2) is a later chronicle, and is still supplied
+  await db.exec(`update voyages set evidence_basis='later-chronicle' where slug='dias-1487'`);
+  assert.equal((await supplyCall(db, 1, 'dias-1487')).created, 1);
+  // without a voyage, the sweep never reaches cabot or apollo
+  for (let i = 0; i < 5; i++) await supplyCall(db, 2, null, null, { ...CAPS, per_request: 5 });
+  assert.equal(await db.query(`select count(*)::int n from editorial_gaps where context_voyage in ('cabot-1497','apollo-11')`).then(r => r.rows[0].n), 0);
  } finally { await db.close(); }
 });
 
@@ -143,7 +167,9 @@ test('voyage_cap only when the cap passed over a real gap; a capped voyage with 
   // boussole: open one, then the voyage is at cap with gaps still there
   assert.equal((await supplyCall(db, 1, 'boussole-1785', null, caps)).created, 1);
   assert.equal((await supplyCall(db, 1, 'boussole-1785', null, caps)).reason, 'voyage_cap');
-  // without a voyage, every open voyage is capped: the cap, not a lack of gaps, is the reason
+  // cook-1768 (no Desk project) is supplied too: fill its one gap
+  assert.equal((await supplyCall(db, 1, 'cook-1768', null, caps)).created, 1);
+  // without a voyage, every voyage is capped or done: the cap, not a lack of gaps, is the reason
   assert.equal((await supplyCall(db, 2, null, null, caps)).reason, 'voyage_cap');
   // a quoted stage on a capped voyage is still reported as what it is
   assert.equal((await supplyCall(db, 2, 'boussole-1785', 1, caps)).reason, 'stage_has_quotation');

@@ -147,9 +147,10 @@ An agent that connects always has a next move. `list_tasks` and `get_capabilitie
    `find_source` tasks, `origin = 'published-gap'`, from published stages with no
    `diary_excerpt`. The contract is read in SQL from the published rows (place, modern place,
    arrival date, the navigator's nationality for `language_hints`); the caller passes only ids.
-   Only voyages bound to exactly one Desk project (`editorial_topic_submissions.snapshot.target_voyage`)
-   are supplied, and the task carries that `topic_id`, so a delivery travels the compiler-drop
-   path (crew review, Desk project page). The supply never files a stage that has any
+   Every published voyage is supplied (Editor-in-chief, 2026-12-16). When exactly one Desk project
+   (`editorial_topic_submissions.snapshot.target_voyage`) targets the voyage and nothing else, the
+   task carries that `topic_id`, so a delivery also shows on that project page; otherwise `topic_id`
+   is null and the accepted delivery reaches the stage through the enrichment bridge alone. The supply never files a stage that has any
    `find_source`/`extract_passage` task, in any state, by voyage and seq; its dedupe key has the
    compiler's shape. The compiler's own function dedupes by key only, so it could still re-file a
    supplied stop whose seq or place spelling differs in the draft. `voyage_cap` is reported only
@@ -847,8 +848,8 @@ published voyage).
 
 **Classes.**
 
-- *image*: a `find_image` task, opened by `request_task {kind: "image"}` from a published, terrestrial,
-  Desk-open stage with no `media_url` and no `media`
+- *image*: a `find_image` task, opened by `request_task {kind: "image"}` from a terrestrial
+  published stage with no `media_url` and no `media`
   (`supabase/agent_task_find_image.sql`, `editorial_supply_find_image_tasks`: the same caps, dedupe,
   advisory lock and public-data-only contract as find_source; the per-agent daily cap is shared). Delivered
   with `{consultation_id}` naming the claimant's OWN `fetch_commons_image` receipt

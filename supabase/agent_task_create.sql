@@ -66,6 +66,15 @@ begin
                 where h ~ '^[a-z]{2,3}$' group by h order by min(o) limit 6) s), '[]'::jsonb);
     if jsonb_array_length(hints) = 0 then hints := '["en"]'::jsonb; end if;
     slug := trim(both '-' from left(regexp_replace(lower(hist), '[^a-z0-9]+', '-', 'g'), 60));
+    -- A live source task for the same stop (same voyage, seq and place: a renumbered draft stop has another
+    -- place or seq) already has an agent on it, whatever project filed it, e.g. a stock task with no project.
+    if exists (select 1 from public.editorial_gaps g
+                where g.task_type in ('find_source','extract_passage') and g.context_voyage = p_voyage
+                  and g.context_waypoint_seq = seq and lower(btrim(coalesce(g.context_place, ''))) = lower(hist)
+                  and g.queue_state in ('open','assigned','expired','claimed','delivered','awaiting_source_approval','in_review')) then
+      existing := existing + 1;
+      continue;
+    end if;
     dk := format('find_source:t%s:seq%s:%s', p_topic_id, seq, coalesce(nullif(slug, ''), 'x'));
     insert into public.editorial_gaps (title, description, kind, priority, status, task_type, queue_state, origin,
                                        topic_id, dedupe_key, contract,
