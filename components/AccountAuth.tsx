@@ -55,6 +55,9 @@ export default function AccountAuth({ mode }: { mode: Mode }) {
   const [message, setMessage] = useState("");
   const [switchNext, setSwitchNext] = useState("");
   const [after, setAfter] = useState("");
+  /* A Google round trip ends signed in; an email signup ends in an inbox.
+   * The completion copy has to know which of the two just happened. */
+  const [viaSocial, setViaSocial] = useState(false);
 
   useEffect(() => {
     setSwitchNext(nextPath());
@@ -82,6 +85,7 @@ export default function AccountAuth({ mode }: { mode: Mode }) {
       }
       const to = takeDestination();
       if (to && to !== window.location.pathname) { window.location.href = to; return; }
+      setViaSocial(true);
       setMessage(mode === "signup" ? "Your Terraveler account is ready." : "You are signed in to Terraveler.");
       setStatus("complete");
     }).catch((reason: unknown) => {
@@ -138,10 +142,14 @@ export default function AccountAuth({ mode }: { mode: Mode }) {
         {status === "complete" ? (
           <div className="auth-complete" role="status">
             <strong>{message}</strong>
-            <p>{isSignup
+            <p>{isSignup && !viaSocial
               ? (after ? "Confirm your address, then sign in to carry on where you were headed." : "Confirm your address, then sign in. The Chartroom lists the work that is open.")
-              : "Your account is active on this device."}</p>
-            {isSignup ? (
+              : isSignup
+                ? "You are signed in on this device. The Chartroom lists the work that is open."
+                : "Your account is active on this device."}</p>
+            {isSignup && viaSocial ? (
+              <Link href="/contribute" className="auth-primary-link">Open the Chartroom</Link>
+            ) : isSignup ? (
               <Link href={`/login?next=${encodeURIComponent(after || "/contribute")}`} className="auth-primary-link">Sign in and continue</Link>
             ) : (
               <Link href="/" className="auth-primary-link">Return to the atlas</Link>
