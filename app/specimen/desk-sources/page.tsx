@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Chapters from "../Chapters";
 import DeskRail from "@/components/desk/DeskRail";
 import SourcesHead from "@/components/desk/SourcesHead";
-import { PendingSourceProposals, SourceDossier, ReverificationStatus, type DossierEndpoint, type PendingProposal, type EndpointDossierEntry } from "@/components/desk/SourceGovernance";
+import { ApprovalOutcomes, PendingSourceProposals, SourceDossier, ReverificationStatus, type DossierEndpoint, type PendingProposal, type EndpointDossierEntry } from "@/components/desk/SourceGovernance";
+import { approvalEffect } from "@/lib/source-governance";
 import "../specimen.css";
 import "../../desk/editorial.css";
 import "@/components/desk/DeskHome.css";
@@ -32,7 +33,13 @@ export default function DeskSourcesSpecimen() {
     <div className="dk-page"><Chapters current="/specimen/desk-sources" /><h1 className="dk-title">The sources</h1>
       <p>The three Sources pages in the night register, with illustrative records. Only the proposals wear brass on their figure. The Checks page says that no check has ever run rather than report a clean result.</p></div>
     <div className="desk-night"><DeskRail active="sources" current="/desk?tab=sources&sub=pending">
-      <div className="srcr"><SourcesHead sub="pending" facts={facts} /><PendingSourceProposals proposals={pending} busy={false} /></div>
+      <div className="srcr"><SourcesHead sub="pending" facts={facts} />
+        {/* The two outcomes an approval can have, in the backend's own words. */}
+        <ApprovalOutcomes outcomes={[
+          { id: 9001, target: "https://archive.org/details/voyageroundworld", inForce: false, note: approvalEffect("link_only", "public_domain").note },
+          { id: 9002, target: "https://en.wikisource.org/wiki/A_Voyage", inForce: true, note: approvalEffect("item_verified", "public_domain").note },
+        ]} />
+        <PendingSourceProposals proposals={pending} busy={false} /></div>
       <div className="srcr"><SourcesHead sub="dossier" facts={facts} /><SourceDossier endpoints={endpoints} dossier={dossier} unattachedDecisions={[]} /></div>
       <div className="srcr"><SourcesHead sub="reverify" facts={facts} /><ReverificationStatus endpoints={endpoints} drifts={[]} evidence={{ any_reverifications: false, any_drift_evaluations: false }} /></div>
     </DeskRail></div>
