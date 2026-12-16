@@ -38,7 +38,7 @@ async function add(db, { type = 'find_source', state = 'open', status = 'open', 
 const sweep = (db, hours) => db.query('select editorial_task_fallback_sweep($1,$2) as r', [CARTA, hours ?? 72]).then(r => r.rows[0].r);
 const state = async (db, id) => (await db.query('select status,queue_state from editorial_gaps where id=$1', [id])).rows[0];
 
-test('an unclaimed published-gap task with no project stays open stock; with a project, or claimed, it falls back', async () => {
+test('a published-gap task with no project never falls back, claimed or not; with a project it does', async () => {
  const db = await setup();
  try {
   await db.exec(fallback);
@@ -49,8 +49,9 @@ test('an unclaimed published-gap task with no project stays open stock; with a p
   const bound = await ins(14, 'open', 'p2');
   const claimed = await ins(null, 'claimed', 'p3');
   const out = await sweep(db);
-  assert.deepEqual(out.task_ids.map(Number).sort((a, b) => a - b), [bound, claimed].map(Number).sort((a, b) => a - b));
+  assert.deepEqual(out.task_ids.map(Number), [Number(bound)]);
   assert.deepEqual(await state(db, stock), { status: 'open', queue_state: 'open' });
+  assert.deepEqual(await state(db, claimed), { status: 'claimed', queue_state: 'claimed' }, 'the claim reaper, not the sweep, reopens it');
  } finally { await db.close(); }
 });
 
