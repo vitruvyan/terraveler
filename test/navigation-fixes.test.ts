@@ -40,7 +40,6 @@ test("the home page does not choose at random", () => {
 test("Escape is routed through one stack, not a listener per surface", () => {
   const files = [
     "components/DraggableWindow.tsx",
-    "components/Pigafetta.tsx",
     "components/AccountPanel.tsx",
     "components/SiteHeader.tsx",
     "components/map/MapDoors.tsx",
@@ -58,7 +57,7 @@ test("Escape is routed through one stack, not a listener per surface", () => {
 test("landfall markers are named buttons", () => {
   const src = readFileSync(join(ROOT, "components/VoyageExperience.tsx"), "utf8");
   assert.match(src, /document\.createElement\("button"\)/);
-  assert.match(src, /setAttribute\("aria-label", `Landfall/);
+  assert.match(src, /setAttribute\("aria-label", `\$\{lexRef\.current\.stop\}/);
 });
 
 test("Escape reaches the surface on top: layer first, then the last opened", async () => {
@@ -72,4 +71,38 @@ test("Escape reaches the surface on top: layer first, then the last opened", asy
   assert.equal(topOf([log, { id: "atlas", layer: 0 }])?.id, "atlas");
   assert.equal(topOf([log, dock, lightbox])?.id, "lightbox");
   assert.equal(topOf([]), undefined);
+});
+
+test("one menu shape: every shell draws MENU, four entries, Chartroom always glossed", async () => {
+  const { MENU } = await import("../lib/nav");
+  assert.deepEqual(MENU.map((e) => e.label), ["Atlas", "How it works", "The Chartroom", "About"]);
+  assert.equal(MENU.find((e) => e.label === "The Chartroom")?.descriptor, "Contribute");
+  for (const f of ["components/SiteHeader.tsx", "components/map/MapDoors.tsx", "components/SiteFooter.tsx"]) {
+    const src = readFileSync(join(ROOT, f), "utf8");
+    assert.match(src, /MENU\.(map|filter)\(/, `${f} must draw the shared MENU`);
+    assert.doesNotMatch(src, /\b(PRIMARY|PROJECT|ALL)\.map\(/, `${f} draws a partial list`);
+  }
+});
+
+test("the switcher says where you are and is never a bare medallion", () => {
+  const imprint = readFileSync(join(ROOT, "components/map/MapImprint.tsx"), "utf8");
+  assert.match(imprint, /door-realm/);
+  assert.match(imprint, /door-title/);
+  const vintage = readFileSync(join(ROOT, "app/map-vintage-controls.css"), "utf8");
+  // The medallion collapse (label only on hover) must not reach the switcher.
+  assert.doesNotMatch(vintage, /\.map-atlas-door\s*>\s*span/);
+  assert.doesNotMatch(vintage, /\.map-atlas-door:hover,\s*\n\s*\.map-atlas-door:focus-visible\s*\{\s*\n\s*width/);
+  const browser = readFileSync(join(ROOT, "components/AtlasBrowser.tsx"), "utf8");
+  assert.match(browser, /title="Choose a voyage"/);
+  assert.doesNotMatch(browser, /title="The Atlas"/);
+});
+
+test("no literal \\n escapes in JSX text", () => {
+  const src = readFileSync(join(ROOT, "components/SpaceVoyageExperience.tsx"), "utf8");
+  assert.doesNotMatch(src, />\\n\s/);
+});
+
+test("the /voyages cards say 'Open on the map' first", () => {
+  const src = readFileSync(join(ROOT, "app/voyages/page.tsx"), "utf8");
+  assert.ok(src.indexOf("Open on the map") > 0 && src.indexOf("Open on the map") < src.indexOf("Read the log"));
 });

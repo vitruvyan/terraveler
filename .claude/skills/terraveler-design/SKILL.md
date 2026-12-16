@@ -301,6 +301,17 @@ exception.
   While you are reading the log you are not looking at the map, and pretending
   otherwise is what cost the text its legibility.
 
+  **Amended December 2026: a panel opens as the upper half of ONE sheet.** The
+  bottom of a phone is a single parchment block — the instruments as named
+  tabs, then the transport bar — and a panel attaches on top of it at about
+  half the screen, raising to a full page with one tap; the voyage switcher
+  opens as a page directly. Every cause named above is gone rather than worked
+  around: no rail on the title (the rail is the tab row below it), no launcher
+  (the assistant is a tab), no bar across the text (the bar is under it), no
+  note through it (opaque), and the panel scrolls on its own. What it buys is
+  the map: a landfall's log is read with the landfall in view. If a half sheet
+  ever again has something laid over it, the rule above is what applies.
+
 - **On a phone the chrome must not outweigh the subject.** With the derived
   stack in place and not one overlapping pair, the map page still spent **46%
   of a phone screen on chrome** and gave the voyage about 4% — five
@@ -441,8 +452,8 @@ it was measured.
 
 - **Hover does not exist under a finger.** Repaid: all 78 rules are gated and a
   guard holds the line. What remains is the **63 `title=`** tooltips — Close,
-  Menu, Collapse, The Atlas, the whole icon-only rail — which say nothing to a
-  thumb and never will.
+  Menu, Collapse — which say nothing to a thumb and never will. The rail is no
+  longer among them: it prints its names (December 2026).
 
 - **The token layer inverts**, for the canvas reason above.
 
@@ -453,10 +464,9 @@ it was measured.
   context for everything else. The layout mode already has its hook and is the
   pattern to copy.
 
-- **The instruments want a shared arrangement with a per-subject lexicon**, which
-  is already the named debt. Two hand-built copies are two things to fix every
-  time; one arrangement taking a lexicon is one. The same holds for "four bands
-  should be one sheet".
+- ~~The instruments want a shared arrangement with a per-subject lexicon.~~
+  **Repaid for the rail and the transport bar** — see the debt list. "Four
+  bands should be one sheet" is still owed.
 
 And one thing to stop assuming, which follows from the subsetting trap below: the
 typographic argument rests on OpenType features asked for in CSS — `lnum`,
@@ -560,14 +570,24 @@ are editing is already migrated; check it. As of the typography commit:
   `components/map/MapImprint.tsx` and `components/map/MapDoors.tsx` are shared
   by both experiences — they were identical JSX, and the Space copy had
   already lost the comments explaining why each piece is shaped as it is. The
-  **instruments** are still built twice. They cannot simply be lifted: the rail
-  and the transport bar have the same structure and a different vocabulary per
-  subject (`Ship's Log` / `Mission Log`, `Off Brest` / `Near Neptune`, anchor /
-  antenna). They want a shared arrangement that the voyage supplies a lexicon
-  to — which is a design decision, not a move, and is not made yet.
-- **The instruments are four bands on a phone and should be one sheet.** The
-  derived stack holds them apart correctly. Holding them apart is not the
-  same as arranging them.
+  **instruments are now built once too**: `components/map/ToolRail.tsx` and
+  `TransportBar.tsx`, with the words supplied by `lib/lexicon.ts` — keyed on
+  the realm and, on Earth, on the voyage's `mode`, because an overland journey
+  told in a ship's words (Xuanzang's "Ship's Log", "Days at sea") was the
+  same defect one level down. The rail prints its names on a wide screen (a
+  reader can fold them away, and the rail remembers), offers no instrument
+  with nothing to show, and ends with the assistant, which opens in the same
+  panel as the lenses rather than through a door of its own. Lens colours are
+  keyed on `data-tool`, never on the words, because the words now change.
+- ~~The instruments are four bands on a phone and should be one sheet.~~
+  **Repaid (December 2026).** The rail is a row of named tabs inside the
+  transport bar (`TransportBar`'s `head`), so the derived stack measures them
+  together; the assistant's door is gone; panels attach to the top of that
+  sheet. `--rung-above-note` went with the last two things that stood on it.
+  The price, measured at 390×844 on a production build: chrome share
+  **22.6%**, up about four points, because every instrument now prints its
+  name where a 48px button printed none. Overlapping pairs 0. Under 44px: the
+  wordmark, the 12px landfall marks and MapLibre's own controls.
 - **Touch: hover and the press are repaid, the sizes are not.** All **78** hover
   rules across both stylesheets now sit inside `@media (hover: hover)`, so none
   of them fires on tap and sticks; `test/layout.test.ts` fails the build if one
@@ -596,7 +616,7 @@ are editing is already migrated; check it. As of the typography commit:
   learnt one storey down — past a certain point the defect stops being a number
   and becomes an arrangement — and both want measuring on a real engine first.
   Also owed: the **63 `title=`** tooltips, invisible on touch and absent on
-  native, including the whole icon-only rail; and the fact that there is no
+  native (the rail is no longer one of them); and the fact that there is no
   `:active` treatment anywhere, so the platform highlight is now the only press
   feedback the site has.
 
@@ -658,7 +678,8 @@ are editing is already migrated; check it. As of the typography commit:
   the strip itself moved.
 
 - **Two things standing on one rung get a token for it, not a copied calc.**
-  The assistant's door and the lens rail sat at different heights on opposite
+  (The assistant's door has since joined the rail, so only the rail stands on
+  `--rung-above-note` now; the rule stands.) The assistant's door and the lens rail sat at different heights on opposite
   edges — an accident that read as one, and was called ugly by the person
   looking at it, which is the test that decides this. They share
   `--rung-above-note` now and their bottoms land on the same line. Their
@@ -754,10 +775,15 @@ are editing is already migrated; check it. As of the typography commit:
   The orrery has no MapLibre, so the attribution collapse has no second home to
   drift from; everything else lands in both atlases from one file.
 
-- **`button.map-atlas-door` carries a `title` and no `aria-label`.** It is the
-  door to the whole atlas — "18 voyages" — and on touch it says nothing, to a
-  finger or to a screen reader. It is 65×29, also under the floor. The measuring
-  script flags `title-only` controls for this reason.
+- ~~`button.map-atlas-door` carries a `title` and no `aria-label`.~~ **Repaid
+  (December 2026 navigation redesign).** The door is the voyage switcher now:
+  it always prints the realm and the voyage ("EARTH | Drake's Circumnavigation
+  ⌄"), carries an `aria-label` that names both, and owns the 44px floor. It
+  had also been collapsed into a medallion by `map-vintage-controls.css`, with
+  its words shown only under a hovering mouse — the first defect the review
+  found. Only the assistant's door still rests as a medallion. Door labels take
+  `--door-ink`, constant across registers, because `--parchment-raised` is a
+  dark ground inside `.space` and the doors read dark on dark there.
 - **The viewport unit and the safe area are repaid.** No bare `vh` remains in
   either stylesheet: 14 `dvh` where a thing must fit the screen now, 6 `svh`
   where it must not move, each classified by what the rule is for rather than

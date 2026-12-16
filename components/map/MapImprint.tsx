@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import Icon from "@/components/Icon";
 import Mark from "@/components/Mark";
 
-/* THE IMPRINT — whose chart this is, and that there are others.
+/* THE IMPRINT — whose chart this is, which voyage, and that there are others.
  *
  * The first of the three classes of map chrome. It is not a control, so it has
  * no container: ink straight onto the map. The one control inside it is the
@@ -19,13 +19,14 @@ import Mark from "@/components/Mark";
  */
 export default function MapImprint({
   title,
-  atlasCount,
+  realm,
   pickerOpen,
   onTogglePicker,
   researchLink,
 }: {
   title: string;
-  atlasCount?: number;
+  /** The realm's one-word label, from lib/realms.ts: "Earth". */
+  realm: string;
   pickerOpen: boolean;
   onTogglePicker: () => void;
   researchLink?: { href: string; label: string };
@@ -48,52 +49,39 @@ export default function MapImprint({
       <a className="wordmark map-wordmark brand-lockup" href="/" aria-label="Terraveler home">
         <Mark />Terraveler
       </a>
-      {/* What you are looking at. A caption, not part of the door — it was
-          inside the button, which made half the control naked text on the map
-          and left the whole thing reading as a subtitle under the wordmark
-          however it was positioned. */}
-      {researchLink ? (
+      {/* A research edition is a different page about the same voyage, so it
+          stays a caption-link under the mark. The voyage's own title moved
+          into the door below: it was said here AND in the door's aria-label
+          AND in the bar, and the door said only "Explore the Atlas", which is
+          what the menu's Atlas also said and was a different place. */}
+      {researchLink && (
         <a className="map-here" href={researchLink.href}>{researchLink.label}</a>
-      ) : (
-        <span className="map-here">{title}</span>
       )}
 
-      {/* The door. All of it one dark pill, so there is no half of it that
-          could be mistaken for a caption. Keep a real touch target here: on
-          phones this control sits directly over the interactive map, so a
-          visually compact pill must still own at least the site's 44px tap
-          floor or near-edge taps can fall through to MapLibre instead. */}
+      {/* THE SWITCHER. It says where you are — which realm, which voyage — and
+          that it opens: "Earth · The Voyage of La Pérouse ⌄". One material
+          all the way through, for the reason the door always had. Keep a real
+          touch target: on a phone it sits directly over the interactive map,
+          so a visually compact pill must still own the site's 44px floor or
+          near-edge taps fall through to MapLibre. */}
       <button
         className="map-atlas-door"
         onClick={onTogglePicker}
         aria-expanded={pickerOpen}
-        aria-label={
-          atlasCount
-            ? `Explore the Atlas — ${atlasCount} voyages`
-            : "Explore the Atlas"
-        }
-        title="Open the Atlas"
+        aria-haspopup="dialog"
+        aria-label={`Change voyage. Now showing: ${realm}, ${title}`}
         style={{
           minHeight: "var(--tap-min)",
           pointerEvents: "auto",
           touchAction: "manipulation",
         }}
       >
-        <Icon name="wheel" size={17} />
-        {/* Split so a narrow phone can drop the word and keep the number.
-            Below 400px the labelled pill and the two round doors cannot share
-            a row — measured, not assumed: 100px of room for a control that
-            wants 131. A helm beside a count still says what it is. */}
-        <span>
-          {atlasCount ? (
-            <>
-              <span className="map-door-word">EXPLORE THE ATLAS · </span>
-              {atlasCount}
-            </>
-          ) : (
-            "The Atlas"
-          )}
-        </span>
+        <span className="door-realm">{realm}</span>
+        {/* On a phone the title goes: the bar and the log already carry it,
+            and the row has 100px for this control. The realm and the chevron
+            still say what it is. */}
+        <span className="door-title">{title}</span>
+        <Icon name="chevron-down" size={15} />
       </button>
     </div>
   );

@@ -26,38 +26,36 @@ import { useEscape } from "@/lib/escape";
 /* The destinations themselves live in lib/nav, because the map's compass menu
  * offers the same doors and used to keep its own copy — which went stale
  * through two reforms without anyone noticing. */
-import { ATLAS, CHARTROOM, PRIMARY, PROJECT, ALL } from "@/lib/nav";
-
-const CHARTROOM_MOBILE = [
-  { href: "/contribute?mode=propose#chartroom", label: "Propose" },
-  { href: "/contribute?mode=sources#chartroom", label: "Sources" },
-  { href: "/contribute?mode=ongoing#chartroom", label: "Ongoing Projects" },
-  { href: "/contribute?mode=agent-setup#chartroom", label: "Connect your agent" },
-  { href: "/contribute?mode=crew#chartroom", label: "Live Crew" },
-] as const;
+import { ATLAS, MENU, isHere, type MenuEntry } from "@/lib/nav";
 
 /** Bold, fixed site header for editorial pages. (The map page keeps its
  *  floating cartouche chrome; the account panel is shared by both.) */
 export default function SiteHeader() {
   const [acct, setAcct] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [projectOpen, setProjectOpen] = useState(false);
+  /* Which disclosure in the bar is open, by its href — one at a time. */
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [q, setQ] = useState("");
   const pathname = usePathname() ?? "";
   const router = useRouter();
   const field = useRef<HTMLInputElement>(null);
 
-  const here = (href: string) => pathname === href || pathname.startsWith(href + "/");
-  const inProject = PROJECT.some((l) => here(l.href));
-  const inChartroom = pathname === CHARTROOM.href || pathname.startsWith(CHARTROOM.href + "/");
+  /* The Chartroom's rooms are addressed by query. Read it after mount rather
+     than through useSearchParams, which would force every static page that
+     carries this header out of static rendering. */
+  const [search, setSearch] = useState("");
+  useEffect(() => { setSearch(window.location.search); }, [pathname]);
+  const here = (href: string) => isHere(href, pathname, search);
+  /* A group is current when you are on its door or on any page behind it. */
+  const inGroup = (e: MenuEntry) => here(e.href) || (e.items ?? []).some((d) => here(d.href));
 
   useEffect(() => {
     if (searching) field.current?.focus();
   }, [searching]);
 
   useEscape(searching, () => setSearching(false));
-  useEscape(projectOpen, () => setProjectOpen(false));
+  useEscape(openGroup !== null, () => setOpenGroup(null));
   useEscape(menuOpen, () => setMenuOpen(false));
 
   useEffect(() => {
@@ -105,45 +103,48 @@ export default function SiteHeader() {
           </form>
         ) : (
           <nav className="sh-nav" aria-label="Primary navigation">
-            {PRIMARY.map((link) => (
-              <Link key={link.href} href={link.href} aria-current={here(link.href) ? "page" : undefined}>
-                {link.label}
-              </Link>
-            ))}
-
-            <span className="sh-disclosure">
-              <button
-                type="button"
-                className="sh-nav-btn"
-                aria-expanded={projectOpen}
-                aria-current={inProject ? "page" : undefined}
-                onClick={() => setProjectOpen((o) => !o)}
-              >
-                The project
-              </button>
-              {projectOpen && (
-                <>
+            {MENU.map((entry) =>
+              entry.disclosure && entry.items ? (
+                <span className="sh-disclosure" key={entry.href}>
                   <button
-                    className="acct-dismiss"
-                    onClick={() => setProjectOpen(false)}
-                    aria-label="Close"
-                    tabIndex={-1}
-                  />
-                  <span className="sh-submenu">
-                    {PROJECT.map((link) => (
-                      <Link
-                        key={link.href}
-                        href={link.href}
-                        aria-current={here(link.href) ? "page" : undefined}
-                        onClick={() => setProjectOpen(false)}
-                      >
-                        {link.label}
-                      </Link>
-                    ))}
-                  </span>
-                </>
-              )}
-            </span>
+                    type="button"
+                    className="sh-nav-btn"
+                    aria-expanded={openGroup === entry.href}
+                    aria-current={inGroup(entry) ? "page" : undefined}
+                    onClick={() => setOpenGroup((g) => (g === entry.href ? null : entry.href))}
+                  >
+                    {entry.label}
+                  </button>
+                  {openGroup === entry.href && (
+                    <>
+                      <button
+                        className="acct-dismiss"
+                        onClick={() => setOpenGroup(null)}
+                        aria-label="Close"
+                        tabIndex={-1}
+                      />
+                      <span className="sh-submenu">
+                        {entry.items.map((link) => (
+                          <Link
+                            key={link.href}
+                            href={link.href}
+                            aria-current={here(link.href) ? "page" : undefined}
+                            onClick={() => setOpenGroup(null)}
+                          >
+                            {link.label}
+                          </Link>
+                        ))}
+                      </span>
+                    </>
+                  )}
+                </span>
+              ) : (
+                <Link key={entry.href} href={entry.href} aria-current={inGroup(entry) ? "page" : undefined}>
+                  {entry.label}
+                  {entry.descriptor && <span className="nav-desc">{entry.descriptor}</span>}
+                </Link>
+              ),
+            )}
           </nav>
         )}
 
@@ -185,27 +186,31 @@ export default function SiteHeader() {
 
       {menuOpen && (
         <nav id="site-mobile-nav" className="sh-mobile-menu" aria-label="Primary navigation">
-          {ALL.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              aria-current={here(link.href) ? "page" : undefined}
-              onClick={() => setMenuOpen(false)}
-            >
-              {link.label}
-            </Link>
-          ))}
-
-          {inChartroom && (
-            <div className="sh-mobile-section" aria-label="Chartroom navigation">
-              <span className="sh-mobile-section-title">The Chartroom</span>
-              {CHARTROOM_MOBILE.map((link) => (
-                <Link key={link.href} href={link.href} onClick={() => setMenuOpen(false)}>
-                  {link.label}
-                </Link>
-              ))}
+          {MENU.map((entry) => (
+            <div key={entry.href} className="sh-mobile-group">
+              <Link
+                href={entry.href}
+                aria-current={here(entry.href) ? "page" : undefined}
+                onClick={() => setMenuOpen(false)}
+              >
+                {entry.label}
+                {entry.descriptor && <span className="nav-desc">{entry.descriptor}</span>}
+              </Link>
+              {entry.items
+                ?.filter((d) => d.href !== entry.href)
+                .map((link) => (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    className="sh-mobile-sub"
+                    aria-current={here(link.href) ? "page" : undefined}
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    {link.label}
+                  </Link>
+                ))}
             </div>
-          )}
+          ))}
         </nav>
       )}
     </header>

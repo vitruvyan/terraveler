@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Icon from "@/components/Icon";
 import type { CSSProperties, PointerEvent as RPointerEvent, ReactNode } from "react";
 import { useLayoutMode } from "@/lib/layout";
 import { useEscape } from "@/lib/escape";
@@ -16,6 +17,7 @@ export default function DraggableWindow({
   onClose,
   width = 360,
   initial,
+  phoneHeight = "half",
 }: {
   title: ReactNode;
   children: ReactNode;
@@ -31,10 +33,18 @@ export default function DraggableWindow({
     right?: number | string;
     bottom?: number | string;
   };
+  /** On a phone: "half" opens as the upper half of the bottom sheet, with the
+   *  map still in view above it and the instruments and timeline below;
+   *  "full" opens as a page. A half sheet can always be raised to a page. */
+  phoneHeight?: "half" | "full";
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const [minimized, setMinimized] = useState(false);
+  const [full, setFull] = useState(phoneHeight === "full");
+  /* A new panel in the same window (another instrument) starts at the height
+     its caller asked for, not at whatever the last one was raised to. */
+  useEffect(() => setFull(phoneHeight === "full"), [title, phoneHeight]);
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   const phone = useLayoutMode() === "phone";
   /* A window that can be closed closes on Escape — the top-most one only. */
@@ -92,7 +102,11 @@ export default function DraggableWindow({
       : { position: "absolute", ...(initial ?? { right: 16, top: 16 }), width };
 
   return (
-    <div ref={ref} className="win" style={style}>
+    <div
+      ref={ref}
+      className={`win${phone ? (full ? " is-page" : " is-sheet") : ""}`}
+      style={style}
+    >
       <div
         className="win-bar"
         onPointerDown={onPointerDown}
@@ -101,6 +115,16 @@ export default function DraggableWindow({
       >
         <span className="win-title">{title}</span>
         <span className="win-ctrls">
+          {phone && phoneHeight === "half" && (
+            <button
+              className="win-btn win-size"
+              onClick={() => setFull((f) => !f)}
+              aria-label={full ? "Show the map" : "Full screen"}
+              aria-expanded={full}
+            >
+              <Icon name={full ? "chevron-down" : "chevron-up"} size={16} />
+            </button>
+          )}
           <button
             className="win-btn win-min"
             onClick={() => setMinimized((m) => !m)}
