@@ -71,6 +71,9 @@ begin
   end if;
   select id into who from public.contributors where handle = 'task-stock' and status = 'active';
   if who is null then raise exception 'task stock refused: contributor task-stock is missing or not active'; end if;
+  -- Take the supply lock before counting: both supplies take the same transaction lock (re-entrant here), so
+  -- no concurrent request_task can change the counts between the room check and the insert.
+  perform pg_advisory_xact_lock(hashtextextended('editorial-task-supply', 0));
 
   for i in 1..10 loop
     select count(*) into have from public.editorial_gaps
