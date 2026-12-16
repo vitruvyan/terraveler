@@ -120,7 +120,19 @@
       "diary_source_citation": "Bougainville, A Voyage Round the World, trans. J. R. Forster (1772), Part I, ch. V",
       "diary_source_url": "https://www.gutenberg.org/cache/epub/73429/pg73429.txt",
       "confidence": "certain",
-      "media_url": null
+      "media_url": null,
+      "media": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/2/2b/Plano_del_Rio_Geneyro_situado_en_la_latd._S_de_23_gs._en_longd._12_en_el_ste_pureto_se_puede_darfon_do_fuera_de_las_fortale_as_entre_las_yslas_..._LOC_90682560.tif",
+          "caption": "Plano del Rio Geneyro situado en la latd. S de 23 gs. en longd. 12 en el ste pureto se puede darfon do fuera de las fortale as entre las yslas ... LOC 90682560",
+          "credit": "Castro, Antonio Gonzales De.; Real Escuela De Navegación (Cádiz, Spain)",
+          "license": "Public domain",
+          "source_url": "https://commons.wikimedia.org/wiki/File:Plano_del_Rio_Geneyro_situado_en_la_latd._S_de_23_gs._en_longd._12_en_el_ste_pureto_se_puede_darfon_do_fuera_de_las_fortale_as_entre_las_yslas_..._LOC_90682560.tif",
+          "date": "1764",
+          "receipt_id": "33a4dfef-d451-4cf3-b44a-164f2b17f346",
+          "receipt_sha256": "d0960d3de9bc69c8d8fa6b82fa37c367ae0470058af96f1e5c8292bdf71e3baf"
+        }
+      ]
     },
     {
       "id": 105,
@@ -461,6 +473,22 @@
         17,
         18,
         19
+      ]
+    },
+    {
+      "ideator": null,
+      "scribe_model": null,
+      "carta_version": "0.10",
+      "date": "2026-12-16T10:41:01.741228+00:00",
+      "submission_id": 116,
+      "verdict_audit_id": 556,
+      "approving_actor": "auto-publisher",
+      "payload_sha256": "7c3079efc5282670f1adc04e1684e23ab2ae2a648bbb9e4627030ea2be469762",
+      "publish_run_id": "publish-116-20261216T104101Z",
+      "commit_parent": "ebb9574d8e11523cd680d6ed299cf05d0dc3be1e",
+      "type": "waypoint-enrichment",
+      "waypoints": [
+        4
       ]
     }
   ]
