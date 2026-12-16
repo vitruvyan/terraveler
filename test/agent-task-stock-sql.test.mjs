@@ -117,6 +117,17 @@ test('stops at the target: open tasks already there count; claimed ones do not',
  } finally { await db.close(); }
 });
 
+test('images never take the queue past 20 open generated tasks of both kinds', async () => {
+ const db = await setup();
+ try {
+  for (let i = 0; i < 19; i++) await db.query(`insert into editorial_gaps(title,kind,status,task_type,queue_state,origin,dedupe_key,contract) values ('q','waypoint','open','find_source','open','published-gap',$1,'{"voyage":"x"}'::jsonb)`, ['q' + i]);
+  const r = await refill(db, 10, 0);
+  assert.equal(r.images.created, 1); assert.equal(await scalar(db, `select count(*)::int from editorial_gaps where origin='published-gap' and queue_state='open'`), 20);
+  const again = await refill(db, 10, 0);
+  assert.equal(again.images.created, 0); assert.equal(again.images.stopped_because, 'global_cap');
+ } finally { await db.close(); }
+});
+
 test('bad input refused; a suspended task-stock opens nothing; service-only grant; re-runnable', async () => {
  const db = await setup();
  try {

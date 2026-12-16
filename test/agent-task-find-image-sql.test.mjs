@@ -116,7 +116,7 @@ test('supply opens find_image tasks for terrestrial stages of every published vo
   const u = await supply(db, 1, 'unbound-1');
   assert.equal(u.created, 1); assert.equal(u.reason, null);
   const ug = (await db.query(`select topic_id, dedupe_key, contract from editorial_gaps where context_voyage='unbound-1'`)).rows[0];
-  assert.equal(ug.topic_id, null); assert.equal(ug.dedupe_key, 'find_image:t0:seq1:somewhere'); assert.equal('topic_id' in ug.contract, false);
+  assert.equal(ug.topic_id, null); assert.equal(ug.dedupe_key, 'find_image:t0:unbound-1:seq1:somewhere'); assert.equal('topic_id' in ug.contract, false);
   // a find_source task on the same stage does not block an image task, and vice versa
   assert.equal((await db.query(`select editorial_supply_find_source_tasks(1,'cortes-1519',12,$1::jsonb,'t') as r`, [JSON.stringify(CAPS)])).rows[0].r.created, 1);
   assert.equal((await supply(db, 1, 'cortes-1519', 12)).created, 1);

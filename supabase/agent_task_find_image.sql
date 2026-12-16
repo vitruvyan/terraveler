@@ -158,7 +158,10 @@ begin
        where origin = 'published-gap' and task_type = 'find_image' and context_voyage = c.slug and queue_state in ('open','assigned','expired');
       if here >= cap_voyage then capped := true; continue; end if;
       place_slug := trim(both '-' from left(regexp_replace(lower(c.hist), '[^a-z0-9]+', '-', 'g'), 60));
-      dk := format('find_image:t%s:seq%s:%s', coalesce(c.topic_id::text, '0'), c.seq, coalesce(nullif(place_slug, ''), 'x'));
+      -- With no project the key names the voyage: two voyages can share a place at the same seq (Lisbon, stop 1).
+      dk := case when c.topic_id is null
+                 then format('find_image:t0:%s:seq%s:%s', c.slug, c.seq, coalesce(nullif(place_slug, ''), 'x'))
+                 else format('find_image:t%s:seq%s:%s', c.topic_id, c.seq, coalesce(nullif(place_slug, ''), 'x')) end;
       insert into public.editorial_gaps (title, description, kind, priority, status, task_type, queue_state, origin,
                                          topic_id, dedupe_key, contract,
                                          context_type, context_voyage, context_waypoint_seq, context_place)

@@ -61,7 +61,7 @@ create or replace function public.editorial_task_stock_refill(p_images int, p_qu
 returns jsonb
 language plpgsql security definer set search_path = pg_catalog, public, pg_temp as $$
 declare
-  who bigint; have int; r jsonb; i int;
+  who bigint; have int; room int; r jsonb; i int;
   made_img int := 0; made_q int := 0; why_img text := null; why_q text := null;
   caps jsonb := jsonb_build_object('global_open', 20, 'per_voyage_open', 3, 'per_request', 5, 'per_contributor_day', 50);
 begin
@@ -76,8 +76,12 @@ begin
     select count(*) into have from public.editorial_gaps
      where origin = 'published-gap' and task_type = 'find_image' and queue_state in ('open','expired') and status = 'open';
     exit when have >= p_images;
+    -- The image supply's own global cap counts images only; the 20-task ceiling is for both kinds together.
+    select 20 - count(*) into room from public.editorial_gaps
+     where origin = 'published-gap' and queue_state in ('open','assigned','expired');
+    if room <= 0 then why_img := 'global_cap'; exit; end if;
     r := public.editorial_supply_find_image_tasks(who, null, null,
-           caps || jsonb_build_object('per_request', least(5, p_images - have)), p_carta);
+           caps || jsonb_build_object('per_request', least(5, p_images - have, room)), p_carta);
     made_img := made_img + coalesce((r->>'created')::int, 0); why_img := r->>'reason';
     exit when coalesce((r->>'created')::int, 0) = 0;
   end loop;

@@ -83,7 +83,7 @@ test('opens find_source tasks from published stages with no quotation, built fro
   const k = await supplyCall(db, 1, 'cook-1768');
   assert.equal(k.created, 1); assert.equal(k.reason, null);
   const cook = (await db.query(`select topic_id, dedupe_key, contract from editorial_gaps where context_voyage='cook-1768'`)).rows[0];
-  assert.equal(cook.topic_id, null); assert.equal(cook.dedupe_key, 'find_source:t0:seq1:plymouth');
+  assert.equal(cook.topic_id, null); assert.equal(cook.dedupe_key, 'find_source:t0:cook-1768:seq1:plymouth');
   assert.equal('topic_id' in cook.contract, false); assert.deepEqual(cook.contract.language_hints, ['en']);
  } finally { await db.close(); }
 });
