@@ -33,7 +33,7 @@ async function setup({ upTo = null } = {}) {
   claimed_by text,claimed_at timestamptz,claimed_by_contributor_id bigint);
  alter table editorial_gaps enable row level security;
  create table navigators(id bigint primary key,name text,nationality text);
- create table voyages(id bigint primary key,slug text unique not null,navigator_id bigint,title text,kind text,body text);
+ create table voyages(id bigint primary key,slug text unique not null,navigator_id bigint,title text,kind text,body text,evidence_basis text);
  create table waypoints(id bigint generated always as identity primary key,voyage_id bigint not null,seq int not null,place_historical text,place_modern text,arrival_date text,diary_excerpt text,media_url text,media jsonb);
  create function mcp_contributor(p_contributor_id bigint) returns table (id bigint, handle text, rank text, err text) language plpgsql as $f$
  declare c record; begin select cn.id, cn.handle, cn.rank, cn.status into c from contributors cn where cn.id = p_contributor_id;

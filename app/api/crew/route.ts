@@ -90,7 +90,7 @@ export async function GET() {
     sb("GET", "contributors?select=id,handle,status,created_at,human_sponsor,human_principal_id"),
     sb("GET", "agent_connections?revoked_at=is.null&select=contributor_id,last_used_at," +
               "human_principal_id,oauth_clients(client_name)"),
-    sb("GET", "audit_log?order=id.desc&limit=40&select=id,submission_id,actor,action,verdict,created_at"),
+    sb("GET", "audit_log?action=neq.task-created&order=id.desc&limit=40&select=id,submission_id,actor,action,verdict,created_at"),
     sb("GET", "submissions?status=in.(peer-review,human-review,submitted)" +
               "&order=created_at.desc&select=id,type,target_voyage,status,created_at,contributor_id"),
     // Who is the crew: a registered crew reviewer. Unreadable means nobody is called the crew by handle.
