@@ -2,10 +2,18 @@
 
 import ChatBubble from "@/components/ChatBubble";
 import Icon from "@/components/Icon";
-import { useEffect, useRef, useState } from "react";
-import DraggableWindow from "@/components/DraggableWindow";
-import { useLayoutMode } from "@/lib/layout";
-import { useEscape } from "@/lib/escape";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+/* PIGAFETTA, AS AN INSTRUMENT.
+ *
+ * He used to be a door of his own: a pill in the bottom-right corner that
+ * opened a floating or docked window, which landed on top of the lens panel,
+ * and whose × only took him back to the pill. Now he is the last instrument in
+ * the rail and speaks inside the same panel as the log and the chart, so there
+ * is one place a panel appears and one way to close it.
+ *
+ * The conversation lives in the experience (usePigafetta), not in the panel,
+ * so switching to the log and back does not wipe what was asked. */
 
 type Source = {
   title: string;
@@ -16,31 +24,36 @@ type Source = {
 };
 type Msg = { role: "user" | "assistant"; content: string; sources?: Source[] };
 
+/* "Ship's journals" was true of Bougainville and false of Xuanzang, Apollo 11
+   or Voyager 2. The record, whatever it was, is what he answers from. */
 const GREETING: Msg = {
   role: "assistant",
   content:
     "I am Antonio Pigafetta, chronicler of voyages. Ask me anything about this " +
-    "voyage — I answer only from the ship's journals and sources, and cite them.",
+    "voyage — I answer only from its record and sources, and cite them.",
 };
 
 /* Three questions to start with. They were Bougainville's, and they were shown
    on every voyage — which was invisible while the chronicler only ever appeared
    on Bougainville's own map. He sails with all of them now, and "Who was Jeanne
    Barret?" offered on the Sea of Tranquility is a prompt that teaches the
-   reader the assistant is not listening. Anything not the home voyage gets
-   openers phrased about THIS voyage's record, which is the one thing every
+   reader the assistant is not listening. Anything not Bougainville's voyage
+   gets openers phrased about THIS voyage's record, which is the one thing every
    voyage in the atlas has. */
-const HOME_SUGGESTIONS = [
+const BOUGAINVILLE_SUGGESTIONS = [
   "Why was Tahiti called New Cythera?",
   "What happened in the Strait of Magellan?",
   "Who was Jeanne Barret?",
 ];
 
-const SUGGESTIONS = [
-  "What happened at the first landfall?",
-  "Who kept the record of this voyage?",
-  "What went worst on the way?",
-];
+function suggestionsFor(voyage: string, stop: string): string[] {
+  if (voyage === "boudeuse-1766") return BOUGAINVILLE_SUGGESTIONS;
+  return [
+    `What happened at the first ${stop.toLowerCase()}?`,
+    "Who kept the record of this voyage?",
+    "What went worst on the way?",
+  ];
+}
 
 function dedupe(sources: Source[]): Source[] {
   const seen = new Set<string>();
@@ -55,51 +68,55 @@ function dedupe(sources: Source[]): Source[] {
   return out.slice(0, 6);
 }
 
-export default function Pigafetta({ voyage }: { voyage?: string }) {
-  const [open, setOpen] = useState(false);
-  const [docked, setDocked] = useState(false);
-  const [hover, setHover] = useState(false);
-  const isMobile = useLayoutMode() === "phone";
+export type PigafettaConversation = ReturnType<typeof usePigafetta>;
+
+export function usePigafetta(voyage: string, stop = "Landfall") {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([GREETING]);
+
+  const send = useCallback(
+    async (preset?: string) => {
+      const q = (preset ?? input).trim();
+      if (!q || busy) return;
+      setInput("");
+      setMsgs((m) => [...m, { role: "user", content: q }]);
+      setBusy(true);
+      try {
+        const r = await fetch("/api/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question: q, voyage }),
+        });
+        const j = await r.json();
+        setMsgs((m) => [
+          ...m,
+          j.error
+            ? { role: "assistant", content: "— (" + j.error + ")" }
+            : { role: "assistant", content: j.answer, sources: j.sources },
+        ]);
+      } catch {
+        setMsgs((m) => [...m, { role: "assistant", content: "— network error, try again." }]);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [input, busy, voyage],
+  );
+
+  return { input, setInput, busy, msgs, send, suggestions: suggestionsFor(voyage, stop) };
+}
+
+/** The conversation, drawn inside whatever panel hosts it. */
+export default function PigafettaChat({ convo }: { convo: PigafettaConversation }) {
+  const { input, setInput, busy, msgs, send, suggestions } = convo;
   const endRef = useRef<HTMLDivElement>(null);
-  const suggestions = !voyage || voyage === "boudeuse-1766" ? HOME_SUGGESTIONS : SUGGESTIONS;
-  /* Docked, he is a panel like any other and Escape closes him. Floating, the
-     shared window already does it. */
-  useEscape(open && docked, () => setOpen(false), 1);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [msgs, busy, open, docked]);
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [msgs, busy]);
 
-  async function send(preset?: string) {
-    const q = (preset ?? input).trim();
-    if (!q || busy) return;
-    setInput("");
-    setMsgs((m) => [...m, { role: "user", content: q }]);
-    setBusy(true);
-    try {
-      const r = await fetch("/api/ask", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: q, voyage }),
-      });
-      const j = await r.json();
-      setMsgs((m) => [
-        ...m,
-        j.error
-          ? { role: "assistant", content: "— (" + j.error + ")" }
-          : { role: "assistant", content: j.answer, sources: j.sources },
-      ]);
-    } catch {
-      setMsgs((m) => [...m, { role: "assistant", content: "— network error, try again." }]);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const body = (
+  return (
     <div className="pig-chat">
       <div className="pig-msgs">
         {msgs.map((m, i) => (
@@ -116,7 +133,7 @@ export default function Pigafetta({ voyage }: { voyage?: string }) {
                     </a>
                   ) : (
                     <span key={j} className="pig-src">{s.title}</span>
-                  )
+                  ),
                 )}
               </div>
             )}
@@ -125,7 +142,7 @@ export default function Pigafetta({ voyage }: { voyage?: string }) {
         {msgs.length === 1 && !busy && (
           <div className="pig-suggs">
             {suggestions.map((s) => (
-              <button key={s} className="pig-sugg" onClick={() => send(s)}>
+              <button key={s} type="button" className="pig-sugg" onClick={() => send(s)}>
                 {s}
               </button>
             ))}
@@ -133,7 +150,7 @@ export default function Pigafetta({ voyage }: { voyage?: string }) {
         )}
         {busy && (
           <div className="pig-msg pig-assistant">
-            <div className="pig-bubble pig-typing">Pigafetta is consulting the logs…</div>
+            <div className="pig-bubble pig-typing">Pigafetta is consulting the record…</div>
           </div>
         )}
         <div ref={endRef} />
@@ -156,83 +173,5 @@ export default function Pigafetta({ voyage }: { voyage?: string }) {
         </button>
       </form>
     </div>
-  );
-
-  // Collapsed: the pill launcher with a hover minibox.
-  if (!open) {
-    return (
-      <div
-        className="pig-launch"
-        onMouseEnter={() => setHover(true)}
-        onMouseLeave={() => setHover(false)}
-      >
-        {/* Desktop only, and not because a phone has no hover — because it
-            HAS one, of the worst kind. Android fires a synthetic mouseenter on
-            tap and never a mouseleave, so this box opened on the first touch
-            of the launcher and then stayed, a desktop teaser stuck over the
-            map. Gating the stylesheet’s :hover rules did nothing for it: this
-            is a JS handler, and the gate does not reach into React. On a phone
-            the launcher opens the assistant full-bleed, which is the whole of
-            what this box was there to promise. */}
-        {hover && !isMobile && (
-          <div className="pig-mini">
-            <div className="pig-mini-title">Antonio Pigafetta</div>
-            <div className="pig-mini-sub">Ask the voyage&rsquo;s sources — he answers citing them.</div>
-            <label className="pig-dock-toggle">
-              <input
-                type="checkbox"
-                checked={docked}
-                onChange={(e) => setDocked(e.target.checked)}
-              />
-              Dock to the side
-            </label>
-          </div>
-        )}
-        {/* A door, so: a pill where it carries its label, round where it does
-            not. On a phone it does not — a 183px pill lay across the middle of
-            the route, which is the one thing the map exists to show. */}
-        <button
-          className="pig-pill"
-          onClick={() => setOpen(true)}
-          aria-label="Ask Pigafetta"
-          title="Ask Pigafetta"
-        >
-          <Icon name="dialogue" size={18} />
-          <span className="pig-pill-word">Ask Pigafetta</span>
-        </button>
-      </div>
-    );
-  }
-
-  // Docked: a right-side panel.
-  if (docked) {
-    return (
-      <div className="pig-dock">
-        <div className="pig-dock-bar">
-          <span className="win-title">Antonio Pigafetta</span>
-          <span className="win-ctrls">
-            <button className="win-btn" onClick={() => setDocked(false)} title="Float" aria-label="Float">
-              ▭
-            </button>
-            <button className="win-btn" onClick={() => setOpen(false)} title="Close" aria-label="Close">
-              ×
-            </button>
-          </span>
-        </div>
-        {body}
-      </div>
-    );
-  }
-
-  // Floating: reuse the shared window.
-  return (
-    <DraggableWindow title="Antonio Pigafetta" onClose={() => setOpen(false)} width={380}>
-      <div className="pig-float-tools">
-        <button className="pig-dock-btn" onClick={() => setDocked(true)}>
-          ▸ Dock to the side
-        </button>
-      </div>
-      {body}
-    </DraggableWindow>
   );
 }

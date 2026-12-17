@@ -33,7 +33,6 @@ const BANDS = [
   ".world-strip",
   ".hist-note",
   ".transport-bar",
-  ".pig-launch",
   ".maplibregl-ctrl-bottom-right",
   ".lens-rail",
 ] as const;
@@ -195,14 +194,14 @@ const ONLY_PHONE: Split[] = [
     how: "albero",
   },
   {
-    what: "La rail delle lenti collassa in un bottone che mostra la lente attiva, e si richiude con una ×.",
-    where: "VoyageExperience.tsx · SpaceVoyageExperience.tsx",
+    what: "Gli strumenti diventano schede con nome in testa al foglio in basso (la barra di trasporto): nessun bottone flottante sopra la rotta.",
+    where: "ToolRail.tsx · TransportBar.tsx · .rail-tabs",
     how: "albero",
   },
   {
-    what: "La pill di Pigafetta è tonda, 48px, e perde la parola: le porte tonde accanto sono 40 e sono già sotto il minimo del dito.",
-    where: ".pig-pill · .pig-pill-word",
-    how: "stile",
+    what: "Pigafetta non è più una porta a sé: è l'ultimo strumento della rail e si apre nello stesso pannello delle lenti.",
+    where: "ToolRail.tsx · .lens-rail",
+    how: "albero",
   },
   {
     what: "Il play della barra di trasporto torna a 44px, e la riga in alto stringe i margini.",
@@ -228,8 +227,8 @@ const ONLY_WIDE: Split[] = [
     how: "albero",
   },
   {
-    what: "La rail mostra tutte le lenti insieme, e la pill porta la sua parola.",
-    where: ".lens-rail · .pig-pill",
+    what: "La rail mostra tutti gli strumenti insieme, ciascuno con il suo nome; il lettore può ripiegare i nomi.",
+    where: ".lens-rail.is-labelled · .rail-fold",
     how: "albero",
   },
 ];
@@ -275,7 +274,7 @@ export default function PhonePage() {
           <span className="spec-eyebrow">i &middot; i due alberi</span>
           <p className="spec-prose dropcap" style={{ maxWidth: "var(--measure)" }}>
             {
-              "The same voyage, at two sizes, both live. Not two renderings of a picture: two viewports, each running the site and each deciding for itself which arrangement it is in. What the narrow one shows is not the wide one made smaller — a panel has become a page, a note has become a chip, a rail has become a button. Put side by side, that divergence stops being something discovered on a phone and becomes something decided on a desk."
+              "The same voyage, at two sizes, both live. Not two renderings of a picture: two viewports, each running the site and each deciding for itself which arrangement it is in. What the narrow one shows is not the wide one made smaller — a panel has become the upper half of a sheet, a note has become a chip, a rail has become a row of tabs. Put side by side, that divergence stops being something discovered on a phone and becomes something decided on a desk."
             }
           </p>
 

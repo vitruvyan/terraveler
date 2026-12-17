@@ -22,13 +22,13 @@ import MapDoors from "@/components/map/MapDoors";
  */
 export default function MapTop({
   title,
-  atlasCount,
+  realm,
   pickerOpen,
   onTogglePicker,
   researchLink,
 }: {
   title: string;
-  atlasCount?: number;
+  realm: string;
   pickerOpen: boolean;
   onTogglePicker: () => void;
   researchLink?: { href: string; label: string };
@@ -37,7 +37,7 @@ export default function MapTop({
     <div className="map-top">
       <MapImprint
         title={title}
-        atlasCount={atlasCount}
+        realm={realm}
         pickerOpen={pickerOpen}
         onTogglePicker={onTogglePicker}
         researchLink={researchLink}

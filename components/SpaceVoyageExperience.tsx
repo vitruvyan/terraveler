@@ -9,6 +9,10 @@ import type { MediaItem, Navigator, Voyage, VoyageKind, SpaceWaypoint } from "@/
 import spaceEventsData from "@/data/space_events.json";
 import DraggableWindow from "@/components/DraggableWindow";
 import { useEscape } from "@/lib/escape";
+import { realmOf } from "@/lib/realms";
+import { lexiconFor, toolsFor, type ToolId } from "@/lib/lexicon";
+import ToolRail from "@/components/map/ToolRail";
+import PigafettaChat, { usePigafetta } from "@/components/Pigafetta";
 import MapTop from "@/components/map/MapTop";
 import MapNote from "@/components/map/MapNote";
 import TransportBar from "@/components/map/TransportBar";
@@ -38,7 +42,7 @@ const SolarSystem3D = dynamic(() => import("@/components/SolarSystem3D"), {
   loading: () => <div style={{ position: "absolute", inset: 0 }} />,
 });
 
-type Lens = "log" | "chart" | "carto" | "plates";
+type Lens = ToolId;
 
 type SpaceEvent = {
   date: string;
@@ -98,13 +102,11 @@ export default function SpaceVoyageExperience({
   navigator,
   voyage,
   waypoints,
-  atlasCount,
 }: {
   navigator: Navigator;
   voyage: Voyage;
   waypoints: SpaceWaypoint[];
   /** A number, not the list — ATLAS stays out of this bundle. */
-  atlasCount?: number;
 }) {
   const legs = useMemo(() => buildSpaceLegs(waypoints), [waypoints]);
   const minTime = legs.length ? legs[0].arrival : 0;
@@ -152,6 +154,9 @@ export default function SpaceVoyageExperience({
   const [t, setT] = useState(minTime);
   const [playing, setPlaying] = useState(false);
   const [lens, setLens] = useState<Lens>("log");
+  const lex = useMemo(() => lexiconFor({ kind: voyage.kind ?? "space" }), [voyage.kind]);
+  const tools = useMemo(() => toolsFor(lex, { plates: plateWaypoints.length > 0 }), [lex, plateWaypoints.length]);
+  const pigafetta = usePigafetta(voyage.slug, lex.stop);
   const [showOrbits, setShowOrbits] = useState(true);
   const [showLabels, setShowLabels] = useState(true);
   const [scaleMode, setScaleMode] = useState<ScaleMode>("log");
@@ -170,7 +175,6 @@ export default function SpaceVoyageExperience({
   const noteRef = useRef<HTMLDivElement | null>(null);
 
   useEdgeStack({ bar: barRef, note: noteRef });
-  const [railOpen, setRailOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [atlasFilter, setAtlasFilter] = useState<VoyageKind>(voyage.kind ?? "space");
   const [lightbox, setLightbox] = useState<{ item: MediaItem; place: string } | null>(null);
@@ -296,14 +300,7 @@ export default function SpaceVoyageExperience({
   }
 
   const bodyName = current?.body || "";
-  const panelTitle =
-    lens === "log"
-      ? "Mission Log"
-      : lens === "chart"
-      ? "Telemetry"
-      : lens === "plates"
-      ? "Imagery"
-      : "Orrery";
+  const panelTitle = lex.tools[lens].label;
 
   const fullPath = useMemo(() => legs.map((l) => [l.x, l.y] as [number, number]), [legs]);
   const donePath = useMemo(() => traveledLine(t, legs), [t, legs]);
@@ -312,8 +309,26 @@ export default function SpaceVoyageExperience({
     [milestoneLegs]
   );
 
+  /* The instruments. On a wide screen a rail at the left edge; on a phone the
+     same list as tabs at the head of the bottom sheet (the transport bar). */
+  const instruments = (
+    <ToolRail
+      tools={tools}
+      active={panelOpen ? lens : null}
+      onSelect={(id) => {
+        if (panelOpen && lens === id) {
+          setPanelOpen(false);
+        } else {
+          setLens(id);
+          setPanelOpen(true);
+        }
+      }}
+      phone={isMobile}
+    />
+  );
+
   return (
-    <div className="space" style={{ position: "relative", height: "100dvh", overflow: "hidden" }}>
+    <div className={realmOf(voyage).register ?? "space"} style={{ position: "relative", height: "100dvh", overflow: "hidden" }}>
       <h1 className="sr-only">
         {voyage.title} — {navigator.name} — Terraveler
       </h1>
@@ -322,87 +337,14 @@ export default function SpaceVoyageExperience({
           the map's three classes whichever body it is showing. */}
       <MapTop
         title={voyage.title}
-        atlasCount={atlasCount}
+        realm={realmOf(voyage).label}
         pickerOpen={pickerOpen}
         onTogglePicker={() => setPickerOpen((o) => !o)}
       />
 
-      <div className="lens-rail" role="group" aria-label="View lens">
-        {isMobile && !railOpen ? (
-          <button
-            className="lens-btn lens-btn-ico rail-toggle"
-            aria-label="Open tools"
-            title="Tools"
-            onClick={() => setRailOpen(true)}
-          >
-            <Icon name={lens === "log" ? "antenna" : lens === "chart" ? "chart" : lens === "plates" ? "plates" : "orrery"} size={19} />
-          </button>
-        ) : (
-          <>
-            <button
-              className={`lens-btn lens-btn-ico ${lens === "log" ? "active" : ""}`}
-              title="Mission Log — the record at each flyby"
-              aria-label="Mission Log"
-              onClick={() => {
-                setLens("log");
-                setPanelOpen(true);
-                setRailOpen(false);
-              }}
-            >
-              <Icon name="antenna" size={19} />
-            </button>
-            <button
-              className={`lens-btn lens-btn-ico ${lens === "chart" ? "active" : ""}`}
-              title="Telemetry — the probe's instruments"
-              aria-label="Telemetry"
-              onClick={() => {
-                setLens("chart");
-                setPanelOpen(true);
-                setRailOpen(false);
-              }}
-            >
-              <Icon name="chart" size={19} />
-            </button>
-            <button
-              className={`lens-btn lens-btn-ico ${lens === "carto" ? "active" : ""}`}
-              title="Orrery — orbit rings, labels and scale"
-              aria-label="Orrery"
-              onClick={() => {
-                setLens("carto");
-                setPanelOpen(true);
-                setRailOpen(false);
-              }}
-            >
-              <Icon name="orrery" size={19} />
-            </button>
-            <button
-              className={`lens-btn lens-btn-ico ${lens === "plates" ? "active" : ""}`}
-              title="Imagery — pictures from the flybys"
-              aria-label="Imagery"
-              onClick={() => {
-                setLens("plates");
-                setPanelOpen(true);
-                setRailOpen(false);
-              }}
-            >
-              <Icon name="plates" size={19} />
-            </button>
-            <button className="lens-btn lens-btn-ico" disabled title="Golden Record — coming soon" aria-label="Golden Record (coming soon)">
-              <Icon name="record" size={19} />
-            </button>
-            {isMobile && (
-              <button
-                className="lens-btn lens-btn-ico rail-close"
-                aria-label="Collapse tools"
-                title="Collapse"
-                onClick={() => setRailOpen(false)}
-              >
-                ×
-              </button>
-            )}
-          </>
-        )}
-      </div>
+      {/* The same rail as every other experience; the mission's own words
+          come from lib/lexicon.ts. */}
+      {!isMobile && instruments}
 
       {pickerOpen && (
         <AtlasBrowser
@@ -421,7 +363,9 @@ export default function SpaceVoyageExperience({
           onMouseEnter={() => setStripHover(true)}
           onMouseLeave={() => setStripHover(false)}
         >
-          <div className="ws-kicker">\n            {events.length > 0 ? "Meanwhile on Earth" : "No Earth events catalogued for this mission"}\n          </div>
+          <div className="ws-kicker">
+            {events.length > 0 ? "Meanwhile on Earth" : "No Earth events catalogued for this mission"}
+          </div>
           <div className="wt-track">
             {events.map((ev) => (
               <button
@@ -481,7 +425,9 @@ export default function SpaceVoyageExperience({
 
         {current && panelOpen && (
           <DraggableWindow title={panelTitle} onClose={() => setPanelOpen(false)}>
-            {lens === "carto" ? (
+            {lens === "ask" ? (
+              <PigafettaChat convo={pigafetta} />
+            ) : lens === "carto" ? (
               <>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                   <span style={{ fontSize: 12, color: "var(--brass)", letterSpacing: "0.08em" }}>
@@ -701,6 +647,7 @@ export default function SpaceVoyageExperience({
 
       <TransportBar
         barRef={barRef}
+        head={isMobile ? instruments : undefined}
         playing={playing}
         onTogglePlay={togglePlay}
         dateLabel={dateLabel}
