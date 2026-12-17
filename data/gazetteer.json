@@ -1422,7 +1422,7 @@
    "names_in_the_atlas": [
     "Callao",
     "Callao, Peru",
-    "Lima called ui?m!^''° * -^^ Callao",
+    "Callao de Lima",
     "Callao, Lima, Peru"
    ],
    "visits": [
@@ -1436,7 +1436,7 @@
     {
      "voyage": "drake-1577",
      "seq": 12,
-     "called_it": "Lima called ui?m!^''° * -^^ Callao",
+     "called_it": "Callao de Lima",
      "distance_km": 11.5,
      "confidence": "certain"
     }
