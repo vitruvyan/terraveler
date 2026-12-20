@@ -82,6 +82,16 @@ export function deskHref(place: DeskPlace, show?: string, keep?: Record<string, 
   return `/desk/${place}${query ? `?${query}` : ""}${hash ? `#${hash}` : ""}`;
 }
 
+/** The page of ideas that belong to no voyage yet. It sits where a voyage's page would, so no voyage may take this slug. */
+export const NEW_VOYAGES = "new";
+
+/** The page of one voyage, or of the ideas with no voyage. Its filters are the Voyages filters, narrowed to it. */
+export function deskVoyageHref(slug: string, show?: string): string {
+  const chosen = deskShow("voyages", show);
+  const narrowed = slug !== NEW_VOYAGES && (chosen === "needs-you" || chosen === "under-way");
+  return `/desk/voyages/${encodeURIComponent(slug)}${narrowed ? `?show=${chosen}` : ""}`;
+}
+
 /* Where each address of the old index lives now. ?tab= named a section and
    ?sub= a page of it; both are gone from the Desk's own links, and every one
    still arrives: mail, Telegram buttons, audit rows and bookmarks carry them. */
