@@ -335,7 +335,7 @@ test("the Desk re-reads the source lists on its own while the sources section is
   const { readFile } = await import("node:fs/promises");
   const src = await readFile(new URL("../app/desk/LegacyDesk.tsx", import.meta.url), "utf8");
   assert.match(src, /async function refreshGovernance\(\)/, "the governance read must be its own re-callable function");
-  assert.match(src, /section !== "sources"\) return;/, "the refresh must only run while the sources section is open");
+  assert.match(src, /place !== "sources"\) return;/, "the refresh must only run while the Sources place is open");
   assert.match(src, /setInterval\(tick, 30_000\)/);
   assert.match(src, /addEventListener\("visibilitychange", tick\)/, "and again when the tab returns to the foreground");
 });

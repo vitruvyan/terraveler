@@ -7,7 +7,7 @@ import Ornament from "@/components/Ornament";
 import { DeskHeading, DeskStanding, ShipsLog, type LogEntry } from "@/components/desk/Quarterdeck";
 import SubmissionBrief from "@/components/desk/SubmissionBrief";
 import { PendingSourceProposals, SourceDossier, ReverificationStatus } from "@/components/desk/SourceGovernance";
-import DeskSidebar from "@/components/desk/DeskSidebar";
+import { DeskRailNav } from "@/components/desk/DeskRail";
 import { PromptEditor } from "@/components/desk/PromptRegistry";
 import AccountWorkspace from "@/components/AccountWorkspace";
 
@@ -391,7 +391,7 @@ export default function SpecimenPage() {
           <span className="spec-eyebrow">III &middot; registro b &middot; il desk</span>
 
           <DeskHeading
-            eyebrow="Terraveler · editorial desk"
+            eyebrow="Terraveler · Desk"
             title="Quarterdeck"
             aside={<span className="spec-machine" style={{ color: "var(--ink-faint)" }}>carta v0.5 · in force</span>}
           />
@@ -589,13 +589,7 @@ export default function SpecimenPage() {
 
           <h3 className="dk-section-title">The desk&rsquo;s own index</h3>
           <div className="dk-shell" style={{ maxWidth: 620 }}>
-            <DeskSidebar
-              section="submissions"
-              submissionsSub="needs_verdict"
-              sourcesSub="pending"
-              usersSub="humans"
-              counts={{ needsVerdict: 3, peerReview: 5, history: 42, pending: 2, flagged: 1, claimed: 2, claimedOverdue: 1, humans: 9, agents: 6 }}
-            />
+            <DeskRailNav active="voyages" waiting={{ today: 3 }} />
             <div className="dk-content">
               <p className="dk-empty">
                 (la colonna a destra qui è solo per mostrare la sidebar accanto al contenuto —

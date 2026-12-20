@@ -1,28 +1,10 @@
-import type { Metadata } from "next";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { COOKIE, verifyToken } from "@/lib/deskAuth";
-import { AdminShell } from "@/components/desk/AdminNavigation";
-import SiteHeader from "@/components/SiteHeader";
-import AgentTeam from "@/components/desk/AgentTeam";
-import "../editorial.css";
+import { oldDeskAddress } from "@/lib/deskPlaces";
 
-export const metadata: Metadata = {
-  title: "Agent team · Terraveler",
-  robots: { index: false, follow: false },
-};
+type Params = Record<string, string | string[] | undefined>;
 export const dynamic = "force-dynamic";
 
-export default async function AgentTeamPage() {
-  const token = (await cookies()).get(COOKIE)?.value;
-  const auth = token ? await verifyToken(token).catch(() => ({ ok: false })) : { ok: false };
-  if (!auth.ok) redirect("/desk");
-
-  /* The whole room is in the night register: the header, the index and the page. */
-  return <div className="desk-night desk-room">
-    <SiteHeader />
-    <AdminShell active="team"><main>
-      <AgentTeam />
-    </main></AdminShell>
-  </div>;
+/* The ship's own agents are the first filter of Crew. The old address still arrives, with whatever it carried. */
+export default async function DeskTeamRedirect({ searchParams }: { searchParams: Promise<Params> }) {
+  redirect(oldDeskAddress("/desk/team", await searchParams)!);
 }

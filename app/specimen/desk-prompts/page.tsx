@@ -24,6 +24,6 @@ export default function DeskPromptsSpecimen() {
   return <>
     <div className="dk-page"><Chapters current="/specimen/desk-prompts" /><h1 className="dk-title">The prompts</h1>
       <p>The prompt registry in the night register, with illustrative records. Every prompt is a closed row with its version and the day it last changed; opening one shows the text. A prompt with no version says so.</p></div>
-    <div className="desk-night"><DeskRail active="settings" current="/desk?tab=prompts"><PromptRoom versions={versions} /></DeskRail></div>
+    <div className="desk-night"><DeskRail active="settings"><PromptRoom versions={versions} /></DeskRail></div>
   </>;
 }

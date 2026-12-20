@@ -1,3 +1,4 @@
+import { deskHref } from "@/lib/deskPlaces";
 import {
   briefing, coverCount, coverStart, crewState, orderDecisions, stageCells, waited, workerLine, DECISION_LABEL,
   type DeskDecision, type DeskHomeData,
@@ -14,7 +15,7 @@ import "./DeskHome.css";
 const ROLE: Record<string, string> = { coordinator: "Coordinator", research: "Researcher", writer: "Writer", reviewer: "Reviewer" };
 const CREW: Record<string, string> = { working: "Task running", ready: "Ready", paused: "Paused" };
 const STAGE_NOTE: Record<string, string> = { proposed: "Ideas not yet a project.", published: "Voyages in the atlas." };
-const STAGE_HREF = "/desk?tab=content";
+const STAGE_HREF = deskHref("voyages", "under-way", undefined, "projects");
 const PLATE = { src: "/login-backgrounds/fra-mauro-map-cover.jpg", credit: "Fra Mauro, world map, c. 1450. Public domain, Wikimedia Commons.", source: "https://commons.wikimedia.org/wiki/File:FraMauroDetailedMap.jpg" };
 /** Rows set on the cover. The rest stay on the page, one disclosure down. */
 const COVER_ROWS = 6;
@@ -49,7 +50,7 @@ export function DeskHomeView({ data, now = data.checked_at, refresh, idPrefix = 
   const rest = decisions?.slice(COVER_ROWS) ?? [];
   const gateway = data.gateway.status === "ready" ? `${data.gateway.models} ${data.gateway.models === 1 ? "model" : "models"} visible` : data.gateway.status === "not-configured" ? "not configured" : "unavailable";
 
-  return <section className="desk-home desk-night" aria-label="Editorial desk">
+  return <section className="desk-home desk-night" aria-label="Today">
     <div className="desk-cover">
       <img className="desk-cover-plate" src={PLATE.src} alt="" decoding="async" />
       <div className="desk-cover-sheet">
@@ -111,7 +112,7 @@ export function DeskHomeView({ data, now = data.checked_at, refresh, idPrefix = 
     <section className="desk-band desk-band-crew" aria-labelledby={`${idPrefix}-crew`}>
       <div className="desk-band-head">
         <h2 className="desk-verb" id={`${idPrefix}-crew`}>Crew</h2>
-        <a href="/desk/team">Manage the crew</a>
+        <a href={deskHref("crew")}>Manage the crew</a>
       </div>
       {data.crew === null ? UNREAD : data.crew.length === 0
         ? <p className="desk-home-empty">No agent is configured. The crew is created in Manage the crew.</p>

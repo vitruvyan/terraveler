@@ -1,3 +1,4 @@
+import { deskHref } from "@/lib/deskPlaces";
 import TitlePage from "@/components/TitlePage";
 import EditorialWaypointMap from "@/components/desk/EditorialWaypointMap";
 import type { EditorialPreview as Preview } from "@/lib/editorialPreview";
@@ -25,7 +26,7 @@ export default function EditorialPreview({ preview }: { preview: Preview }) {
   const nothing = stopsFlagged + paragraphsFlagged + platesFlagged === 0;
   return <TitlePage wide eyebrow="Private editorial preview · not published" title={preview.title}
     meta={[`Saved version #${preview.result_id}`, `Writer task #${preview.task_id}`, ...(preview.created_at ? [preview.created_at] : [])]}
-    actions={[{ href: `/desk/projects?topic_id=${preview.topic.id}`, label: "Return to project" }, { href: "#revision-request", label: "Request changes", variant: "secondary" }]}>
+    actions={[{ href: deskHref("voyages", "under-way", { topic_id: String(preview.topic.id) }), label: "Return to project" }, { href: "#revision-request", label: "Request changes", variant: "secondary" }]}>
     <div className="preview-layout">
     <nav className="preview-index" aria-label="Sections of this draft">
       <p className="preview-index-verdict" data-verdict={preview.review?.verdict ?? "none"}>{preview.review ? verdicts[preview.review.verdict] : "No agent review recorded"}{issues > 0 && ` · ${plural(issues, "issue")}`}</p>

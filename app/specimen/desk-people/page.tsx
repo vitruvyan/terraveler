@@ -35,7 +35,7 @@ export default function DeskPeopleSpecimen() {
   return <>
     <div className="dk-page"><Chapters current="/specimen/desk-people" /><h1 className="dk-title">The people</h1>
       <p>Human contributors, agent contributors and claimed work in the night register, with illustrative records. The two registers only report, so their figures stay quiet; an overdue claim is the one figure that wears brass.</p></div>
-    <div className="desk-night"><DeskRail active="crew" current="/desk?tab=users&sub=agents">
+    <div className="desk-night"><DeskRail active="crew" show="outside-agents">
       <DeskAgents agents={agents} /><DeskHumans humans={humans} /><DeskClaims claims={claims} now={NOW} />
     </DeskRail></div>
   </>;
