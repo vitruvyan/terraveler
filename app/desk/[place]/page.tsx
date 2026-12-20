@@ -5,6 +5,7 @@ import { COOKIE, verifyToken } from "@/lib/deskAuth";
 import { readDeskHome } from "@/lib/deskHomeRead";
 import { deskPlace, deskShow } from "@/lib/deskPlaces";
 import { deskWaiting } from "@/lib/deskWaiting";
+import { fixtureVoyages, voyageViewOn } from "@/lib/deskVoyageFixture";
 import LegacyDesk from "../LegacyDesk";
 
 /* One page per place: Voyages, Sources, Crew, Ledger and Settings. Today has
@@ -28,5 +29,7 @@ export default async function DeskPlacePage({ params, searchParams }: { params: 
   const auth = token ? await verifyToken(token).catch(() => ({ ok: false })) : { ok: false };
   /* The figure is read only for an editor, and a failed read prints nothing. */
   const waiting = auth.ok ? deskWaiting(await readDeskHome().catch(() => null)) : {};
-  return <LegacyDesk place={place.id} show={deskShow(place.id, one((await searchParams).show))} waiting={waiting} />;
+  /* Where the voyage pages are on, Voyages offers them from its filter row. */
+  const voyages = place.id === "voyages" && voyageViewOn() ? fixtureVoyages() : undefined;
+  return <LegacyDesk place={place.id} show={deskShow(place.id, one((await searchParams).show))} waiting={waiting} voyages={voyages} />;
 }
