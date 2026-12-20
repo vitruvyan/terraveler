@@ -104,6 +104,23 @@ export async function attachedIds(read: Read, ids: number[]): Promise<Set<number
   return new Set((await idsIn(read, "editorial_topic_submissions", "submission_id", ids)).map((r) => Number(r.submission_id)));
 }
 
+/**
+ * Ideas the Editor-in-chief placed (supabase/editorial_placements.sql). A placement on a task is already carried
+ * out: the dispatcher leaves it alone. A placement as a revision ('commission') still needs its brief. A missing
+ * table (the migration not applied yet) means no placements.
+ */
+export async function placementsOf(read: Read, ids: number[]): Promise<Map<number, { route: string; seq: number; field: string; mode: string }>> {
+  const out = new Map<number, { route: string; seq: number; field: string; mode: string }>();
+  let rows: any[];
+  try { rows = await idsIn(read, "editorial_placements", "submission_id", ids, "submission_id,route,seq,field,mode,withdrawn_at"); }
+  catch (e: any) {
+    if (/PGRST205|42P01|Could not find the table|does not exist/i.test(String(e?.message ?? e))) return out;
+    throw e;
+  }
+  for (const r of rows) if (!r.withdrawn_at) out.set(Number(r.submission_id), { route: String(r.route), seq: Number(r.seq), field: String(r.field), mode: String(r.mode) });
+  return out;
+}
+
 /** The stages of a published voyage, with what each already has. Empty when the voyage is not published. */
 export async function loadStages(read: Read, slug: string): Promise<StageRef[]> {
   const v = await read("GET", `voyages?slug=eq.${encodeURIComponent(slug)}&select=id&limit=1`);
@@ -315,6 +332,7 @@ export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = 
   let judged = 0;
   const ids = ideas.map((i) => i.id);
   const attached = await attachedIds(ports.read, ids);
+  const placed = await placementsOf(ports.read, ids);
   // Ideas the Editor-in-chief approved himself: the dispatcher may merge them or close them on a fact, never overrule him on merit.
   const approvedIds = ideas.filter((i) => i.status === "approved").map((i) => i.id);
   const humanApproved = new Set<number>(
@@ -337,6 +355,8 @@ export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = 
     const title = ideaTitle(row), voyage = ideaVoyage(row);
     const item: DispatchItem = { submission_id: row.id, type: row.type, status: row.status, created_at: row.created_at ?? null, title, voyage, action: "decided" };
     const stands = () => standing.push({ id: row.id, type: row.type, voyage, title });
+    const placement = placed.get(row.id);
+    if (placement?.route === "task") { out.push({ ...item, action: "skipped", skipped: "placed by the Editor-in-chief: its task is open" }); stands(); continue; }
     if (attached.has(row.id)) { out.push({ ...item, action: "skipped", skipped: "already attached to a project" }); stands(); continue; }
     if (dispatched.has(row.id)) { out.push({ ...item, action: "skipped", skipped: `already dispatched (${dispatched.get(row.id)})` }); stands(); continue; }
     if (judged >= limit) { out.push({ ...item, action: "skipped", skipped: "left for the next run (limit)" }); stands(); continue; }
@@ -346,6 +366,7 @@ export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = 
         const input: DispatchInput = {
           idea: { id: row.id, type: row.type, voyage: v, waypoint: ideaWaypoint(row), title, text: ideaText(row) },
           atlas, stages: await stagesOf(v), earlier: [...standing].reverse().slice(0, MAX_EARLIER), human_approved: humanApproved.has(row.id),
+          placed: placement ? { seq: placement.seq, field: placement.field, mode: placement.mode } : null,
         };
         const user = userBlock(input);
         const raw = await ports.model(SYSTEM, user);

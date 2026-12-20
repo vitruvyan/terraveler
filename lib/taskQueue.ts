@@ -71,6 +71,8 @@ const PUBLIC_CONTRACT_KEYS = [
   "topic_id", "voyage", "waypoint_seq", "place", "place_historical", "place_modern", "arrival_date",
   "date_from", "date_to", "language_hints", "search_guidance", "source_url", "consultation_id",
   "target_delivery_id", "event", "navigator", "voyage_title",
+  // A file the idea behind this task named (supabase/editorial_placements.sql): a place to look first, never evidence.
+  "suggested_file",
 ] as const;
 const MAX_CONTRACT_TEXT = 600;
 /** review_evidence: where to reread the stored passage (lib/taskReviewTool.ts tells the reviewer how). */
@@ -165,6 +167,9 @@ export function publicContract(contract: unknown, taskType?: string | null): Rec
     }
     if (Object.keys(sv).length > 0) out.stored_span = sv;
   }
+  if (typeof out.suggested_file === "string")
+    out.suggested_file_note = "A hint from the idea the editor placed here: look at it first. It is not evidence: fetch it yourself " +
+      "and deliver your own receipt, or deliver another file if this one does not qualify.";
   const cur = c.current as any;
   if (cur && typeof cur === "object" && Number.isFinite(cur.lat) && Number.isFinite(cur.lng)) {
     out.current = { lat: Number(cur.lat), lng: Number(cur.lng) };
