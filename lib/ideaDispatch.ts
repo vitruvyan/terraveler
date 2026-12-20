@@ -204,6 +204,15 @@ const desk = (code: "uncertain" | "invalid_reply", reason: string, voyage: strin
  * live mode leaves the idea to a human.
  */
 export function decide(raw: string, input: DispatchInput): DispatchVerdict {
+  const v = decideReply(raw, input);
+  // He approved it after reading the dispatcher's referral: closing it now is his call, not the dispatcher's,
+  // whether the model rejected it or the server derived a closure (a tasks reply on stages already filled).
+  if (v.decision === "reject" && input.referral_answered)
+    return { ...desk("uncertain", v.reason, v.voyage), overridden: "the Editor-in-chief approved this idea after the referral; only he can close it" };
+  return v;
+}
+
+function decideReply(raw: string, input: DispatchInput): DispatchVerdict {
   let d: any;
   try { d = JSON.parse(raw); } catch { return desk("invalid_reply", "The model's reply was not JSON."); }
   if (!d || typeof d !== "object" || Array.isArray(d) || !Object.keys(d).every((k) => KEYS.has(k)))
@@ -222,9 +231,6 @@ export function decide(raw: string, input: DispatchInput): DispatchVerdict {
   // Code executes the decision, so a low-confidence decision is not one.
   if (confidence === "low") return { ...desk("uncertain", reason, voyage), overridden: "low confidence: left to a human" };
 
-  // He approved it after reading the dispatcher's referral: closing it now is his call, not the dispatcher's.
-  if (decision === "reject" && input.referral_answered)
-    return { ...desk("uncertain", reason, voyage), overridden: "the Editor-in-chief approved this idea after the referral; only he can close it" };
   if (decision === "reject" && input.human_approved && !FACTUAL_CLOSURES.has(d.reason_code))
     return { ...desk("uncertain", reason, voyage), overridden: "the Editor-in-chief approved this idea; only he can reject it on merit" };
 

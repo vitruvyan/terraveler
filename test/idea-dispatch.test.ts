@@ -253,6 +253,10 @@ test("answeredReferrals: a second referral needs a second approval; status must 
 test("an idea approved after a referral is never closed by the dispatcher, not even on a fact", () => {
   const v = decide(reply({ decision: "reject", reason_code: "already_covered" }), input({ human_approved: true, referral_answered: true }));
   assert.equal(v.decision, "desk"); assert.ok(v.overridden);
+  // Codex #244: a tasks reply on stages already filled is derived into a closure; that goes to the Desk too.
+  const t = decide(reply({ decision: "tasks", reason_code: "fills_published_gaps", tasks: [{ kind: "find_image", seq: 11 }] }),
+    input({ human_approved: true, referral_answered: true }));
+  assert.equal(t.decision, "desk"); assert.ok(t.overridden);
 });
 
 test("the referral flag reaches the model only when set, so other prompts are unchanged", () => {
