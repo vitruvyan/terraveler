@@ -102,3 +102,20 @@
 [data-layout="phone"] .vlog-fold summary { padding-left: calc(var(--space-6) + var(--space-2)); }
 [data-layout="phone"] .vlog-place small { display: block; margin-left: 0; }
 [data-layout="phone"] .vlog-plate { grid-template-columns: calc(var(--space-9) - var(--space-4)) minmax(0, 1fr); gap: var(--space-3); }
+
+/* -- placing: the editor's two buttons, and the fragment landing in its slot */
+.vlog-room { min-width: 0; }
+.vlog-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-2) var(--space-1); }
+.vlog-btn { min-height: var(--tap-min); padding-inline: var(--space-4); border: 1px solid var(--rule-mid); border-radius: var(--radius-1); background: none; color: var(--ink-soft); font: var(--step-0)/1 var(--font-ui); cursor: pointer; }
+/* Brass is a mark and never a word; here it is the ground, and the word on it is the paper. */
+.vlog-btn[data-primary] { border-color: var(--brass); background: var(--brass); color: var(--parchment); font-weight: 600; }
+.vlog-btn:focus-visible, .vlog [data-placement]:focus-visible { outline: var(--radius-2) solid var(--ink); outline-offset: var(--radius-2); }
+@media (hover: hover) { .vlog-btn:hover { border-color: var(--ink); color: var(--ink); } .vlog-btn[data-primary]:hover { background: var(--ink); color: var(--parchment); } }
+.vlog .vlog-filled { margin-top: var(--space-2); color: var(--state-wait); }
+.vlog-done { margin: 0; padding-top: var(--space-2); border-top: 1px dotted var(--ink-faint); }
+.vlog .vlog-sample { padding-top: var(--space-3); font: var(--step--2)/1.5 var(--font-mono); color: var(--state-wait); }
+.vlog-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The fragment starts where its note was and settles into the stage: the move is the answer to the button. */
+@keyframes vlog-land { from { transform: translate(var(--land-x, 0), var(--land-y, 0)) scale(var(--land-s, 1)); opacity: 0.2; } }
+.vlog [data-landing] { transform-origin: top left; animation: vlog-land calc(var(--dur-2) * 2.5) var(--ease); }
+@media (prefers-reduced-motion: reduce) { .vlog [data-landing] { animation: none; } }

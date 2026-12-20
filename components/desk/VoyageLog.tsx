@@ -10,8 +10,20 @@ import "./VoyageLog.css";
    ruled on is a pencil note in the margin beside the stage it would change.
    Position answers "is this part of the voyage?", so no label has to.
 
-   It only reads. Ruling on an idea still happens in the queue, which each note
-   links to; placing a fragment from here is the next slice. */
+   The view itself only draws. Where it is given `act`, an idea bound to a
+   stage and a field carries the editor's two buttons; VoyageRoom holds what
+   they do. Without it a note only links to the queue. */
+
+/** What the editor can do from a margin, and what has already happened there. */
+export type LogActions = {
+  place: (seq: number, ideaId: number) => void;
+  replace: (seq: number, ideaId: number) => void;
+  aside: (seq: number, ideaId: number) => void;
+  /** Ideas whose slot was found taken when the editor tried to place them. */
+  filled: number[];
+  /** What became of the ideas that left a margin, by stage. */
+  notes: Record<number, string[]>;
+};
 
 const FIELD: Record<string, string> = { narration: "narration", quotation: "quotation", plate: "plate" };
 
@@ -23,7 +35,7 @@ function PlateCredit({ plate }: { plate: LogPlate }) {
 function Slot({ state, plate, alt }: { state: "empty" | "placed" | "online"; plate?: LogPlate | null; alt?: string }) {
   return <div className="vlog-slot" data-state={state}>
     {/* eslint-disable-next-line @next/next/no-img-element */}
-    {plate?.url ? <img src={plate.url} alt={alt ?? plate.caption} loading="lazy" /> : state === "empty" ? "No plate" : "File not fetched yet"}
+    {plate?.url ? <img src={plate.url} alt={alt ?? plate.caption} loading="lazy" /> : state === "empty" ? "No plate" : state === "online" ? "Image unavailable" : "File not fetched yet"}
   </div>;
 }
 
@@ -42,24 +54,34 @@ function Placement({ placement }: { placement: LogPlacement }) {
     <p>{placement.plate?.caption ?? placement.summary}</p>
     {online && placement.plate ? <PlateCredit plate={placement.plate} /> : <Steps placement={placement} />}
   </>;
-  if (placement.field !== "plate") return <div className="vlog-layer" data-state={online ? "online" : "placed"}>{body}</div>;
-  return <div className="vlog-plate">
+  if (placement.field !== "plate") return <div className="vlog-layer" data-state={online ? "online" : "placed"} data-placement={placement.ideaId} tabIndex={-1}>{body}</div>;
+  return <div className="vlog-plate" data-placement={placement.ideaId} tabIndex={-1}>
     <Slot state={online ? "online" : "placed"} plate={placement.plate} alt={placement.summary} />
     <div className="vlog-cap">{body}</div>
   </div>;
 }
 
-function Idea({ idea }: { idea: LogIdea }) {
+function Idea({ idea, seq, act }: { idea: LogIdea; seq?: number; act?: LogActions }) {
   const who = [`Idea #${idea.id}`, idea.by, logDay(idea.at)].filter(Boolean).join(" · ");
-  return <article className="vlog-idea">
+  /* Only an idea that names its stage and its field can take a slot. */
+  const can = act && seq !== undefined && idea.field ? { act, seq, field: idea.field } : null;
+  const filled = can?.act.filled.includes(idea.id);
+  return <article className="vlog-idea" data-idea={idea.id}>
     <span className="vlog-lab">{who}</span>
     <p className="vlog-hand">{idea.proposal}</p>
     {idea.note && <p>{idea.note}</p>}
+    {can && filled && <p className="vlog-filled">This stage already has a {FIELD[can.field]}. Replacing it is a draft for you to decide, and never goes online on its own.</p>}
+    {can && <div className="vlog-acts">
+      {filled ? <button type="button" className="vlog-btn" data-primary="true" onClick={() => can.act.replace(can.seq, idea.id)}>Replace it</button>
+        : <button type="button" className="vlog-btn" data-primary="true" onClick={() => can.act.place(can.seq, idea.id)}>Place it here</button>}
+      <button type="button" className="vlog-btn" onClick={() => can.act.aside(can.seq, idea.id)}>Not for this stage</button>
+    </div>}
     <a href={deskHref("voyages", "needs-you", { submission: String(idea.id) })}>Open the proposal</a>
   </article>;
 }
 
-function Stage({ stage }: { stage: LogStage }) {
+function Stage({ stage, act }: { stage: LogStage; act?: LogActions }) {
+  const notes = act?.notes[stage.seq] ?? [];
   const gaps = stageGaps(stage);
   const { narration, quotation, plate } = stage.online;
   /* A plate carries its six fields or it is not shown as online. */
@@ -97,9 +119,10 @@ function Stage({ stage }: { stage: LogStage }) {
         {plateAsked && <div className="vlog-plate"><Slot state="empty" /><div className="vlog-cap vlog-gap-note">The stage has no image. The idea beside it would fill this.</div></div>}
       </div>
     </div>
-    {stage.ideas.length > 0 && <aside className="vlog-margin" aria-label={`Ideas for stage ${stage.seq}`}>
+    {(stage.ideas.length > 0 || notes.length > 0) && <aside className="vlog-margin" aria-label={`Ideas for stage ${stage.seq}`}>
       {stage.ideas.length > 1 && <span className="vlog-lab">{stage.ideas.length} ideas for this stage</span>}
-      {stage.ideas.map((idea) => <Idea idea={idea} key={idea.id} />)}
+      {stage.ideas.map((idea) => <Idea idea={idea} seq={stage.seq} act={act} key={idea.id} />)}
+      {notes.map((note) => <span className="vlog-lab vlog-done" key={note}>{note}</span>)}
     </aside>}
   </li>;
 }
@@ -110,7 +133,13 @@ const NOTHING: Record<LogShow, string> = {
   "under-way": "Nothing in this voyage is under way.",
 };
 
-export function VoyageLogView({ log, show = "everything" }: { log: VoyageLog; show?: LogShow }) {
+export function VoyageLogView({ log, show = "everything", act, sample }: {
+  log: VoyageLog;
+  show?: LogShow;
+  act?: LogActions;
+  /** The log is sample data: what is done here is not kept, and the page says so. */
+  sample?: boolean;
+}) {
   const ledger = voyageLedger(log);
   const rows = logRows(log, show);
   const wholeIdeas = show === "under-way" ? [] : log.ideas;
@@ -129,6 +158,7 @@ export function VoyageLogView({ log, show = "everything" }: { log: VoyageLog; sh
       </div>
       <a className="vlog-public" href={`/voyage/${log.slug}`}>Public page</a>
     </header>
+    {sample && act && <p className="vlog-sample">Sample data. Placing a fragment here shows what will happen and saves nothing.</p>}
     <dl className="vlog-ledger">
       {figures.map(([n, label]) => <div key={label}><dt>{label}</dt><dd data-quiet={n === 0 || undefined}>{n}</dd></div>)}
     </dl>
@@ -141,11 +171,11 @@ export function VoyageLogView({ log, show = "everything" }: { log: VoyageLog; sh
     {!rows.some((row) => row.kind === "stage") && wholeIdeas.length === 0 && <p className="vlog-nothing">{NOTHING[show]}</p>}
 
     <ol className="vlog-log">
-      {rows.map((row) => row.kind === "stage" ? <Stage stage={row.stage} key={row.stage.seq} />
+      {rows.map((row) => row.kind === "stage" ? <Stage stage={row.stage} act={act} key={row.stage.seq} />
         : <li className="vlog-fold" key={`fold-${row.stages[0].seq}`}>
           <details>
             <summary><span><b>{row.range}</b> {row.places} · {row.reason}</span></summary>
-            <ol>{row.stages.map((stage) => <Stage stage={stage} key={stage.seq} />)}</ol>
+            <ol>{row.stages.map((stage) => <Stage stage={stage} act={act} key={stage.seq} />)}</ol>
           </details>
         </li>)}
     </ol>

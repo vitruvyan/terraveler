@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { NEW_VOYAGES, deskVoyageHref } from "../lib/deskPlaces";
 import {
-  logRows, logShow, placementSteps, placementEnded, stageGaps, voyageCounts, voyageLedger,
+  logRows, logShow, placeIdea, placementSteps, placementEnded, replaceWithIdea, setIdeaAside, slotFilled, stageGaps, voyageCounts, voyageLedger,
   type LogPlacement, type LogStage, type VoyageLog,
 } from "../lib/deskVoyage";
 import { fixtureUnbound, fixtureVoyage, fixtureVoyages, voyageViewOn } from "../lib/deskVoyageFixture";
@@ -92,4 +92,53 @@ test("the log never shows Approved, and never reads a submission's status", () =
     assert.doesNotMatch(source, /approved/i, file);
     assert.doesNotMatch(source, /\.status\b/, file);
   }
+});
+
+test("placing an idea moves it from the margin into its slot, with its task open", () => {
+  const { log, outcome } = placeIdea(cortes, 11, 115, "you", "2026-12-20T10:00:00Z");
+  assert.equal(outcome, "placed");
+  const after = stage(log, 11);
+  assert.deepEqual(after.ideas, []);
+  assert.deepEqual(after.placements.map((p) => [p.ideaId, p.field, p.state, p.task?.kind]), [[115, "plate", "task_open", "find_image"]]);
+  assert.deepEqual(voyageLedger(log), { online: 22, quoted: 15, placed: 1, underWay: 3, ideas: 0 });
+  assert.deepEqual(voyageCounts(log), { "needs-you": 0 });
+  /* The log it was given is untouched, and nothing went online. */
+  assert.equal(stage(cortes, 11).ideas.length, 1);
+  assert.equal(after.online.plate, null);
+  /* A second fragment for the same field finds the slot taken. */
+  assert.equal(slotFilled(after, "plate"), true);
+});
+
+test("a filled slot is not placed over: replacing is a draft for the editor, never a publication", () => {
+  const plate = { url: null, caption: "c", credit: "i", license: "PD", source: "s", date: "1594" };
+  const filled: VoyageLog = { ...cortes, stages: cortes.stages.map((s) => (s.seq === 11 ? { ...s, online: { ...s.online, plate } } : s)) };
+  const tried = placeIdea(filled, 11, 115, "you", "2026-12-20");
+  assert.equal(tried.outcome, "slot_filled");
+  assert.equal(tried.log, filled);
+  const replaced = stage(replaceWithIdea(filled, 11, 115), 11);
+  assert.deepEqual(replaced.ideas, []);
+  assert.deepEqual(replaced.placements, []);
+  assert.deepEqual(replaced.ready.map((r) => [r.id, r.field, r.waits]), [[115, "plate", "you"]]);
+  assert.equal(replaced.online.plate, plate);
+});
+
+test("an idea that names no field or no such stage cannot be placed, and one set aside only leaves its margin", () => {
+  assert.equal(placeIdea(cortes, 3, 115, "you", "2026-12-20").outcome, "missing");
+  assert.equal(placeIdea(cortes, 11, 999, "you", "2026-12-20").outcome, "missing");
+  const aside = setIdeaAside(cortes, 11, 115);
+  assert.deepEqual(stage(aside, 11).ideas, []);
+  assert.deepEqual(stage(aside, 11).placements, []);
+  assert.deepEqual(aside.stages.filter((s) => s.seq !== 11), cortes.stages.filter((s) => s.seq !== 11));
+});
+
+test("the page says the fixture saves nothing, and the animation yields to reduced motion", () => {
+  const view = readFileSync("components/desk/VoyageLog.tsx", "utf8");
+  assert.match(view, /Sample data\. Placing a fragment here shows what will happen and saves nothing\./);
+  assert.match(view, />Place it here</);
+  assert.match(view, />Not for this stage</);
+  assert.match(view, />Replace it</);
+  const css = readFileSync("components/desk/VoyageLog.css", "utf8");
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.vlog \[data-landing\] \{ animation: none; \} \}/);
+  const room = readFileSync("components/desk/VoyageRoom.tsx", "utf8");
+  assert.doesNotMatch(room, /fetch\(/);
 });

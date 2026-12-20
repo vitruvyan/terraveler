@@ -198,3 +198,58 @@ export function placementEnded(p: LogPlacement): string | null {
 export function voyageDates(log: Pick<VoyageLog, "start" | "end">): string {
   return [log.start, log.end].filter(Boolean).join(" – ");
 }
+
+/* -- placing: what the editor's two buttons do to the log --------------------
+ *
+ * These are the rules the page shows, written once so the fixture and, later,
+ * the backend's answer are read the same way. The backend's "place" verdict
+ * returns the placement and its first step, or says the slot is filled; here
+ * the same outcome is worked out from the log in hand.
+ */
+
+const mapStage = (log: VoyageLog, seq: number, change: (s: LogStage) => LogStage): VoyageLog =>
+  ({ ...log, stages: log.stages.map((s) => (s.seq === seq ? change(s) : s)) });
+
+/** Whether a field of the stage is already taken: something is online for it, or a fragment is placed in it. */
+export function slotFilled(s: LogStage, field: StageField): boolean {
+  return Boolean(s.online[field]) || s.placements.some((p) => p.field === field && placementActive(p));
+}
+
+export type PlaceOutcome = "placed" | "slot_filled" | "missing";
+
+/**
+ * "Place it here". The idea leaves the margin and takes its slot in the stage,
+ * with its task open as the first step. If the slot is taken nothing moves:
+ * a replacement is not a gap fill and is a different decision. An idea that
+ * names no field cannot be placed from here.
+ */
+export function placeIdea(log: VoyageLog, seq: number, ideaId: number, by: string, at: string): { log: VoyageLog; outcome: PlaceOutcome } {
+  const stage = log.stages.find((s) => s.seq === seq);
+  const idea = stage?.ideas.find((i) => i.id === ideaId);
+  if (!stage || !idea || !idea.field) return { log, outcome: "missing" };
+  const field = idea.field;
+  if (slotFilled(stage, field)) return { log, outcome: "slot_filled" };
+  const placement: LogPlacement = {
+    ideaId, field, summary: idea.proposal, state: "task_open", placedBy: by, placedAt: at,
+    task: { id: null, kind: field === "plate" ? "find_image" : "find_source", holder: null },
+  };
+  return {
+    outcome: "placed",
+    log: mapStage(log, seq, (s) => ({ ...s, ideas: s.ideas.filter((i) => i.id !== ideaId), placements: [...s.placements, placement] })),
+  };
+}
+
+/** "Replace it". The idea becomes a draft waiting for a decision; it never publishes on its own. */
+export function replaceWithIdea(log: VoyageLog, seq: number, ideaId: number): VoyageLog {
+  return mapStage(log, seq, (s) => {
+    const idea = s.ideas.find((i) => i.id === ideaId);
+    if (!idea?.field) return s;
+    const draft: LogReady = { id: ideaId, field: idea.field, waits: "you", summary: `A replacement for what is here now, from idea #${ideaId}: ${idea.proposal}` };
+    return { ...s, ideas: s.ideas.filter((i) => i.id !== ideaId), ready: [...s.ready, draft] };
+  });
+}
+
+/** "Not for this stage". The note leaves this margin; nothing else changes. */
+export function setIdeaAside(log: VoyageLog, seq: number, ideaId: number): VoyageLog {
+  return mapStage(log, seq, (s) => ({ ...s, ideas: s.ideas.filter((i) => i.id !== ideaId) }));
+}
