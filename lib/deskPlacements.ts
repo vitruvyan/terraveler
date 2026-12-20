@@ -327,7 +327,8 @@ export async function loadVoyageDetail(read: Read, slug: string) {
   const taskById = new Map(tasks.map((t) => [Number(t.id), t]));
   const stageBySeq = new Map(waypoints.map((w) => [Number(w.seq), w]));
   const activePlaced = new Set(placements.filter((p) => !p.withdrawn_at).map((p) => Number(p.submission_id)));
-  const placementTasks = new Set(placements.map((p) => Number(p.task_id)).filter(Boolean));
+  // A withdrawn placement leaves its task open: that task is shown on the stage again, on its own.
+  const placementTasks = new Set(placements.filter((p) => !p.withdrawn_at).map((p) => Number(p.task_id)).filter(Boolean));
 
   const shapedPlacements = placements.map((p) => {
     const t = p.task_id ? taskById.get(Number(p.task_id)) : null;

@@ -172,6 +172,14 @@ test("voyage page: stages with what is online, placements with their step, tasks
   assert.equal(await loadVoyageDetail(read, "../etc"), null);
 });
 
+test("a withdrawn placement gives its still-open task back to the stage (Codex on #245)", async () => {
+  const db = { ...DB, editorial_placements: DB.editorial_placements.map((p) => ({ ...p, withdrawn_at: "2026-12-20T12:00:00Z", withdrawn_reason: "wrong stop" })) };
+  const v = await loadVoyageDetail(fakeRead(db).read, "cortes-1519");
+  const s11 = v!.stages.find((s) => s.seq === 11)!;
+  assert.deepEqual(s11.tasks.map((t) => t.id).sort(), [49, 51]);
+  assert.equal(s11.tasks.find((t) => t.id === 51)!.holder, "scribe");
+});
+
 test("a placed revision the dispatcher referred back to the Desk counts as needing him (Codex on #245)", async () => {
   const db = { ...DB,
     editorial_placements: [...DB.editorial_placements, { id: 2, submission_id: 107, voyage: "cortes-1519", seq: 10, field: "narration", mode: "replace", route: "commission",
