@@ -16,6 +16,7 @@
  * Order matters: ideas are judged oldest first, and each one sees the earlier ideas still standing, so the
  * oldest of a family of duplicates is the one kept and the later ones merge into it.
  */
+import { stageNow, type Renumbering } from "./waypointRenumbering";
 import { ATLAS } from "./voyages";
 import {
   CHANGES_REQUESTED_GRACE_DAYS, DISPATCHER, DISPATCH_STATUSES, DISPATCH_TYPES, MAX_EARLIER, SYSTEM, decide, ideaText, ideaTitle,
@@ -57,6 +58,8 @@ export type DispatchItem = {
   verdict?: DispatchVerdict; prompt_sha256?: string; reply_sha256?: string; detail?: string;
   /** The model named a published voyage the idea did not, and was asked again with its stages. */
   second_pass?: boolean;
+  /** Set from 2 on: the idea was left to the Desk before and the Editor-in-chief has approved it since. */
+  round?: number;
   effects?: Record<string, unknown>;
 };
 
@@ -102,6 +105,34 @@ async function idsIn(read: Read, table: string, column: string, ids: number[], s
 /** Ideas already attached to a project: work has started there, the dispatcher leaves them alone. */
 export async function attachedIds(read: Read, ids: number[]): Promise<Set<number>> {
   return new Set((await idsIn(read, "editorial_topic_submissions", "submission_id", ids)).map((r) => Number(r.submission_id)));
+}
+
+/**
+ * Ideas the Editor-in-chief placed (supabase/editorial_placements.sql). A placement on a task is already carried
+ * out: the dispatcher leaves it alone. A placement as a revision ('commission') still needs its brief. A missing
+ * table (the migration not applied yet) means no placements.
+ */
+export async function placementsOf(read: Read, ids: number[]): Promise<Map<number, { route: string; voyage: string; seq: number; field: string; mode: string }>> {
+  const out = new Map<number, { route: string; voyage: string; seq: number; field: string; mode: string }>();
+  let rows: any[];
+  const missingTable = (e: any) => /PGRST205|42P01|Could not find the table|does not exist/i.test(String(e?.message ?? e));
+  try { rows = await idsIn(read, "editorial_placements", "submission_id", ids, "submission_id,route,voyage,seq,field,mode,placed_at,withdrawn_at"); }
+  catch (e: any) { if (missingTable(e)) return out; throw e; }
+  rows = rows.filter((r) => !r.withdrawn_at);
+  // A placement keeps the stop number it was made on; a renumbering published since carries it to today's stop.
+  const voyages = [...new Set(rows.map((r) => String(r.voyage)))].filter((v) => /^[a-z0-9][a-z0-9-]{0,98}$/.test(v));
+  let ledger: Renumbering[] = [];
+  if (voyages.length) {
+    try {
+      const got = await read("GET", `waypoint_renumberings?voyage_slug=in.(${voyages.join(",")})&select=id,voyage_slug,old_to_new,applied_at&order=id.asc`);
+      ledger = Array.isArray(got) ? got : [];
+    } catch (e: any) { if (!missingTable(e)) throw e; }
+  }
+  for (const r of rows) {
+    const seq = stageNow(String(r.voyage), Number(r.seq), r.placed_at, ledger)?.now ?? Number(r.seq);
+    out.set(Number(r.submission_id), { route: String(r.route), voyage: String(r.voyage), seq, field: String(r.field), mode: String(r.mode) });
+  }
+  return out;
 }
 
 /** The stages of a published voyage, with what each already has. Empty when the voyage is not published. */
@@ -302,6 +333,32 @@ async function retryTaskSupplies(ports: DispatchPorts & { rpc: Rpc }, opts: { ca
   return out;
 }
 
+/**
+ * The ideas to decide again: every decision so far left them to the Desk, they are approved, and the Editor-in-chief
+ * approved them after the dispatcher's last referral (audit ids order the two). Returns submission id -> next round.
+ * editorial_record_idea_dispatch checks the same thing again before it records anything.
+ */
+export function answeredReferrals(
+  statusById: Map<number, string>,
+  decisions: { submission_id: number; round?: number | null; decision: string }[],
+  audit: { id: number; submission_id: number; actor: string; action?: string | null; verdict: string | null }[],
+): Map<number, number> {
+  const rounds = new Map<number, { last: number; settled: boolean }>();
+  for (const d of decisions) {
+    const id = Number(d.submission_id), r = Number(d.round ?? 1) || 1;
+    const prev = rounds.get(id) ?? { last: 0, settled: false };
+    rounds.set(id, { last: Math.max(prev.last, r), settled: prev.settled || d.decision !== "desk" });
+  }
+  const out = new Map<number, number>();
+  for (const [id, r] of rounds) {
+    if (r.settled || r.last >= 20 || statusById.get(id) !== "approved") continue;
+    const mine = audit.filter((a) => Number(a.submission_id) === id);
+    const referral = Math.max(0, ...mine.filter((a) => a.actor === "idea-dispatch" && a.action === "dispatch" && a.verdict === "desk").map((a) => Number(a.id)));
+    if (referral > 0 && mine.some((a) => a.actor === "editor-in-chief" && a.verdict === "approve" && Number(a.id) > referral)) out.set(id, r.last + 1);
+  }
+  return out;
+}
+
 export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = {}): Promise<DispatchItem[]> {
   const limit = Math.min(500, Math.max(1, opts.limit ?? 100));
   const apply = !!opts.apply;
@@ -315,15 +372,19 @@ export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = 
   let judged = 0;
   const ids = ideas.map((i) => i.id);
   const attached = await attachedIds(ports.read, ids);
+  const placed = await placementsOf(ports.read, ids);
   // Ideas the Editor-in-chief approved himself: the dispatcher may merge them or close them on a fact, never overrule him on merit.
   const approvedIds = ideas.filter((i) => i.status === "approved").map((i) => i.id);
-  const humanApproved = new Set<number>(
-    (await idsIn(ports.read, "audit_log", "submission_id", approvedIds, "submission_id,actor,verdict"))
-      .filter((a: any) => a.actor === "editor-in-chief" && a.verdict === "approve")
-      .map((a: any) => Number(a.submission_id)));
-  const dispatched = apply
-    ? new Map((await idsIn(ports.read, "editorial_idea_dispatch", "submission_id", ids, "submission_id,decision")).map((r) => [Number(r.submission_id), String(r.decision)]))
-    : new Map<number, string>();
+  const approvedAudit = await idsIn(ports.read, "audit_log", "submission_id", approvedIds, "id,submission_id,actor,action,verdict");
+  const humanApproved = new Set<number>(approvedAudit
+    .filter((a: any) => a.actor === "editor-in-chief" && a.verdict === "approve")
+    .map((a: any) => Number(a.submission_id)));
+  const decisions = apply ? await idsIn(ports.read, "editorial_idea_dispatch", "submission_id", ids, "*") : [];
+  // The latest decision per idea, for the report; ideas whose Desk referral the Editor-in-chief answered are decided again.
+  const dispatched = new Map<number, string>();
+  for (const r of [...decisions].sort((a: any, b: any) => (Number(a.round ?? 1) || 1) - (Number(b.round ?? 1) || 1)))
+    dispatched.set(Number(r.submission_id), String(r.decision));
+  const again = answeredReferrals(new Map(ideas.map((i) => [i.id, String(i.status)])), decisions, approvedAudit);
   const stageCache = new Map<string, StageRef[]>();
   const stagesOf = async (slug: string | null) => {
     if (!slug || !published.has(slug)) return [];
@@ -337,8 +398,12 @@ export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = 
     const title = ideaTitle(row), voyage = ideaVoyage(row);
     const item: DispatchItem = { submission_id: row.id, type: row.type, status: row.status, created_at: row.created_at ?? null, title, voyage, action: "decided" };
     const stands = () => standing.push({ id: row.id, type: row.type, voyage, title });
+    const placement = placed.get(row.id);
+    if (placement?.route === "task") { out.push({ ...item, action: "skipped", skipped: "placed by the Editor-in-chief: its task is open" }); stands(); continue; }
     if (attached.has(row.id)) { out.push({ ...item, action: "skipped", skipped: "already attached to a project" }); stands(); continue; }
-    if (dispatched.has(row.id)) { out.push({ ...item, action: "skipped", skipped: `already dispatched (${dispatched.get(row.id)})` }); stands(); continue; }
+    const round = again.get(row.id) ?? 1;
+    if (round > 1) item.round = round;
+    if (dispatched.has(row.id) && round === 1) { out.push({ ...item, action: "skipped", skipped: `already dispatched (${dispatched.get(row.id)})` }); stands(); continue; }
     if (judged >= limit) { out.push({ ...item, action: "skipped", skipped: "left for the next run (limit)" }); stands(); continue; }
     judged++;
     try {
@@ -346,6 +411,8 @@ export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = 
         const input: DispatchInput = {
           idea: { id: row.id, type: row.type, voyage: v, waypoint: ideaWaypoint(row), title, text: ideaText(row) },
           atlas, stages: await stagesOf(v), earlier: [...standing].reverse().slice(0, MAX_EARLIER), human_approved: humanApproved.has(row.id),
+          placed: placement ? { voyage: placement.voyage, seq: placement.seq, field: placement.field, mode: placement.mode } : null,
+          ...(round > 1 ? { referral_answered: true } : {}),
         };
         const user = userBlock(input);
         const raw = await ports.model(SYSTEM, user);
@@ -374,7 +441,8 @@ export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = 
           p_voyage: verdict.decision === "commission" && verdict.reason_code === "new_voyage" ? null : verdict.voyage,
           p_tasks: verdict.tasks, p_brief: verdict.brief,
           p_dispatcher: { ...DISPATCHER, model: opts.model ?? null, prompt_sha256: decided.prompt_sha256, reply_sha256: decided.reply_sha256, second_pass: !!item.second_pass },
-          p_request_id: `idea-dispatch:${row.id}:v${DISPATCHER.version}`, p_carta: run.carta,
+          // Round 1 keeps its original request id, so a replay of an earlier run stays idempotent.
+          p_request_id: `idea-dispatch:${row.id}:v${DISPATCHER.version}${round > 1 ? `:r${round}` : ""}`, p_carta: run.carta,
         });
         try { decided.effects = await execute(ports as DispatchPorts & { rpc: Rpc }, row, verdict, run); }
         catch (e: any) { decided.effects = { error: String(e?.message ?? e).slice(0, 160) }; log(`idea #${row.id}: effects: ${decided.effects.error}`); }
