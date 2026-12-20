@@ -186,6 +186,27 @@ topic's latest writer draft contains (same seq and place). At this amendment tha
 47 supplied-eligible stages. The other accepted spans are visible on the Desk (project task
 list, "new evidence") and must be applied by the editor until a stage-level bridge exists.
 
+## Amendment, December 2026: NASA Technical Reports Server (kind `ntrs`)
+
+The Editor-in-chief added NASA as a governed source so space voyages (Pioneer, Voyager) can be sourced.
+`ntrs.nasa.gov` is `item_verified`, rights `mixed`, text only (NASA images keep coming from Wikimedia Commons).
+`fetch_source_text` with `kind: "ntrs"` takes one citation page, `https://ntrs.nasa.gov/citations/<8-12 digits>`,
+reads its metadata (`/api/citations/<id>`) and returns the record's own `.txt` only when ALL of this holds:
+`distribution` PUBLIC, `disseminated` DOCUMENT_AND_METADATA, `downloadsAvailable` true,
+`copyright.determinationType` PUBLIC_USE_PERMITTED, none of `containsThirdPartyMaterial`, `containsIndication`,
+`belongsToPublisher`, `belongsToContractor`, `belongsToAuthors` true, and a non-draft download whose fulltext
+link is `/api/citations/<same id>/downloads/<file>.txt`. Anything else, `GOV_PERMITTED` included (co-authored
+publications such as Pioneer Odyssey, SP-349), is refused with the reason. The values and URL shapes are in
+`vocab/ntrs.json`, shared by `ingest/ntrs.py` (strategy `ntrs_citation`) and `lib/sourceSearch.ts`.
+
+- Receipts: the text of a citation that passed the check at that very read may be retained; the host is never
+  `domain_trusted` (`ntrsRetentionAllowed`).
+- Discovery: adapter `ntrs_search` (candidates only; each hint says whether the rights pass, fail or are not shown;
+  a search admits nothing). At most 10 rows a request, 20 searches a minute per process (NTRS allows 500 requests
+  per 15 minutes and caps a query at 10,000 records).
+- Registry: `supabase/source_ntrs.sql` (apply with `-v editor_contributor_id=<id>`; records the editor's decision),
+  then re-apply `supabase/editorial_fetch_source_modes.sql` so the receipt RPC accepts `kind` `ntrs`.
+
 ## 0. The decision, and what this spec does with it
 
 The owner decided this, and the spec does not reopen it. External agents join
