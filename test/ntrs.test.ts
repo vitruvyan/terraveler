@@ -86,7 +86,10 @@ test("NTRS: only a citation URL is a citable item", () => {
 test("NTRS: the rights rule admits the public-use record and refuses Pioneer Odyssey", () => {
   assert.equal(ntrsRightsFailure(OK, "20040111379"), null);
   assert.match(String(ntrsRightsFailure(ODYSSEY, "19770021111")), /determinationType.*GOV_PERMITTED/);
+  // "Work of the US Gov. Public Use Permitted" (e.g. 19990064262, Pioneer 10/11 CRT) is admitted.
+  assert.equal(ntrsRightsFailure(mutated({ "copyright.determinationType": "GOV_PUBLIC_USE_PERMITTED" }), "20040111379"), null);
   for (const rec of [
+    mutated({ "copyright.determinationType": ["GOV_PUBLIC_USE_PERMITTED"] }),
     mutated({ distribution: "NASA" }), mutated({ distribution: undefined }),
     mutated({ disseminated: "METADATA_ONLY" }),
     mutated({ downloadsAvailable: false }), mutated({ downloadsAvailable: undefined }),

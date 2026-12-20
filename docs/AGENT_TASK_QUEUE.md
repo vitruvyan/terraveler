@@ -193,7 +193,7 @@ The Editor-in-chief added NASA as a governed source so space voyages (Pioneer, V
 `fetch_source_text` with `kind: "ntrs"` takes one citation page, `https://ntrs.nasa.gov/citations/<8-12 digits>`,
 reads its metadata (`/api/citations/<id>`) and returns the record's own `.txt` only when ALL of this holds:
 `distribution` PUBLIC, `disseminated` DOCUMENT_AND_METADATA, `downloadsAvailable` true,
-`copyright.determinationType` PUBLIC_USE_PERMITTED, none of `containsThirdPartyMaterial`, `containsIndication`,
+`copyright.determinationType` PUBLIC_USE_PERMITTED or GOV_PUBLIC_USE_PERMITTED ("Work of the US Gov. Public Use Permitted", added 20 Dec 2026 after the first live search), none of `containsThirdPartyMaterial`, `containsIndication`,
 `belongsToPublisher`, `belongsToContractor`, `belongsToAuthors` true, and a non-draft download whose fulltext
 link is `/api/citations/<same id>/downloads/<file>.txt`. Anything else, `GOV_PERMITTED` included (co-authored
 publications such as Pioneer Odyssey, SP-349), is refused with the reason. The values and URL shapes are in

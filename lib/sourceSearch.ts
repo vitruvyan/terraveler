@@ -1089,10 +1089,12 @@ export function ntrsFulltextLink(rec: any, cid: string): string | null {
 export function ntrsRightsFailure(rec: any, cid: string, requireFulltext = true): string | null {
   if (!rec || typeof rec !== "object" || Array.isArray(rec)) return "NTRS returned an unexpected response (not a record)";
   if (String(rec.id) !== cid) return `record id ${JSON.stringify(rec.id)} does not match the citation ${cid}`;
-  for (const [key, want] of Object.entries(NTRS_SHAPE.required)) {
+  // A required value is either one exact value or a list of the admitted ones.
+  for (const [key, want] of Object.entries(NTRS_SHAPE.required) as [string, unknown][]) {
     const got = ntrsGetPath(rec, key);
-    if (got !== want)
-      return `${key} is ${JSON.stringify(got ?? null)}, not ${JSON.stringify(want)} — Carta 3.2 admits only a record NTRS marks public-use`;
+    const ok = Array.isArray(want) ? typeof got === "string" && want.includes(got) : got === want;
+    if (!ok)
+      return `${key} is ${JSON.stringify(got ?? null)}, not ${Array.isArray(want) ? `one of ${want.map(w => JSON.stringify(w)).join(", ")}` : JSON.stringify(want)} — Carta 3.2 admits only a record NTRS marks public-use`;
   }
   for (const key of NTRS_SHAPE.refused_if_true)
     if (ntrsGetPath(rec, key) === true) return `${key} is true — the record is not free of third-party or private rights`;
