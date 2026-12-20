@@ -111,7 +111,7 @@ create or replace function public.editorial_place_idea(
 ) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, public, pg_temp as $$
 declare s public.submissions; p public.editorial_placements; v_voyage text; v_seq int; v_class text; v_mode text;
-  v_route text; r jsonb; tid bigint; requester bigint; t_state text; t_origin text; t_match boolean; prior_decision text; has_commission boolean; only_desk boolean; pid bigint; caps jsonb; was text;
+  v_route text; r jsonb; tid bigint; requester bigint; t_state text; t_origin text; t_match boolean; rn record; prior_decision text; has_commission boolean; only_desk boolean; pid bigint; caps jsonb; was text;
 begin
   if p_submission_id is null or p_submission_id <= 0
      or p_field is null or p_field not in ('plate', 'quotation', 'narration')
@@ -144,6 +144,15 @@ begin
                 then coalesce(s.payload ->> 'waypoint', s.payload ->> 'waypoint_seq')::int end;
   if v_voyage is null or v_voyage !~ '^[a-z0-9][a-z0-9-]{0,98}$' or v_seq is null or v_seq < 1 then
     return jsonb_build_object('ok', false, 'reason', 'not_stage_bound');
+  end if;
+  -- The suggestion's stop number is as written and may not be rewritten (its verdict covers it): a renumbering
+  -- applied since then carries it to today's numbering, oldest first (lib/waypointRenumbering.ts, the publisher's
+  -- translate_seq).
+  if to_regclass('public.waypoint_renumberings') is not null then
+    for rn in execute 'select old_to_new from public.waypoint_renumberings where voyage_slug = $1 and applied_at > $2 order by id'
+              using v_voyage, s.created_at loop
+      if (rn.old_to_new ->> v_seq::text) ~ '^[0-9]{1,6}$' then v_seq := (rn.old_to_new ->> v_seq::text)::int; end if;
+    end loop;
   end if;
   if s.status not in ('submitted', 'human-review', 'approved', 'changes-requested') then
     return jsonb_build_object('ok', false, 'reason', 'idea_closed');

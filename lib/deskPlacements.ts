@@ -12,6 +12,7 @@
  * is testable offline. Proposer text is shown to the editor as it is shown elsewhere on the Desk: bounded, cleaned,
  * never interpreted.
  */
+import { stageNow, type Renumbering } from "./waypointRenumbering";
 import { ATLAS } from "./voyages";
 import { INJECTION } from "./gate";
 import { cleanText, ideaText, ideaTitle, type IdeaRow } from "./ideaDispatch";
@@ -298,15 +299,18 @@ export async function loadVoyageDetail(read: Read, slug: string) {
   const v = (await read(`voyages?slug=eq.${slug}&select=id,slug,title,start_date,end_date,evidence_basis,kind,navigator_id`))[0];
   if (!v) return null;
   const missing = new Set<string>();
-  const [waypoints, placements, tasks, enrichments, openIdeas, drafts, nav] = await Promise.all([
+  const [waypoints, placements, tasks, enrichments, openIdeas, drafts, nav, renumberings] = await Promise.all([
     read(`waypoints?voyage_id=eq.${Number(v.id)}&select=seq,place_historical,place_modern,arrival_date,event,diary_excerpt,diary_source_citation,diary_source_url,media_url,media&order=seq.asc`),
     optional(read, `editorial_placements?voyage=eq.${slug}&select=id,submission_id,seq,field,mode,route,placed_by,placed_at,task_id,suggested_file,withdrawn_at,withdrawn_reason&order=id.asc`, missing, "editorial_placements"),
     read(`editorial_gaps?context_voyage=eq.${slug}&task_type=in.(${STAGE_TASKS.join(",")})&select=id,task_type,queue_state,origin,context_waypoint_seq,claimed_by_contributor_id,claimed_at,claim_expires_at&order=id.asc`),
     optional(read, `editorial_stage_enrichments?voyage=eq.${slug}&select=task_id,submission_id,class,seq,delivery_id,created_at&order=id.asc`, missing, "editorial_stage_enrichments"),
     read(`submissions?type=in.(${IDEA_TYPES.join(",")})&status=in.(${OPEN_IDEA.join(",")})&or=(target_voyage.eq.${slug},payload->>voyage.eq.${slug})&select=id,type,status,contributor_id,created_at,target_voyage,payload&order=id.asc`),
-    read(`submissions?target_voyage=eq.${slug}&type=not.in.(idea,content-suggestion,feature-suggestion,waypoint-enrichment)&status=in.(human-review,peer-review,appealed)&select=id,type,status,created_at,payload&order=id.asc`),
+    read(`submissions?target_voyage=eq.${slug}&type=not.in.(idea,content-suggestion,feature-suggestion)&status=in.(human-review,peer-review,appealed)&select=id,type,status,created_at,payload&order=id.asc`),
     v.navigator_id != null ? read(`navigators?id=eq.${Number(v.navigator_id)}&select=name`) : Promise.resolve([]),
+    optional(read, `waypoint_renumberings?voyage_slug=eq.${slug}&select=id,voyage_slug,old_to_new,applied_at&order=id.asc`, missing, "waypoint_renumberings"),
   ]);
+  // A suggestion's stop number is as written; a renumbering since then carries it to today's (lib/waypointRenumbering.ts).
+  const seqNow = (i: any) => { const st = ideaStage(i); return st ? stageNow(st.voyage, st.seq, i.created_at, renumberings as Renumbering[])?.now ?? st.seq : null; };
   const ideas = [...openIdeas, ...await mergedInto(read, ids(openIdeas.map((i) => i.id)), "id,type,status,contributor_id,created_at,target_voyage,payload", missing)];
   const placedIds = ids(placements.map((p) => p.submission_id));
   const ideaIds = ids(ideas.map((i) => i.id));
@@ -357,10 +361,12 @@ export async function loadVoyageDetail(read: Read, slug: string) {
       return s && ["human-review", "approved"].includes(String(s.status)) ? [{ submission_id: Number(e.submission_id), kind: `enrichment:${e.class}`,
         seq: Number(e.seq), status: s.status, created_at: e.created_at ?? null }] : [];
     }),
-    ...drafts.map((d) => ({ submission_id: Number(d.id), kind: String(d.type), seq: Number.isSafeInteger(d.payload?.waypoint) ? d.payload.waypoint : null,
+    // Newsroom drafts, dossiers (waypoint-enrichment) included; a gap fill the bridge registered is listed above.
+    ...drafts.filter((d) => !enrichIds.includes(Number(d.id))).map((d) => ({ submission_id: Number(d.id), kind: String(d.type),
+      seq: Number.isSafeInteger(d.payload?.waypoint) ? d.payload.waypoint : Number.isSafeInteger(d.payload?.waypoint_seq) ? d.payload.waypoint_seq : null,
       status: d.status, created_at: d.created_at ?? null })),
   ];
-  const cards = ideas.filter((i) => !activePlaced.has(Number(i.id))).map((i) => ({ card: ideaCard(i, dispatchOf.get(Number(i.id))), seq: ideaStage(i)?.seq ?? null }))
+  const cards = ideas.filter((i) => !activePlaced.has(Number(i.id))).map((i) => ({ card: ideaCard(i, dispatchOf.get(Number(i.id))), seq: seqNow(i) }))
     .filter((c) => !["reject"].includes(String(c.card.dispatch?.decision)));
 
   const stages = waypoints.map((w) => {

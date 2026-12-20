@@ -140,6 +140,7 @@ function fakeRead(db = DB, missing: string[] = []) {
     if (table === "submissions" && path.includes("type=not.in.")) return db.drafts;
     if (table === "submissions" && path.includes("id=in.")) return db.enrichSubs;
     if (table === "audit_log") return [];
+    if (table === "waypoint_renumberings") return db.renumberings ?? [];
     if (table === "contributors") return db.contributors;
     if (table === "editorial_idea_dispatch") return path.includes("merge_into=in.") ? db.dispatch.filter((d) => d.decision === "merge") : db.dispatch;
     return [];
@@ -178,6 +179,20 @@ test("a withdrawn placement gives its still-open task back to the stage (Codex o
   const s11 = v!.stages.find((s) => s.seq === 11)!;
   assert.deepEqual(s11.tasks.map((t) => t.id).sort(), [49, 51]);
   assert.equal(s11.tasks.find((t) => t.id === 51)!.holder, "scribe");
+});
+
+test("voyage page: newsroom dossiers are ready for him; a suggestion written before a renumbering sits on today's stop (Codex on #245)", async () => {
+  const db = { ...DB,
+    drafts: [...DB.drafts, { id: 301, type: "waypoint-enrichment", status: "human-review", target_voyage: "cortes-1519", payload: { waypoint_seq: 10 } },
+      { id: 200, type: "waypoint-enrichment", status: "human-review", target_voyage: "cortes-1519", payload: {} }],
+    ideas: DB.ideas.map((i) => i.id === 106 ? { ...i, created_at: "2026-12-01T00:00:00Z" } : i),
+    renumberings: [{ id: 1, voyage_slug: "cortes-1519", old_to_new: { "13": 10 }, applied_at: "2026-12-10T00:00:00Z" }] };
+  const v = await loadVoyageDetail(fakeRead(db).read, "cortes-1519");
+  const s10 = v!.stages.find((s) => s.seq === 10)!;
+  assert.deepEqual(s10.ready.map((r) => r.submission_id), [301]);
+  assert.equal(v!.stages.find((s) => s.seq === 13)!.ready.filter((r) => r.submission_id === 200).length, 1, "a bridged gap fill is listed once");
+  assert.deepEqual(s10.ideas.map((g) => g.lead.id), [106]);
+  assert.ok(!v!.stages.find((s) => s.seq === 13)!.ideas.some((g) => g.lead.id === 106));
 });
 
 test("a placed revision the dispatcher referred back to the Desk counts as needing him (Codex on #245)", async () => {
