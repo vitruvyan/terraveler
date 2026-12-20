@@ -2,6 +2,7 @@ import { POSTGREST_SERVICE_KEY, POSTGREST_URL } from "@/lib/backendConfig";
 import { getWithExtraCa } from "@/lib/tlsFetch";
 import { MAX_FULL_TEXT_CHARS } from "@/lib/sourceTextWindows";
 import PARES_SHAPE from "@/vocab/pares.json";
+import NTRS_SHAPE from "@/vocab/ntrs.json";
 import {
   effectiveEndpoints, refusalReason, resolveTrust, SEED_ENDPOINTS, SEED_DECISIONS,
   type RegistryRow, type RightsClass, type SourceEndpoint,
@@ -323,6 +324,12 @@ export async function sourceRegistryEntry(url: string, env: Record<string, strin
     if (cleared) return { whitelisted: true, retained: true, rights_class: String(cleared.verdict),
       decision_id: row ? (row.decision_id ?? null) : (decision?.id ?? null), title: null };
   }
+  // An NTRS citation is item_verified like archive.org, but verified at each read: a receipt for it
+  // exists only if fetchNtrsCitation admitted the record under vocab/ntrs.json (public use permitted,
+  // no third-party or private rights), so its text is a U.S. Government work in the public domain.
+  if (isNtrsCitationUrl(url) && endpoint.trust_mode === "item_verified")
+    return { whitelisted: true, retained: true, rights_class: "public_domain",
+      decision_id: row ? (row.decision_id ?? null) : (decision?.id ?? null), title: null };
   return {
     whitelisted: isAllowedHost(url),
     retained: await sourceTextRetentionAllowed(url),
@@ -767,6 +774,7 @@ export const ADAPTER_FNS: Record<
   gutendex: (subject, lang, _config, max) => gutendexSearch(subject, lang, max),
   mediawiki_search: (subject, lang, config, max) => mediawikiSearch(subject, lang, config, max),
   archive_org_search: (subject, lang, _config, max) => archiveOrgSearch(subject, lang, max),
+  ntrs_search: (subject, lang, _config, max) => ntrsSearch(subject, lang, max),
 };
 
 /**
@@ -1024,6 +1032,176 @@ async function fetchParesRecord(rawUrl: string): Promise<string> {
   return paresRecordText(r.body);
 }
 
+// ------------------------------------------------------------------ NTRS
+// NASA Technical Reports Server: full text of NASA reports, per record. The host is
+// item_verified (rights `mixed`): a record is admitted only if its OWN metadata says it
+// is public-use with no third-party or private rights — the rule lives in vocab/ntrs.json,
+// shared with ingest/ntrs.py so the two cannot drift. A search never admits anything; a
+// fetch does, by re-reading the metadata at use.
+const NTRS_UA = "Terraveler-SourceSearch/1.0";
+const NTRS_CITATION_RE = new RegExp(NTRS_SHAPE.citation_path_pattern);
+const NTRS_ID_RE = /^[0-9]{8,12}$/;
+// NTRS allows 500 requests / 15 minutes. A search costs one request; keep well inside it, per process.
+const NTRS_RATE_MAX = 20;
+const NTRS_RATE_WINDOW_MS = 60_000;
+let ntrsCalls: number[] = [];
+
+/** Test seam: forget past NTRS searches. */
+export function resetNtrsRateLimit(): void { ntrsCalls = []; }
+
+/** https://ntrs.nasa.gov/citations/<id> and nothing else on that host. */
+export function isNtrsCitationUrl(rawUrl: string): boolean {
+  let u: URL;
+  try { u = new URL(rawUrl); } catch { return false; }
+  return (
+    u.protocol === "https:" && u.hostname === NTRS_SHAPE.host && (u.port === "" || u.port === "443") &&
+    !u.username && !u.password && !u.search && !u.hash && NTRS_CITATION_RE.test(u.pathname)
+  );
+}
+
+export function ntrsCitationId(rawUrl: string): string | null {
+  if (!isNtrsCitationUrl(rawUrl)) return null;
+  return new URL(rawUrl).pathname.replace(/\/$/, "").split("/").pop() ?? null;
+}
+
+function ntrsGetPath(rec: any, dotted: string): unknown {
+  let cur = rec;
+  for (const part of dotted.split(".")) {
+    if (cur === null || typeof cur !== "object" || !(part in cur)) return undefined;
+    cur = cur[part];
+  }
+  return cur;
+}
+
+/** The record's own non-draft plain-text download path, or null. */
+export function ntrsFulltextLink(rec: any, cid: string): string | null {
+  const rx = new RegExp(NTRS_SHAPE.fulltext_path_template.replace("{id}", cid));
+  if (!Array.isArray(rec?.downloads)) return null;
+  for (const d of rec.downloads) {
+    if (!d || typeof d !== "object" || d.draft === true) continue;
+    const link = d.links && typeof d.links === "object" ? d.links.fulltext : undefined;
+    if (typeof link === "string" && rx.test(link)) return link;
+  }
+  return null;
+}
+
+/** Why this NTRS record is NOT admitted, or null when it is. The one rule (vocab/ntrs.json). */
+export function ntrsRightsFailure(rec: any, cid: string, requireFulltext = true): string | null {
+  if (!rec || typeof rec !== "object" || Array.isArray(rec)) return "NTRS returned an unexpected response (not a record)";
+  if (String(rec.id) !== cid) return `record id ${JSON.stringify(rec.id)} does not match the citation ${cid}`;
+  for (const [key, want] of Object.entries(NTRS_SHAPE.required)) {
+    const got = ntrsGetPath(rec, key);
+    if (got !== want)
+      return `${key} is ${JSON.stringify(got ?? null)}, not ${JSON.stringify(want)} — Carta 3.2 admits only a record NTRS marks public-use`;
+  }
+  for (const key of NTRS_SHAPE.refused_if_true)
+    if (ntrsGetPath(rec, key) === true) return `${key} is true — the record is not free of third-party or private rights`;
+  if (requireFulltext && ntrsFulltextLink(rec, cid) === null) return "the record has no non-draft plain-text download of its own";
+  return null;
+}
+
+/** One GET on ntrs.nasa.gov: redirects refused, size capped. `fetchImpl` is a seam for tests. */
+async function ntrsGet(url: string, maxBytes: number, fetchImpl: typeof fetch): Promise<string> {
+  const u = new URL(url);
+  if (u.protocol !== "https:" || u.hostname !== NTRS_SHAPE.host || u.username || u.password || (u.port && u.port !== "443"))
+    throw new Error(`fetch_source_text: ${JSON.stringify(url)} is not on ${NTRS_SHAPE.host}.`);
+  const r = await fetchImpl(url, {
+    headers: { "User-Agent": NTRS_UA }, redirect: "manual", signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+  });
+  if (r.status >= 300 && r.status < 400)
+    throw new Error("fetch_source_text: NTRS redirected a request — refusing to follow (the redirect target has not been checked).");
+  if (!r.ok) throw new Error(`request to ${NTRS_SHAPE.host} failed: HTTP ${r.status}`);
+  const declared = Number(r.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) throw new Error(`fetch_source_text: NTRS response larger than ${maxBytes} bytes.`);
+  const body = await r.text();
+  if (Buffer.byteLength(body, "utf8") > maxBytes) throw new Error(`fetch_source_text: NTRS response larger than ${maxBytes} bytes.`);
+  return body;
+}
+
+/**
+ * One NTRS citation's full text. Reads the record's metadata, applies the rights rule, and
+ * only then reads the `.txt` link THAT record names. Refuses with the reason otherwise.
+ */
+export async function fetchNtrsCitation(rawUrl: string, fetchImpl: typeof fetch = fetch): Promise<string> {
+  const cid = ntrsCitationId(rawUrl);
+  if (!cid)
+    throw new Error(`fetch_source_text: kind="ntrs" takes a citation URL (https://${NTRS_SHAPE.host}/citations/<id>), not ${JSON.stringify(rawUrl)}.`);
+  let rec: any;
+  try {
+    rec = JSON.parse(await ntrsGet(`https://${NTRS_SHAPE.host}${NTRS_SHAPE.metadata_path_template.replace("{id}", cid)}`,
+      NTRS_SHAPE.max_metadata_bytes, fetchImpl));
+  } catch (exc: any) {
+    if (exc instanceof SyntaxError) throw new Error("fetch_source_text: NTRS returned a record that is not JSON — transient, retry shortly.");
+    throw exc;
+  }
+  const why = ntrsRightsFailure(rec, cid);
+  if (why) throw new Error(`fetch_source_text: NTRS ${cid} is refused — ${why}.`);
+  const link = ntrsFulltextLink(rec, cid)!;
+  return (await ntrsGet(`https://${NTRS_SHAPE.host}${link}`, NTRS_SHAPE.max_fulltext_bytes, fetchImpl)).trim();
+}
+
+/**
+ * Whether raw text of an NTRS citation may be retained: its host must still be an ACTIVE
+ * `item_verified` endpoint. The per-record rights are not decided here but by
+ * fetchNtrsCitation, which refuses before returning any text — so text that reaches a
+ * receipt has passed the live rule at this read. The whole host is NOT domain_trusted.
+ */
+export async function ntrsRetentionAllowed(url: string): Promise<boolean> {
+  if (!isNtrsCitationUrl(url)) return false;
+  await ensureRegistry();
+  return resolveTrust(url, currentEndpoints())?.endpoint.trust_mode === "item_verified";
+}
+
+/** The rights note a search hit carries. A search admits nothing; fetch re-checks. */
+function ntrsRightsNote(r: any, id: string): { license: string; hint: string; rank: number } {
+  if (!r.copyright || typeof r.copyright !== "object" || r.distribution === undefined)
+    return { license: "unknown", rank: 1, hint: "rights not shown in search results; checked at fetch" };
+  const why = ntrsRightsFailure(r, id, Array.isArray(r.downloads));
+  return why
+    ? { license: `not admitted: ${why}`, rank: 0, hint: `rights FAIL the NTRS rule (${why}); fetch will refuse it` }
+    : { license: NTRS_SHAPE.licence, rank: 2, hint: "rights pass the NTRS rule (re-checked at fetch)" };
+}
+
+export async function ntrsSearch(subject: string, lang: string, maxCandidates: number, fetchImpl: typeof fetch = fetch): Promise<Candidate[]> {
+  // The query goes to a Lucene-style parser: its operator characters become spaces.
+  const terms = subject.replace(/["\\+\-!(){}[\]^~*?:\/&|<>]/g, " ").replace(/\s+/g, " ").trim();
+  if (!terms) return [];
+  const now = Date.now();
+  ntrsCalls = ntrsCalls.filter((t) => now - t < NTRS_RATE_WINDOW_MS);
+  if (ntrsCalls.length >= NTRS_RATE_MAX)
+    throw new Error(`NTRS search rate limit: ${NTRS_RATE_MAX} per ${NTRS_RATE_WINDOW_MS / 1000}s — retry shortly`);
+  ntrsCalls.push(now);
+
+  const rows = Math.max(1, Math.min(maxCandidates, NTRS_SHAPE.max_search_rows));
+  const q = new URLSearchParams({ q: terms, "page.size": String(rows) });
+  const url = `https://${NTRS_SHAPE.host}${NTRS_SHAPE.search_path}?${q.toString()}`;
+  if (!isGovernedHost(url))
+    throw new AdapterRejected("ntrs_search: ntrs.nasa.gov is not an active governed endpoint — refusing before any request");
+
+  const body = await ntrsGet(url, NTRS_SHAPE.max_metadata_bytes, fetchImpl);
+  let data: any;
+  try { data = JSON.parse(body); } catch { throw new Error("ntrs.nasa.gov returned an unexpected response"); }
+  if (!data || !Array.isArray(data.results)) throw new Error("ntrs.nasa.gov returned an unexpected response");
+
+  const found: Array<{ rank: number; c: Candidate }> = [];
+  for (const r of data.results) {
+    const id = String(r?.id ?? "");
+    if (!NTRS_ID_RE.test(id)) continue;
+    const title = typeof r.title === "string" && r.title.trim() ? r.title.trim() : id;
+    const note = ntrsRightsNote(r, id);
+    const year = firstValue(r.publications?.[0]?.publicationDate).slice(0, 4);
+    const page = `https://${NTRS_SHAPE.host}/citations/${id}`;
+    found.push({ rank: note.rank, c: {
+      kind: "ntrs", lang: "en", title,
+      hint: `NASA NTRS ${id}${year ? ` (${year})` : ""}${r.stiType ? `, ${String(r.stiType).toLowerCase().replace(/_/g, " ")}` : ""}: ${note.hint}`,
+      url: page, source_url: page, license: note.license, adapter: "ntrs_search",
+    } });
+  }
+  // Rights that pass come first, then unknown, then failing — a failing one is listed (so it is not re-found), never hidden.
+  found.sort((a, b) => b.rank - a.rank);
+  return found.slice(0, maxCandidates).map((f) => f.c);
+}
+
 /** Title recovered from a candidate's own `url`, inverting exactly how
  *  `mediawikiSearch` built it (`https://{host}/wiki/{title.replace(" ","_")}`)
  *  — the MCP tool signature is `(url, kind, lang?)`, with no separate title
@@ -1105,6 +1283,9 @@ export async function fetchSourceText(
       if (ref.text_url !== rawUrl && await check(ref.text_url)) { readUrl = ref.text_url; mapped = true; }
     }
   }
+  // NTRS: rights are per record and fetchNtrsCitation re-checks them on every read, so what a read
+  // returns passed the live rule; retention here only confirms the host is still an active item_verified endpoint.
+  if (retentionRequired && kind === "ntrs") retention = ntrsRetentionAllowed;
   if (retentionRequired && !await (typeof retention === "function" ? retention(readUrl) : sourceTextRetentionAllowed(readUrl)))
     throw new Error("This source requires per-item verification or link-only handling before raw-text receipt storage.");
   const host = url.hostname.toLowerCase();
@@ -1143,13 +1324,22 @@ export async function fetchSourceText(
           `A record returns the archivist's finding aid in Spanish (title, signatura, dates, "Alcance y Contenido"), not the text of the document, which is scanned images.`);
       text = await fetchParesRecord(rawUrl);
       break;
+    case "ntrs":
+      if (!isNtrsCitationUrl(rawUrl))
+        throw new Error(
+          `fetch_source_text: kind="ntrs" reads one NASA Technical Reports Server citation at a time, at ` +
+          `https://${NTRS_SHAPE.host}/citations/<id> (8-12 digits); ${JSON.stringify(rawUrl)} is not that. ` +
+          `A search page or a download link is not a citation: use the citation page URL search_sources returned. ` +
+          `A record is read only when NTRS's own metadata marks it public-use with no third-party or private rights.`);
+      text = await fetchNtrsCitation(rawUrl);
+      break;
     case "archive":
       if (host !== "archive.org" && host !== "www.archive.org")
         throw new Error(`fetch_source_text: kind="archive" but ${JSON.stringify(host)} is not an archive.org host.`);
       text = await fetchArchiveText(readUrl, retention);
       break;
     default:
-      throw new Error(`fetch_source_text: no fetcher registered for kind=${JSON.stringify(kind)} (known kinds: gutenberg, wikipedia, wikisource, archive, pares).`);
+      throw new Error(`fetch_source_text: no fetcher registered for kind=${JSON.stringify(kind)} (known kinds: gutenberg, wikipedia, wikisource, archive, pares, ntrs).`);
   }
 
   const totalLength = text.length;
