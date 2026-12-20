@@ -93,7 +93,7 @@ def rights_failure(rec, cid: str, require_fulltext: bool = True) -> str | None:
         return f"record id {rec.get('id')!r} does not match the citation {cid}"
     for key, want in _SHAPE["required"].items():
         got = _path(rec, key)
-        if got != want:
+        if type(got) is not type(want) or got != want:
             return f"{key} is {got!r}, not {want!r} — Carta 3.2 admits only a record NTRS marks public-use"
     for key in _SHAPE["refused_if_true"]:
         if _path(rec, key) is True:

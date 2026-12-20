@@ -18,7 +18,7 @@
     "copyright.belongsToContractor",
     "copyright.belongsToAuthors"
   ],
-  "licence": "NASA NTRS: public use permitted (no copyright indication, no third-party material)",
+  "licence": "Public domain (NASA NTRS: public use permitted, no copyright indication, no third-party material)",
   "max_fulltext_bytes": 8388608,
   "max_metadata_bytes": 1048576,
   "max_search_rows": 10

@@ -18,6 +18,7 @@ import {
   resetRegistryCache,
   searchSources,
   setRegistryRequiredForTest,
+  sourceRegistryEntry,
 } from "../lib/sourceSearch";
 import { recordMCPConsultation } from "../lib/mcpConsultations";
 
@@ -223,6 +224,18 @@ test("NTRS: fetch_source_text kind=ntrs is gated like every other kind", async (
     await assert.rejects(() => recordMCPConsultation("fetch_source_text", { url: "https://ntrs.nasa.gov/search", kind: "ntrs" },
       { url: "https://ntrs.nasa.gov/search", kind: "ntrs", text: "x" }, env, rpc as any), /not authorized for raw-text receipt/);
   });
+
+  await t.test("delivery: a citation receipt is whitelisted and retained as public domain; nothing else on the host is", async () => {
+    resetRegistryCache();
+    await ensureRegistry(Date.now(), backend());
+    const entry = await sourceRegistryEntry(URL_OK, {});
+    assert.deepEqual({ w: entry?.whitelisted, r: entry?.retained, rc: entry?.rights_class }, { w: true, r: true, rc: "public_domain" });
+    const other = await sourceRegistryEntry("https://ntrs.nasa.gov/search?q=x", {});
+    assert.equal(other?.retained, false);
+    resetRegistryCache();
+    await ensureRegistry(Date.now(), backend("link_only"));
+    assert.notEqual((await sourceRegistryEntry(URL_OK, {}))?.rights_class, "public_domain");
+  });
 });
 
 const RESULTS = {
@@ -257,7 +270,7 @@ test("NTRS search: candidates say whether rights pass; a search admits nothing",
   assert.match(out[0].hint, /\(1995\)/);
   assert.match(out[1].hint, /rights not shown in search results; checked at fetch/);
   assert.match(out[2].hint, /rights FAIL.*GOV_PERMITTED/);
-  assert.equal(out[0].license, "NASA NTRS: public use permitted (no copyright indication, no third-party material)");
+  assert.equal(out[0].license, "Public domain (NASA NTRS: public use permitted, no copyright indication, no third-party material)");
   assert.match(out[2].license, /^not admitted/);
 });
 

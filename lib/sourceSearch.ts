@@ -324,6 +324,12 @@ export async function sourceRegistryEntry(url: string, env: Record<string, strin
     if (cleared) return { whitelisted: true, retained: true, rights_class: String(cleared.verdict),
       decision_id: row ? (row.decision_id ?? null) : (decision?.id ?? null), title: null };
   }
+  // An NTRS citation is item_verified like archive.org, but verified at each read: a receipt for it
+  // exists only if fetchNtrsCitation admitted the record under vocab/ntrs.json (public use permitted,
+  // no third-party or private rights), so its text is a U.S. Government work in the public domain.
+  if (isNtrsCitationUrl(url) && endpoint.trust_mode === "item_verified")
+    return { whitelisted: true, retained: true, rights_class: "public_domain",
+      decision_id: row ? (row.decision_id ?? null) : (decision?.id ?? null), title: null };
   return {
     whitelisted: isAllowedHost(url),
     retained: await sourceTextRetentionAllowed(url),

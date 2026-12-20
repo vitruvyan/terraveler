@@ -136,7 +136,7 @@ class Verification(unittest.TestCase):
     def test_an_admissible_record_is_admitted_with_the_licence_label(self):
         ok, why = ntrs.verify_ntrs_item(URL, fetch_json=records())
         self.assertTrue(ok, why)
-        self.assertEqual(why, "NASA NTRS: public use permitted (no copyright indication, no third-party material)")
+        self.assertEqual(why, "Public domain (NASA NTRS: public use permitted, no copyright indication, no third-party material)")
 
     def test_pioneer_odyssey_is_refused_with_the_reason(self):
         ok, why = ntrs.verify_ntrs_item(URL_BAD, fetch_json=records())
