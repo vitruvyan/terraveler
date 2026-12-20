@@ -1,0 +1,25 @@
+{
+  "_comment": "The one rule by which a NASA Technical Reports Server (NTRS) citation is admitted as a citable item, shared by ingest/ntrs.py and lib/sourceSearch.ts so the two cannot drift. Carta 3.2 admits public domain or CC only: NTRS metadata states per record whether a report may be freely reused, and this file lists the only values that count.",
+  "host": "ntrs.nasa.gov",
+  "citation_path_pattern": "^/citations/[0-9]{8,12}/?$",
+  "metadata_path_template": "/api/citations/{id}",
+  "search_path": "/api/citations/search",
+  "fulltext_path_template": "^/api/citations/{id}/downloads/[^/?#]+\\.txt$",
+  "required": {
+    "distribution": "PUBLIC",
+    "disseminated": "DOCUMENT_AND_METADATA",
+    "downloadsAvailable": true,
+    "copyright.determinationType": "PUBLIC_USE_PERMITTED"
+  },
+  "refused_if_true": [
+    "copyright.containsThirdPartyMaterial",
+    "copyright.containsIndication",
+    "copyright.belongsToPublisher",
+    "copyright.belongsToContractor",
+    "copyright.belongsToAuthors"
+  ],
+  "licence": "NASA NTRS: public use permitted (no copyright indication, no third-party material)",
+  "max_fulltext_bytes": 8388608,
+  "max_metadata_bytes": 1048576,
+  "max_search_rows": 10
+}

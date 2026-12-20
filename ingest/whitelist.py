@@ -216,9 +216,11 @@ def _verification_strategies() -> dict:
     # everything — it must not pull in an HTML parser and a TLS loader to say
     # yes to gutenberg.org.
     from pares import verify_pares_item
+    from ntrs import verify_ntrs_item
     return {
         "archive_org_metadata": verify_archive_item,
         "pares_description": verify_pares_item,
+        "ntrs_citation": verify_ntrs_item,
     }
 
 
