@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import "./fixtures/backend-env";
-import { DISPATCHER, decide, ideaText, ideaTitle, sanitise, userBlock, type DispatchInput } from "../lib/ideaDispatch";
+import { DISPATCHER, SYSTEM, decide, ideaText, ideaTitle, sanitise, userBlock, type DispatchInput } from "../lib/ideaDispatch";
 import { answeredReferrals, loadStages, renderReport, runDispatch } from "../lib/ideaDispatchRunner";
 
 const ATLAS = [{ slug: "boudeuse-1766", title: "The First French Circumnavigation of the Globe", navigator: "Bougainville", years: "1766–1769" }];
@@ -137,6 +137,21 @@ test("review fixes: earlier titles are untrusted, task verdicts keep the idea's 
   assert.equal(ideaText({ id: 9, type: "idea", status: "approved", target_voyage: null, payload: { contact: "a@b.co" } }), "");
 });
 
+test("a human proposal reaches the model whole: category, context and the sources it names", () => {
+  const text = ideaText({ id: 117, type: "idea", status: "human-review", target_voyage: null,
+    payload: { title: "the journey of Pioneer probe", description: "A milestone in space exploration.", kind: "voyage",
+      context: "a new journey in the space section", evidence: "NASA" } });
+  assert.match(text, /A milestone in space exploration\. — category: voyage — context: a new journey in the space section — sources named: NASA/);
+  assert.equal(ideaText({ id: 118, type: "idea", status: "human-review", target_voyage: null,
+    payload: { description: "Only a reason.", kind: null, context: null, evidence: null } }), "Only a reason.");
+});
+
+test("the source rule names U.S. federal works, so a NASA-sourced journey is not closed for want of PD sources", () => {
+  assert.match(SYSTEM, /U\.S\. federal government such as NASA's, as held by those archives/);
+  assert.doesNotMatch(SYSTEM, /JPL/);
+  assert.match(SYSTEM, /space section/);
+});
+
 test("Codex #232: a tasks reply without a well-formed list goes to a human, not to already_satisfied", () => {
   for (const tasks of [undefined, null, "x", [], [{ kind: "publish", seq: 12 }], [{ kind: "find_image", seq: "12" }]]) {
     const v = decide(JSON.stringify({ decision: "tasks", reason_code: "fills_published_gaps", reason: "Fine.", confidence: "high",
@@ -185,7 +200,7 @@ test("apply: records every decision, then executes tasks and commissions; drafts
   assert.deepEqual(names, ["editorial_record_idea_dispatch", "editorial_dispatch_attach", "editorial_record_idea_dispatch",
     "editorial_dispatch_attach", "editorial_supply_find_image_tasks", "editorial_record_idea_dispatch"]);
   const rec = w.calls[0][1];
-  assert.equal(rec.p_voyage, null); assert.equal(rec.p_request_id, "idea-dispatch:30:v1"); assert.equal(rec.p_dispatcher.agent_key, "idea-dispatch");
+  assert.equal(rec.p_voyage, null); assert.equal(rec.p_request_id, "idea-dispatch:30:v2"); assert.equal(rec.p_dispatcher.agent_key, "idea-dispatch");
   const supply = w.calls[4][1];
   assert.deepEqual([supply.p_contributor_id, supply.p_voyage, supply.p_seq, supply.p_caps], [5, "boudeuse-1766", 12, { per_request: 1 }]);
 
