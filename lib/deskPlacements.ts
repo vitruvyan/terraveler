@@ -390,7 +390,9 @@ export async function loadVoyageDetail(read: Read, slug: string) {
       under_way: openTasks.length,
       ready: ready.length,
       ideas: cards.filter((c) => c.card.dispatch?.decision !== "merge").length,
-      needs_you: ready.filter((r) => r.status === "human-review" || r.status === "appealed").length + cards.filter((c) => c.card.needs_verdict).length,
+      // A placement that stalled (referred back to the Desk, or its task closed) needs him too, though it is no longer a card.
+      needs_you: ready.filter((r) => r.status === "human-review" || r.status === "appealed").length + cards.filter((c) => c.card.needs_verdict).length
+        + shapedPlacements.filter((p) => p.step !== "withdrawn" && (p.detail === "needs_desk" || p.detail === "task_closed")).length,
     },
     stages,
     // Not bound to a stage that exists: voyage-wide ideas and drafts.
@@ -419,7 +421,10 @@ export async function loadVoyageList(read: Read) {
       const ws = waypoints.filter((w) => Number(w.voyage_id) === Number(v.id));
       const bySeq = new Map(ws.map((w) => [Number(w.seq), w]));
       const ps = placements.filter((p) => p.voyage === v.slug);
-      const is = ideas.filter((i) => (i.target_voyage || i.payload?.voyage) === v.slug && !placed.has(Number(i.id)));
+      const mine = ideas.filter((i) => (i.target_voyage || i.payload?.voyage) === v.slug);
+      const is = mine.filter((i) => !placed.has(Number(i.id)));
+      // A placed revision the dispatcher referred back to the Desk is under review again.
+      const referred = mine.filter((i) => placed.has(Number(i.id)) && i.status === "human-review").length;
       return {
         slug: v.slug, title: v.title, navigator: atlas.get(v.slug)?.navigator ?? null, years: atlas.get(v.slug)?.years ?? null,
         start_date: v.start_date ?? null, end_date: v.end_date ?? null, kind: v.kind ?? "earth",
@@ -431,7 +436,7 @@ export async function loadVoyageList(read: Read) {
           placed_not_online: ps.filter((p) => p.route === "commission" || !fieldFilled(bySeq.get(Number(p.seq)), p.field)).length,
           under_way: tasks.filter((t) => t.context_voyage === v.slug).length,
           ideas: is.length,
-          needs_you: is.filter((i) => i.status !== "approved").length + drafts.filter((d) => d.target_voyage === v.slug).length,
+          needs_you: is.filter((i) => i.status !== "approved").length + referred + drafts.filter((d) => d.target_voyage === v.slug).length,
         },
       };
     }),

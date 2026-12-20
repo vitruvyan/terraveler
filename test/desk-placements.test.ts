@@ -172,6 +172,22 @@ test("voyage page: stages with what is online, placements with their step, tasks
   assert.equal(await loadVoyageDetail(read, "../etc"), null);
 });
 
+test("a placed revision the dispatcher referred back to the Desk counts as needing him (Codex on #245)", async () => {
+  const db = { ...DB,
+    editorial_placements: [...DB.editorial_placements, { id: 2, submission_id: 107, voyage: "cortes-1519", seq: 10, field: "narration", mode: "replace", route: "commission",
+      placed_by: "editor-in-chief", placed_at: "2026-12-20T10:00:00Z", task_id: null, suggested_file: null, withdrawn_at: null, withdrawn_reason: null }],
+    ideas: DB.ideas.map((i) => i.id === 107 ? { ...i, status: "human-review" } : i),
+    dispatch: [...DB.dispatch, { submission_id: 107, decision: "desk", merge_into: null }] };
+  const before = (await loadVoyageDetail(fakeRead().read, "cortes-1519"))!.ledger.needs_you;
+  const v = await loadVoyageDetail(fakeRead(db).read, "cortes-1519");
+  const p = v!.stages.find((s) => s.seq === 10)!.placements[0];
+  assert.equal(p.detail, "needs_desk");
+  // 107 was an approved margin idea (not counted); placed and referred back, it is counted once
+  assert.equal(v!.ledger.needs_you, before + 1);
+  const l = await loadVoyageList(fakeRead(db).read);
+  assert.equal(l.voyages[0].counts.needs_you, 3);
+});
+
 test("voyage page without the placements migration: no placements, says what is missing, never fails", async () => {
   const { read } = fakeRead(DB, ["editorial_placements", "editorial_idea_dispatch", "editorial_idea_dispatch_starts"]);
   const v = await loadVoyageDetail(read, "cortes-1519");
