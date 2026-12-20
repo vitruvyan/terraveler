@@ -85,6 +85,11 @@ class Rule(unittest.TestCase):
         self.assertIn("determinationType", why)
         self.assertIn("GOV_PERMITTED", why)
 
+    def test_a_us_government_work_is_admitted(self):
+        # NTRS: "Work of the US Gov. Public Use Permitted" (e.g. 19990064262, Pioneer 10/11 CRT).
+        self.assertIsNone(ntrs.rights_failure(mutated(copyright__determinationType="GOV_PUBLIC_USE_PERMITTED"), "20040111379"))
+        self.assertIsNotNone(ntrs.rights_failure(mutated(copyright__determinationType=["GOV_PUBLIC_USE_PERMITTED"]), "20040111379"))
+
     def test_every_required_value_matters(self):
         for rec in [
             mutated(distribution="NASA"),
@@ -238,7 +243,7 @@ class SharedVocab(unittest.TestCase):
         shape = json.loads((ROOT / "vocab" / "ntrs.json").read_text(encoding="utf-8"))
         self.assertEqual(shape["host"], ntrs.HOST)
         self.assertEqual(shape["licence"], ntrs.LICENCE)
-        self.assertEqual(shape["required"]["copyright.determinationType"], "PUBLIC_USE_PERMITTED")
+        self.assertEqual(shape["required"]["copyright.determinationType"], ["PUBLIC_USE_PERMITTED", "GOV_PUBLIC_USE_PERMITTED"])
 
 
 if __name__ == "__main__":
