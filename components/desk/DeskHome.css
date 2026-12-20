@@ -51,6 +51,12 @@
 @media (hover: hover) { .desk-filters a:hover { color: var(--ink); } }
 [data-layout="phone"] .desk-filters { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: var(--space-4) var(--space-4) 0; }
 [data-layout="phone"] .desk-filters a[data-aside] { margin-left: var(--space-3); }
+/* The voyage chooser stands where the link to the catalogue stood: a different list, set apart. */
+.desk-chooser { display: inline-flex; flex: none; align-items: center; gap: var(--space-2); margin-left: auto; font: var(--step--2)/1 var(--font-mono); color: var(--ink-faint); }
+.desk-chooser select { min-height: var(--tap-min); max-width: 22em; padding-inline: var(--space-3); border: 1px solid var(--rule-hair); border-radius: var(--radius-1); background: var(--parchment-raised); color: var(--ink); font: var(--step-0)/1.2 var(--font-ui); }
+.desk-chooser select:focus-visible { outline: var(--radius-2) solid var(--ink); outline-offset: var(--radius-2); }
+[data-layout="phone"] .desk-chooser { margin-left: var(--space-3); }
+[data-layout="phone"] .desk-chooser select { max-width: 14em; }
 
 /* -- several lists on one page of a place: each starts on a rule */
 .desk-stack { margin-top: var(--space-7); border-top: 1px solid var(--rule-mid); }

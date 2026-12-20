@@ -5,7 +5,7 @@ import AccountPanel from "@/components/AccountPanel";
 import Icon from "@/components/Icon";
 import Mark from "@/components/Mark";
 import { useEscape } from "@/lib/escape";
-import { DESK_PLACES, RAIL_PLACES, deskHref, deskPlace, deskShow, type DeskPlace, type DeskWaiting } from "@/lib/deskPlaces";
+import { DESK_PLACES, NEW_VOYAGES, RAIL_PLACES, deskHref, deskPlace, deskShow, deskVoyageHref, type DeskPlace, type DeskWaiting } from "@/lib/deskPlaces";
 import "./AdminNavigation.css";
 import "./DeskHome.css";
 
@@ -16,6 +16,8 @@ import "./DeskHome.css";
 
 export type { DeskPlace };
 export type Waiting = DeskWaiting;
+/** The voyages that have a page of their own, and the one being read. With it, the filters narrow to that voyage. */
+export type VoyageChoice = { list: { slug: string; title: string }[]; current?: string };
 
 /** The bar over every Desk page: the wordmark leads back to the atlas, "Desk" to Today, then the account. */
 export function DeskBar({ menu }: { menu?: { open: boolean; controls: string; toggle: () => void } }) {
@@ -55,15 +57,19 @@ export function DeskRailNav({ active, waiting = {}, open = true, id }: { active:
 }
 
 /** The one row of filters of a place. The first is the place itself; a figure is printed only where it is given. */
-export function DeskFilters({ place, show, counts = {}, onShow }: {
+export function DeskFilters({ place, show, counts = {}, onShow, voyages }: {
   place: DeskPlace;
   show?: string;
   counts?: Record<string, number>;
   /** Changing the filter without leaving the page. Without it the filters are plain links. */
   onShow?: (show: string) => void;
+  /** Where voyages have pages, a chooser stands where the link to the catalogue stood. */
+  voyages?: VoyageChoice;
 }) {
   const entry = deskPlace(place);
-  const current = deskShow(place, show);
+  /* The page of ideas with no voyage is not a filter of anything: no filter is marked there. */
+  const current = voyages?.current === NEW_VOYAGES ? "" : deskShow(place, show);
+  const within = voyages?.current && voyages.current !== NEW_VOYAGES ? voyages.current : null;
   if (!entry || entry.filters.length < 2) return null;
   const go = (next: string) => (event: MouseEvent<HTMLAnchorElement>) => {
     if (!onShow || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
@@ -71,17 +77,29 @@ export function DeskFilters({ place, show, counts = {}, onShow }: {
     onShow(next);
   };
   return <nav className="desk-filters" aria-label={`${entry.label}: ${entry.question}`}>
-    {entry.filters.map((f) => {
+    {entry.filters.filter((f) => !(voyages && f.aside)).map((f) => {
       const n = counts[f.show] ?? 0;
-      return <a key={f.show} href={deskHref(place, f.show)} data-aside={f.aside || undefined} aria-current={f.show === current ? "page" : undefined}
-        aria-label={n ? `${f.label}, ${n}` : undefined} onClick={go(f.show)}>
+      return <a key={f.show} href={within ? deskVoyageHref(within, f.show) : deskHref(place, f.show)} data-aside={f.aside || undefined}
+        aria-current={f.show === current ? "page" : undefined} aria-label={n ? `${f.label}, ${n}` : undefined} onClick={go(f.show)}>
         {f.label}{n > 0 && <b aria-hidden="true">{n}</b>}
       </a>;
     })}
+    {voyages && <label className="desk-chooser">
+      <span>Voyage</span>
+      <select value={voyages.current ?? (current === "all" ? "all" : "")} onChange={(event) => {
+        const to = event.target.value;
+        if (to) window.location.assign(to === "all" ? deskHref("voyages", "all") : deskVoyageHref(to));
+      }}>
+        {!voyages.current && current !== "all" && <option value="">Choose a voyage</option>}
+        {voyages.list.map((v) => <option key={v.slug} value={v.slug}>{v.title}</option>)}
+        <option value={NEW_VOYAGES}>New voyages</option>
+        <option value="all">All voyages</option>
+      </select>
+    </label>}
   </nav>;
 }
 
-export default function DeskRail({ active, show, waiting, counts, onShow, children }: {
+export default function DeskRail({ active, show, waiting, counts, onShow, voyages, children }: {
   active: DeskPlace;
   /** The filter in force, to mark it in the row. */
   show?: string;
@@ -89,6 +107,7 @@ export default function DeskRail({ active, show, waiting, counts, onShow, childr
   /** Figures for the filters, by ?show= value. */
   counts?: Record<string, number>;
   onShow?: (show: string) => void;
+  voyages?: VoyageChoice;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -99,7 +118,7 @@ export default function DeskRail({ active, show, waiting, counts, onShow, childr
     <div className="admin-shell">
       <DeskRailNav active={active} waiting={waiting} open={open} id={menuId} />
       <div className="admin-body">
-        <DeskFilters place={active} show={show} counts={counts} onShow={onShow} />
+        <DeskFilters place={active} show={show} counts={counts} onShow={onShow} voyages={voyages} />
         {children}
       </div>
     </div>

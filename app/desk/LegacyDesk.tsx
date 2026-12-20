@@ -78,13 +78,15 @@ function initialQueueFilter(): string {
    So the desk showed a login form to someone already holding a session. */
 type Standing = "checking" | "guest" | "not-editor" | "editor";
 
-export default function Desk({ place, show: initialShow, waiting }: {
+export default function Desk({ place, show: initialShow, waiting, voyages }: {
   /** The place of the Desk being shown; the route decides it. */
   place: Exclude<DeskPlace, "today">;
   /** The filter the address named, already checked against the place. */
   show: string;
   /** The rail's figure, read by the route. */
   waiting?: DeskWaiting;
+  /** The voyages that have a page of their own, where the voyage pages are switched on. */
+  voyages?: { slug: string; title: string }[];
 }) {
   const [standing, setStanding] = useState<Standing>("checking");
   const [me, setMe] = useState<{ email?: string }>({});
@@ -415,7 +417,7 @@ export default function Desk({ place, show: initialShow, waiting }: {
 
   return (
     <div className="desk-night desk-room">
-    <DeskRail active={place} show={show} waiting={waiting} counts={counts} onShow={navigate}>
+    <DeskRail active={place} show={show} waiting={waiting} counts={counts} onShow={navigate} voyages={place === "voyages" && voyages ? { list: voyages } : undefined}>
       {view === "voyages/everything" ? <EditorialWorkspace
         submissions={everything} content={content}
         loading={subLoading || contentLoading} error={[subError, contentError].filter(Boolean).join(" ")}
