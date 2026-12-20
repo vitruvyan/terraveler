@@ -45,8 +45,10 @@ path. The link from task to idea is the placement row (`task_id`) and `contract.
 - **One task per stage.** The supplies never open a second task for a stage. If the stage's task is closed
   (`task_closed`) or belongs to a draft rather than a gap fill (`task_not_gap_fill`), the placement is refused
   and nothing is recorded.
-- **Revisions go through the dispatcher once.** It records one decision per idea. An idea it already sent to
-  the Desk or turned into tasks cannot be placed as a revision (`already_dispatched`).
+- **Revisions go through the dispatcher.** An idea it already carried out otherwise (tasks, merge, close)
+  cannot be placed as a revision (`already_dispatched`). An idea it only left to the Desk can, once dispatch
+  rounds exist (PR 244: the placement's approval answers the referral and the dispatcher decides again,
+  commission only); before that, it is refused too.
 - **A withdrawal is final** for that idea. A placement whose idea is later rejected stays recorded; its task
   stays open for the atlas like any gap-fill task.
 

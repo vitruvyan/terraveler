@@ -111,7 +111,7 @@ create or replace function public.editorial_place_idea(
 ) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, public, pg_temp as $$
 declare s public.submissions; p public.editorial_placements; v_voyage text; v_seq int; v_class text; v_mode text;
-  v_route text; r jsonb; tid bigint; requester bigint; t_state text; t_origin text; prior_decision text; pid bigint; caps jsonb; was text;
+  v_route text; r jsonb; tid bigint; requester bigint; t_state text; t_origin text; prior_decision text; has_commission boolean; only_desk boolean; pid bigint; caps jsonb; was text;
 begin
   if p_submission_id is null or p_submission_id <= 0
      or p_field is null or p_field not in ('plate', 'quotation', 'narration')
@@ -163,13 +163,21 @@ begin
   end if;
   v_route := case when p_field = 'narration' or v_mode = 'replace' then 'commission' else 'task' end;
 
-  -- A revision is commissioned by the idea dispatcher, which records one decision per idea. An idea it already
-  -- decided otherwise (sent to the Desk, turned into tasks) cannot be commissioned through it: say so now, rather
-  -- than record a placement that would never move.
+  -- A revision is commissioned by the idea dispatcher. An idea it already carried out otherwise (tasks, merge, reject)
+  -- cannot be commissioned through it: say so now, rather than record a placement that would never move. An idea it
+  -- only left to the Desk is decided again once the Editor-in-chief approves it, where idea_dispatch.sql has rounds
+  -- (PR 244, column `round`): this placement's approval is that answer. Without rounds it would never move either.
   if v_route = 'commission' and to_regclass('public.editorial_idea_dispatch') is not null then
-    execute 'select decision from public.editorial_idea_dispatch where submission_id = $1' into prior_decision using s.id;
-    if prior_decision is not null and prior_decision <> 'commission' then
+    execute 'select string_agg(distinct decision, '','') filter (where decision not in (''desk'', ''commission'')),
+                    bool_or(decision = ''commission''), bool_and(decision = ''desk'')
+               from public.editorial_idea_dispatch where submission_id = $1'
+      into prior_decision, has_commission, only_desk using s.id;
+    if prior_decision is not null then
       return jsonb_build_object('ok', false, 'reason', 'already_dispatched', 'decision', prior_decision);
+    end if;
+    if only_desk and not coalesce(has_commission, false) and not exists (
+         select 1 from information_schema.columns where table_schema = 'public' and table_name = 'editorial_idea_dispatch' and column_name = 'round') then
+      return jsonb_build_object('ok', false, 'reason', 'already_dispatched', 'decision', 'desk');
     end if;
   end if;
 

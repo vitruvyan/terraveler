@@ -170,6 +170,12 @@ test('review of df71d0d: a closed or foreign task is not adopted; a dispatched i
   assert.equal(await scalar(db, `select status from submissions where id=115`), 'human-review');
   const d = await place(db, 106, 'narration');
   assert.deepEqual(d, { ok: false, reason: 'already_dispatched', decision: 'desk' });
+  // with dispatch rounds (PR 244), an idea only left to the Desk is decided again after this approval
+  await db.exec(`alter table editorial_idea_dispatch add column round int default 1`);
+  assert.equal((await place(db, 106, 'narration')).route, 'commission');
+  // an idea the dispatcher turned into tasks is never re-commissioned
+  await db.exec(`insert into editorial_idea_dispatch values (118,'tasks',1)`);
+  assert.deepEqual(await place(db, 118, 'narration'), { ok: false, reason: 'already_dispatched', decision: 'tasks' });
   // replace on an empty field was stored as a fill: the same click again is a replay, not a conflict
   const first = await place(db, 119, 'plate', { mode: 'replace' });
   const again = await place(db, 119, 'plate', { mode: 'replace' });

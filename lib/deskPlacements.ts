@@ -230,6 +230,13 @@ async function byIds(read: Read, table: string, col: string, list: number[], sel
   return out;
 }
 
+/** The dispatcher's latest decision per idea: with dispatch rounds (a Desk referral answered) an idea has several. */
+function latestDispatch(rows: any[]): Map<number, any> {
+  const out = new Map<number, any>();
+  for (const r of [...rows].sort((a, b) => (Number(a.round ?? 1) || 1) - (Number(b.round ?? 1) || 1))) out.set(Number(r.submission_id), r);
+  return out;
+}
+
 const filled = (s: unknown) => typeof s === "string" && s.trim().length > 0;
 const hasPlate = (w: any) => filled(w?.media_url) || (Array.isArray(w?.media) && w.media.length > 0);
 const fieldFilled = (w: any, field: string) => field === "plate" ? hasPlate(w) : field === "quotation" ? filled(w?.diary_excerpt) : false;
@@ -293,14 +300,14 @@ export async function loadVoyageDetail(read: Read, slug: string) {
   const enrichIds = ids(enrichments.map((e) => e.submission_id));
   const holders = ids(tasks.map((t) => t.claimed_by_contributor_id));
   const [dispatches, starts, enrichSubs, published, contributors] = await Promise.all([
-    byIds(read, "editorial_idea_dispatch", "submission_id", ids([...ideaIds, ...placedIds]), "submission_id,decision,merge_into", missing),
+    byIds(read, "editorial_idea_dispatch", "submission_id", ids([...ideaIds, ...placedIds]), "*", missing),
     byIds(read, "editorial_idea_dispatch_starts", "submission_id", placedIds, "submission_id,outcome", missing),
     byIds(read, "submissions", "id", enrichIds, "id,status"),
     enrichIds.length ? read(`audit_log?action=eq.publish&submission_id=in.(${enrichIds.join(",")})&select=submission_id&order=id.asc`) : Promise.resolve([]),
     byIds(read, "contributors", "id", holders, "id,handle"),
   ]);
   const handle = new Map(contributors.map((c) => [Number(c.id), String(c.handle)]));
-  const dispatchOf = new Map(dispatches.map((d) => [Number(d.submission_id), d]));
+  const dispatchOf = latestDispatch(dispatches);
   const startOf = new Map(starts.map((s) => [Number(s.submission_id), String(s.outcome)]));
   const publishedSet = new Set(published.map((p) => Number(p.submission_id)));
   const enrichByTask = new Map(enrichments.map((e) => [Number(e.task_id), e]));
@@ -426,10 +433,10 @@ export async function loadNewVoyageIdeas(read: Read) {
   const free = rows.filter((r) => !(typeof r.payload?.voyage === "string" && r.payload.voyage));
   const list = ids(free.map((r) => r.id));
   const [dispatches, links] = await Promise.all([
-    byIds(read, "editorial_idea_dispatch", "submission_id", list, "submission_id,decision,merge_into,reason_code", missing),
+    byIds(read, "editorial_idea_dispatch", "submission_id", list, "*", missing),
     byIds(read, "editorial_topic_submissions", "submission_id", list, "submission_id,topic_id", missing),
   ]);
-  const d = new Map(dispatches.map((x) => [Number(x.submission_id), x]));
+  const d = latestDispatch(dispatches);
   const topic = new Map(links.map((x) => [Number(x.submission_id), Number(x.topic_id)]));
   const cards = free.map((r) => ({ ...ideaCard(r, d.get(Number(r.id))), topic_id: topic.get(Number(r.id)) ?? null }))
     .filter((c) => c.dispatch?.decision !== "reject");
