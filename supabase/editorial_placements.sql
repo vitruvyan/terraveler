@@ -266,6 +266,39 @@ begin
   return jsonb_build_object('ok', true, 'replayed', false, 'placement_id', p.id);
 end $$;
 
+-- The dispatcher reads placements once per run and asks a model in between, so a placement made meanwhile could
+-- meet a decision the dispatcher took without it. Both sides lock the submission row first
+-- (editorial_record_idea_dispatch, editorial_place_idea), so this check at insert time sees every placement that
+-- came first: an idea placed on a task is not the dispatcher's any more, and an idea placed as a revision can only
+-- be commissioned on the voyage it was placed on, or left to the Desk.
+create or replace function public.editorial_dispatch_respects_placement()
+returns trigger
+language plpgsql security definer
+set search_path = pg_catalog, public, pg_temp
+as $$
+declare p public.editorial_placements;
+begin
+  select * into p from public.editorial_placements where submission_id = new.submission_id and withdrawn_at is null;
+  if not found then return new; end if;
+  if p.route = 'task' then
+    raise exception 'idea placed by the editor-in-chief on a task' using errcode = 'check_violation';
+  end if;
+  if new.decision not in ('desk', 'commission') or (new.decision = 'commission' and new.voyage is distinct from p.voyage) then
+    raise exception 'idea placed by the editor-in-chief as a revision of %: only a commission on that voyage or the desk', p.voyage
+      using errcode = 'check_violation';
+  end if;
+  return new;
+end $$;
+revoke all on function public.editorial_dispatch_respects_placement() from public;
+do $$ begin
+  if to_regclass('public.editorial_idea_dispatch') is not null then
+    execute 'drop trigger if exists editorial_idea_dispatch_placement on public.editorial_idea_dispatch';
+    execute 'create trigger editorial_idea_dispatch_placement before insert on public.editorial_idea_dispatch
+               for each row execute function public.editorial_dispatch_respects_placement()';
+    execute 'alter table public.editorial_idea_dispatch enable always trigger editorial_idea_dispatch_placement';
+  end if;
+end $$;
+
 do $$ declare f record; begin
   for f in select p.oid::regprocedure sig from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
             where ns.nspname = 'public' and p.proname in ('editorial_place_idea', 'editorial_withdraw_placement') loop

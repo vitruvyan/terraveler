@@ -219,3 +219,23 @@ test('append-only but for one withdrawal; service may read and call, not write',
   await db.exec(sql.editorial_placements);  // re-runnable
  } finally { await db.close(); }
 });
+
+test('review of 7cff58b: a dispatcher decision recorded after a placement must respect it', async () => {
+ const db = await setup();
+ try {
+  await db.exec(`alter table editorial_idea_dispatch add column round int default 1; alter table editorial_idea_dispatch add column voyage text;
+   alter table editorial_idea_dispatch drop constraint editorial_idea_dispatch_submission_id_key`);
+  // the trigger was created when the migration ran, on the table as it stood
+  const task = await place(db, 115, 'plate');
+  assert.equal(task.route, 'task');
+  await assert.rejects(db.exec(`insert into editorial_idea_dispatch(submission_id,decision,voyage) values (115,'desk','cortes-1519')`), /placed by the editor-in-chief on a task/);
+  const rev = await place(db, 118, 'narration');
+  assert.equal(rev.route, 'commission');
+  for (const [d, v] of [['tasks', 'cortes-1519'], ['merge', 'cortes-1519'], ['reject', 'cortes-1519'], ['commission', 'magellan-1519']])
+   await assert.rejects(db.exec(`insert into editorial_idea_dispatch(submission_id,decision,voyage) values (118,'${d}','${v}')`), /only a commission on that voyage or the desk/, d);
+  await db.exec(`insert into editorial_idea_dispatch(submission_id,decision,voyage,round) values (118,'commission','cortes-1519',2), (118,'desk','cortes-1519',3)`);
+  // a withdrawn placement no longer binds, and an idea never placed is untouched
+  await db.query(`select editorial_withdraw_placement(115,'wrong stop',$1)`, [CARTA]);
+  await db.exec(`insert into editorial_idea_dispatch(submission_id,decision,voyage) values (115,'tasks','cortes-1519'), (119,'reject','cortes-1519')`);
+ } finally { await db.close(); }
+});

@@ -46,6 +46,12 @@ path. The link from task to idea is the placement row (`task_id`) and `contract.
   (`task_closed`) or belongs to a draft rather than a gap fill (`task_not_gap_fill`), or was opened for an earlier version of
   the stop (`task_stage_moved`: its delivery would be refused as `stage_moved`), the placement is refused
   and nothing is recorded.
+- **A placement binds the dispatcher, atomically.** The dispatcher reads placements once per run, but a trigger on
+  `editorial_idea_dispatch` checks again when a decision is recorded (both sides lock the idea first): no decision
+  for an idea placed on a task, and for a revision only a commission on the placed voyage or the Desk. A placement
+  made while the dispatcher was asking the model turns that idea's decision into a logged error, and the next run
+  sees the placement. Apply `editorial_placements.sql` after `idea_dispatch.sql` (it adds the trigger only where
+  the table exists; rerun it if the dispatch table is created later).
 - **Revisions go through the dispatcher.** An idea it already carried out otherwise (tasks, merge, close)
   cannot be placed as a revision (`already_dispatched`). An idea it only left to the Desk can, once dispatch
   rounds exist (PR 244: the placement's approval answers the referral and the dispatcher decides again,
