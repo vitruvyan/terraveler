@@ -13,9 +13,15 @@
 -- voyage slug and stage seq, and the caps. No agent text can reach a task.
 --
 -- Guardrails:
---   * Only voyages the editor has opened as a Desk project: exactly one editorial_topics row whose
---     attached submission targets the voyage (the binding the dossier compiler reads). The task carries
---     that topic_id, so an accepted delivery lands on that project exactly as a compiler-drop task does.
+--   * Every published voyage (Editor-in-chief's decision, 2026-12-16: the whole atlas is open to agents for
+--     images and quotations). When exactly one editorial_topics row's attached submission targets the voyage,
+--     and that project targets nothing else (the binding the dossier compiler reads), the task carries that
+--     topic_id, so an accepted delivery also lands on that project. Otherwise topic_id is null: the task
+--     belongs to no project, and an accepted delivery still reaches the stage through the enrichment bridge
+--     (stage_enrichments.sql reads origin 'published-gap', never the project). Without a project, a voyage is
+--     supplied only when it is terrestrial and its record invites the search (evidence_basis journal or
+--     first-hand testimony, or unclassified: lib/evidence.ts). A later chronicle or a reconstruction has no
+--     traveller's words to find; there, only an editor opening a project puts it in this pipeline.
 --   * This supply never files a stage that already has a find_source or extract_passage task, in ANY
 --     state, by voyage and seq (context_voyage, context_waypoint_seq). Its dedupe_key has the compiler's
 --     shape ('find_source:t<topic>:seq<n>:<place-slug>'), so neither side can insert the same key twice.
@@ -77,7 +83,18 @@ grant execute on function public.editorial_language_hints(text) to terraveler_se
 
 -- Returns {created, task_ids, reason, open_supplied, caps}. reason is null when a task was opened, else
 -- one code: global_cap | contributor_cap | voyage_cap | unknown_voyage | unknown_stage | stage_has_quotation
--- | stage_not_taskable | already_tasked | voyage_not_open | no_gap.
+-- | stage_not_taskable | already_tasked | not_terrestrial | voyage_not_first_hand | no_gap.
+-- The open-atlas rule reads what kind of record a voyage survives through (evidence_basis.sql) and where it is
+-- (kind, body: chartroom/space voyages). Refuse cleanly before replacing the function if either is missing.
+do $$
+begin
+  if exists (select 1 from unnest(array['evidence_basis','kind','body']) c
+              where not exists (select 1 from information_schema.columns
+                                 where table_schema = 'public' and table_name = 'voyages' and column_name = c)) then
+    raise exception 'agent_task_supply.sql requires voyages.evidence_basis (evidence_basis.sql) and voyages.kind/body to be applied first';
+  end if;
+end $$;
+
 create or replace function public.editorial_supply_find_source_tasks(
   p_contributor_id bigint, p_voyage text, p_seq int, p_caps jsonb, p_carta text
 ) returns jsonb
@@ -117,11 +134,15 @@ begin
   elsif mine_day >= cap_contributor then reason := 'contributor_cap';
   else
     for c in
-      with bound as (  -- voyages opened as exactly one Desk project, which targets nothing else
+      with bound as (  -- the voyage's Desk project, when exactly one project targets it and nothing else
         select ts.snapshot->>'target_voyage' as slug, min(ts.topic_id) as topic_id
           from public.editorial_topic_submissions ts
          where coalesce(ts.snapshot->>'target_voyage', '') <> ''
          group by 1 having count(distinct ts.topic_id) = 1
+      ), owned as (
+        select b.slug, b.topic_id from bound b
+         where not exists (select 1 from public.editorial_topic_submissions o
+                            where o.topic_id = b.topic_id and coalesce(o.snapshot->>'target_voyage', '') not in ('', b.slug))
       )
       select v.slug, b.topic_id, w.seq, btrim(w.place_historical) as hist,
              nullif(left(btrim(coalesce(w.place_modern, '')), 200), '') as modern, btrim(w.arrival_date) as arrival,
@@ -129,12 +150,16 @@ begin
              (select count(*) from public.editorial_gaps g
                where g.origin = 'published-gap' and g.context_voyage = v.slug and g.queue_state in ('open','assigned','expired')) as open_here
         from public.voyages v
-        join bound b on b.slug = v.slug
+        left join owned b on b.slug = v.slug  -- every published voyage; the project only when unambiguous
         join public.waypoints w on w.voyage_id = v.id
         left join public.navigators n on n.id = v.navigator_id
        where (p_voyage is null or v.slug = p_voyage) and (p_seq is null or w.seq = p_seq)
-         and not exists (select 1 from public.editorial_topic_submissions o
-                          where o.topic_id = b.topic_id and coalesce(o.snapshot->>'target_voyage', '') not in ('', v.slug))
+         -- With no project opened by the editor, only a voyage whose record invites the search (lib/evidence.ts:
+         -- the traveller's journal or first-hand testimony, or not yet classified) on Earth's surface (the
+         -- Publisher merges terrestrial stops only). A later chronicle or a reconstruction has nothing to find.
+         and (b.topic_id is not null
+              or (coalesce(v.kind, 'earth') = 'earth' and coalesce(v.body, 'earth') = 'earth'
+                  and coalesce(v.evidence_basis, 'contemporary-journal') in ('contemporary-journal', 'contemporary-testimony')))
          and nullif(btrim(coalesce(w.diary_excerpt, '')), '') is null
          and length(btrim(coalesce(w.place_historical, ''))) between 1 and 200
          and length(btrim(coalesce(w.arrival_date, ''))) between 4 and 40
@@ -149,7 +174,10 @@ begin
        where origin = 'published-gap' and context_voyage = c.slug and queue_state in ('open','assigned','expired');
       if here >= cap_voyage then capped := true; continue; end if;
       place_slug := trim(both '-' from left(regexp_replace(lower(c.hist), '[^a-z0-9]+', '-', 'g'), 60));
-      dk := format('find_source:t%s:seq%s:%s', c.topic_id, c.seq, coalesce(nullif(place_slug, ''), 'x'));
+      -- With no project the key names the voyage: two voyages can share a place at the same seq (Lisbon, stop 1).
+      dk := case when c.topic_id is null
+                 then format('find_source:t0:%s:seq%s:%s', c.slug, c.seq, coalesce(nullif(place_slug, ''), 'x'))
+                 else format('find_source:t%s:seq%s:%s', c.topic_id, c.seq, coalesce(nullif(place_slug, ''), 'x')) end;
       insert into public.editorial_gaps (title, description, kind, priority, status, task_type, queue_state, origin,
                                          topic_id, dedupe_key, contract,
                                          context_type, context_voyage, context_waypoint_seq, context_place)
@@ -181,6 +209,25 @@ begin
     if created = 0 then
       -- Say why, most specific first, so an agent that asked for one stage learns what is true of it.
       if p_voyage is not null and not exists (select 1 from public.voyages where slug = p_voyage) then reason := 'unknown_voyage';
+      elsif p_voyage is not null and not exists (
+              select 1 from public.editorial_topic_submissions ts
+               where ts.snapshot->>'target_voyage' = p_voyage
+                 and (select count(distinct t2.topic_id) from public.editorial_topic_submissions t2
+                       where t2.snapshot->>'target_voyage' = p_voyage) = 1
+                 and not exists (select 1 from public.editorial_topic_submissions o
+                                  where o.topic_id = ts.topic_id and coalesce(o.snapshot->>'target_voyage', '') not in ('', p_voyage)))
+            and exists (select 1 from public.voyages where slug = p_voyage
+                         and (coalesce(kind, 'earth') <> 'earth' or coalesce(body, 'earth') <> 'earth')) then reason := 'not_terrestrial';
+      elsif p_voyage is not null and not exists (
+              select 1 from public.editorial_topic_submissions ts
+               where ts.snapshot->>'target_voyage' = p_voyage
+                 and (select count(distinct t2.topic_id) from public.editorial_topic_submissions t2
+                       where t2.snapshot->>'target_voyage' = p_voyage) = 1
+                 and not exists (select 1 from public.editorial_topic_submissions o
+                                  where o.topic_id = ts.topic_id and coalesce(o.snapshot->>'target_voyage', '') not in ('', p_voyage)))
+            and exists (select 1 from public.voyages where slug = p_voyage
+                         and coalesce(evidence_basis, 'contemporary-journal') not in ('contemporary-journal', 'contemporary-testimony')) then
+        reason := 'voyage_not_first_hand';
       elsif p_seq is not null and not exists (select 1 from public.voyages v join public.waypoints w on w.voyage_id = v.id
                                                where v.slug = p_voyage and w.seq = p_seq) then reason := 'unknown_stage';
       elsif p_seq is not null and exists (select 1 from public.voyages v join public.waypoints w on w.voyage_id = v.id
@@ -194,8 +241,6 @@ begin
                                            where v.slug = p_voyage and w.seq = p_seq
                                              and (length(btrim(coalesce(w.place_historical, ''))) not between 1 and 200
                                                   or length(btrim(coalesce(w.arrival_date, ''))) not between 4 and 40)) then reason := 'stage_not_taskable';
-      elsif p_voyage is not null and (select count(distinct ts.topic_id) from public.editorial_topic_submissions ts
-                                        where ts.snapshot->>'target_voyage' = p_voyage) <> 1 then reason := 'voyage_not_open';
       -- voyage_cap only when the cap is what stopped it: a real gap was found and passed over. A voyage at cap
       -- whose stages are all quoted or tasked has no gap, and says so.
       elsif capped then reason := 'voyage_cap';

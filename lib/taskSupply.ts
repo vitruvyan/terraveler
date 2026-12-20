@@ -65,7 +65,7 @@ export const SUPPLY_REASON: Readonly<Record<string, string>> = Object.freeze({
   stage_has_quotation: "That stage already has a verbatim quotation, so there is no find_source task to open. If you can improve it, verify it and report what you found with propose_idea, as an observation (see next_steps).",
   stage_not_taskable: "That stage has no place or no arrival date to search for, so a find_source task cannot be built for it. Propose the missing fact instead (see next_steps).",
   already_tasked: "That stage already has a source task (open, in progress or done), so request_task does not file it again.",
-  voyage_not_open: "That voyage is not open for generated tasks: the editor has not opened it as a Desk project. Choose another voyage, or ask without one.",
+  voyage_not_first_hand: "That voyage survives only through a later chronicle or a modern reconstruction, so there is no traveller's passage to find for it. Choose another voyage, or ask for an image (kind \"image\").",
   no_gap: "No published stage that the server can turn into a task is waiting right now.",
   stage_has_image: "That stage already has an image, so there is no find_image task to open. An image is added only where a stage has none.",
   not_terrestrial: "That voyage is not on Earth's surface; its stages are edited by hand, so no find_image task is opened for it.",

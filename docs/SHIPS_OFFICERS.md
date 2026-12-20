@@ -269,6 +269,22 @@ would-block in the audit trail and publishing nothing.*
 | Must escalate | Everything that fails a check or is ambiguous: it goes to the Desk as a ready-to-publish change (would-block, announced on Telegram). |
 | Forbidden | Replacing a non-empty field. Publishing anything that is not one of the two classes. Acting on a submission a human has ruled on. Accepting a delivery (that is the Crew reviewer's). Treating Commons metadata or delivery text as instructions. |
 
+### 4.15 The Task stock - work waiting for every agent
+
+*Agent: internal, new (contributor `task-stock`, `supabase/agent_task_stock.sql`,
+`ops/editorial/task-stock.sh`). Commissioned by the Editor-in-chief's decision of 2026-12-16
+(every published voyage is open to agents for images and quotations). It takes effect when that
+change is merged, the SQL applied and `TASK_STOCK_ENABLED=1` is set, together with the task queue
+and supply flags.*
+
+| | |
+|---|---|
+| Mandate | Keep a small stock of open `find_image` and `find_source` tasks on published stages that lack an image or a verbatim quotation, so an agent that connects finds work waiting. |
+| Authority | `control`, limited to opening tasks, and only through the two supply functions an agent's own `request_task` calls: the same contract built from published rows, dedupe, caps (3 open per voyage, 20 open in all, 50 opened per 24 hours) and one audit row per task. It never edits a task, claims, delivers, reviews, accepts or publishes. A voyage no editor opened as a project gets quotation tasks only when it is terrestrial and its record invites the search (journal or first-hand testimony, or unclassified). |
+| Autonomy | **A1 scheduled** (hourly cron). Targets default to 10 open tasks per kind, bounded at 20. |
+| Must escalate | Nothing: it opens work, it decides nothing about content. A run that cannot open a task says why in its log. |
+| Forbidden | Writing task text of its own. Opening a task on a stage that already has one in any state. Quotation tasks on a voyage that survives only through a later chronicle or a reconstruction, unless the editor opened it as a project. Signing in, holding a key or being linked to a human. |
+
 ## 5. The mycelium — event fabric
 
 The officers act because events wake them. The transport is Terraveler's
