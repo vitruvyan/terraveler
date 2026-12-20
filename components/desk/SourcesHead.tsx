@@ -4,7 +4,11 @@ import { sourcesSummary, type SourcesFacts, type SourcesSub } from "@/lib/deskSo
 /* What a Sources page opens with: its verb, its figure, and the three pages as
    figures that are also the way between them. Styled by SourcesRoom.css,
    imported where this is mounted. */
-export default function SourcesHead({ sub, facts, onGo }: { sub: SourcesSub; facts: SourcesFacts; onGo?: (sub: SourcesSub) => void }) {
+export default function SourcesHead({ sub, facts, onGo, tabs = true }: {
+  sub: SourcesSub; facts: SourcesFacts; onGo?: (sub: SourcesSub) => void;
+  /** Off where the page already carries the Desk's own filter row for the same three pages. */
+  tabs?: boolean;
+}) {
   const s = sourcesSummary(sub, facts);
   return <>
     <header className="srcr-head">
@@ -15,10 +19,10 @@ export default function SourcesHead({ sub, facts, onGo }: { sub: SourcesSub; fac
       </p>
       {s.detail && <p className="srcr-detail">{s.detail}</p>}
     </header>
-    <ul className="srcr-tabs" aria-label="Sources pages">
+    {tabs && <ul className="srcr-tabs" aria-label="Sources pages">
       {s.tabs.map(t => <li key={t.key}>
         <button type="button" data-tab={t.key} aria-current={t.key === sub ? "page" : undefined} onClick={() => onGo?.(t.key)}><b>{t.count}</b> {t.label}</button>
       </li>)}
-    </ul>
+    </ul>}
   </>;
 }

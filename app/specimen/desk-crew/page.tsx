@@ -27,6 +27,6 @@ export default function DeskCrewSpecimen() {
   return <>
     <div className="dk-page"><Chapters current="/specimen/desk-crew" /><h1 className="dk-title">The crew, and what Limen lists</h1>
       <p>The crew page in the night register, with illustrative configurations. One enabled agent names a model Limen does not list, which is said on its card and in the catalogue.</p></div>
-    <div className="desk-night"><DeskRail active="crew" current="/desk/team"><section><AgentTeam initialData={team} /></section></DeskRail></div>
+    <div className="desk-night"><DeskRail active="crew" show="ships-crew"><section><AgentTeam initialData={team} /></section></DeskRail></div>
   </>;
 }
