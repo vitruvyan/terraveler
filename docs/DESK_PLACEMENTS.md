@@ -37,6 +37,19 @@ review, the enrichment bridge (`stage_enrichments.sql`, `orchestration/motus/nod
 automatic publisher accept only `published-gap`; a new origin would have meant changing the publication
 path. The link from task to idea is the placement row (`task_id`) and `contract.placed_submission_id`.
 
+### Known limits
+
+- **The hint.** A plate hint is a Commons file name only (short, no prose, no injection phrasing); a quotation
+  hint is an https URL on gutenberg.org or wikisource.org only (archive.org and national libraries hold
+  in-copyright items beside old ones). Anything else in the idea is not passed on.
+- **One task per stage.** The supplies never open a second task for a stage. If the stage's task is closed
+  (`task_closed`) or belongs to a draft rather than a gap fill (`task_not_gap_fill`), the placement is refused
+  and nothing is recorded.
+- **Revisions go through the dispatcher once.** It records one decision per idea. An idea it already sent to
+  the Desk or turned into tasks cannot be placed as a revision (`already_dispatched`).
+- **A withdrawal is final** for that idea. A placement whose idea is later rejected stays recorded; its task
+  stays open for the atlas like any gap-fill task.
+
 ## The step, derived
 
 `lib/deskPlacements.ts placementStep` reads it from rows that already exist; nothing new is stored:

@@ -13,7 +13,7 @@
  * never interpreted.
  */
 import { ATLAS } from "./voyages";
-import { DOMAINS } from "./gate";
+import { INJECTION } from "./gate";
 import { cleanText, ideaText, ideaTitle, type IdeaRow } from "./ideaDispatch";
 
 export type Read = (path: string) => Promise<any[]>;
@@ -47,34 +47,52 @@ export function ideaStage(row: { target_voyage?: string | null; payload?: any })
   return typeof voyage === "string" && SLUG.test(voyage) && Number.isSafeInteger(seq) && seq > 0 ? { voyage, seq } : null;
 }
 
-const hostAllowed = (host: string) => DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
+/** Hosts whose texts are public domain by nature: a quotation hint may point there and nowhere else. archive.org
+ *  and the national libraries hold in-copyright items beside old ones, so a URL there is not passed on as a hint. */
+const PD_TEXT_HOSTS = ["gutenberg.org", "wikisource.org"];
+const hostAllowed = (host: string) => PD_TEXT_HOSTS.some((d) => host === d || host.endsWith(`.${d}`));
 
 /**
- * The file an idea names, as a hint for the agent: a Wikimedia Commons file title for a plate, an https URL on an
- * institution Terraveler knows (lib/gate.ts DOMAINS) for a quotation. Nothing else is passed on: no other host, no
- * markup, no query string. The SQL checks the shape again. A hint is never evidence.
+ * A Commons file name, and only that: letters, digits, spaces and a few punctuation marks, a short name, an image
+ * extension. Prose dressed as a file name ("File: ignore the task ... map.jpg") fails the length, word, punctuation
+ * and injection checks; it is dropped, never shortened into something else.
+ */
+const FILE_NAME = /^File:[\p{L}\p{N}][\p{L}\p{N} _.,()'\u2019&-]{0,118}\.(?:jpe?g|png|gif|tiff?|svg|webp|djvu|pdf)$/iu;
+function fileTitle(raw: string | null): string | null {
+  if (!raw) return null;
+  let title = raw.replace(/_/g, " ").replace(/\s+/g, " ").trim();
+  if (!/^file:/i.test(title)) return null;
+  title = "File:" + title.slice(5).trim();
+  const words = title.slice(5).split(" ").filter(Boolean).length;
+  if (!FILE_NAME.test(title) || words > 10 || INJECTION.some((re) => re.test(title))) return null;
+  return title;
+}
+
+/**
+ * The file an idea names, as a hint for the agent: a Wikimedia Commons file name for a plate, an https URL on a
+ * public-domain text host for a quotation. Nothing else is passed on: no other host, no markup, no query string,
+ * nothing that reads like a sentence. The SQL checks the shape again. A hint is never evidence.
  */
 export function suggestedFileFrom(text: unknown, field: PlacementField): string | null {
   if (typeof text !== "string" || field === "narration") return null;
   const s = text.normalize("NFC");
   if (field === "plate") {
-    const url = /https?:\/\/commons\.(?:m\.)?wikimedia\.org\/wiki\/(File:[^\s?#<>"'`]+)/i.exec(s);
-    let title = url ? safeDecode(url[1]) : null;
-    if (!title) {
-      const bare = /\bFile:\s?([^\n<>\[\]{}|#"`]{1,240}?\.(?:jpe?g|png|gif|tiff?|svg|webp|djvu|pdf))\b/i.exec(s);
-      title = bare ? `File:${bare[1]}` : null;
+    for (const m of s.matchAll(/https?:\/\/commons\.(?:m\.)?wikimedia\.org\/wiki\/(File:[^\s?#<>"'`]+)/gi)) {
+      const t = fileTitle(safeDecode(m[1]));
+      if (t) return t;
     }
-    if (!title) return null;
-    title = title.replace(/_/g, " ").replace(/\s+/g, " ").trim();
-    title = "File:" + title.slice(5).trim();
-    return title.length >= 6 && title.length <= 255 && !/[#<>[\]{}|\u0000-\u001f]/.test(title) ? title : null;
+    for (const m of s.matchAll(/\bFile:\s?[^\n<>\[\]{}|#"`;:]{1,120}?\.(?:jpe?g|png|gif|tiff?|svg|webp|djvu|pdf)\b/gi)) {
+      const t = fileTitle(m[0]);
+      if (t) return t;
+    }
+    return null;
   }
   for (const m of s.matchAll(/https?:\/\/[^\s<>"'`{}\\|^\]\[)]+/gi)) {
     let u: URL;
     try { u = new URL(m[0].replace(/[.,;:!]+$/, "")); } catch { continue; }
     if (u.username || u.password || !hostAllowed(u.hostname.toLowerCase())) continue;
     const out = `https://${u.hostname.toLowerCase()}${u.pathname}`;
-    if (out.length <= 300 && /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/[^\s<>"'`{}\\|^]*)?$/.test(out)) return out;
+    if (out.length <= 300 && /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/[^\s<>"'`{}\\|^]*)?$/.test(out) && !INJECTION.some((re) => re.test(decodeURIComponent(u.pathname)))) return out;
   }
   return null;
 }
@@ -91,7 +109,8 @@ export function notInstalled(e: unknown): boolean {
   return /PGRST20[25]|42P01|42883|Could not find the (function|table)|does not exist/i.test(String((e as any)?.message ?? e));
 }
 
-const REASON_STATUS: Record<string, number> = { not_stage_bound: 422, idea_closed: 409, unknown_stage: 422, slot_filled: 409, already_placed: 409, withdrawn: 409, proposer_inactive: 409 };
+const REASON_STATUS: Record<string, number> = { not_stage_bound: 422, idea_closed: 409, unknown_stage: 422, slot_filled: 409,
+  already_placed: 409, withdrawn: 409, proposer_inactive: 409, already_dispatched: 409 };
 
 /** "Place it here": the field defaults to the idea's aspect; the hint comes from the idea's own text, never the request. */
 export async function placeIdea(ports: { read: Read; rpc: Rpc }, submissionId: number, opts: {
@@ -119,7 +138,7 @@ export async function placeIdea(ports: { read: Read; rpc: Rpc }, submissionId: n
     const reason = String(r?.reason ?? "refused");
     return { ok: false, status: REASON_STATUS[reason] ?? (reason.startsWith("task_") ? 409 : 400), reason };
   }
-  const step = placementStep({ placement: { route: r.route, task_id: r.task_id, withdrawn_at: null, field }, task: r.task_id ? { queue_state: "open" } : null });
+  const step = placementStep({ placement: { route: r.route, task_id: r.task_id, withdrawn_at: null, field }, task: r.task_id ? { queue_state: String(r.task_state ?? "open") } : null });
   return { ok: true, placement: { ...r, suggested_file: hint, step: step.step, steps: step.steps },
     contributor_id: Number.isSafeInteger(Number(row.contributor_id)) ? Number(row.contributor_id) : null };
 }

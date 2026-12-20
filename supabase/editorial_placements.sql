@@ -84,6 +84,9 @@ create trigger editorial_placements_guard before update or delete on public.edit
 drop trigger if exists editorial_placements_no_truncate on public.editorial_placements;
 create trigger editorial_placements_no_truncate before truncate on public.editorial_placements
   for each statement execute function public.editorial_append_only();
+-- As audit_log's own guards: a replica session role does not switch them off.
+alter table public.editorial_placements enable always trigger editorial_placements_guard;
+alter table public.editorial_placements enable always trigger editorial_placements_no_truncate;
 
 alter table public.editorial_placements enable row level security;
 revoke all on public.editorial_placements from public;
@@ -101,13 +104,14 @@ end $$;
 -- ------------------------------------------------------------------ 2. place an idea
 -- Returns {ok: true, placement_id, route, task_id, replayed} or {ok: false, reason}. A refusal writes nothing.
 -- reasons: not_stage_bound | idea_closed | unknown_stage | slot_filled | already_placed | withdrawn
---          | proposer_inactive | task_<supply reason> (e.g. task_not_terrestrial, task_stage_not_taskable)
+--          | proposer_inactive | already_dispatched | task_closed | task_not_gap_fill
+--          | task_<supply reason> (e.g. task_not_terrestrial, task_stage_not_taskable)
 create or replace function public.editorial_place_idea(
   p_submission_id bigint, p_field text, p_mode text, p_hint text, p_placed_by text, p_carta text
 ) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, public, pg_temp as $$
 declare s public.submissions; p public.editorial_placements; v_voyage text; v_seq int; v_class text; v_mode text;
-  v_route text; r jsonb; tid bigint; requester bigint; pid bigint; caps jsonb; was text;
+  v_route text; r jsonb; tid bigint; requester bigint; t_state text; t_origin text; prior_decision text; pid bigint; caps jsonb; was text;
 begin
   if p_submission_id is null or p_submission_id <= 0
      or p_field is null or p_field not in ('plate', 'quotation', 'narration')
@@ -126,8 +130,10 @@ begin
   select * into p from public.editorial_placements where submission_id = s.id;
   if found then
     if p.withdrawn_at is not null then return jsonb_build_object('ok', false, 'reason', 'withdrawn'); end if;
-    if p.field = p_field and p.mode = p_mode then
+    -- A replace that fell back to a fill is replayed as the same click.
+    if p.field = p_field and (p.mode = p_mode or (p_mode = 'replace' and p.mode = 'fill')) then
       return jsonb_build_object('ok', true, 'replayed', true, 'placement_id', p.id, 'route', p.route, 'task_id', p.task_id,
+                                'task_state', (select queue_state from public.editorial_gaps where id = p.task_id),
                                 'voyage', p.voyage, 'seq', p.seq, 'field', p.field);
     end if;
     return jsonb_build_object('ok', false, 'reason', 'already_placed');
@@ -157,6 +163,16 @@ begin
   end if;
   v_route := case when p_field = 'narration' or v_mode = 'replace' then 'commission' else 'task' end;
 
+  -- A revision is commissioned by the idea dispatcher, which records one decision per idea. An idea it already
+  -- decided otherwise (sent to the Desk, turned into tasks) cannot be commissioned through it: say so now, rather
+  -- than record a placement that would never move.
+  if v_route = 'commission' and to_regclass('public.editorial_idea_dispatch') is not null then
+    execute 'select decision from public.editorial_idea_dispatch where submission_id = $1' into prior_decision using s.id;
+    if prior_decision is not null and prior_decision <> 'commission' then
+      return jsonb_build_object('ok', false, 'reason', 'already_dispatched', 'decision', prior_decision);
+    end if;
+  end if;
+
   if v_route = 'task' then
     -- The existing supply opens the task from the published row; the proposer is the requester, as when the
     -- dispatcher opens one. The Editor-in-chief's decision is one task, so the stock caps are lifted to their bounds.
@@ -174,6 +190,12 @@ begin
       tid := (r -> 'task_ids' ->> 0)::bigint;
     elsif r ->> 'reason' = 'already_tasked' and (r ->> 'existing_task_id') ~ '^[0-9]+$' then
       tid := (r ->> 'existing_task_id')::bigint;
+      -- The supplies name the stage's latest task in ANY state and of any origin, and never open a second one.
+      -- Only a live gap-fill task can carry the placement: a closed one would strand it, and another origin's task
+      -- does not lead to the stage (the enrichment bridge reads published-gap only).
+      select queue_state, origin into t_state, t_origin from public.editorial_gaps where id = tid;
+      if t_origin is distinct from 'published-gap' then return jsonb_build_object('ok', false, 'reason', 'task_not_gap_fill', 'existing_task_id', tid); end if;
+      if t_state = 'rejected' then return jsonb_build_object('ok', false, 'reason', 'task_closed', 'existing_task_id', tid); end if;
     elsif r ->> 'reason' in ('stage_has_image', 'stage_has_quotation') then
       return jsonb_build_object('ok', false, 'reason', 'slot_filled');
     else
@@ -204,6 +226,7 @@ begin
           p_carta);
 
   return jsonb_build_object('ok', true, 'replayed', false, 'placement_id', pid, 'route', v_route, 'task_id', tid,
+                            'task_state', (select queue_state from public.editorial_gaps where id = tid),
                             'voyage', v_voyage, 'seq', v_seq, 'field', p_field, 'mode', v_mode, 'previous_status', was);
 end $$;
 

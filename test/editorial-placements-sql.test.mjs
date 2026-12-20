@@ -61,6 +61,10 @@ async function setup({ upTo = null } = {}) {
    (120,2,'content-suggestion','cortes-1519','{"voyage":"cortes-1519","waypoint":10,"content_type":"other","idea":"rewrite"}','rejected'),
    (121,2,'content-suggestion','apollo-11','{"voyage":"apollo-11","waypoint":1,"content_type":"image","idea":"x"}','approved'),
    (122,2,'content-suggestion','cortes-1519','{"voyage":"cortes-1519","waypoint":14,"content_type":"image","idea":"x"}','approved');`);
+ await db.exec(`create table editorial_idea_dispatch(submission_id bigint unique, decision text);
+  insert into editorial_idea_dispatch values (106,'desk');
+  insert into submissions(id,contributor_id,type,target_voyage,payload,status) values
+   (106,2,'content-suggestion','cortes-1519','{"voyage":"cortes-1519","waypoint":11,"content_type":"other","idea":"x"}','human-review');`);
  await db.exec(sql.editorial_placements);
  return db;
 }
@@ -151,6 +155,25 @@ test('refusals write nothing: closed idea, not stage-bound, inactive proposer, n
     ['plate', { hint: 'javascript:alert(1)' }], ['plate', { hint: 'http://example.com/x' }], ['plate', { hint: 'File:<script>.jpg' }]])
    await assert.rejects(place(db, 115, field, o), /invalid placement/, `${field} ${JSON.stringify(o)}`);
   await assert.rejects(place(db, 999, 'plate'), /idea or content suggestion is required/);
+ } finally { await db.close(); }
+});
+
+test('review of df71d0d: a closed or foreign task is not adopted; a dispatched idea is not re-commissioned; replace replays', async () => {
+ const db = await setup();
+ try {
+  await db.exec(`insert into editorial_gaps(title,kind,status,task_type,queue_state,origin,dedupe_key,contract,context_type,context_voyage,context_waypoint_seq)
+   values ('old','media','open','find_image','rejected','published-gap','old-img','{"voyage":"cortes-1519"}','voyage_waypoint','cortes-1519',11),
+          ('drop','waypoint','open','extract_passage','open','compiler-drop','drop-11','{"voyage":"cortes-1519"}','voyage_waypoint','cortes-1519',11)`);
+  assert.equal((await place(db, 115, 'plate')).reason, 'task_closed');
+  assert.equal((await place(db, 115, 'quotation')).reason, 'task_not_gap_fill');
+  assert.equal(await scalar(db, `select count(*)::int from editorial_placements`), 0);
+  assert.equal(await scalar(db, `select status from submissions where id=115`), 'human-review');
+  const d = await place(db, 106, 'narration');
+  assert.deepEqual(d, { ok: false, reason: 'already_dispatched', decision: 'desk' });
+  // replace on an empty field was stored as a fill: the same click again is a replay, not a conflict
+  const first = await place(db, 119, 'plate', { mode: 'replace' });
+  const again = await place(db, 119, 'plate', { mode: 'replace' });
+  assert.equal(first.mode, 'fill'); assert.equal(again.replayed, true); assert.equal(again.task_state, 'open');
  } finally { await db.close(); }
 });
 

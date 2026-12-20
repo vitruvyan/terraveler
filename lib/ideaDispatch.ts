@@ -70,7 +70,7 @@ export interface DispatchInput {
   human_approved?: boolean;
   /** The Editor-in-chief placed this idea on a stage as a revision (supabase/editorial_placements.sql, route
    *  'commission'): his decision on merit. The dispatcher only writes the brief, or leaves it to the Desk. */
-  placed?: { seq: number; field: string; mode: string } | null;
+  placed?: { voyage: string; seq: number; field: string; mode: string } | null;
 }
 
 // ------------------------------------------------------------------ text hygiene
@@ -262,6 +262,9 @@ export function decide(raw: string, input: DispatchInput): DispatchVerdict {
     }
     if (d.reason_code === "revise_published" && !voyage)
       return { ...desk("invalid_reply", "A revision was commissioned without a published voyage.", null) };
+    // A placement binds the revision to the voyage the Editor-in-chief placed it on.
+    if (input.placed && voyage !== input.placed.voyage)
+      return { ...desk("invalid_reply", "The revision named another voyage than the one the idea was placed on.", input.placed.voyage) };
     return { ...base, brief };
   }
 

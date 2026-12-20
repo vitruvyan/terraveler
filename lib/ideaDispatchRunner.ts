@@ -109,15 +109,15 @@ export async function attachedIds(read: Read, ids: number[]): Promise<Set<number
  * out: the dispatcher leaves it alone. A placement as a revision ('commission') still needs its brief. A missing
  * table (the migration not applied yet) means no placements.
  */
-export async function placementsOf(read: Read, ids: number[]): Promise<Map<number, { route: string; seq: number; field: string; mode: string }>> {
-  const out = new Map<number, { route: string; seq: number; field: string; mode: string }>();
+export async function placementsOf(read: Read, ids: number[]): Promise<Map<number, { route: string; voyage: string; seq: number; field: string; mode: string }>> {
+  const out = new Map<number, { route: string; voyage: string; seq: number; field: string; mode: string }>();
   let rows: any[];
-  try { rows = await idsIn(read, "editorial_placements", "submission_id", ids, "submission_id,route,seq,field,mode,withdrawn_at"); }
+  try { rows = await idsIn(read, "editorial_placements", "submission_id", ids, "submission_id,route,voyage,seq,field,mode,withdrawn_at"); }
   catch (e: any) {
     if (/PGRST205|42P01|Could not find the table|does not exist/i.test(String(e?.message ?? e))) return out;
     throw e;
   }
-  for (const r of rows) if (!r.withdrawn_at) out.set(Number(r.submission_id), { route: String(r.route), seq: Number(r.seq), field: String(r.field), mode: String(r.mode) });
+  for (const r of rows) if (!r.withdrawn_at) out.set(Number(r.submission_id), { route: String(r.route), voyage: String(r.voyage), seq: Number(r.seq), field: String(r.field), mode: String(r.mode) });
   return out;
 }
 
@@ -366,7 +366,7 @@ export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = 
         const input: DispatchInput = {
           idea: { id: row.id, type: row.type, voyage: v, waypoint: ideaWaypoint(row), title, text: ideaText(row) },
           atlas, stages: await stagesOf(v), earlier: [...standing].reverse().slice(0, MAX_EARLIER), human_approved: humanApproved.has(row.id),
-          placed: placement ? { seq: placement.seq, field: placement.field, mode: placement.mode } : null,
+          placed: placement ? { voyage: placement.voyage, seq: placement.seq, field: placement.field, mode: placement.mode } : null,
         };
         const user = userBlock(input);
         const raw = await ports.model(SYSTEM, user);
