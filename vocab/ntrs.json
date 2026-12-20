@@ -9,8 +9,9 @@
     "distribution": "PUBLIC",
     "disseminated": "DOCUMENT_AND_METADATA",
     "downloadsAvailable": true,
-    "copyright.determinationType": "PUBLIC_USE_PERMITTED"
+    "copyright.determinationType": ["PUBLIC_USE_PERMITTED", "GOV_PUBLIC_USE_PERMITTED"]
   },
+  "_determination_types": "NTRS shows PUBLIC_USE_PERMITTED as 'Public Use Permitted' and GOV_PUBLIC_USE_PERMITTED as 'Work of the US Gov. Public Use Permitted' (17 U.S.C. 105). GOV_PERMITTED ('Use by or on behalf of the US Gov. Permitted') grants nothing to the public and is refused, as is every other value.",
   "refused_if_true": [
     "copyright.containsThirdPartyMaterial",
     "copyright.containsIndication",
