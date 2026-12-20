@@ -1,18 +1,10 @@
-import type { Metadata } from "next";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { COOKIE, verifyToken } from "@/lib/deskAuth";
-import { AdminShell } from "@/components/desk/AdminNavigation";
-import SiteHeader from "@/components/SiteHeader";
-import EditorialProjects from "@/components/desk/EditorialProjects";
-import "../editorial.css";
+import { oldDeskAddress } from "@/lib/deskPlaces";
 
-export const metadata: Metadata = { title: "Editorial projects · Terraveler", robots: { index: false, follow: false } };
+type Params = Record<string, string | string[] | undefined>;
 export const dynamic = "force-dynamic";
-export default async function EditorialProjectsPage() {
-  const token = (await cookies()).get(COOKIE)?.value;
-  const auth = token ? await verifyToken(token).catch(() => ({ ok: false })) : { ok: false };
-  if (!auth.ok) redirect("/desk");
-  /* The whole room is in the night register: the header, the index and the page. */
-  return <div className="desk-night desk-room"><SiteHeader /><AdminShell active="projects"><main><EditorialProjects /></main></AdminShell></div>;
+
+/* Projects are work under way on a voyage, and are listed there. The old address still arrives, with whatever it carried. */
+export default async function DeskProjectsRedirect({ searchParams }: { searchParams: Promise<Params> }) {
+  redirect(oldDeskAddress("/desk/projects", await searchParams)!);
 }

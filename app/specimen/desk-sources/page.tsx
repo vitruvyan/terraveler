@@ -31,7 +31,7 @@ export default function DeskSourcesSpecimen() {
   return <>
     <div className="dk-page"><Chapters current="/specimen/desk-sources" /><h1 className="dk-title">The sources</h1>
       <p>The three Sources pages in the night register, with illustrative records. Only the proposals wear brass on their figure. The Checks page says that no check has ever run rather than report a clean result.</p></div>
-    <div className="desk-night"><DeskRail active="sources" current="/desk?tab=sources&sub=pending">
+    <div className="desk-night"><DeskRail active="sources" show="proposals" counts={{ proposals: 1 }}>
       <div className="srcr"><SourcesHead sub="pending" facts={facts} /><PendingSourceProposals proposals={pending} busy={false} /></div>
       <div className="srcr"><SourcesHead sub="dossier" facts={facts} /><SourceDossier endpoints={endpoints} dossier={dossier} unattachedDecisions={[]} /></div>
       <div className="srcr"><SourcesHead sub="reverify" facts={facts} /><ReverificationStatus endpoints={endpoints} drifts={[]} evidence={{ any_reverifications: false, any_drift_evaluations: false }} /></div>

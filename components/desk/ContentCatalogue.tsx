@@ -1,4 +1,5 @@
 "use client";
+import { deskHref } from "@/lib/deskPlaces";
 
 import { useEffect, useState } from "react";
 import {
@@ -97,7 +98,7 @@ export default function ContentCatalogue({ data, loading, error, onRetry }: {
         </summary>
         <div className="cat-record-body"><p className="cat-next">{projectNextStep(project)}</p><p className="ec-prose">{project.description ?? "No project brief is recorded."}</p>
           <p className="ec-meta">Drafts are not yet linked to projects. This record cannot establish which drafts or published content belong to it.</p>
-          <div className="ec-actions">{project.status !== "done" && <a href="/contribute">Find work in the Chartroom</a>}{project.source_submission_id != null && <a href={`/desk?tab=submissions&submission=${project.source_submission_id}`}>Open source proposal #{project.source_submission_id}</a>}</div>
+          <div className="ec-actions">{project.status !== "done" && <a href="/contribute">Find work in the Chartroom</a>}{project.source_submission_id != null && <a href={deskHref("voyages", "needs-you", { submission: String(project.source_submission_id) })}>Open source proposal #{project.source_submission_id}</a>}</div>
         </div>
       </details>)}</div>
     </> : <>

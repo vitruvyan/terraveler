@@ -6,22 +6,57 @@
    nothing here names a colour. Tokens only; the compact arrangement sits
    beside the rule it replaces. */
 
-/* -- the rail's figure: a request, in the machine's voice. The rail is the spine
-   of the desk and wears the night register on every page, so the figure is
-   brass, the one colour on the spine that is not ink. */
-.desk-rail-count { margin-left: auto; font: 500 var(--step--1)/1 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; color: var(--brass-text); }
-.desk-rail .admin-mobile-toggle { margin-left: auto; }
-.desk-rail a[aria-current="true"] { border-left-color: var(--brass); color: var(--ink); background: var(--parchment); font-weight: 600; }
+/* -- the bar: the Desk has its own, and it is thin. The site's header offered
+   the atlas, the Chartroom and the project to someone who came to work; here
+   the wordmark is the one way back, "Desk" is the room's name and leads to
+   Today, and the account closes the line. On a phone it also carries the one
+   menu button the Desk has. */
+.desk-bar { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: var(--space-4); min-height: var(--desk-bar); padding: 0 var(--space-6) 0 var(--space-3); background: var(--parchment); border-bottom: 1px solid var(--rule-mid); }
+.desk-bar-name { display: inline-flex; align-items: center; min-height: var(--tap-min); font: italic 500 var(--step-2)/1 var(--font-display); color: var(--brass-text); text-decoration: none; }
+.desk-bar-end { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
+.desk-bar-menu { display: none; }
+.desk-bar a:focus-visible, .desk-bar button:focus-visible { outline: var(--radius-2) solid var(--ink); outline-offset: var(--radius-2); }
+/* A door on walnut is drawn, not filled: the dark every door shares is the ground itself here. */
+.desk-night .desk-bar .tr-btn { background: transparent; color: var(--ink); border: 1px solid var(--rule-firm); box-shadow: var(--elev-0); }
+@media (hover: hover) {
+  .desk-bar-name:hover { color: var(--ink); }
+  .desk-night .desk-bar .tr-btn:hover { background: var(--accent); color: var(--parchment); border-color: var(--accent); }
+}
+[data-layout="phone"] .desk-bar { gap: var(--space-3); padding: 0 var(--space-4); }
+[data-layout="phone"] .desk-bar-menu { display: inline-flex; }
 
-/* -- the pages of the place you are in: the institution's voice, a rule under the one shown */
-.desk-pages { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-5); padding: var(--space-4) var(--space-6) 0; font: var(--step-0)/1.4 var(--font-ui); }
-.desk-pages-place { font: var(--step--2)/1.4 var(--font-mono); letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-soft); }
-.desk-pages a { display: inline-flex; align-items: center; min-height: var(--tap-min); border-bottom: var(--radius-2) solid transparent; color: var(--ink-soft); text-decoration: none; }
-.desk-pages a[aria-current="page"] { border-bottom-color: var(--brass); color: var(--ink); font-weight: 600; }
-@media (hover: hover) { .desk-pages a:hover { color: var(--ink); } }
-.desk-pages a:focus-visible { outline: var(--radius-2) solid var(--ink); outline-offset: var(--radius-2); }
-.desk-pages + .dk-page, .desk-pages + main.dk-page { padding-top: var(--space-4); }
-[data-layout="phone"] .desk-pages { padding-inline: var(--space-4); }
+/* -- the rail: five places, and a figure only beside the one that asks. The
+   figure is a request, in the machine's voice, and brass is the one colour on
+   the spine that is not ink. Settings is not a place; it is a small link at
+   the foot. */
+.desk-room .admin-navigation { top: var(--desk-bar); max-height: calc(100dvh - var(--desk-bar)); }
+.desk-rail-count { margin-left: auto; font: 500 var(--step--1)/1 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; color: var(--brass-text); }
+.desk-rail a[aria-current="true"] { border-left-color: var(--brass); color: var(--ink); background: var(--parchment); font-weight: 600; }
+.desk-rail .desk-rail-foot { margin-top: var(--space-6); font-size: var(--step--1); }
+/* On a phone the rail is the bar's menu: shut until asked for, then under the bar wherever the page has got to. */
+[data-layout="phone"] .desk-rail[data-mobile-open="false"] { display: none; }
+[data-layout="phone"] .desk-rail { position: sticky; top: var(--desk-bar); z-index: 39; }
+[data-layout="phone"] .desk-rail .desk-rail-foot { margin-top: 0; }
+
+/* -- the filters: one row inside the place, and the only one. The first is
+   the place itself. A figure is printed where the filter asks something of
+   the editor; what is set apart at the end is another list, not a narrower one. */
+.desk-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-5) var(--space-7) 0; font: var(--step-0)/1.2 var(--font-ui); }
+.desk-filters a { display: inline-flex; flex: none; align-items: center; gap: var(--space-2); min-height: var(--tap-min); padding-inline: var(--space-4); border: 1px solid var(--rule-hair); border-radius: var(--radius-1); color: var(--ink-soft); text-decoration: none; white-space: nowrap; }
+.desk-filters a[aria-current="page"] { border-color: var(--brass); background: var(--parchment-raised); color: var(--ink); }
+.desk-filters b { font: 500 var(--step--1)/1 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; color: var(--brass-text); }
+.desk-filters a[data-aside] { margin-left: auto; padding-inline: 0; border-color: transparent; background: none; text-decoration: underline; text-underline-offset: var(--space-1); }
+.desk-filters a[data-aside][aria-current="page"] { color: var(--ink); text-decoration-color: var(--brass); }
+.desk-filters a:focus-visible { outline: var(--radius-2) solid var(--ink); outline-offset: var(--radius-2); }
+@media (hover: hover) { .desk-filters a:hover { color: var(--ink); } }
+[data-layout="phone"] .desk-filters { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: var(--space-4) var(--space-4) 0; }
+[data-layout="phone"] .desk-filters a[data-aside] { margin-left: var(--space-3); }
+
+/* -- several lists on one page of a place: each starts on a rule */
+.desk-stack { margin-top: var(--space-7); border-top: 1px solid var(--rule-mid); }
+.desk-settings-more { margin: 0; padding: 0 var(--space-7) var(--space-8); font: var(--step-0)/1.5 var(--font-body); color: var(--ink-soft); }
+.desk-settings-more a { margin-right: var(--space-2); color: var(--brass-text); }
+[data-layout="phone"] .desk-settings-more { padding-inline: var(--space-4); }
 
 /* -- the room: a page moved to the night register fills the screen with it */
 .desk-room { min-height: 100svh; }

@@ -1,4 +1,5 @@
 "use client";
+import { deskHref } from "@/lib/deskPlaces";
 import { useState } from "react";
 
 type Dropped = { kind: string; id: string; reason: string };
@@ -53,7 +54,7 @@ export default function DossierCompiler({ topicId, resultId }: { topicId: number
         <button className="desk-btn desk-btn-primary" type="button" disabled={busy || (needsAck && !ack)} onClick={() => void call(true)}>{busy ? "Creating…" : "Create contribution"}</button>
       </>}
     </div>}
-    {done && out?.submission_id && <p role="status">{out.status === "duplicate" ? "An identical contribution already exists" : "Contribution created"}: #{out.submission_id}. <a href="/desk?tab=submissions&sub=needs_verdict">Open the submissions queue</a> to approve it.</p>}
+    {done && out?.submission_id && <p role="status">{out.status === "duplicate" ? "An identical contribution already exists" : "Contribution created"}: #{out.submission_id}. <a href={deskHref("voyages", "needs-you")}>Open what needs you</a> to approve it.</p>}
     {done && out?.tasks && (out.tasks.created > 0 || out.tasks.existing > 0) && <p role="status">{out.tasks.created > 0 && `${out.tasks.created} source search ${out.tasks.created === 1 ? "task was" : "tasks were"} opened for stops the dossier could not source.`}{out.tasks.created > 0 && out.tasks.existing > 0 && " "}{out.tasks.existing > 0 && `${out.tasks.existing} ${out.tasks.existing === 1 ? "was" : "were"} already open.`} Agents can claim them; follow them in the project’s task queue.</p>}
     {done && out?.warning && <p role="alert">{out.warning}</p>}
   </section>;

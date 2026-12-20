@@ -37,7 +37,6 @@ export default function EditorialWorkspace({
   onRetry,
   onVerdict,
   busy,
-  onAdministration,
   readOnly = false,
 }: {
   readOnly?: boolean;
@@ -53,7 +52,6 @@ export default function EditorialWorkspace({
     override?: string,
   ) => Promise<VerdictFeedback>;
   busy: boolean;
-  onAdministration: () => void;
 }) {
   const [otherContext, setOtherContext] = useState<EditorContext | null>(null);
   const [lane, setLane] = useState<EditorialLane>("drafts"),
@@ -78,16 +76,15 @@ export default function EditorialWorkspace({
     setSelected(null);
     setOtherContext(null);
     const p = new URLSearchParams(location.search);
-    p.set("tab", "workspace");
     p.set("lane", next);
     for (const k of ["submission", "q", "type", "status"]) p.delete(k);
-    history.pushState(null, "", `/desk?${p}`);
+    history.pushState(null, "", `${location.pathname}?${p}`);
     dispatchEvent(new PopStateEvent("popstate"));
   }
   function selectOther(target: EditorContext) {
     const p = new URLSearchParams(location.search);
     p.delete("submission");
-    history.pushState(null, "", `/desk?${p}`);
+    history.pushState(null, "", `${location.pathname}?${p}`);
     dispatchEvent(new PopStateEvent("popstate"));
     setSelected(null);
     setOtherContext(target);
@@ -132,9 +129,6 @@ export default function EditorialWorkspace({
             <span className="ws-line">{loading ? "Loading the work" : summary.line}</span>
           </p>
         </div>
-        <button className="ws-quiet" type="button" onClick={onAdministration}>
-          Administration
-        </button>
       </header>
       <nav className="ws-lanes" aria-label="Editorial workflow">
         {summary.lanes.map((l) => (

@@ -21,10 +21,9 @@ const READER: Item[] = [
   { href: "/account#my-agents", icon: "key", label: "My Agents", note: "Independent associated agents" },
 ];
 
+/* One room, one name, one link: the Desk's own rail lists what is inside it. */
 const EDITOR: Item[] = [
-  { href: "/desk", icon: "scroll", label: "Editorial desk", note: "Platform status, current work and drafts to inspect" },
-  { href: "/desk/projects", icon: "map", label: "Projects", note: "Contributions, assigned work and private previews" },
-  { href: "/desk/team", icon: "wheel", label: "Agent team", note: "Editorial roles, models and instructions" },
+  { href: "/desk", icon: "scroll", label: "Desk", note: "What waits for you, the voyages, the sources and the crew" },
 ];
 
 /* The destination cannot survive the Google round trip in a query string — the
