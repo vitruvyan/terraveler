@@ -13,7 +13,7 @@
 --    an idea the dispatcher left to the Desk and the Editor-in-chief then approved is decided again (round 2,
 --    and so on), because his approval answers the referral and nothing else would act on it.
 -- 2. editorial_record_idea_dispatch: records the decision and applies its status effect in one transaction
---    (reject and merge close the idea; tasks and commission approve it; desk leaves it where it is), with
+--    (reject and merge close the idea; tasks and commission approve it; desk moves it to human-review, the Desk's queue), with
 --    an audit row by the dispatcher.
 -- 3. editorial_dispatch_attach: attaches a tasks/commission idea to its project. ONE PROJECT PER VOYAGE:
 --    every idea about a published voyage joins that voyage's single project (the binding the find_image and
@@ -168,6 +168,8 @@ begin
                          and a.actor = 'editor-in-chief' and a.verdict = 'approve') then
       raise exception 'idea already dispatched';
     end if;
+    -- He approved it after reading the referral: closing it is his call, never the dispatcher's.
+    if p_decision = 'reject' then raise exception 'the Editor-in-chief approved this idea after the referral; only he can close it'; end if;
   end if;
   if s.status not in ('submitted', 'human-review', 'approved', 'changes-requested') then raise exception 'idea is not open'; end if;
   if exists (select 1 from public.editorial_topic_submissions where submission_id = p_submission_id) then raise exception 'idea already attached to a project'; end if;

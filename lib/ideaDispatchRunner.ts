@@ -349,7 +349,7 @@ export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = 
   const humanApproved = new Set<number>(approvedAudit
     .filter((a: any) => a.actor === "editor-in-chief" && a.verdict === "approve")
     .map((a: any) => Number(a.submission_id)));
-  const decisions = apply ? await idsIn(ports.read, "editorial_idea_dispatch", "submission_id", ids, "submission_id,round,decision") : [];
+  const decisions = apply ? await idsIn(ports.read, "editorial_idea_dispatch", "submission_id", ids, "*") : [];
   // The latest decision per idea, for the report; ideas whose Desk referral the Editor-in-chief answered are decided again.
   const dispatched = new Map<number, string>();
   for (const r of [...decisions].sort((a: any, b: any) => (Number(a.round ?? 1) || 1) - (Number(b.round ?? 1) || 1)))

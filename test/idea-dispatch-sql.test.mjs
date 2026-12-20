@@ -199,6 +199,12 @@ test('rounds: a Desk referral the Editor-in-chief approved since is decided agai
     await db.exec('reset role');
     await db.exec(`insert into audit_log(submission_id,actor,action,verdict) values (35,'editor-in-chief','verdict','approve')`);
     await assert.rejects(record(db, 35, 'reject', { code: 'already_covered', req: 'idea-dispatch:35:v1:r3' }), /already dispatched/);
+    // and a later round never closes an idea he approved after the referral
+    await db.exec(`update submissions set status='approved' where id=47`);
+    await record(db, 47, 'desk', { code: 'uncertain', confidence: 'low' });
+    await db.exec(`update submissions set status='approved' where id=47;
+      insert into audit_log(submission_id,actor,action,verdict) values (47,'editor-in-chief','verdict','approve')`);
+    await assert.rejects(record(db, 47, 'reject', { code: 'already_covered', req: 'idea-dispatch:47:v1:r2' }), /only he can close it/);
     assert.deepEqual((await db.query('select round, decision from editorial_idea_dispatch where submission_id=35 order by round')).rows,
       [{ round: 1, decision: 'desk' }, { round: 2, decision: 'tasks' }]);
     // Re-applying the migration keeps the rounds.

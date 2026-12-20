@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import "./fixtures/backend-env";
-import { decide, ideaText, ideaTitle, sanitise, userBlock, type DispatchInput } from "../lib/ideaDispatch";
+import { DISPATCHER, decide, ideaText, ideaTitle, sanitise, userBlock, type DispatchInput } from "../lib/ideaDispatch";
 import { answeredReferrals, loadStages, renderReport, runDispatch } from "../lib/ideaDispatchRunner";
 
 const ATLAS = [{ slug: "boudeuse-1766", title: "The First French Circumnavigation of the Globe", navigator: "Bougainville", years: "1766–1769" }];
@@ -216,7 +216,7 @@ test("an idea left to the Desk and approved by the Editor-in-chief since is deci
   assert.deepEqual(w.asked, [44]);
   assert.equal(seen[0].editor_approved_after_referral, true);
   const rec = w.calls.find(([n]) => n === "editorial_record_idea_dispatch")![1];
-  assert.equal(rec.p_request_id, "idea-dispatch:44:v1:r2");
+  assert.equal(rec.p_request_id, `idea-dispatch:44:v${DISPATCHER.version}:r2`);
   assert.equal(items.find((i) => i.submission_id === 44)!.round, 2);
   assert.deepEqual(items.filter((i) => i.action === "skipped").map((i) => i.submission_id), [45, 46]);
 });
@@ -233,6 +233,11 @@ test("answeredReferrals: a second referral needs a second approval; status must 
   ];
   assert.deepEqual([...answeredReferrals(status, decisions, audit)], []);
   assert.deepEqual([...answeredReferrals(status, decisions, [...audit, { id: 6, submission_id: 1, actor: "editor-in-chief", action: "verdict", verdict: "approve" }])], [[1, 3]]);
+});
+
+test("an idea approved after a referral is never closed by the dispatcher, not even on a fact", () => {
+  const v = decide(reply({ decision: "reject", reason_code: "already_covered" }), input({ human_approved: true, referral_answered: true }));
+  assert.equal(v.decision, "desk"); assert.ok(v.overridden);
 });
 
 test("the referral flag reaches the model only when set, so other prompts are unchanged", () => {
