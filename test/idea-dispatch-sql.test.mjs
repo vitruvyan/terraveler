@@ -175,3 +175,51 @@ test('gate and record: one batch per project through the plan path, a silent new
     assert.equal(await one(db, "select count(*)::int from audit_log where action='dispatch-needs-desk'"), 1);
   } finally { await db.close(); }
 });
+
+test('rounds: a Desk referral the Editor-in-chief approved since is decided again, once per approval', async () => {
+  const db = await setup();
+  try {
+    // An approval given before the referral does not answer it.
+    await db.exec(`insert into audit_log(submission_id,actor,action,verdict) values (35,'editor-in-chief','verdict','approve')`);
+    assert.equal((await record(db, 35, 'desk', { code: 'looks_like_instruction', confidence: 'low' })).status, 'human-review');
+    await db.exec(`update submissions set status='approved' where id=35`);
+    await assert.rejects(record(db, 35, 'tasks', { code: 'fills_published_gaps', voyage: 'boudeuse-1766',
+      tasks: [{ kind: 'find_image', seq: 12 }], req: 'idea-dispatch:35:v1:r2' }), /already dispatched/);
+    // The Editor-in-chief approves after the referral: round 2 is recorded and executed.
+    await db.exec(`insert into audit_log(submission_id,actor,action,verdict) values (35,'editor-in-chief','verdict','approve')`);
+    await db.exec('set role terraveler_service');
+    const r = await record(db, 35, 'tasks', { code: 'fills_published_gaps', voyage: 'boudeuse-1766',
+      tasks: [{ kind: 'find_image', seq: 12 }], req: 'idea-dispatch:35:v1:r2' });
+    assert.equal(r.round, 2); assert.equal(r.status, 'approved');
+    assert.equal((await record(db, 35, 'tasks', { code: 'fills_published_gaps', voyage: 'boudeuse-1766',
+      tasks: [{ kind: 'find_image', seq: 12 }], req: 'idea-dispatch:35:v1:r2' })).replayed, true);
+    // The latest round is the one attached.
+    assert.ok((await one(db, 'select editorial_dispatch_attach(35,$1)', [CARTA])).topic_id);
+    // A settled idea is never decided again, whatever the Desk does later.
+    await db.exec('reset role');
+    await db.exec(`insert into audit_log(submission_id,actor,action,verdict) values (35,'editor-in-chief','verdict','approve')`);
+    await assert.rejects(record(db, 35, 'reject', { code: 'already_covered', req: 'idea-dispatch:35:v1:r3' }), /already dispatched/);
+    assert.deepEqual((await db.query('select round, decision from editorial_idea_dispatch where submission_id=35 order by round')).rows,
+      [{ round: 1, decision: 'desk' }, { round: 2, decision: 'tasks' }]);
+    // Re-applying the migration keeps the rounds.
+    await db.exec(migration);
+    assert.equal(await one(db, 'select count(*)::int from editorial_idea_dispatch where submission_id=35'), 2);
+  } finally { await db.close(); }
+});
+
+test('rounds: an install from before rounds is migrated in place', async () => {
+  const db = await setup();
+  try {
+    await record(db, 42, 'desk', { code: 'uncertain', confidence: 'low' });
+    // Rebuild the old shape: unique submission_id, no round column.
+    await db.exec(`drop index editorial_idea_dispatch_round_key;
+      alter table editorial_idea_dispatch drop column round;
+      alter table editorial_idea_dispatch add constraint editorial_idea_dispatch_submission_id_key unique (submission_id);`);
+    await db.exec(migration);
+    assert.equal(await one(db, 'select round from editorial_idea_dispatch where submission_id=42'), 1);
+    await db.exec(`update submissions set status='approved' where id=42;
+      insert into audit_log(submission_id,actor,action,verdict) values (42,'editor-in-chief','verdict','approve')`);
+    assert.equal((await record(db, 42, 'commission', { code: 'revise_published', voyage: 'boudeuse-1766', brief: 'Add French references.',
+      req: 'idea-dispatch:42:v1:r2' })).round, 2);
+  } finally { await db.close(); }
+});

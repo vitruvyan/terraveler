@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import "./fixtures/backend-env";
 import { decide, ideaText, ideaTitle, sanitise, userBlock, type DispatchInput } from "../lib/ideaDispatch";
-import { loadStages, renderReport, runDispatch } from "../lib/ideaDispatchRunner";
+import { answeredReferrals, loadStages, renderReport, runDispatch } from "../lib/ideaDispatchRunner";
 
 const ATLAS = [{ slug: "boudeuse-1766", title: "The First French Circumnavigation of the Globe", navigator: "Bougainville", years: "1766–1769" }];
 const STAGES = [
@@ -145,11 +145,12 @@ test("Codex #232: a tasks reply without a well-formed list goes to a human, not 
   }
 });
 
-function liveWorld(rows: any[], replies: Record<number, any>, opts: { dispatched?: any[]; orphans?: any[] } = {}) {
+function liveWorld(rows: any[], replies: Record<number, any>, opts: { dispatched?: any[]; orphans?: any[]; audit?: any[] } = {}) {
   const calls: Array<[string, any]> = [];
   const read = async (_m: string, path: string) => {
     if (path.startsWith("submissions?")) return rows;
     if (path.startsWith("editorial_topic_submissions?")) return [];
+    if (path.startsWith("audit_log?")) return opts.audit ?? [];
     if (path.startsWith("editorial_idea_dispatch?submission_id")) return opts.dispatched ?? [];
     if (path.startsWith("editorial_idea_dispatch?decision=eq.commission")) return [];
     if (path.startsWith("editorial_idea_dispatch?decision=in.")) return opts.orphans ?? [];
@@ -188,6 +189,55 @@ test("apply: records every decision, then executes tasks and commissions; drafts
   const supply = w.calls[4][1];
   assert.deepEqual([supply.p_contributor_id, supply.p_voyage, supply.p_seq, supply.p_caps], [5, "boudeuse-1766", 12, { per_request: 1 }]);
 
+});
+
+test("an idea left to the Desk and approved by the Editor-in-chief since is decided again, as round 2", async () => {
+  const rows = [
+    { id: 44, contributor_id: 5, type: "content-suggestion", status: "approved", target_voyage: "boudeuse-1766", payload: { title: "Batavia image" } },
+    // Approved before the referral only: the referral stands, the idea is not decided again.
+    { id: 45, contributor_id: 5, type: "idea", status: "approved", target_voyage: null, payload: { title: "Old approval" } },
+    // A decision that settled it (tasks) is never reopened, whatever the Desk did later.
+    { id: 46, contributor_id: 5, type: "idea", status: "approved", target_voyage: null, payload: { title: "Settled" } },
+  ];
+  const audit = [
+    { id: 10, submission_id: 44, actor: "idea-dispatch", action: "dispatch", verdict: "desk" },
+    { id: 20, submission_id: 44, actor: "editor-in-chief", action: "verdict", verdict: "approve" },
+    { id: 11, submission_id: 45, actor: "editor-in-chief", action: "verdict", verdict: "approve" },
+    { id: 12, submission_id: 45, actor: "idea-dispatch", action: "dispatch", verdict: "desk" },
+    { id: 13, submission_id: 46, actor: "idea-dispatch", action: "dispatch", verdict: "tasks" },
+    { id: 21, submission_id: 46, actor: "editor-in-chief", action: "verdict", verdict: "approve" },
+  ];
+  const dispatched = [{ submission_id: 44, round: 1, decision: "desk" }, { submission_id: 45, round: 1, decision: "desk" },
+    { submission_id: 46, round: 1, decision: "tasks" }];
+  const seen: any[] = [];
+  const w = liveWorld(rows, { 44: (u: any) => { seen.push(u.server); return { decision: "tasks", reason_code: "fills_published_gaps", tasks: [{ kind: "find_image", seq: 12 }] }; } },
+    { dispatched, audit });
+  const items = await runDispatch({ read: w.read, rpc: w.rpc, model: w.model }, { apply: true, carta: "0.10" });
+  assert.deepEqual(w.asked, [44]);
+  assert.equal(seen[0].editor_approved_after_referral, true);
+  const rec = w.calls.find(([n]) => n === "editorial_record_idea_dispatch")![1];
+  assert.equal(rec.p_request_id, "idea-dispatch:44:v1:r2");
+  assert.equal(items.find((i) => i.submission_id === 44)!.round, 2);
+  assert.deepEqual(items.filter((i) => i.action === "skipped").map((i) => i.submission_id), [45, 46]);
+});
+
+test("answeredReferrals: a second referral needs a second approval; status must still be approved", () => {
+  const status = new Map([[1, "approved"], [2, "human-review"]]);
+  const decisions = [{ submission_id: 1, round: 1, decision: "desk" }, { submission_id: 1, round: 2, decision: "desk" }, { submission_id: 2, round: 1, decision: "desk" }];
+  const audit = [
+    { id: 1, submission_id: 1, actor: "idea-dispatch", action: "dispatch", verdict: "desk" },
+    { id: 2, submission_id: 1, actor: "editor-in-chief", action: "verdict", verdict: "approve" },
+    { id: 3, submission_id: 1, actor: "idea-dispatch", action: "dispatch", verdict: "desk" },
+    { id: 4, submission_id: 2, actor: "idea-dispatch", action: "dispatch", verdict: "desk" },
+    { id: 5, submission_id: 2, actor: "editor-in-chief", action: "verdict", verdict: "approve" },
+  ];
+  assert.deepEqual([...answeredReferrals(status, decisions, audit)], []);
+  assert.deepEqual([...answeredReferrals(status, decisions, [...audit, { id: 6, submission_id: 1, actor: "editor-in-chief", action: "verdict", verdict: "approve" }])], [[1, 3]]);
+});
+
+test("the referral flag reaches the model only when set, so other prompts are unchanged", () => {
+  assert.equal(JSON.parse(userBlock(input())).server.editor_approved_after_referral, undefined);
+  assert.equal(JSON.parse(userBlock(input({ referral_answered: true }))).server.editor_approved_after_referral, true);
 });
 
 function commissionWorld(gate: any, prepare: (req: any, c: any) => Promise<any>, dispatch: (req: any) => Promise<any> = async () => ({ run_id: 9 }),

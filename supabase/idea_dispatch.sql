@@ -9,7 +9,9 @@
 -- begins. The dispatcher is that agent. It decides; it never publishes. What a commissioned draft becomes
 -- is still ruled at the Desk.
 --
--- 1. editorial_idea_dispatch: one append-only decision per idea, server-sanitised text only.
+-- 1. editorial_idea_dispatch: append-only decisions, server-sanitised text only. One per idea, save one case:
+--    an idea the dispatcher left to the Desk and the Editor-in-chief then approved is decided again (round 2,
+--    and so on), because his approval answers the referral and nothing else would act on it.
 -- 2. editorial_record_idea_dispatch: records the decision and applies its status effect in one transaction
 --    (reject and merge close the idea; tasks and commission approve it; desk leaves it where it is), with
 --    an audit row by the dispatcher.
@@ -47,7 +49,8 @@ end $$;
 -- ------------------------------------------------------------------ 1. the decisions
 create table if not exists public.editorial_idea_dispatch (
   id bigint generated always as identity primary key,
-  submission_id bigint not null unique references public.submissions(id),
+  submission_id bigint not null references public.submissions(id),
+  round smallint not null default 1 check (round between 1 and 20),
   decision text not null check (decision in ('reject', 'merge', 'tasks', 'commission', 'desk')),
   reason_code text not null check (reason_code ~ '^[a-z_]{1,40}$'),
   reason text not null check (length(reason) between 1 and 300),
@@ -64,6 +67,12 @@ create table if not exists public.editorial_idea_dispatch (
   check ((decision = 'commission') = (brief is not null)),
   check ((decision = 'tasks') = (jsonb_array_length(tasks) > 0))
 );
+
+-- Installs from before rounds: one decision per idea was a unique column. A later round follows only a desk
+-- referral the Editor-in-chief answered with an approval (editorial_record_idea_dispatch enforces it).
+alter table public.editorial_idea_dispatch add column if not exists round smallint not null default 1 check (round between 1 and 20);
+alter table public.editorial_idea_dispatch drop constraint if exists editorial_idea_dispatch_submission_id_key;
+create unique index if not exists editorial_idea_dispatch_round_key on public.editorial_idea_dispatch(submission_id, round);
 
 -- Which commissioned ideas a pipeline run covers, so each idea is written once.
 -- An earlier draft of this table had a run_id column; refuse to build on it rather than drift.
@@ -115,7 +124,7 @@ create or replace function public.editorial_record_idea_dispatch(
 ) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, public, pg_temp as $$
 declare s public.submissions; prior public.editorial_idea_dispatch; t public.submissions; vid bigint;
-  e jsonb; new_status text; row_id bigint; level text;
+  e jsonb; new_status text; row_id bigint; level text; last_round int; settled int; referral bigint;
 begin
   if p_submission_id is null or p_submission_id <= 0
      or p_decision is null or p_decision not in ('reject', 'merge', 'tasks', 'commission', 'desk')
@@ -147,7 +156,19 @@ begin
 
   select * into s from public.submissions where id = p_submission_id for update;
   if not found or s.type not in ('idea', 'content-suggestion') then raise exception 'an idea or content suggestion is required'; end if;
-  if exists (select 1 from public.editorial_idea_dispatch where submission_id = p_submission_id) then raise exception 'idea already dispatched'; end if;
+  -- One decision per idea, unless every earlier one left it to the Desk and the Editor-in-chief has approved it
+  -- since the last referral: his approval answers the referral, so the idea is decided again, as approved.
+  select max(d.round), count(*) filter (where d.decision <> 'desk') into last_round, settled
+    from public.editorial_idea_dispatch d where d.submission_id = p_submission_id;
+  if last_round is not null then
+    select max(a.id) into referral from public.audit_log a
+     where a.submission_id = p_submission_id and a.actor = 'idea-dispatch' and a.action = 'dispatch' and a.verdict = 'desk';
+    if settled > 0 or s.status <> 'approved' or referral is null or last_round >= 20
+       or not exists (select 1 from public.audit_log a where a.submission_id = p_submission_id and a.id > referral
+                         and a.actor = 'editor-in-chief' and a.verdict = 'approve') then
+      raise exception 'idea already dispatched';
+    end if;
+  end if;
   if s.status not in ('submitted', 'human-review', 'approved', 'changes-requested') then raise exception 'idea is not open'; end if;
   if exists (select 1 from public.editorial_topic_submissions where submission_id = p_submission_id) then raise exception 'idea already attached to a project'; end if;
   -- The Editor-in-chief's own approval is not the dispatcher's to overrule on merit: merge, or close on a fact, or carry it out.
@@ -181,9 +202,9 @@ begin
     end loop;
   end if;
 
-  insert into public.editorial_idea_dispatch(submission_id, decision, reason_code, reason, confidence, merge_into, voyage,
+  insert into public.editorial_idea_dispatch(submission_id, round, decision, reason_code, reason, confidence, merge_into, voyage,
                                              tasks, brief, dispatcher, request_id, carta_version)
-  values (p_submission_id, p_decision, p_reason_code, btrim(p_reason), p_confidence, p_merge_into, p_voyage,
+  values (p_submission_id, coalesce(last_round, 0) + 1, p_decision, p_reason_code, btrim(p_reason), p_confidence, p_merge_into, p_voyage,
           p_tasks, nullif(btrim(coalesce(p_brief, '')), ''), p_dispatcher, p_request_id, p_carta)
   returning id into row_id;
 
@@ -201,7 +222,7 @@ begin
             || case when p_decision = 'merge' then jsonb_build_array(jsonb_build_array('INFO', 0, format('merged into #%s; the proposer stays credited', p_merge_into)))
                     else '[]'::jsonb end,
           p_carta);
-  return jsonb_build_object('id', row_id, 'replayed', false, 'status', new_status);
+  return jsonb_build_object('id', row_id, 'replayed', false, 'status', new_status, 'round', coalesce(last_round, 0) + 1);
 end $$;
 
 -- ------------------------------------------------------------------ 3. one project per voyage
@@ -214,7 +235,7 @@ begin
   if p_submission_id is null or p_submission_id <= 0 or p_carta is null or length(p_carta) not between 1 and 40 then
     raise exception 'invalid dispatch attach';
   end if;
-  select * into d from public.editorial_idea_dispatch where submission_id = p_submission_id;
+  select * into d from public.editorial_idea_dispatch where submission_id = p_submission_id order by round desc limit 1;
   if not found or d.decision not in ('tasks', 'commission') then raise exception 'no tasks or commission dispatch for this idea'; end if;
   select * into s from public.submissions where id = p_submission_id for update;
   if s.status <> 'approved' then raise exception 'dispatched idea is no longer approved'; end if;
@@ -331,7 +352,7 @@ begin
   -- The stored briefs were sanitised when recorded and carry no proposer quotation. They reach the planner
   -- and the plan reviewer as a separate, framed context field: the project's own objective is immutable history.
   select jsonb_agg(jsonb_build_object('idea', d.submission_id, 'brief', d.brief) order by d.submission_id) into v_commissions
-    from public.editorial_idea_dispatch d where d.submission_id = any(ids);
+    from public.editorial_idea_dispatch d where d.submission_id = any(ids) and d.decision = 'commission';
   -- A preparation already saved for this batch is replayed at its own version; otherwise the next version is planned.
   select pp.expected_version into prep_version from public.editorial_plan_preparations pp where pp.request_id = batch;
   select coalesce(max(pl.version), 0) into current_version from public.editorial_plans pl where pl.topic_id = p_topic_id;
