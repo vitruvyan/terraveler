@@ -111,7 +111,7 @@ create or replace function public.editorial_place_idea(
 ) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, public, pg_temp as $$
 declare s public.submissions; p public.editorial_placements; v_voyage text; v_seq int; v_class text; v_mode text;
-  v_route text; r jsonb; tid bigint; requester bigint; t_state text; t_origin text; prior_decision text; has_commission boolean; only_desk boolean; pid bigint; caps jsonb; was text;
+  v_route text; r jsonb; tid bigint; requester bigint; t_state text; t_origin text; t_match boolean; prior_decision text; has_commission boolean; only_desk boolean; pid bigint; caps jsonb; was text;
 begin
   if p_submission_id is null or p_submission_id <= 0
      or p_field is null or p_field not in ('plate', 'quotation', 'narration')
@@ -204,6 +204,13 @@ begin
       select queue_state, origin into t_state, t_origin from public.editorial_gaps where id = tid;
       if t_origin is distinct from 'published-gap' then return jsonb_build_object('ok', false, 'reason', 'task_not_gap_fill', 'existing_task_id', tid); end if;
       if t_state = 'rejected' then return jsonb_build_object('ok', false, 'reason', 'task_closed', 'existing_task_id', tid); end if;
+      -- A task opened for an earlier version of this stop (renumbered or renamed since) would be refused at delivery
+      -- (stage_moved in editorial_open_stage_enrichment): it cannot carry the placement either.
+      if to_regprocedure('public.editorial_stage_matches(text,integer,jsonb)') is not null then
+        execute 'select public.editorial_stage_matches($1, $2, (select contract from public.editorial_gaps where id = $3))'
+           into t_match using v_voyage, v_seq, tid;
+        if not coalesce(t_match, false) then return jsonb_build_object('ok', false, 'reason', 'task_stage_moved', 'existing_task_id', tid); end if;
+      end if;
     elsif r ->> 'reason' in ('stage_has_image', 'stage_has_quotation') then
       return jsonb_build_object('ok', false, 'reason', 'slot_filled');
     else

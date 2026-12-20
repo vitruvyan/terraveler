@@ -183,6 +183,23 @@ test('review of df71d0d: a closed or foreign task is not adopted; a dispatched i
  } finally { await db.close(); }
 });
 
+test('review of f472f3a: a live task opened for an earlier version of the stop is not adopted', async () => {
+ const db = await setup();
+ try {
+  // the stop was renamed after its task opened: the delivery would be refused as stage_moved, so the placement is refused now
+  await db.exec(`insert into editorial_gaps(title,kind,status,task_type,queue_state,origin,dedupe_key,contract,context_type,context_voyage,context_waypoint_seq)
+   values ('stale','media','open','find_image','open','published-gap','stale-img','{"voyage":"cortes-1519","place_historical":"Somewhere else","arrival_date":"1519"}','voyage_waypoint','cortes-1519',11)`);
+  const r = await place(db, 115, 'plate');
+  assert.equal(r.reason, 'task_stage_moved');
+  assert.equal(await scalar(db, `select count(*)::int from editorial_placements`), 0);
+  assert.equal(await scalar(db, `select status from submissions where id=115`), 'human-review');
+  // the same task written for the stop as it stands today is adopted
+  await db.exec(`update editorial_gaps set contract = '{"voyage":"cortes-1519","place_historical":"Mexico","place_modern":"Mexico City","arrival_date":"1519-11-08"}' where dedupe_key='stale-img'`);
+  const ok = await place(db, 115, 'plate');
+  assert.equal(ok.ok, true); assert.equal(ok.task_id, Number(await scalar(db, `select id from editorial_gaps where dedupe_key='stale-img'`)));
+ } finally { await db.close(); }
+});
+
 test('append-only but for one withdrawal; service may read and call, not write', async () => {
  const db = await setup();
  try {

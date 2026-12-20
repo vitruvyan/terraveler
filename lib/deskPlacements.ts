@@ -256,7 +256,8 @@ function plateOf(w: any) {
   const m = Array.isArray(w.media) && w.media[0] && typeof w.media[0] === "object" ? w.media[0] : null;
   const url = filled(w.media_url) ? w.media_url : m?.url ?? m?.src ?? null;
   if (!url) return null;
-  return { url: String(url), credit: m ? cleanText([m.institution ?? m.author ?? m.artist, m.licence ?? m.license, m.date, m.source].filter(filled).join(" · "), 300) || null : null };
+  // The canonical MediaItem (lib/types.ts) carries its attribution in `credit`; older shapes name the maker instead.
+  return { url: String(url), credit: m ? cleanText([m.credit ?? m.institution ?? m.author ?? m.artist, m.licence ?? m.license, m.date, m.source].filter(filled).join(" · "), 300) || null : null };
 }
 
 function ideaCard(row: any, dispatch?: any) {

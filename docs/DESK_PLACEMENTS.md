@@ -43,7 +43,8 @@ path. The link from task to idea is the placement row (`task_id`) and `contract.
   hint is an https URL on gutenberg.org or wikisource.org only (archive.org and national libraries hold
   in-copyright items beside old ones). Anything else in the idea is not passed on.
 - **One task per stage.** The supplies never open a second task for a stage. If the stage's task is closed
-  (`task_closed`) or belongs to a draft rather than a gap fill (`task_not_gap_fill`), the placement is refused
+  (`task_closed`) or belongs to a draft rather than a gap fill (`task_not_gap_fill`), or was opened for an earlier version of
+  the stop (`task_stage_moved`: its delivery would be refused as `stage_moved`), the placement is refused
   and nothing is recorded.
 - **Revisions go through the dispatcher.** An idea it already carried out otherwise (tasks, merge, close)
   cannot be placed as a revision (`already_dispatched`). An idea it only left to the Desk can, once dispatch

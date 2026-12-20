@@ -101,7 +101,7 @@ const DB: Record<string, any[]> = {
     { voyage_id: 10, seq: 10, place_historical: "Iztapalapan", arrival_date: "1519-11-07", diary_excerpt: "We came to Iztapalapan", media_url: null, media: [], event: "x" },
     { voyage_id: 10, seq: 11, place_historical: "Mexico", arrival_date: "1519-11-08", diary_excerpt: null, media_url: null, media: [], event: null },
     { voyage_id: 10, seq: 13, place_historical: "Otumba", arrival_date: "1520-07-07", diary_excerpt: null, media_url: null,
-      media: [{ url: "https://upload.wikimedia.org/o.jpg", institution: "BNE", licence: "PD", date: "1594" }], event: null },
+      media: [{ url: "https://upload.wikimedia.org/o.jpg", credit: "Biblioteca Nacional de España", license: "PD", date: "1594" }], event: null },
   ],
   editorial_placements: [{ id: 1, submission_id: 115, voyage: "cortes-1519", seq: 11, field: "plate", mode: "fill", route: "task", placed_by: "editor-in-chief",
     placed_at: "2026-12-17T10:00:00Z", task_id: 51, suggested_file: "File:Cortes 1594.jpg", withdrawn_at: null, withdrawn_reason: null }],
@@ -160,7 +160,7 @@ test("voyage page: stages with what is online, placements with their step, tasks
   assert.deepEqual(s11.ready.map((r) => r.submission_id), [300]);
   assert.equal(s11.ideas.length, 0, "a placed idea is not a margin note any more");
   const s13 = v!.stages.find((s) => s.seq === 13)!;
-  assert.match(s13.online.plate!.credit!, /BNE · PD · 1594/);
+  assert.match(s13.online.plate!.credit!, /Biblioteca Nacional de España · PD · 1594/);
   assert.deepEqual(s13.ready.map((r) => r.kind), ["enrichment:image"]);
   assert.deepEqual(s13.ideas.map((g) => [g.lead.id, g.duplicates.map((d) => d.id)]), [[104, [105]], [106, []]]);
   assert.equal(s13.ideas[0].lead.suggested_field, "quotation"); assert.equal(s13.ideas[0].lead.placeable, true);
