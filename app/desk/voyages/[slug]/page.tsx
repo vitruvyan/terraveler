@@ -1,18 +1,18 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import DeskRail from "@/components/desk/DeskRail";
-import { VoyageLogView } from "@/components/desk/VoyageLog";
+import VoyageRoom from "@/components/desk/VoyageRoom";
 import { COOKIE, verifyToken } from "@/lib/deskAuth";
 import { readDeskHome } from "@/lib/deskHomeRead";
-import { logShow, voyageCounts } from "@/lib/deskVoyage";
+import { logShow } from "@/lib/deskVoyage";
 import { fixtureVoyage, fixtureVoyages, voyageViewOn } from "@/lib/deskVoyageFixture";
 import { deskWaiting } from "@/lib/deskWaiting";
 import "../../editorial.css";
 
 /* One voyage as a ship's log. Switched on by DESK_VOYAGE_VIEW and fed by a
    typed fixture until the backend's voyage read exists; without the switch the
-   address does not exist. It only reads, and the session is checked here. */
+   address does not exist. Placing a fragment is worked out on the page from the
+   fixture and saves nothing. The session is checked here. */
 
 export const dynamic = "force-dynamic";
 type Query = Record<string, string | string[] | undefined>;
@@ -35,8 +35,6 @@ export default async function DeskVoyagePage({ params, searchParams }: { params:
   const show = logShow(one((await searchParams).show));
   const waiting = deskWaiting(await readDeskHome().catch(() => null));
   return <div className="desk-night desk-room">
-    <DeskRail active="voyages" show={show} waiting={waiting} counts={voyageCounts(log)} voyages={{ list: fixtureVoyages(), current: slug }}>
-      <VoyageLogView log={log} show={show} />
-    </DeskRail>
+    <VoyageRoom log={log} show={show} waiting={waiting} voyages={{ list: fixtureVoyages(), current: slug }} placing="fixture" />
   </div>;
 }
