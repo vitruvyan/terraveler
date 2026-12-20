@@ -92,7 +92,7 @@ export function suggestedFileFrom(text: unknown, field: PlacementField): string 
     try { u = new URL(m[0].replace(/[.,;:!]+$/, "")); } catch { continue; }
     if (u.username || u.password || !hostAllowed(u.hostname.toLowerCase())) continue;
     const out = `https://${u.hostname.toLowerCase()}${u.pathname}`;
-    if (out.length <= 300 && /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/[^\s<>"'`{}\\|^]*)?$/.test(out) && !INJECTION.some((re) => re.test(decodeURIComponent(u.pathname)))) return out;
+    if (out.length <= 300 && /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/[^\s<>"'`{}\\|^]*)?$/.test(out) && !INJECTION.some((re) => re.test(safeDecode(u.pathname) ?? u.pathname))) return out;
   }
   return null;
 }
@@ -230,6 +230,17 @@ async function byIds(read: Read, table: string, col: string, list: number[], sel
   return out;
 }
 
+/**
+ * Duplicates the dispatcher merged into standing ideas: a merge closes the duplicate ('rejected'), so the open-idea
+ * read misses it, but it still belongs in the stack under the idea that absorbed it.
+ */
+async function mergedInto(read: Read, standing: number[], select: string, missing: Set<string>): Promise<any[]> {
+  if (!standing.length) return [];
+  const merges = await byIds(read, "editorial_idea_dispatch", "merge_into", standing, "submission_id,decision", missing);
+  const dup = ids(merges.filter((m) => m.decision === "merge").map((m) => m.submission_id)).filter((i) => !standing.includes(i));
+  return dup.length ? (await byIds(read, "submissions", "id", dup, select)).filter((r) => IDEA_TYPES.includes(String(r.type))) : [];
+}
+
 /** The dispatcher's latest decision per idea: with dispatch rounds (a Desk referral answered) an idea has several. */
 function latestDispatch(rows: any[]): Map<number, any> {
   const out = new Map<number, any>();
@@ -258,7 +269,7 @@ function ideaCard(row: any, dispatch?: any) {
     suggested_field: field,
     suggested_file: field ? suggestedFileFrom([row.payload?.idea, row.payload?.description, row.payload?.title].filter(filled).join("\n"), field) : null,
     placeable: !!stage && row.status !== "rejected",
-    needs_verdict: row.status !== "approved",
+    needs_verdict: row.status !== "approved" && row.status !== "rejected",
     dispatch: dispatch ? { decision: dispatch.decision, merge_into: dispatch.merge_into ?? null } : null,
   };
 }
@@ -286,7 +297,7 @@ export async function loadVoyageDetail(read: Read, slug: string) {
   const v = (await read(`voyages?slug=eq.${slug}&select=id,slug,title,start_date,end_date,evidence_basis,kind,navigator_id`))[0];
   if (!v) return null;
   const missing = new Set<string>();
-  const [waypoints, placements, tasks, enrichments, ideas, drafts, nav] = await Promise.all([
+  const [waypoints, placements, tasks, enrichments, openIdeas, drafts, nav] = await Promise.all([
     read(`waypoints?voyage_id=eq.${Number(v.id)}&select=seq,place_historical,place_modern,arrival_date,event,diary_excerpt,diary_source_citation,diary_source_url,media_url,media&order=seq.asc`),
     optional(read, `editorial_placements?voyage=eq.${slug}&select=id,submission_id,seq,field,mode,route,placed_by,placed_at,task_id,suggested_file,withdrawn_at,withdrawn_reason&order=id.asc`, missing, "editorial_placements"),
     read(`editorial_gaps?context_voyage=eq.${slug}&task_type=in.(${STAGE_TASKS.join(",")})&select=id,task_type,queue_state,origin,context_waypoint_seq,claimed_by_contributor_id,claimed_at,claim_expires_at&order=id.asc`),
@@ -295,6 +306,7 @@ export async function loadVoyageDetail(read: Read, slug: string) {
     read(`submissions?target_voyage=eq.${slug}&type=not.in.(idea,content-suggestion,feature-suggestion,waypoint-enrichment)&status=in.(human-review,peer-review,appealed)&select=id,type,status,created_at,payload&order=id.asc`),
     v.navigator_id != null ? read(`navigators?id=eq.${Number(v.navigator_id)}&select=name`) : Promise.resolve([]),
   ]);
+  const ideas = [...openIdeas, ...await mergedInto(read, ids(openIdeas.map((i) => i.id)), "id,type,status,contributor_id,created_at,target_voyage,payload", missing)];
   const placedIds = ids(placements.map((p) => p.submission_id));
   const ideaIds = ids(ideas.map((i) => i.id));
   const enrichIds = ids(enrichments.map((e) => e.submission_id));
@@ -376,7 +388,7 @@ export async function loadVoyageDetail(read: Read, slug: string) {
       placed_not_online: placedNotOnline,
       under_way: openTasks.length,
       ready: ready.length,
-      ideas: cards.length,
+      ideas: cards.filter((c) => c.card.dispatch?.decision !== "merge").length,
       needs_you: ready.filter((r) => r.status === "human-review" || r.status === "appealed").length + cards.filter((c) => c.card.needs_verdict).length,
     },
     stages,
@@ -430,7 +442,8 @@ export async function loadVoyageList(read: Read) {
 export async function loadNewVoyageIdeas(read: Read) {
   const missing = new Set<string>();
   const rows = await read(`submissions?type=eq.idea&status=in.(${OPEN_IDEA.join(",")})&target_voyage=is.null&select=id,type,status,contributor_id,created_at,target_voyage,payload&order=id.asc`);
-  const free = rows.filter((r) => !(typeof r.payload?.voyage === "string" && r.payload.voyage));
+  const open = rows.filter((r) => !(typeof r.payload?.voyage === "string" && r.payload.voyage));
+  const free = [...open, ...await mergedInto(read, ids(open.map((r) => r.id)), "id,type,status,contributor_id,created_at,target_voyage,payload", missing)];
   const list = ids(free.map((r) => r.id));
   const [dispatches, links] = await Promise.all([
     byIds(read, "editorial_idea_dispatch", "submission_id", list, "*", missing),
