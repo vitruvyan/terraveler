@@ -58,6 +58,14 @@ Slice 2 answers each of these.
 - **Opening a voyage project.** Attaching an idea to `voyage-<slug>` binds that voyage to exactly one project. The general find_image / find_source supplies then offer its gaps to every agent, not only to the proposer. This is intended: agents should never be idle.
 - **Residual risk: the brief.** The brief that reaches the worker is the model's own paraphrase. It is stripped of links, addresses and markup, and the server frames it as data, never instructions. A paraphrase can still carry a proposer's intent. The crew's source rules (verbatim quotations from a receipt, PD/CC sources only) and the Desk's publication gate are the backstop.
 
+What the model reads of an idea: its title, its description or reason, and, when present, the category,
+the context and the sources the proposer named (the human proposal wizard asks for these in its later steps;
+before dispatcher v2 they were dropped). The source rule follows Carta §3.2: public domain or CC, which
+includes works of the U.S. federal government such as NASA's (as held by the whitelisted archives; JPL material
+is Caltech's and is not assumed free), so modern journeys like the space section's are judged on their merits
+rather than closed for want of pre-1930 sources. No NASA host is on the source whitelist
+(lib/source-governance.ts): a commissioned space voyage still needs its corpus from the whitelisted archives.
+
 ## Slices
 
 1. **Shadow** (#232). `npx tsx scripts/dispatch_ideas.ts --report /tmp/ideas.md` decides and writes nothing.
