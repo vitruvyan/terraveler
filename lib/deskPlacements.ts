@@ -299,7 +299,7 @@ export async function loadVoyageDetail(read: Read, slug: string) {
   const v = (await read(`voyages?slug=eq.${slug}&select=id,slug,title,start_date,end_date,evidence_basis,kind,navigator_id`))[0];
   if (!v) return null;
   const missing = new Set<string>();
-  const [waypoints, placements, tasks, enrichments, openIdeas, drafts, nav, renumberings] = await Promise.all([
+  const [waypoints, rawPlacements, tasks, enrichments, openIdeas, drafts, nav, renumberings] = await Promise.all([
     read(`waypoints?voyage_id=eq.${Number(v.id)}&select=seq,place_historical,place_modern,arrival_date,event,diary_excerpt,diary_source_citation,diary_source_url,media_url,media&order=seq.asc`),
     optional(read, `editorial_placements?voyage=eq.${slug}&select=id,submission_id,seq,field,mode,route,placed_by,placed_at,task_id,suggested_file,withdrawn_at,withdrawn_reason&order=id.asc`, missing, "editorial_placements"),
     read(`editorial_gaps?context_voyage=eq.${slug}&task_type=in.(${STAGE_TASKS.join(",")})&select=id,task_type,queue_state,origin,context_waypoint_seq,claimed_by_contributor_id,claimed_at,claim_expires_at&order=id.asc`),
@@ -311,6 +311,8 @@ export async function loadVoyageDetail(read: Read, slug: string) {
   ]);
   // A suggestion's stop number is as written; a renumbering since then carries it to today's (lib/waypointRenumbering.ts).
   const seqNow = (i: any) => { const st = ideaStage(i); return st ? stageNow(st.voyage, st.seq, i.created_at, renumberings as Renumbering[])?.now ?? st.seq : null; };
+  // A placement keeps the stop number it was made on; a renumbering published since carries it to today's stop.
+  const placements = rawPlacements.map((p) => ({ ...p, seq: stageNow(slug, Number(p.seq), p.placed_at, renumberings as Renumbering[])?.now ?? Number(p.seq) }));
   const ideas = [...openIdeas, ...await mergedInto(read, ids(openIdeas.map((i) => i.id)), "id,type,status,contributor_id,created_at,target_voyage,payload", missing)];
   const placedIds = ids(placements.map((p) => p.submission_id));
   const ideaIds = ids(ideas.map((i) => i.id));
@@ -413,14 +415,16 @@ export async function loadVoyageDetail(read: Read, slug: string) {
 /** Every published voyage with its ledger counts, for the Voyages place and its filters. */
 export async function loadVoyageList(read: Read) {
   const missing = new Set<string>();
-  const [voyages, waypoints, placements, tasks, ideas, drafts] = await Promise.all([
+  const [voyages, waypoints, rawPlacements, tasks, ideas, drafts, renumberings] = await Promise.all([
     read("voyages?select=id,slug,title,start_date,end_date,kind&order=slug.asc"),
     read("waypoints?select=voyage_id,seq,diary_excerpt,media_url,media&order=voyage_id.asc,seq.asc"),
-    optional(read, "editorial_placements?withdrawn_at=is.null&select=submission_id,voyage,seq,field,route&order=id.asc", missing, "editorial_placements"),
+    optional(read, "editorial_placements?withdrawn_at=is.null&select=submission_id,voyage,seq,field,route,placed_at&order=id.asc", missing, "editorial_placements"),
     read(`editorial_gaps?task_type=in.(${STAGE_TASKS.join(",")})&queue_state=in.(open,assigned,expired,claimed,delivered,in_review,awaiting_source_approval,fallback)&select=context_voyage&order=id.asc`),
     read(`submissions?type=in.(${IDEA_TYPES.join(",")})&status=in.(${OPEN_IDEA.join(",")})&select=id,status,target_voyage,payload&order=id.asc`),
     read("submissions?type=not.in.(idea,content-suggestion,feature-suggestion)&status=in.(human-review,peer-review,appealed)&target_voyage=not.is.null&select=target_voyage&order=id.asc"),
+    optional(read, "waypoint_renumberings?select=id,voyage_slug,old_to_new,applied_at&order=id.asc", missing, "waypoint_renumberings"),
   ]);
+  const placements = rawPlacements.map((p) => ({ ...p, seq: stageNow(p.voyage, Number(p.seq), p.placed_at, renumberings as Renumbering[])?.now ?? Number(p.seq) }));
   const placed = new Set(placements.map((p) => Number(p.submission_id)));
   const atlas = new Map(ATLAS.map((a) => [a.slug, a]));
   return {

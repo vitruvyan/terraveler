@@ -5,7 +5,7 @@ import {
   fieldForAspect, loadNewVoyageIdeas, loadVoyageDetail, loadVoyageList, placeIdea, placementStep, suggestedFileFrom, withdrawPlacement,
 } from "../lib/deskPlacements";
 import { decide, userBlock, type DispatchInput } from "../lib/ideaDispatch";
-import { runDispatch } from "../lib/ideaDispatchRunner";
+import { runDispatch, placementsOf } from "../lib/ideaDispatchRunner";
 import { publicContract } from "../lib/taskQueue";
 
 test("an aspect names its field; anything that is not an image or a source is a revision of the narration", () => {
@@ -262,6 +262,25 @@ test("the dispatcher leaves a task placement alone and can only write the brief 
   const old = await runDispatch({ read: async (m, p) => { if (p.startsWith("editorial_placements?")) throw new Error("backend 404: PGRST205"); return read(m, p); },
     model: async () => "{}" });
   assert.equal(old.filter((i) => i.action === "skipped").length, 0);
+});
+
+test("a placement made before a renumbering follows its stop (Codex on #245)", async () => {
+  const ledger = [{ id: 1, voyage_slug: "cortes-1519", old_to_new: { "11": 10 }, applied_at: "2026-12-18T00:00:00Z" },
+    { id: 2, voyage_slug: "cortes-1519", old_to_new: { "13": 11 }, applied_at: "2026-12-16T00:00:00Z" }];
+  // the voyage page: placed on 11 on the 17th, renumbered 11 -> 10 on the 18th (the earlier ledger row does not apply)
+  const v = await loadVoyageDetail(fakeRead({ ...DB, renumberings: ledger }).read, "cortes-1519");
+  assert.equal(v!.stages.find((s) => s.seq === 10)!.placements[0]?.submission_id, 115);
+  assert.equal(v!.stages.find((s) => s.seq === 11)!.placements.length, 0);
+  // the dispatcher's read
+  const read = async (_m: string, path: string) => {
+    if (path.startsWith("editorial_placements?")) return [{ submission_id: 116, route: "commission", voyage: "cortes-1519", seq: 11, field: "narration", mode: "fill", placed_at: "2026-12-17T00:00:00Z" }];
+    if (path.startsWith("waypoint_renumberings?")) { assert.match(path, /voyage_slug=in\.\(cortes-1519\)/); return ledger; }
+    return [];
+  };
+  assert.equal((await placementsOf(read as any, [116])).get(116)!.seq, 10);
+  // without the ledger table the stop is read as written
+  const noLedger = async (m: string, p: string) => { if (p.startsWith("waypoint_renumberings?")) throw new Error("backend 404: PGRST205"); return read(m, p); };
+  assert.equal((await placementsOf(noLedger as any, [116])).get(116)!.seq, 11);
 });
 
 test("decide: a placed revision becomes a commission or goes to the Desk", () => {

@@ -16,6 +16,7 @@
  * Order matters: ideas are judged oldest first, and each one sees the earlier ideas still standing, so the
  * oldest of a family of duplicates is the one kept and the later ones merge into it.
  */
+import { stageNow, type Renumbering } from "./waypointRenumbering";
 import { ATLAS } from "./voyages";
 import {
   CHANGES_REQUESTED_GRACE_DAYS, DISPATCHER, DISPATCH_STATUSES, DISPATCH_TYPES, MAX_EARLIER, SYSTEM, decide, ideaText, ideaTitle,
@@ -114,12 +115,23 @@ export async function attachedIds(read: Read, ids: number[]): Promise<Set<number
 export async function placementsOf(read: Read, ids: number[]): Promise<Map<number, { route: string; voyage: string; seq: number; field: string; mode: string }>> {
   const out = new Map<number, { route: string; voyage: string; seq: number; field: string; mode: string }>();
   let rows: any[];
-  try { rows = await idsIn(read, "editorial_placements", "submission_id", ids, "submission_id,route,voyage,seq,field,mode,withdrawn_at"); }
-  catch (e: any) {
-    if (/PGRST205|42P01|Could not find the table|does not exist/i.test(String(e?.message ?? e))) return out;
-    throw e;
+  const missingTable = (e: any) => /PGRST205|42P01|Could not find the table|does not exist/i.test(String(e?.message ?? e));
+  try { rows = await idsIn(read, "editorial_placements", "submission_id", ids, "submission_id,route,voyage,seq,field,mode,placed_at,withdrawn_at"); }
+  catch (e: any) { if (missingTable(e)) return out; throw e; }
+  rows = rows.filter((r) => !r.withdrawn_at);
+  // A placement keeps the stop number it was made on; a renumbering published since carries it to today's stop.
+  const voyages = [...new Set(rows.map((r) => String(r.voyage)))].filter((v) => /^[a-z0-9][a-z0-9-]{0,98}$/.test(v));
+  let ledger: Renumbering[] = [];
+  if (voyages.length) {
+    try {
+      const got = await read("GET", `waypoint_renumberings?voyage_slug=in.(${voyages.join(",")})&select=id,voyage_slug,old_to_new,applied_at&order=id.asc`);
+      ledger = Array.isArray(got) ? got : [];
+    } catch (e: any) { if (!missingTable(e)) throw e; }
   }
-  for (const r of rows) if (!r.withdrawn_at) out.set(Number(r.submission_id), { route: String(r.route), voyage: String(r.voyage), seq: Number(r.seq), field: String(r.field), mode: String(r.mode) });
+  for (const r of rows) {
+    const seq = stageNow(String(r.voyage), Number(r.seq), r.placed_at, ledger)?.now ?? Number(r.seq);
+    out.set(Number(r.submission_id), { route: String(r.route), voyage: String(r.voyage), seq, field: String(r.field), mode: String(r.mode) });
+  }
   return out;
 }
 

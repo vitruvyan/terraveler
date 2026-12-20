@@ -48,7 +48,8 @@ path. The link from task to idea is the placement row (`task_id`) and `contract.
   and nothing is recorded.
 - **Stop numbers are read in today's numbering.** A suggestion keeps the stop number it was written with; a
   renumbering applied since then (`waypoint_renumberings`) carries it to today's stop, both when it is placed and
-  when the voyage page shows it in the margin.
+  when the voyage page shows it in the margin. A placement keeps the stop number it was made on and is read the
+  same way, from its `placed_at`, on the voyage page, the voyage list and by the dispatcher.
 - **A placement binds the dispatcher, atomically.** The dispatcher reads placements once per run, but a trigger on
   `editorial_idea_dispatch` checks again when a decision is recorded (both sides lock the idea first): no decision
   for an idea placed on a task, and for a revision only a commission on the placed voyage or the Desk. A placement
