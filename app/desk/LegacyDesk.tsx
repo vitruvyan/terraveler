@@ -24,6 +24,8 @@ import {
   PendingSourceProposals, SourceDossier, ReverificationStatus,
   type PendingProposal, type ResolvedDecision, type DossierEndpoint,
   type EndpointDossierEntry, type EndpointContext, type MaterialDrift,
+  ApprovalOutcomes,
+  type ApprovalOutcome,
 } from "@/components/desk/SourceGovernance";
 import type { PromptVersion } from "@/components/desk/PromptRegistry";
 import PromptRoom from "@/components/desk/PromptRoom";
@@ -224,6 +226,9 @@ export default function Desk({ place, show: initialShow, waiting, voyages }: {
   }
 
   const [sourceErrors, setSourceErrors] = useState<Record<number, string>>({});
+  // What each approval of this session actually did. Kept apart from the cards:
+  // an approved proposal leaves the pending list, and its outcome must outlive it.
+  const [sourceOutcomes, setSourceOutcomes] = useState<ApprovalOutcome[]>([]);
   async function resolveSource(
     id: number, decision: "approve" | "reject", trustMode: string, rightsClass: string, reason: string,
   ) {
@@ -243,7 +248,11 @@ export default function Desk({ place, show: initialShow, waiting, voyages }: {
     setSourceErrors((e) => { const { [id]: _gone, ...rest } = e; return rest; });
     // An approval that will not let anything be read must say so now, not weeks later.
     const done = await r.json().catch(() => null);
-    if (done?.effect && !done.effect.in_force) alert(done.effect.note);
+    if (done?.effect && typeof done.effect.note === "string") {
+      const target = pendingSources.find((p) => p.id === id)?.target_url ?? "";
+      const outcome: ApprovalOutcome = { id, target, inForce: Boolean(done.effect.in_force), note: done.effect.note };
+      setSourceOutcomes((o) => [outcome, ...o.filter((x) => x.id !== id)]);
+    }
     load();
   }
 
@@ -443,6 +452,12 @@ export default function Desk({ place, show: initialShow, waiting, voyages }: {
             pending: pendingSources.length, endpoints: allEndpoints, drifts: materialDrifts.length,
             pipelineRan: reverificationEvidence.any_reverifications || reverificationEvidence.any_drift_evaluations,
           }} />
+          {show === "proposals" && (
+            <ApprovalOutcomes
+              outcomes={sourceOutcomes}
+              onDismiss={(id) => setSourceOutcomes((o) => o.filter((x) => x.id !== id))}
+            />
+          )}
           {/* The head has already said a zero; the list is drawn only when there is one. */}
           {show === "proposals" && pendingSources.length > 0 && (
             <PendingSourceProposals

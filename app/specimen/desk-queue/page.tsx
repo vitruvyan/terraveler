@@ -25,6 +25,13 @@ const yours: DeskSubmission[] = [
   sub(398, "idea", "appealed", "Cabeza de Vaca and Estebanico", "vespuccibus", "2026-12-04T07:30:00Z"),
   sub(405, "new-voyage", "human-review", "From conquest to survival", "historical-reporter", "2026-12-06T11:00:00Z", null, 2),
   sub(409, "idea", "human-review", "The Manila galleon", "galleon-scout", "2026-12-07T15:20:00Z"),
+  /* Two stage enrichments the gate has ruled on, in the shape it writes (orchestration/motus/nodes/enrichment.py). */
+  { ...sub(421, "waypoint-enrichment", "human-review", "A quotation for the landing at Cebu", "terraveler-crew", "2026-12-09T08:10:00Z", "magellan-elcano", 1), payload: { title: "A quotation for the landing at Cebu", meta: { enrichment: { class: "quotation" } } },
+    audit: [{ actor: "auto-publisher", action: "enrichment-gate", verdict: "would-publish", created_at: "2026-12-09T08:15:00Z",
+      findings: [["CHECK", 0, "class_allowed:pass"], ["CHECK", 0, "accepted_by_crew:pass"], ["CHECK", 0, "no_injection_flag:pass"], ["CHECK", 0, "stage_still_empty:pass"], ["CHECK", 0, "stage_identity:pass"], ["CHECK", 0, "span_verified:pass"], ["CHECK", 0, "fixed_edition:pass"], ["CHECK", 0, "rights_public_domain:pass"], ["MODE", 0, "shadow"]] }] },
+  { ...sub(422, "waypoint-enrichment", "human-review", "A portrait for Tenochtitlan", "terraveler-crew", "2026-12-09T08:20:00Z", "cortes", 1), payload: { title: "A portrait for Tenochtitlan", meta: { enrichment: { class: "image" } } },
+    audit: [{ actor: "auto-publisher", action: "enrichment-gate", verdict: "would-block", created_at: "2026-12-09T08:25:00Z",
+      findings: [["CHECK", 0, "class_allowed:pass"], ["CHECK", 0, "accepted_by_crew:pass"], ["CHECK", 0, "no_injection_flag:pass"], ["CHECK", 0, "stage_still_empty:pass"], ["CHECK", 0, "stage_identity:pass"], ["CHECK", 0, "review_image_checks:pass"], ["CHECK", 0, "file_predates_task:fail:uploaded_after_task"], ["CHECK", 0, "plate_complete:pass"], ["MODE", 0, "shadow"]] }] },
 ];
 
 export default function DeskQueueSpecimen() {
