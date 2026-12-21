@@ -24,6 +24,9 @@ import { CARTA_VERSION } from "@/lib/carta";
 import { taskDeliveryEnabled } from "@/lib/agentCapabilities";
 import { sourceRegistryEntry } from "@/lib/sourceSearch";
 import { readSourceText } from "@/lib/sourceTextRead";
+import { fetchCommonsImage } from "@/lib/commonsImages";
+import { recordMCPConsultation } from "@/lib/mcpConsultations";
+import { getVoyageBundle } from "@/lib/data";
 import { loadCrewReviewer, runCrewReview, type CrewReviewer } from "@/lib/crewReviewRunner";
 
 const ROOT = resolve(__dirname, "..");
@@ -79,6 +82,27 @@ async function main() {
       if (read.ok) return { consultation_id: read.consultation?.id ?? null, text: read.snapshot.text, url: read.snapshot.url, windows: read.snapshot.windows };
       if ("missing" in read) return null;      // not_found: the delivery cannot be verified
       throw new Error(read.error);              // a bad request: logged by the runner as a failed fetch
+    },
+    image: {
+      // The reviewer's OWN Commons read, recorded as its receipt exactly as fetch_commons_image records one.
+      fetchCommonsReceipt: async ({ title, dryRun }) => {
+        let snapshot;
+        try { snapshot = await fetchCommonsImage(title); }
+        catch (e: any) { if (/^Commons file (not found|refused)/.test(String(e?.message))) return null; throw e; }
+        if (dryRun) return { consultation_id: null, snapshot };
+        const c = await recordMCPConsultation("fetch_commons_image", { title: snapshot.title }, snapshot);
+        if (!c) return { consultation_id: null, snapshot };
+        const owner = await dataRpc("editorial_record_consultation_owner", { p_consultation_id: c.id, p_contributor_id: reviewer.contributor_id });
+        return { consultation_id: owner?.owner === true ? c.id : null, snapshot };
+      },
+      // What the published stage already shows: its plates, its legacy media_url and their Commons pages.
+      stageImages: async (voyage, seq) => {
+        const { waypoints } = await getVoyageBundle(voyage);
+        const w: any = (waypoints as any[]).find((x) => Number(x.seq) === seq);
+        if (!w) return [];
+        const media = Array.isArray(w.media) ? w.media : [];
+        return [w.media_url, ...media.flatMap((m: any) => [m?.url, m?.source_url])].filter((u): u is string => typeof u === "string" && !!u);
+      },
     },
   }, reviewer, { limit, dryRun: argv.includes("--dry-run") });
 

@@ -41,6 +41,7 @@ export const DOMAINS = [
   "davidrumsey.com", "biodiversitylibrary.org", "europeana.eu",
   "gallica.bnf.fr", "persee.fr", "manioc.org",
   "bne.es", "cervantesvirtual.com", "pares.cultura.gob.es", "pares.mcu.es",
+  "ntrs.nasa.gov",
   "memoriachilena.gob.cl",
   "purl.pt", "arquivos.pt", "bn.gov.br",
   "internetculturale.it", "liberliber.it",

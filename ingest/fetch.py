@@ -151,6 +151,9 @@ def fetch_by_kind(candidate: dict) -> str:
     if kind == "pares":
         import pares
         return pares.record_text(pares.fetch_record_html(candidate["url"]))
+    if kind == "ntrs":
+        import ntrs  # verifies the record's own rights metadata before reading its text
+        return ntrs.fetch_ntrs_text(candidate["url"])
     raise ValueError(f"fetch_by_kind: no fetcher registered for kind={kind!r} "
                       f"(candidate: {candidate.get('title', '?')!r})")
 

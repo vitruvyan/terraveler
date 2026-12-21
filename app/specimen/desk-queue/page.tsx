@@ -38,7 +38,7 @@ export default function DeskQueueSpecimen() {
   return <>
     <div className="dk-page"><Chapters current="/specimen/desk-queue" /><h1 className="dk-title">The queues</h1>
       <p>The contribution queues in the night register, with illustrative records. Only the editor&rsquo;s own queue wears brass on its figure; the crew&rsquo;s queue and an empty one stay quiet. Each state figure is a filter.</p></div>
-    <div className="desk-night"><DeskRail active="content" current="/desk?tab=submissions&sub=peer_review">
+    <div className="desk-night"><DeskRail active="voyages" show="under-way" counts={{ "needs-you": 5 }}>
       <SubmissionQueue submissions={crew} head={{ verb: "Crew review", queue: "peer_review" }} />
       <SubmissionQueue submissions={yours} head={{ verb: "Your decisions", queue: "needs_verdict" }} />
       <SubmissionQueue submissions={[]} head={{ verb: "History", queue: "history" }} />

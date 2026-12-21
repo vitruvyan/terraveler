@@ -1564,7 +1564,7 @@
    "Valparaíso, Chile",
    "Arica",
    "Arica, Arica y Parinacota, Chile",
-   "Lima called ui?m!^''° * -^^ Callao",
+   "Callao de Lima",
    "Callao, Lima, Peru",
    "Cape de San Francisco",
    "Cabo San Francisco, Esmeraldas, Ecuador",
@@ -3267,7 +3267,7 @@
  },
  "xuanzang-629": {
   "slug": "xuanzang-629",
-  "start_year": 412,
+  "start_year": 629,
   "end_year": 645,
   "navigator_qid": "Q42063",
   "place_qids": [
@@ -3296,7 +3296,6 @@
    "Q79980",
    "Q80484",
    "Q825673",
-   "Q854",
    "Q863683",
    "Q868527",
    "Q9213",
@@ -3429,10 +3428,6 @@
     "longitude": 79.7036
    },
    {
-    "latitude": 7,
-    "longitude": 81
-   },
-   {
     "latitude": 20.54312,
     "longitude": 84.68973
    },
@@ -3523,8 +3518,6 @@
    "Tamluk, West Bengal, India",
    "Kanchipura",
    "Kanchipuram, Tamil Nadu, India",
-   "Ceylon",
-   "Sri Lanka",
    "Kalinga",
    "Odisha, India",
    "’O-fan-ch’a",

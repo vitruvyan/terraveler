@@ -7,7 +7,7 @@ import { ATLAS } from "@/lib/voyages";
 
 export const LEDGER_STATES = ["open", "offered", "fallback", "claimed", "delivered", "in_review", "accepted", "returned"] as const;
 export const NEEDS_EDITOR_REASONS = [
-  "flagged_instruction", "unverifiable_three_rounds", "returned_twice", "claim_past_ttl", "offer_expired_no_taker",
+  "flagged_instruction", "unverifiable_three_rounds", "review_needs_desk", "returned_twice", "claim_past_ttl", "offer_expired_no_taker",
 ] as const;
 
 export type LedgerQuery = { state: string | null; needs_editor: boolean | null; limit: number; cursor: number | null };

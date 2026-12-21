@@ -28,6 +28,6 @@ export default function DeskProjectsSpecimen() {
   return <>
     <div className="dk-page"><Chapters current="/specimen/desk-projects" /><h1 className="dk-title">The projects</h1>
       <p>The projects page in the night register, with illustrative records. The figure is the projects that wait for the editor; each stage figure is the filter that shows the projects standing in it.</p></div>
-    <div className="desk-night"><DeskRail active="content" current="/desk/projects"><section><EditorialProjects initial={{ projects, configured: true }} /></section></DeskRail></div>
+    <div className="desk-night"><DeskRail active="voyages" show="under-way"><section><EditorialProjects initial={{ projects, configured: true }} /></section></DeskRail></div>
   </>;
 }

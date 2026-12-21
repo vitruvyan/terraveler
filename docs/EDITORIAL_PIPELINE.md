@@ -150,8 +150,9 @@ docker compose -f docker-compose.yml -f compose.editorial.yml \
 
 Add `-f compose.limen.yml` to the same Compose invocation when sharing the local
 Limen deployment. This worker overlay does not start Limen, choose a model,
-create agents or migrate a database. Its profile is off by default and restart
-policy is `no`, so a database failure exits visibly rather than silently looping.
+create agents or migrate a database. Its profile is off by default. The restart policy is
+`unless-stopped`: a crash or reboot no longer leaves the newsroom silent, and a stop stays visible through
+`scripts/notify_worker_health.py` (Telegram).
 
 ## Verify before calling it operational
 

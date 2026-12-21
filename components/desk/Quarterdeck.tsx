@@ -1,3 +1,4 @@
+import { deskHref } from "@/lib/deskPlaces";
 /* The Quarterdeck's presentational pieces.
  *
  * They live here rather than inline in app/desk/page.tsx for a reason beyond
@@ -131,10 +132,10 @@ export function ShipsLog({ feed }: { feed: LogEntry[] }) {
               {e.count > 1 ? (
                 <span className="dk-count">
                   ×{e.count}
-                  {e.ids.map((n) => <a key={n} href={`/desk?tab=submissions&submission=${n}`}> #{n}</a>)}
+                  {e.ids.map((n) => <a key={n} href={deskHref("voyages", "needs-you", { submission: String(n) })}> #{n}</a>)}
                 </span>
               ) : (
-                e.ids.length > 0 && <a className="dk-action" href={`/desk?tab=submissions&submission=${e.ids[0]}`}>· #{e.ids[0]}</a>
+                e.ids.length > 0 && <a className="dk-action" href={deskHref("voyages", "needs-you", { submission: String(e.ids[0]) })}>· #{e.ids[0]}</a>
               )}
 
               {findingLines(e.findings).map((line, j) =>

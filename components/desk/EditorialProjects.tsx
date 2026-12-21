@@ -1,4 +1,5 @@
 "use client";
+import { deskHref } from "@/lib/deskPlaces";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TopicTaskQueue } from "@/lib/deskTaskQueue";
@@ -155,7 +156,7 @@ export default function EditorialProjects({ initial }: { initial?: { projects: P
       <div className="ec-row"><div><h2><button type="button" className="projects-title" disabled={busy} aria-expanded={selected === project.id} aria-controls={`project-${project.id}`} onClick={() => select(project.id)}>{project.title}</button></h2><p className="ec-meta">{project.topic_key} · {project.contributions.length} {project.contributions.length === 1 ? "contribution" : "contributions"}</p>{project.human_queue ? <p className="ec-meta">{project.human_queue} {project.human_queue === 1 ? "delivery is" : "deliveries are"} waiting for you in the task queue</p> : null}<p>{project.objective || "No editorial objective recorded."}</p></div><div><p className="projects-state">{status(project)}</p><p>{project.pipeline?.next_step || "Next: define the brief and start editorial work."}</p><button className="desk-btn" type="button" disabled={busy} onClick={() => select(project.id)}>{selected === project.id ? "Close project" : "Open project"}</button></div></div>
       {selected === project.id && <div className="projects-detail" id={`project-${project.id}`}>{detailLoading && <p role="status">Refreshing project…</p>}{detail && <>
         <section><h3>Read the agents’ work</h3><p>Open the saved draft as a private reading edition, with sources and its review. You can request changes there before deciding what should become public.</p><a className="desk-btn" href={`/desk/projects/${project.id}/preview`}>Open private preview</a></section>
-        <section><h3>Collected contributions</h3>{detail.contributions.length ? <ul className="projects-contributions">{detail.contributions.map(c => <li key={c.submission_id}><a href={`/desk?tab=submissions&submission_id=${c.submission_id}`}>{c.title || `Proposal #${c.submission_id}`}</a><span className="ec-meta"> #{c.submission_id} · {c.type} · {c.status}</span></li>)}</ul> : <p>No contributions attached.</p>}</section>
+        <section><h3>Collected contributions</h3>{detail.contributions.length ? <ul className="projects-contributions">{detail.contributions.map(c => <li key={c.submission_id}><a href={deskHref("voyages", "needs-you", { submission: String(c.submission_id) })}>{c.title || `Proposal #${c.submission_id}`}</a><span className="ec-meta"> #{c.submission_id} · {c.type} · {c.status}</span></li>)}</ul> : <p>No contributions attached.</p>}</section>
         <section><h3>Agent work</h3>{teamError && <p className="ec-meta">{teamError}</p>}{detail.tasks.length ? <ul className="projects-contributions">{detail.tasks.map(t => {
           const specialty = taskSpecialty[t.role];
           const choices = agents.filter(a => a.enabled && a.role === t.role && (!a.specialty || a.specialty === specialty));
@@ -165,7 +166,7 @@ export default function EditorialProjects({ initial }: { initial?: { projects: P
             {assignable && <form className="projects-assignment" onSubmit={event => assign(event, project.id, t.id, t.role)}>
               <label htmlFor={`assign-agent-${t.id}`}>Assign task #{t.id} · {specialty}<select id={`assign-agent-${t.id}`} className="desk-input" required disabled={busy || !choices.length} value={assignees[t.id] || ""} onChange={event => { setAssignees(current => ({ ...current, [t.id]: event.target.value })); delete requestIds.current[`assign:${t.id}`]; }}><option value="">Choose an enabled agent</option>{choices.map(a => <option key={a.agent_key} value={a.agent_key}>{a.name}</option>)}</select></label>
               <button type="submit" className="desk-btn" disabled={busy || !choices.some(a => a.agent_key === assignees[t.id])}>Assign task #{t.id}</button>
-              {!choices.length && <p>No compatible enabled agent. Configure one in <a href="/desk/team">Agent team</a>.</p>}
+              {!choices.length && <p>No compatible enabled agent. Configure one in <a href={deskHref("crew")}>Crew</a>.</p>}
             </form>}
           </li>;
         })}</ul> : <p>No agent work has been requested.</p>}{detail.pipeline && <p className="ec-meta">Pipeline #{detail.pipeline.id} · revision {detail.pipeline.revision}</p>}</section>

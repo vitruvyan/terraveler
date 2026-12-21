@@ -39,7 +39,11 @@ export async function resolveVerdict(
 
   let dossier: any[] = [];
   let refutes = 0;
-  if (verdict === "approve" && !NO_DOSSIER_TYPES.includes(String(rows[0].type))) {
+  // A stage enrichment's review is the crew reviewer's acceptance of the delivery it was built from
+  // (orchestration/motus/nodes/enrichment.py); approving it is the one click, not an override.
+  const enrichment = rows[0].type === "waypoint-enrichment" && rows[0].payload?.meta?.enrichment != null
+    && typeof rows[0].payload.meta.enrichment === "object";
+  if (verdict === "approve" && !enrichment && !NO_DOSSIER_TYPES.includes(String(rows[0].type))) {
     dossier = await sb("GET", `reviews?submission_id=eq.${submissionId}&select=verdict`);
     // Carta v0.9 §10.4: a compiled newsroom submission carries the crew's own reviews.
     const newsroom = (await newsroomReviewsFor(sb, [{ id: submissionId, payload: rows[0].payload, contributor_id: rows[0].contributor_id }])).get(submissionId) ?? [];

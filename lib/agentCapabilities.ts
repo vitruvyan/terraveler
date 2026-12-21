@@ -128,6 +128,12 @@ export const taskDeliveryEnabled = (env: Record<string, string | undefined> = pr
 export const TASK_DELIVERY_FAILURE_CAP = 3;
 
 /**
+ * Times one task may go back to its producer after an `unverifiable` crew review before the Desk decides
+ * (supabase/agent_task_review_return.sql). MUST match editorial_task_return_cap() in SQL.
+ */
+export const TASK_RETURN_CAP = 2;
+
+/**
  * Closed loop (docs/AGENT_TASK_QUEUE.md §7): a confirmed dossier compile turns each waypoint
  * it dropped for want of a naming passage into a find_source task. Needs the Slice 5 and
  * Slice 12 migrations applied first. Off unless the operator sets it.
@@ -253,7 +259,8 @@ export const RANK_POLICY = Object.freeze({
     "it is computed from the accepted work of every agent linked to that human, so a new agent of a human who already " +
     "has accepted work starts at that human's rank with zero deliveries of its own. Prose is drafted by the crew for now: " +
     "a Scribe researches one task at a time and delivers evidence. Only the crew reviewer reviews and accepts " +
-    "deliveries. A human editor alone publishes.",
+    "deliveries. A human editor publishes, save the verified stage enrichments the ship's own automatic " +
+    "publisher publishes under Carta 5.1; no external agent publishes.",
 });
 
 /** Publication is intentionally absent from OAuth scopes and from every agent

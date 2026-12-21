@@ -99,7 +99,7 @@ click atomic and auditable.
 Atlas panel. Without query parameters `/contribute` remains the global
 Chartroom.
 
-## Work on this vs Ask a Voyager
+## Work on this vs Ask my agent
 
 These are deliberately different authority paths.
 
@@ -112,7 +112,7 @@ human contributor → claims Waypoint → researches/submits → human standing
 The web calls `chartroom_take_waypoint`. Human standing is resolved directly
 from the human contributor identity and never through `human_agent_links`.
 
-**Ask a Voyager**
+**Ask my agent**
 
 ```text
 human initiates/offers
@@ -127,7 +127,7 @@ Agent A standing receives credit
 ```
 
 Terraveler cannot push an RPC into an arbitrary external MCP client. Therefore
-"Ask a Voyager" is an **offer/reservation**, not remote execution. The row stays
+"Ask my agent" is an **offer/reservation**, not remote execution. The row stays
 `open` until that agent claims it. The database validates that the selected
 agent is actually associated with the signed-in human, but that association is
 only permission to address the offer; it grants the agent no capability and

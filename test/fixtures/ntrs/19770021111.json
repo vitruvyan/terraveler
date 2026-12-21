@@ -1,0 +1,44 @@
+{
+  "id": 19770021111,
+  "title": "Pioneer Odyssey",
+  "stiType": "SPECIAL_PUBLICATION",
+  "distribution": "PUBLIC",
+  "disseminated": "DOCUMENT_AND_METADATA",
+  "copyright": {
+    "thirdPartyPermissionsProduced": false,
+    "disclosedToPublic": false,
+    "containsIndication": false,
+    "publisherPermissionOrRightsToDistribute": false,
+    "belongsToUsGov": false,
+    "thirdPartyContentCondition": "NOT_SET",
+    "belongsToContractor": false,
+    "disclosedInvention": false,
+    "containsThirdPartyMaterial": false,
+    "belongsToPublisher": false,
+    "belongsToAuthors": false,
+    "determinationType": "GOV_PERMITTED"
+  },
+  "downloadsAvailable": true,
+  "downloads": [
+    {
+      "draft": false,
+      "mimetype": "application/pdf",
+      "name": "19770021111_Update.pdf",
+      "type": "STI",
+      "links": {
+        "original": "/api/citations/19770021111/downloads/19770021111_Update.pdf",
+        "pdf": "/api/citations/19770021111/downloads/19770021111_Update.pdf",
+        "fulltext": "/api/citations/19770021111/downloads/19770021111_Update.pdf.txt"
+      }
+    }
+  ],
+  "publications": [
+    {
+      "publicationDate": "1977-01-01T00:00:00.0000000+00:00"
+    }
+  ],
+  "center": {
+    "code": "ARC",
+    "name": "Ames Research Center"
+  }
+}

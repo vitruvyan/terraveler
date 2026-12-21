@@ -48,6 +48,8 @@ export type CommonsImage = {
   description: string | null;
   object_name: string | null;
   restrictions: string[];
+  /** When the current revision of the file was uploaded to Commons (ISO 8601), or null. */
+  uploaded_at?: string | null;
 };
 
 export type CommonsCandidate =
@@ -162,7 +164,7 @@ async function governedGet(params: Record<string, string>, fetcher: Fetcher): Pr
 
 const IMAGE_PROPS = {
   prop: "imageinfo|info",
-  iiprop: "url|extmetadata|mime|size|sha1",
+  iiprop: "url|extmetadata|mime|size|sha1|timestamp",
   iiurlwidth: String(THUMB_WIDTH),
   iiextmetadatafilter: METADATA_FIELDS.join("|"),
   iiextmetadatalanguage: "en",
@@ -195,6 +197,7 @@ function fromPage(page: any): CommonsCandidate | null {
     date_original: dateOriginal, date_year: yearOf(dateOriginal),
     description: plainText(meta(ext, "ImageDescription"), 2000), object_name: plainText(meta(ext, "ObjectName"), 300),
     restrictions,
+    uploaded_at: typeof info.timestamp === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(info.timestamp) ? info.timestamp : null,
   };
 }
 

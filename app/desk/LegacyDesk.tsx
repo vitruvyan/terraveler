@@ -2,9 +2,12 @@
 
 import { useEffect, useState } from "react";
 import SiteHeader from "@/components/SiteHeader";
-import { DeskHeading, DeskStanding, DeskLedger, ShipsLog } from "@/components/desk/Quarterdeck";
+import { DeskHeading } from "@/components/desk/Quarterdeck";
 import SubmissionQueue, { type VerdictFeedback } from "@/components/desk/SubmissionQueue";
-import { AdminShell } from "@/components/desk/AdminNavigation";
+import DeskRail from "@/components/desk/DeskRail";
+import AgentTeam from "@/components/desk/AgentTeam";
+import EditorialProjects from "@/components/desk/EditorialProjects";
+import { deskHref, deskShow, type DeskPlace, type DeskWaiting } from "@/lib/deskPlaces";
 import EditorialWorkspace from "@/components/desk/EditorialWorkspace";
 import ContentCatalogue from "@/components/desk/ContentCatalogue";
 import "@/components/desk/DeskHome.css";
@@ -24,7 +27,6 @@ import {
   ApprovalOutcomes,
   type ApprovalOutcome,
 } from "@/components/desk/SourceGovernance";
-import { type Section, type SubmissionsSub, type SourcesSub, type UsersSub } from "@/components/desk/DeskSidebar";
 import type { PromptVersion } from "@/components/desk/PromptRegistry";
 import PromptRoom from "@/components/desk/PromptRoom";
 import "@/components/desk/PromptRoom.css";
@@ -64,40 +66,13 @@ type Analytics = {
 };
 
 
-const SECTIONS: Section[] = ["workspace", "content", "overview", "submissions", "sources", "users", "waypoints", "prompts", "analytics"];
-const SECTION_TITLE: Record<Section, string> = {
-  workspace: "Review & publish", content: "Content", overview: "Overview · Quarterdeck", submissions: "Submissions", sources: "Sources", users: "Users",
-  waypoints: "Waypoints, taken", prompts: "Prompts", analytics: "Analytics",
-};
-const SUBMISSIONS_SUBS: SubmissionsSub[] = ["needs_verdict", "peer_review", "history"];
-/* Three sections, not the old four organised by which source table happened
- * to hold the row (pending/flagged/drift/resolved). `flagged` and `drift`
- * read tables no writer populated in production — a generic empty state
- * there read as "all clear" when the truth was "this pipeline never ran".
- * See components/desk/SourceGovernance.tsx's own header comment. */
-const SOURCES_SUBS: SourcesSub[] = ["pending", "dossier", "reverify"];
-const USERS_SUBS: UsersSub[] = ["humans", "agents"];
-const SUB_LABEL: Record<string, string> = {
-  needs_verdict: "Your decisions", peer_review: "Crew review", history: "History",
-  pending: "Pending proposals", dossier: "Source dossier", reverify: "Reverification",
-  humans: "Humans", agents: "Agents",
-};
-
-/* A Telegram "Review" button, or any bookmarked link, has to land the editor
- * somewhere specific — a section AND, where one exists, a subsection — or it
- * is not actually a shortcut. Read once on mount; the sidebar owns
- * navigation after that. Absent or invalid values fall back to the
- * subsection that actually needs a decision, so an old ?tab=sources link
- * (no &sub=) still lands on "pending" rather than an arbitrary first entry. */
-function initialSection(): Section {
-  if (typeof window === "undefined") return "workspace";
-  const t = new URLSearchParams(window.location.search).get("tab");
-  return (SECTIONS as string[]).includes(t ?? "") ? (t as Section) : "workspace";
-}
-function initialSub<T extends string>(valid: readonly T[], fallback: T): T {
-  if (typeof window === "undefined") return fallback;
-  const s = new URLSearchParams(window.location.search).get("sub");
-  return (valid as readonly string[]).includes(s ?? "") ? (s as T) : fallback;
+/* A filter the queue understands on top of the place's own: the Ledger's
+   activity page links to "appealed", "escalated" and the like. */
+const QUEUE_FILTERS: Record<string, string> = { appealed: "Appealed", escalated: "Escalated", "human-review": "Awaiting you", "peer-review": "In crew review" };
+function initialQueueFilter(): string {
+  if (typeof window === "undefined") return "";
+  const filter = new URLSearchParams(window.location.search).get("filter") ?? "";
+  return filter in QUEUE_FILTERS ? filter : "";
 }
 
 /* Signed out is not the same as signed in without the desk, and the old
@@ -105,19 +80,23 @@ function initialSub<T extends string>(valid: readonly T[], fallback: T): T {
    So the desk showed a login form to someone already holding a session. */
 type Standing = "checking" | "guest" | "not-editor" | "editor";
 
-export default function Desk() {
+export default function Desk({ place, show: initialShow, waiting, voyages }: {
+  /** The place of the Desk being shown; the route decides it. */
+  place: Exclude<DeskPlace, "today">;
+  /** The filter the address named, already checked against the place. */
+  show: string;
+  /** The rail's figure, read by the route. */
+  waiting?: DeskWaiting;
+  /** The voyages that have a page of their own, where the voyage pages are switched on. */
+  voyages?: { slug: string; title: string }[];
+}) {
   const [standing, setStanding] = useState<Standing>("checking");
   const [me, setMe] = useState<{ email?: string }>({});
   const [err, setErr] = useState("");
-  const [section, setSection] = useState<Section>(initialSection);
-  const [submissionsSub, setSubmissionsSub] = useState<SubmissionsSub>(() => initialSub(SUBMISSIONS_SUBS, "needs_verdict"));
-  const [sourcesSub, setSourcesSub] = useState<SourcesSub>(() => initialSub(SOURCES_SUBS, "pending"));
-  const [usersSub, setUsersSub] = useState<UsersSub>(() => initialSub(USERS_SUBS, "humans"));
-  const [submissionFilter, setSubmissionFilter] = useState(() => {
-    if (typeof window === "undefined") return "";
-    const filter = new URLSearchParams(window.location.search).get("filter") ?? "";
-    return ["appealed", "escalated", "human-review", "peer-review"].includes(filter) ? filter : "";
-  });
+  const [show, setShow] = useState(initialShow);
+  const [submissionFilter, setSubmissionFilter] = useState(initialQueueFilter);
+  /* A submission open in a queue takes the page; what is stacked under the queue steps aside. */
+  const [openSubmission, setOpenSubmission] = useState<number | null>(null);
   const [subGroups, setSubGroups] = useState<SubGroups>(EMPTY_SUB_GROUPS);
   const [pendingSources, setPendingSources] = useState<PendingProposal[]>([]);
   const [resolvedSources, setResolvedSources] = useState<ResolvedDecision[]>([]);
@@ -164,7 +143,8 @@ export default function Desk() {
       const response = await fetch("/api/desk/me");
       if (!response.ok) throw new Error("Could not check your editor session.");
       const who = await response.json();
-      if (!who.signed_in) { window.location.href = "/login?next=/desk"; return; }
+      /* Sign-in returns to the page that was asked for, so a link to one submission survives it. */
+      if (!who.signed_in) { window.location.href = `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`; return; }
       setMe({ email: who.email });
       if (!who.is_editor) { setStanding("not-editor"); return; }
       setStanding("editor");
@@ -218,28 +198,18 @@ export default function Desk() {
 
   useEffect(() => {
     const sync = () => {
-      setSection(initialSection());
-      setSubmissionsSub(initialSub(SUBMISSIONS_SUBS, "needs_verdict"));
-      setSourcesSub(initialSub(SOURCES_SUBS, "pending"));
-      setUsersSub(initialSub(USERS_SUBS, "humans"));
-      setSubmissionFilter(new URLSearchParams(window.location.search).get("filter") ?? "");
+      const query = new URLSearchParams(window.location.search);
+      setShow(deskShow(place, query.get("show")));
+      setSubmissionFilter(initialQueueFilter());
     };
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
-  }, []);
+  }, [place]);
 
-  /** Sets the sidebar's own state and rewrites ?tab=&sub= to match, so a
-   *  reload or a shared link lands back on the exact same subsection. */
-  function navigate(next: Section, sub?: string) {
-    setSection(next);
-    setSubmissionFilter("");
-    if (next === "submissions" && sub) setSubmissionsSub(sub as SubmissionsSub);
-    if (next === "sources" && sub) setSourcesSub(sub as SourcesSub);
-    if (next === "users" && sub) setUsersSub(sub as UsersSub);
-    const params = new URLSearchParams();
-    params.set("tab", next);
-    if (sub) params.set("sub", sub);
-    window.history.pushState(null, "", `${window.location.pathname}?${params.toString()}`);
+  /** Changes the filter and the address together, so a reload or a shared
+   *  link lands on the same page of the place. */
+  function navigate(next: string) {
+    window.history.pushState(null, "", deskHref(place, next));
     window.dispatchEvent(new PopStateEvent("popstate"));
   }
 
@@ -290,7 +260,7 @@ export default function Desk() {
      tab comes back to the foreground. A source approved elsewhere (the
      Telegram button, another tab) then shows up without a manual reload. */
   useEffect(() => {
-    if (standing !== "editor" || section !== "sources") return;
+    if (standing !== "editor" || place !== "sources") return;
     const tick = () => {
       if (document.visibilityState === "visible") void refreshGovernance();
     };
@@ -303,7 +273,7 @@ export default function Desk() {
     };
     // refreshGovernance only calls state setters, which are stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [standing, section]);
+  }, [standing, place]);
 
   useEffect(() => {
     // Returning from Google OAuth: the token arrives in the URL hash.
@@ -420,7 +390,7 @@ export default function Desk() {
       <>
         <SiteHeader />
         <main className="dk-page">
-          <DeskHeading eyebrow="Terraveler · editorial desk" title="Not your desk" />
+          <DeskHeading eyebrow="Terraveler · Desk" title="Not your desk" />
           <p className="dk-standing">
             You are signed in as <span className="dk-id">{me.email}</span>, and this account
             does not hold the desk. Nothing is wrong: the desk is one person, and contributing
@@ -437,53 +407,102 @@ export default function Desk() {
     );
   }
 
-  if (section === "workspace") return <div className="desk-night desk-room"><SiteHeader /><AdminShell active="workspace"><EditorialWorkspace
-    submissions={Object.values(subGroups).flat()} content={content}
-    loading={subLoading || contentLoading} error={[subError, contentError].filter(Boolean).join(" ")}
-    onRetry={load} onVerdict={verdict} busy={busy} onAdministration={() => navigate("content")}
-  /></AdminShell></div>;
-
-  const eyebrow = section === "submissions" || section === "sources" || section === "users"
-    ? `Terraveler · editorial desk · ${SECTION_TITLE[section]}`
-    : "Terraveler · editorial desk";
-  const title = section === "submissions" ? (submissionFilter ? ({ appealed: "Appealed", escalated: "Escalated", "human-review": "Awaiting desk", "peer-review": "In crew review" }[submissionFilter] ?? SUB_LABEL[submissionsSub]) : SUB_LABEL[submissionsSub])
-    : section === "sources" ? SUB_LABEL[sourcesSub]
-    : section === "users" ? SUB_LABEL[usersSub]
-    : SECTION_TITLE[section];
-
-  /* The catalogue and the contribution queues are in the night register and open themselves. */
-  const night = section === "content" || section === "submissions" || section === "sources" || section === "overview" || section === "analytics" || section === "prompts" || section === "users" || section === "waypoints";
+  const view = `${place}/${show}`;
+  const everything = Object.values(subGroups).flat();
+  /* A link that names one submission opens it, whichever queue holds it. */
+  const direct = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("submission");
+  const queue = (group: keyof SubGroups, verb: string) => {
+    const filtered = group === "needs_verdict" && submissionFilter;
+    const list = direct ? everything : filtered
+      ? everything.filter((s) => submissionFilter === "escalated" ? s.escalated && PENDING_STATUSES.includes(s.status) : s.status === submissionFilter)
+      : subGroups[group];
+    return <SubmissionQueue key={`${group}:${submissionFilter}`} submissions={list} loading={subLoading} error={subError} onRetry={load} onVerdict={verdict} busy={busy}
+      onSelectionChange={setOpenSubmission}
+      head={direct ? undefined : { verb: filtered ? QUEUE_FILTERS[submissionFilter] : verb, queue: filtered ? "filtered" : group }} />;
+  };
+  const counts: Record<string, number> = place === "voyages" ? { "needs-you": subGroups.needs_verdict.length }
+    : place === "sources" ? { proposals: pendingSources.length } : {};
+  const queueHref = (filter: string, group: "needs-you" | "under-way") => deskHref("voyages", group, { filter });
 
   return (
-    <div className={night ? "desk-night desk-room" : undefined}>
-    <SiteHeader />
-    <AdminShell active="administration" currentHref={`/desk?tab=${section}${section === "sources" ? `&sub=${sourcesSub}` : section === "submissions" ? `&sub=${submissionsSub}` : section === "users" ? `&sub=${usersSub}` : ""}`}><main className={night ? undefined : "dk-page"}>
-      {/* The catalogue is in the night register and opens itself; the other sections keep the desk's heading. */}
-      {!night && <p className="ec-meta">Agents prepare and review. You authorize publication; approval alone does not put content online.</p>}
-      {!night && <DeskHeading
-        eyebrow={eyebrow}
-        title={title}
-        aside={
-          <button className="desk-btn" onClick={() => navigate("content")}>Browse content</button>
-        }
-      />}
-
-      <div>
+    <div className="desk-night desk-room">
+    <DeskRail active={place} show={show} waiting={waiting} counts={counts} onShow={navigate} voyages={place === "voyages" && voyages ? { list: voyages } : undefined}>
+      {view === "voyages/everything" ? <EditorialWorkspace
+        submissions={everything} content={content}
+        loading={subLoading || contentLoading} error={[subError, contentError].filter(Boolean).join(" ")}
+        onRetry={load} onVerdict={verdict} busy={busy}
+      /> : <main>
         <div className="dk-content">
       {err && <div className="ec-error" role="alert"><p>{err}</p><button className="desk-btn" onClick={load}>Retry desk data</button></div>}
-      {section === "content" && <ContentCatalogue data={content} loading={contentLoading} error={contentError} onRetry={refreshContent} />}
-      {section === "overview" && overview && (
+
+      {view === "voyages/needs-you" && queue("needs_verdict", "Your decisions")}
+      {view === "voyages/under-way" && <>
+        {queue("peer_review", "Crew review")}
+        {/* Projects and claimed work are work under way too, and say who holds each piece. */}
+        {openSubmission == null && !direct && <>
+          <section id="projects" className="desk-stack"><EditorialProjects /></section>
+          <section id="claimed" className="desk-stack"><DeskClaims claims={claims} busy={busy} onRelease={releaseClaim} /></section>
+        </>}
+      </>}
+      {view === "voyages/all" && <ContentCatalogue data={content} loading={contentLoading} error={contentError} onRetry={refreshContent} />}
+
+      {place === "sources" && (
+        <div className="srcr">
+          <SourcesHead sub={show === "proposals" ? "pending" : show === "checks" ? "reverify" : "dossier"} tabs={false} facts={{
+            pending: pendingSources.length, endpoints: allEndpoints, drifts: materialDrifts.length,
+            pipelineRan: reverificationEvidence.any_reverifications || reverificationEvidence.any_drift_evaluations,
+          }} />
+          {show === "proposals" && (
+            <ApprovalOutcomes
+              outcomes={sourceOutcomes}
+              onDismiss={(id) => setSourceOutcomes((o) => o.filter((x) => x.id !== id))}
+            />
+          )}
+          {/* The head has already said a zero; the list is drawn only when there is one. */}
+          {show === "proposals" && pendingSources.length > 0 && (
+            <PendingSourceProposals
+              proposals={pendingSources}
+              busy={busy}
+              onResolve={resolveSource}
+              endpointContext={endpointContext}
+              itemOnlyAffordance={itemOnly}
+              errors={sourceErrors}
+            />
+          )}
+          {show === "registry" && (
+            <SourceDossier
+              endpoints={allEndpoints}
+              dossier={endpointDossier}
+              unattachedDecisions={resolvedSources.filter((d) => d.endpoint_id == null)}
+            />
+          )}
+          {show === "checks" && (
+            <ReverificationStatus
+              endpoints={allEndpoints}
+              drifts={materialDrifts}
+              evidence={reverificationEvidence}
+            />
+          )}
+        </div>
+      )}
+
+      {view === "crew/ships-crew" && <AgentTeam />}
+      {view === "crew/outside-agents" && <DeskAgents agents={agentUsers} busy={busy} onStanding={userAction} />}
+      {view === "crew/people" && <DeskHumans humans={humans} busy={busy} onRevoke={revokeLink} onStanding={userAction} />}
+
+      {view === "ledger/decisions" && queue("history", "Decisions")}
+      {view === "ledger/activity" && overview && (
         /* Numbers that ask something of you, and a ledger for what is already
            settled. Appealed and escalated lead and carry the alarm colour
            (Ship's Officers §8, brake 2): the automated desk could not settle
            these. */
         <DeskActivity
             demands={[
-              { label: "appealed", n: overview.counts.appealed ?? 0, alarm: true, href: "/desk?tab=submissions&sub=needs_verdict&filter=appealed" },
-              { label: "escalated", n: overview.counts.escalations ?? 0, alarm: true, href: "/desk?tab=submissions&sub=needs_verdict&filter=escalated" },
-              { label: "awaiting desk", n: overview.counts.submissions["human-review"] ?? 0, href: "/desk?tab=submissions&sub=needs_verdict&filter=human-review" },
-              { label: "in crew review", n: overview.counts.submissions["peer-review"] ?? 0, href: "/desk?tab=submissions&sub=peer_review&filter=peer-review" },
-              { label: "taken Waypoints, unfinished", n: overview.counts.gaps["claimed"] ?? 0, href: "/desk?tab=waypoints" },
+              { label: "appealed", n: overview.counts.appealed ?? 0, alarm: true, href: queueHref("appealed", "needs-you") },
+              { label: "escalated", n: overview.counts.escalations ?? 0, alarm: true, href: queueHref("escalated", "needs-you") },
+              { label: "awaiting you", n: overview.counts.submissions["human-review"] ?? 0, href: queueHref("human-review", "needs-you") },
+              { label: "in crew review", n: overview.counts.submissions["peer-review"] ?? 0, href: deskHref("voyages", "under-way") },
+              { label: "taken Waypoints, unfinished", n: overview.counts.gaps["claimed"] ?? 0, href: deskHref("voyages", "under-way", undefined, "claimed") },
             ]}
             ledger={[
               { label: "approved", n: overview.counts.submissions["approved"] ?? 0 },
@@ -495,75 +514,20 @@ export default function Desk() {
             ]}
             unanswered={overview.demand ?? []} feed={overview.feed.slice(0, 8)} busy={busy} onRequest={demandAction}
             note={<>
-              {!contentLoading && !contentError && content && <p className="ldg-note"><a href="/desk?tab=content&contentStatus=open">{content.projects.filter((p) => p.status === "open").length} projects wait for an author</a></p>}
+              {!contentLoading && !contentError && content && <p className="ldg-note"><a href={deskHref("voyages", "all", { contentStatus: "open" })}>{content.projects.filter((p) => p.status === "open").length} projects wait for an author</a></p>}
               {subError && <p className="ec-error" role="alert">{subError}</p>}
             </>}
         />
       )}
+      {view === "ledger/analytics" && analytics && <DeskAnalytics analytics={analytics} />}
 
-      {section === "submissions" && (() => {
-        const directSubmission = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("submission");
-        const list = directSubmission ? Object.values(subGroups).flat() : submissionFilter
-          ? Object.values(subGroups).flat().filter((s) => submissionFilter === "escalated"
-            ? s.escalated && PENDING_STATUSES.includes(s.status)
-            : s.status === submissionFilter)
-          : subGroups[submissionsSub];
-        return (
-        <SubmissionQueue key={`${submissionsSub}:${submissionFilter}`} submissions={list} loading={subLoading} error={subError} onRetry={load} onVerdict={verdict} busy={busy}
-          head={directSubmission ? undefined : { verb: title, queue: submissionFilter ? "filtered" : submissionsSub }} />
-        );
-      })()}
-
-      {section === "sources" && (
-        <div className="srcr">
-          <SourcesHead sub={sourcesSub} onGo={(sub) => navigate("sources", sub)} facts={{
-            pending: pendingSources.length, endpoints: allEndpoints, drifts: materialDrifts.length,
-            pipelineRan: reverificationEvidence.any_reverifications || reverificationEvidence.any_drift_evaluations,
-          }} />
-          {sourcesSub === "pending" && (
-            <ApprovalOutcomes
-              outcomes={sourceOutcomes}
-              onDismiss={(id) => setSourceOutcomes((o) => o.filter((x) => x.id !== id))}
-            />
-          )}
-          {/* The head has already said a zero; the list is drawn only when there is one. */}
-          {sourcesSub === "pending" && pendingSources.length > 0 && (
-            <PendingSourceProposals
-              proposals={pendingSources}
-              busy={busy}
-              onResolve={resolveSource}
-              endpointContext={endpointContext}
-              itemOnlyAffordance={itemOnly}
-              errors={sourceErrors}
-            />
-          )}
-          {sourcesSub === "dossier" && (
-            <SourceDossier
-              endpoints={allEndpoints}
-              dossier={endpointDossier}
-              unattachedDecisions={resolvedSources.filter((d) => d.endpoint_id == null)}
-            />
-          )}
-          {sourcesSub === "reverify" && (
-            <ReverificationStatus
-              endpoints={allEndpoints}
-              drifts={materialDrifts}
-              evidence={reverificationEvidence}
-            />
-          )}
+      {place === "settings" && <>
+        <PromptRoom versions={promptVersions} busy={busy} onSave={savePrompt} />
+        <p className="desk-settings-more"><a href="/specimen">Design reference</a> The type, the palette and the marks the site is built from.</p>
+      </>}
         </div>
-      )}
-
-      {section === "waypoints" && <DeskClaims claims={claims} busy={busy} onRelease={releaseClaim} />}
-      {section === "users" && usersSub === "humans" && <DeskHumans humans={humans} busy={busy} onRevoke={revokeLink} onStanding={userAction} />}
-      {section === "users" && usersSub === "agents" && <DeskAgents agents={agentUsers} busy={busy} onStanding={userAction} />}
-
-      {section === "prompts" && <PromptRoom versions={promptVersions} busy={busy} onSave={savePrompt} />}
-
-      {section === "analytics" && analytics && <DeskAnalytics analytics={analytics} />}
-        </div>
-      </div>
-    </main></AdminShell>
+      </main>}
+    </DeskRail>
     </div>
   );
 }

@@ -20,6 +20,7 @@
  */
 import { ATLAS } from "@/lib/voyages";
 import { taskQueueEnabled } from "@/lib/agentCapabilities";
+import { redeliveryHint, returnNotice, type ReturnedTask } from "@/lib/taskReturn";
 
 export const taskSupplyEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
   taskQueueEnabled(env) && (env.TASK_SUPPLY_ENABLED ?? "").trim() === "1";
@@ -31,7 +32,9 @@ export const SUPPLY_WHEN_FEWER_THAN = 3;
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,80}$/;
 
-export type SupplyRequest = { voyage: string | null; seq: number | null };
+/** What a supplied task looks for: a verbatim quotation (find_source) or an image (find_image). */
+export type SupplyKind = "quotation" | "image";
+export type SupplyRequest = { voyage: string | null; seq: number | null; kind?: SupplyKind };
 
 /** Validated request_task arguments, or the error text to return. */
 export function parseSupplyRequest(args: any): SupplyRequest | string {
@@ -44,8 +47,13 @@ export function parseSupplyRequest(args: any): SupplyRequest | string {
     if (voyage == null) return "ERROR: waypoint_seq needs voyage: a stage is a seq within one voyage.";
     seq = n;
   }
-  return { voyage, seq };
+  const rawKind = args?.kind == null || args.kind === "" ? "quotation" : String(args.kind);
+  if (rawKind !== "quotation" && rawKind !== "image") return "ERROR: kind must be \"quotation\" (a find_source task) or \"image\" (a find_image task).";
+  return { voyage, seq, kind: rawKind };
 }
+
+/** The task type a supply kind opens. */
+export const SUPPLY_TASK_TYPE: Readonly<Record<SupplyKind, string>> = Object.freeze({ quotation: "find_source", image: "find_image" });
 
 /** Why the database opened nothing, said to the agent. Codes come from supabase/agent_task_supply.sql. */
 export const SUPPLY_REASON: Readonly<Record<string, string>> = Object.freeze({
@@ -57,8 +65,10 @@ export const SUPPLY_REASON: Readonly<Record<string, string>> = Object.freeze({
   stage_has_quotation: "That stage already has a verbatim quotation, so there is no find_source task to open. If you can improve it, verify it and report what you found with propose_idea, as an observation (see next_steps).",
   stage_not_taskable: "That stage has no place or no arrival date to search for, so a find_source task cannot be built for it. Propose the missing fact instead (see next_steps).",
   already_tasked: "That stage already has a source task (open, in progress or done), so request_task does not file it again.",
-  voyage_not_open: "That voyage is not open for generated tasks: the editor has not opened it as a Desk project. Choose another voyage, or ask without one.",
+  voyage_not_first_hand: "That voyage survives only through a later chronicle or a modern reconstruction, so there is no traveller's passage to find for it. Choose another voyage, or ask for an image (kind \"image\").",
   no_gap: "No published stage that the server can turn into a task is waiting right now.",
+  stage_has_image: "That stage already has an image, so there is no find_image task to open. An image is added only where a stage has none.",
+  not_terrestrial: "That voyage is not on Earth's surface; its stages are edited by hand, so no find_image task is opened for it.",
 });
 
 export type SupplyResult =
@@ -72,13 +82,15 @@ type Rpc = (name: string, args: Record<string, unknown>) => Promise<any>;
  * is off", never an error: the app may be deployed before the SQL.
  */
 export async function supplyTasks(rpc: Rpc, contributorId: number, req: SupplyRequest, carta: string): Promise<SupplyResult> {
+  // find_image tasks come from supabase/agent_task_find_image.sql: until it is applied, image supply is off.
+  const fn = req.kind === "image" ? "editorial_supply_find_image_tasks" : "editorial_supply_find_source_tasks";
   let r: any;
   try {
-    r = await rpc("editorial_supply_find_source_tasks", {
+    r = await rpc(fn, {
       p_contributor_id: contributorId, p_voyage: req.voyage, p_seq: req.seq, p_caps: SUPPLY_CAPS, p_carta: carta,
     });
   } catch (e) {
-    if (/^rpc editorial_supply_find_source_tasks: 404\b/.test(String((e as Error)?.message ?? e))) return { off: true };
+    if (new RegExp(`^rpc ${fn}: 404\\b`).test(String((e as Error)?.message ?? e))) return { off: true };
     throw e;
   }
   const one = Array.isArray(r) ? r[0] : r;
@@ -93,7 +105,7 @@ export async function supplyTasks(rpc: Rpc, contributorId: number, req: SupplyRe
 
 // ------------------------------------------------------------------------------------------------ next steps
 export type NextStep = {
-  scenario: "finish_your_tasks" | "open_task" | "incomplete_content" | "improve_content" | "propose_topic";
+  scenario: "returned_for_correction" | "finish_your_tasks" | "open_task" | "incomplete_content" | "improve_content" | "propose_topic";
   why: string;
   call: { tool: string; arguments: Record<string, unknown> };
   then?: string;
@@ -108,6 +120,8 @@ export type NextStepInput = {
   held: number;
   max: number;
   heldTaskIds?: number[];
+  /** Tasks the crew sent back to the caller for correction (lib/taskReturn.ts). They come first. */
+  returned?: ReturnedTask[];
   supplyEnabled: boolean;
   /** Narrow the suggestions to one voyage, when the caller asked about one. */
   voyage?: string | null;
@@ -140,8 +154,21 @@ export function nextSteps(i: NextStepInput): NextStep[] {
   const voyage = i.voyage && slugs.includes(i.voyage) ? i.voyage : (i.pick ?? defaultPick)(slugs);
   const full = i.held >= i.max;
 
-  if (full) {
-    const first = i.heldTaskIds?.[0];
+  // Work that came back to you is the first thing to do: its lease is running, and it is yours alone.
+  const returned = i.returned ?? [];
+  for (const t of returned) {
+    steps.push({
+      scenario: "returned_for_correction",
+      why: returnNotice(t),
+      call: { tool: "get_task", arguments: { task_id: t.task_id } },
+      then: redeliveryHint(t.task_type),
+    });
+  }
+
+  if (full && returned.length && (i.heldTaskIds ?? []).every((id) => returned.some((t) => t.task_id === id))) {
+    // Every task you hold is a returned one: the steps above already say what to do.
+  } else if (full) {
+    const first = i.heldTaskIds?.find((id) => !returned.some((t) => t.task_id === id)) ?? i.heldTaskIds?.[0];
     steps.push({
       scenario: "finish_your_tasks",
       why: `You hold ${i.held} of the ${i.max} task(s) your rank may hold at once. Deliver one (or let its lease lapse) before taking another.`,
@@ -161,10 +188,12 @@ export function nextSteps(i: NextStepInput): NextStep[] {
     steps.push(i.supplyEnabled
       ? {
           scenario: "incomplete_content",
-          why: "Published stages still lack a verbatim quotation. request_task opens a real find_source task for one " +
-            "(built by the server from the published stage) when too few are open for you.",
+          why: "Published stages still lack a verbatim quotation or an image. request_task opens a real find_source task " +
+            "(kind \"quotation\", the default) or find_image task (kind \"image\") for one, built by the server from the " +
+            "published stage, when too few are open for you.",
           call: { tool: "request_task", arguments: i.voyage ? { voyage: i.voyage } : {} },
-          then: "claim_task on a task it returns.",
+          then: "claim_task on a task it returns. For an image: request_task {kind: \"image\"}, then search_commons_images, " +
+            "fetch_commons_image on one usable file, and deliver_task {consultation_id}.",
         }
       : {
           scenario: "incomplete_content",
@@ -183,7 +212,9 @@ export function nextSteps(i: NextStepInput): NextStep[] {
     scenario: "improve_content",
     why: "Published content can be verified and improved stage by stage, the same path a reader takes from inside a stage on the website.",
     call: { tool: "get_voyage", arguments: { slug: voyage } },
-    then: "propose_idea {kind: \"correction\" (or \"media\" for an image), voyage, waypoint_seq, title, description}.",
+    then: "propose_idea {kind: \"correction\", voyage, waypoint_seq, title, description}." + (i.supplyEnabled
+      ? " An image for a stage that has none is not proposed: it is a find_image task (request_task {kind: \"image\", voyage, waypoint_seq})."
+      : ""),
     guardrails: [...IMPROVE_GUARDRAILS],
   });
 

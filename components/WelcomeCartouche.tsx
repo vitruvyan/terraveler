@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Icon from "@/components/Icon";
+import { useEscape } from "@/lib/escape";
 import Mark from "@/components/Mark";
 import Ornament from "@/components/Ornament";
 
@@ -11,7 +12,7 @@ const ALWAYS_KEY = "tv-welcome-always";
 export default function WelcomeCartouche() {
   const [open, setOpen] = useState(false);
   const [atlasOpen, setAtlasOpen] = useState(false);
-  const [alwaysShow, setAlwaysShow] = useState(true);
+  const [alwaysShow, setAlwaysShow] = useState(false);
 
   useEffect(() => {
     const on = (e: Event) => setAtlasOpen(Boolean((e as CustomEvent).detail));
@@ -21,10 +22,9 @@ export default function WelcomeCartouche() {
 
   useEffect(() => {
     try {
-      // Absent means never decided, and defaults to showing every visit —
-      // the person has to opt out, not in. Only an explicit "0" turns it off.
-      const alwaysRaw = localStorage.getItem(ALWAYS_KEY);
-      const always = alwaysRaw === null ? true : alwaysRaw === "1";
+      // An invitation is made once. It returns on every visit only for the
+      // person who asked for that; absent means never asked.
+      const always = localStorage.getItem(ALWAYS_KEY) === "1";
       const seen = localStorage.getItem(SEEN_KEY) === "1";
       setAlwaysShow(always);
       if (!always && seen) return;
@@ -52,18 +52,10 @@ export default function WelcomeCartouche() {
     } catch {}
   };
 
-  useEffect(() => {
-    if (!open || atlasOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      const target = e.target;
-      if (target instanceof Element && target.closest("input, textarea, select, [contenteditable=true]")) return;
-      try { localStorage.setItem(SEEN_KEY, "1"); } catch {}
-      setOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, atlasOpen]);
+  /* Escape goes through the shared stack. With a listener of its own the
+     invitation lost the key to any panel opened under it, though it stands
+     above them all (z-index 45): it is on the menus' layer. */
+  useEscape(open && !atlasOpen, dismiss, 2);
 
   if (!open || atlasOpen) return null;
 
@@ -88,13 +80,17 @@ export default function WelcomeCartouche() {
         </p>
 
         <div className="welcome-actions">
+          <button type="button" className="welcome-choice primary" onClick={dismiss}>
+            <strong>Explore the atlas</strong>
+            <span>Voyages, maps and sources. No account needed</span>
+          </button>
           <a
-            className="welcome-choice primary"
-            href={`/signup?next=${encodeURIComponent("/contribute")}`}
+            className="welcome-choice"
+            href={`/signup?next=${encodeURIComponent("/contribute?mode=propose")}`}
             onClick={rememberSeen}
           >
             <strong>I want to contribute</strong>
-            <span>Create an account, then work in the atlas yourself</span>
+            <span>Create an account, then propose what the atlas explores next</span>
           </a>
           <a
             className="welcome-choice"
@@ -113,9 +109,8 @@ export default function WelcomeCartouche() {
               checked={alwaysShow}
               onChange={(e) => toggleAlways(e.target.checked)}
             />
-            <span>Always show this invitation on the homepage</span>
+            <span>Show this invitation every time I open the atlas</span>
           </label>
-          <span className="welcome-note">Explore freely. Register only when you want to contribute.</span>
         </div>
       </div>
     </aside>

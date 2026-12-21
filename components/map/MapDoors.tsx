@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useEscape } from "@/lib/escape";
 import Icon from "@/components/Icon";
 import AccountPanel from "@/components/AccountPanel";
-import { ALL } from "@/lib/nav";
+import { MENU } from "@/lib/nav";
 
 /* THE DOORS — the top-right cluster: the compass menu and the account.
  *
@@ -30,14 +31,7 @@ export default function MapDoors({ contextLink }: { contextLink?: { href: string
      map until you happened to hit it — and a reader who taps the map to get
      rid of something and watches it stay has learnt the wrong thing about the
      whole surface. The pattern is not reinvented here, it is the same one. */
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [menuOpen]);
+  useEscape(menuOpen, () => setMenuOpen(false), 2);
 
   return (
     <div className="tr-cluster">
@@ -62,10 +56,23 @@ export default function MapDoors({ contextLink }: { contextLink?: { href: string
             />
             <div className="tr-menu" onClick={() => setMenuOpen(false)}>
             {contextLink && <a href={contextLink.href}>{contextLink.label}</a>}
-            {ALL.map((d) => (
-              <a key={d.href} href={d.href}>
-                {d.label}
-              </a>
+            {/* The same four entries as the header, in the same order, with
+                the pages behind each group set beneath it — the map menu has
+                the room the header bar does not. */}
+            {MENU.map((entry) => (
+              <div key={entry.href} className="tr-menu-group">
+                <a href={entry.href}>
+                  {entry.label}
+                  {entry.descriptor && <span className="nav-desc">{entry.descriptor}</span>}
+                </a>
+                {entry.items
+                  ?.filter((d) => d.href !== entry.href)
+                  .map((d) => (
+                    <a key={d.href} href={d.href} className="tr-menu-sub">
+                      {d.label}
+                    </a>
+                  ))}
+              </div>
             ))}
             <div className="tr-menu-foot">
               Terraveler — a Vitruvyan EOOD company

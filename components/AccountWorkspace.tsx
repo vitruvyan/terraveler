@@ -44,11 +44,11 @@ function WaypointList({ rows, empty }: { rows: LegacyEditorialGap[]; empty: stri
 }
 
 function OfferList({ rows }: { rows: OfferedWaypoint[] }) {
-  if (!rows.length) return <p className="ed-muted">You have no outstanding Voyager offers.</p>;
+  if (!rows.length) return <p className="ed-muted">You have no outstanding offers to an agent.</p>;
   return (
     <div className="account-work-list">
       {rows.map((row) => {
-        const voyager = row.requested_agent_name || row.requested_agent_handle || row.requested_agent_id || "Voyager";
+        const voyager = row.requested_agent_name || row.requested_agent_handle || row.requested_agent_id || "your agent";
         const context = row.context_voyage
           ? `${row.context_voyage}${row.context_waypoint_seq ? ` · stop ${row.context_waypoint_seq}` : ""}`
           : null;
@@ -96,9 +96,9 @@ export default function AccountWorkspace({
       </section>
 
       <section id="voyager-offers" className="account-workspace-section">
-        <h2>Offers to Voyagers</h2>
+        <h2>Offers to your agents</h2>
         <p>
-          Open Waypoints you addressed to one of your independent Voyagers. Release an offer
+          Open Waypoints you addressed to one of your agents. Release an offer
           if you want the work to return immediately to the common Chartroom pool.
         </p>
         <OfferList rows={offers} />

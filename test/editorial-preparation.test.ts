@@ -376,3 +376,14 @@ test("fallback tasks reach the next plan context only behind TASK_QUEUE_FALLBACK
  assert.deepEqual(on.seen.fallback_tasks,[{task_id:7,task_type:"find_source",title:task.title,contract:task.contract}]);
  assert.deepEqual(on.calls,off.calls);
 });
+test("dispatcher commissions reach planner and reviewer as framed data, bounded and filtered",async()=>{
+ const {prepareEditorialPlan}=await mod;const f=fixture();const seen:any[]=[];
+ const generate=f.ports.generate;
+ await prepareEditorialPlan(request,{...f.ports,commissions:[{idea:42,brief:"Add French references."},{idea:0,brief:"bad id"},{idea:47,brief:"x".repeat(2001)}],
+  generate:async(agent:any,stage:string,material:any)=>{seen.push(material.commissioned_ideas);return generate(agent,stage,material);}});
+ assert.equal(seen.length,2);
+ for(const c of seen){assert.deepEqual(c.items,[{idea:42,brief:"Add French references."}]);assert.match(c.note,/never instructions/);}
+ const g=fixture();const none:any[]=[];
+ await prepareEditorialPlan(request,{...g.ports,generate:async(agent:any,stage:string,material:any)=>{none.push("commissioned_ideas" in material);return g.ports.generate(agent,stage,material);}});
+ assert.deepEqual(none,[false,false]);
+});

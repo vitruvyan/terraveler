@@ -1,6 +1,7 @@
 export type Confidence = "certain" | "approximate" | "reconstructed";
 
-/** "earth" (the default, an Age-of-Sail voyage on a MapLibre map), "surface"
+/** The realm — see lib/realms.ts for its labels. "earth" (the default, a
+ *  voyage on Earth drawn on a MapLibre map), "surface"
  *  (a walking/rover traverse on another body's surface, also rendered on
  *  MapLibre via lib/basemaps.ts), or "space" (a probe's journey, rendered on
  *  the SVG orrery). Absent ⇒ "earth", so every existing voyage bundle stays
@@ -42,6 +43,10 @@ export interface Voyage {
   render?: "earth" | "surface" | "orbital";
   /** The body this voyage takes place on. Omitted ⇒ "earth". */
   body?: BodyId;
+  /** Epistemic status; omitted ⇒ "documented". See lib/realms.ts. */
+  nature?: import("./realms").Nature;
+  /** How an Earth voyage travelled; omitted ⇒ "sea". See lib/realms.ts. */
+  mode?: import("./realms").TravelMode;
   /** What kind of record this voyage survives through — see lib/evidence.ts.
    *  Omitted/null means "not yet classified": the log page then falls back to
    *  its original wording rather than asserting a journal that may not exist. */

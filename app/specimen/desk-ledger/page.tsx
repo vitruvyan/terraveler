@@ -24,7 +24,7 @@ export default function DeskLedgerSpecimen() {
   return <>
     <div className="dk-page"><Chapters current="/specimen/desk-ledger" /><h1 className="dk-title">The ledger</h1>
       <p>The two Ledger pages in the night register, with illustrative records. Activity leads with the searches the atlas could not answer, the one thing here that asks for a decision. Analytics is history, so its figure stays quiet; the days are one series in brass, with the count written on the peak and on today.</p></div>
-    <div className="desk-night"><DeskRail active="ledger" current="/desk?tab=overview">
+    <div className="desk-night"><DeskRail active="ledger" show="activity">
       <DeskActivity
         demands={[{ label: "appealed", n: 1, alarm: true }, { label: "escalated", n: 0, alarm: true }, { label: "awaiting desk", n: 2 }, { label: "in crew review", n: 3 }, { label: "taken Waypoints, unfinished", n: 1 }]}
         ledger={[{ label: "approved", n: 18 }, { label: "rejected", n: 6 }, { label: "reviews given", n: 44 }, { label: "open Waypoints", n: 11 }, { label: "crew", n: 5, suffix: " active" }, { label: "suspended", n: 0 }]}

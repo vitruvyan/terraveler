@@ -54,14 +54,29 @@ vals={f['properties'].get(k) for f in d['features'] for k in ('SUBJECTO','NAME')
 print(sorted(v for v in vals if v))" | head -60
 ```
 
-Voyages pick their era automatically (`epochFor`, nearest by start date), so
-nothing else needs editing — but do check which voyages move: adding 1650
-would pull any voyage starting before ~1682 off the 1530 map.
+Voyages pick their era automatically (`epochFor`, nearest by start date, or
+by the first dated stop when the voyage has none), so nothing else needs
+editing — but do check which voyages move: adding 1650 would pull any voyage
+starting before ~1682 off the 1530 map. `test/historical-maps.test.ts` checks
+that every match name exists in its file and that every Earth voyage has an era
+within reach.
+
+There is **no default era**. If no reconstruction lies within
+`MAX_EPOCH_DISTANCE` (50 years) of a voyage, or the voyage carries no date at
+all, the map shows no period layer and says so. Undated voyages used to fall
+through to 1715, which drew Faxian's India of 406 as the Mughal Empire.
+
+Eras bundled today: 400, 600, 1279, 1300, 1500, 1530, 1600, 1715, 1783, 1815,
+1914 — chosen so every published Earth voyage sits within 30 years of one.
 
 ## Known upstream quirks
 
 The reconstructions are approximate by nature and the project says so. Some
 attributions are debatable — in `world_1783`, Quebec and Louisiana are still
-marked French although both had changed hands by 1763. We render the source
+marked French although both had changed hands by 1763. Others found when adding eras: `world_400` truncates Persia's SUBJECTO to
+`Persi`; `world_400` marks Chang'an as Jin although in 399 it was held by the
+Later Qin; `world_700` still labels China "Sui Empire" (so Xuanzang, 629, is
+drawn on 600 instead); `world_1914` still names China "Manchu Empire" two
+years after the Republic. We render the source
 faithfully rather than silently correcting it, and the map carries the
 standing caveat: *"A reconstruction; precision varies."*
