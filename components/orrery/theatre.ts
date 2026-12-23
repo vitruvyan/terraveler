@@ -65,6 +65,7 @@ const SEATS: { id: CastId; bearing: number; pose: Pose; rate: number }[] = [
 const DECK = 4.7;
 const WALK = 0.34; // lengths of the whole walk per second
 const OPENING = 2.4; // seconds the whole room is shown before anyone speaks
+const BREATH = 0.25; // seconds between turning to someone and speaking
 
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
@@ -145,6 +146,7 @@ export class Theatre {
       this.held = OPENING - 0.6; // the room has already been seen
       this.set({ line: -1, finished: false });
     }
+    if (this.still && this.state.line < 0) this.held = OPENING; // nothing moves in the opening, so nothing is worth waiting for
     this.lookBack();
     this.set({ playing: true });
   }
@@ -223,7 +225,7 @@ export class Theatre {
     this.before = now;
     const dt = Math.min(0.1, Math.max(0, real));
     if (this.still) {
-      this.held += dt;
+      this.wait(dt);
       this.turnPage();
       if (this.stale) this.cut();
     } else {
@@ -241,8 +243,13 @@ export class Theatre {
     this.move(dt, false);
     const target = this.shot();
     for (const side of ["x", "y", "w", "h", "pitch"] as const) this.camera[side] += (target[side] - this.camera[side]) * k;
-    if (!this.walking) this.held += dt;
+    if (!this.walking) this.wait(dt);
     this.turnPage();
+  }
+
+  /** A paused line keeps the time it has left: only the breath before it passes by itself. */
+  private wait(dt: number) {
+    if (this.state.playing || this.held <= BREATH) this.held += dt;
   }
 
   private turnPage() {
@@ -421,7 +428,7 @@ export class Theatre {
 
   /** Nobody speaks on the way: the balloon waits until the guest has arrived. */
   private get speaking() {
-    return !this.walking && (this.held > 0.25 || this.still || !this.state.playing);
+    return !this.walking && (this.held > BREATH || this.still || !this.state.playing);
   }
 
   private letter(line: StoryLine | null) {
