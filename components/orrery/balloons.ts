@@ -87,7 +87,7 @@ function overlap(a: Box, b: Box, margin: number): boolean {
 }
 
 /** An uneven oblong w by h, with its tail reaching for (tx, ty). */
-function outline(w: number, h: number, tx: number, ty: number): string {
+export function outline(w: number, h: number, tx: number, ty: number): string {
   const POINTS = 44, SQUARENESS = 2 / 4.2, REACH = 92, MOUTH = 12;
   const bulge = (v: number) => Math.sign(v) * Math.abs(v) ** SQUARENESS;
   const rim = Array.from({ length: POINTS }, (_, i): Spot => {

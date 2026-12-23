@@ -58,11 +58,13 @@ multiplied.
 **There is a fourth face, and it lives inside a speech balloon.** Shantell Sans
 (`--font-balloon`, OFL, one static cut of 59 KB) letters what the crew says in
 the orrery, because the owner asked for a comic hand there and a comic hand
-nowhere else (December 2026). It is not a sixth voice: outside `.orr-balloon p`
-it does not exist, the speaker's name above it stays in the institution's
-italic, the same words on the page are set in the narrator's face, and only the
-page that shows the scene downloads it. `test/crew-story.test.ts` fails on a
-second use. The scene's own rules are in `docs/CREW_ORRERY.md`.
+nowhere else (December 2026). It is not a sixth voice: outside a balloon it does
+not exist, the speaker's name above it stays in the institution's italic, and the
+same words on the page are set in the narrator's face. Two balloons use it, the
+scene's (`.orr-balloon p`) and the one the guest speaks from the welcome
+invitation (`.welcome-balloon`), and a page without a balloon never downloads it.
+`test/crew-story.test.ts` fails on a third use. The scene's own rules are in
+`docs/CREW_ORRERY.md`.
 
 Voice 3 is not "the tech font". It is the typewriter and the telegraph — the
 moment the ship's log stopped being handwritten. That is why the Voyager 2
