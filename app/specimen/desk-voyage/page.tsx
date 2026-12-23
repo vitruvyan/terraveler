@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Chapters from "../Chapters";
 import DeskRail from "@/components/desk/DeskRail";
-import { NewVoyagesView, VoyageLogView } from "@/components/desk/VoyageLog";
+import { NewVoyagesView } from "@/components/desk/VoyageLog";
+import VoyageRoom from "@/components/desk/VoyageRoom";
 import { NEW_VOYAGES } from "@/lib/deskPlaces";
-import { logShow, voyageCounts, type VoyageLog } from "@/lib/deskVoyage";
+import { logShow, type VoyageLog } from "@/lib/deskVoyage";
 import { fixtureUnbound, fixtureVoyage, fixtureVoyages } from "@/lib/deskVoyageFixture";
 import "../specimen.css";
 import "../../desk/editorial.css";
@@ -22,7 +23,8 @@ function withEveryLayer(log: VoyageLog): VoyageLog {
     if (stage.seq === 12) return { ...stage, placements: [{ ideaId: 9002, field: "plate" as const, state: "task_open" as const, placedBy: "Davide", placedAt: "2026-12-17",
       summary: "Illustrative. A view of the causeway into Tenochtitlan.", task: { id: 9003, kind: "find_image", holder: "scribe-a1c8" } }] };
     if (stage.seq === 13) return { ...stage, online: { ...stage.online, plate: { url: null, caption: "Illustrative. The retreat along the Tacuba causeway.",
-      credit: "Biblioteca Nacional de España", license: "Public domain", date: "1594", source: "via Wikimedia Commons" } } };
+      credit: "Biblioteca Nacional de España", license: "Public domain", date: "1594", source: "via Wikimedia Commons" } },
+      ideas: [{ id: 9006, field: "plate" as const, by: "quill-77e2", at: "2026-12-14", proposal: "Illustrative. Use a different view of the causeway here." }] };
     if (stage.seq === 19) return { ...stage, ideas: [
       { id: 9004, field: "quotation" as const, by: "scribe-a1c8", at: "2026-12-10", proposal: "Illustrative. Quote Díaz on the first day of the siege." },
       { id: 9005, field: "quotation" as const, by: "quill-77e2", at: "2026-12-12", proposal: "Illustrative. Quote Díaz on the launching of the brigantines." },
@@ -41,12 +43,13 @@ export default async function DeskVoyageSpecimen({ searchParams }: { searchParam
   return <>
     <div className="dk-page"><Chapters current="/specimen/desk-voyage" /><h1 className="dk-title">The voyage as a ship&apos;s log</h1>
       <p>A voyage page in the night register. Stages run down the column with their content in layers by state; an idea is a note in the margin.
+        Place idea #115 in stage 11 to see it take its slot; stage 13 already has a plate, so its idea can only replace. Nothing is saved.
         The stages, tasks #49 to #51 and idea #115 are real; the records marked Illustrative show the layers the backend does not serve yet.</p>
       <p><a href="?view=real">The fixture alone</a> · <a href="?view=pizarro">Ideas for a whole voyage</a> · <a href="?view=new">New voyages</a> · <a href="?">Every layer</a></p></div>
     <div className="desk-night">
       {view === "new"
         ? <DeskRail active="voyages" voyages={{ list: fixtureVoyages(), current: NEW_VOYAGES }}><NewVoyagesView ideas={fixtureUnbound()} /></DeskRail>
-        : <DeskRail active="voyages" show={show} counts={voyageCounts(log)} voyages={{ list: fixtureVoyages(), current: log.slug }}><VoyageLogView log={log} show={show} /></DeskRail>}
+        : <VoyageRoom key={`${log.slug}-${view ?? ""}`} log={log} show={show} voyages={{ list: fixtureVoyages(), current: log.slug }} placing="fixture" />}
     </div>
   </>;
 }

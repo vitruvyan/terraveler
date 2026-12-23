@@ -59,3 +59,26 @@
 [data-layout="phone"] .desk-night .sq { padding: var(--space-5) var(--space-4) var(--space-7); }
 [data-layout="phone"] .sq-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 [data-layout="phone"] .sq-open { justify-self: start; }
+
+/* The auto-publication gate. On a row: one mono word, because it is the
+   machine reporting. Open: its ruling beside the decision it informs, each
+   check a line — the sentence in the reading voice, the code in the machine's. */
+.sq-gate { margin: var(--space-5) 0 0; padding: var(--space-3) var(--space-4); border-left: var(--radius-2) solid var(--state-review); background: var(--parchment-raised); font: var(--step-0)/1.5 var(--font-body); color: var(--ink); }
+.sq-gate strong { font-family: var(--font-ui); }
+.sq-side .sq-gate-word { font: var(--step--2)/1.4 var(--font-mono); color: var(--state-review); }
+.sq-side .sq-gate-word[data-outcome="would-block"] { color: var(--state-alarm); }
+.sq-side .sq-gate-word[data-outcome="auto-publish"] { color: var(--state-ok); }
+.eg { --eg-state: var(--state-review); margin-block: var(--space-5); padding: var(--space-4); border-left: var(--radius-2) solid var(--eg-state); background: var(--parchment-raised); }
+.eg[data-outcome="would-block"] { --eg-state: var(--state-alarm); }
+.eg[data-outcome="auto-publish"] { --eg-state: var(--state-ok); }
+.ec-detail .eg h3 { margin-top: 0; color: var(--eg-state); }
+.eg > p { margin: 0 0 var(--space-3); font: var(--step-0)/1.5 var(--font-body); }
+.eg-checks { list-style: none; margin: 0 0 var(--space-3); padding: 0; border-top: 1px solid var(--rule-hair); }
+.eg-checks li { display: grid; grid-template-columns: 5em minmax(0, 1fr) auto; gap: var(--space-2) var(--space-4); align-items: baseline; padding-block: var(--space-2); border-bottom: 1px solid var(--rule-hair); }
+.eg-mark { font: var(--step--2)/1.4 var(--font-mono); color: var(--state-ok); }
+.eg-checks li[data-passed="false"] .eg-mark { color: var(--state-alarm); }
+.eg-label { font: var(--step-0)/1.4 var(--font-body); color: var(--ink); }
+.eg-checks li[data-passed="false"] .eg-label { font-weight: 600; }
+.eg-code { font: var(--step--2)/1.4 var(--font-mono); color: var(--state-alarm); overflow-wrap: anywhere; }
+[data-layout="phone"] .eg-checks li { grid-template-columns: 5em minmax(0, 1fr); }
+[data-layout="phone"] .eg-code { grid-column: 2; }
