@@ -55,6 +55,15 @@ multiplied.
 | 4 | **The institution** | `--font-ui` (EB Garamond) | Buttons, nav, tabs, chips, panel titles, table headers, labels. |
 | 5 | **The margin** | `--font-mono`, `--step--2`, `--ink-soft` | Marginalia, provenance, stage numbers, the hand annotating the edge. |
 
+**There is a fourth face, and it lives inside a speech balloon.** Shantell Sans
+(`--font-balloon`, OFL, one static cut of 59 KB) letters what the crew says in
+the orrery, because the owner asked for a comic hand there and a comic hand
+nowhere else (December 2026). It is not a sixth voice: outside `.orr-balloon p`
+it does not exist, the speaker's name above it stays in the institution's
+italic, the same words on the page are set in the narrator's face, and only the
+page that shows the scene downloads it. `test/crew-story.test.ts` fails on a
+second use. The scene's own rules are in `docs/CREW_ORRERY.md`.
+
 Voice 3 is not "the tech font". It is the typewriter and the telegraph — the
 moment the ship's log stopped being handwritten. That is why the Voyager 2
 `.space` theme reads in it: a probe's log is telemetry.
@@ -530,7 +539,9 @@ are editing is already migrated; check it. As of the typography commit:
   them still carry literal px.
 - **Colour set on a canvas escapes the cascade entirely.** MapLibre paints the
   route in JS, so no theme could reach it and the Moon ran an Age-of-Sail
-  oxide line. It reads `--route` off the container now. Anything else handed
+  oxide line. It reads `--route` off the container now, and the crew's orrery
+  (`components/orrery/`) reads its paper, ink and route the same way; its
+  colourist's washes are authored in TypeScript, beside what they colour. Anything else handed
   to a canvas or a WebGL layer — `SolarSystemMap`, `SolarSystem3D`, the empire
   fills, the border lines — is still literal and has the same problem.
 

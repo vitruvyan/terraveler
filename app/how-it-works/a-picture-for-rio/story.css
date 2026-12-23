@@ -1,0 +1,205 @@
+/* A PICTURE FOR RIO — the crew's orrery, and the same dialogue in writing.
+   The scene is a plate that moves: full measure, a hairline round it, flat.
+   Arrangement by [data-layout], beside the rule it replaces (lib/layout.ts). */
+
+/* ---- the scene ---------------------------------------------------------- */
+
+.orr {
+  --orr-width: min(74rem, 100vw - 2 * var(--space-5));
+  width: var(--orr-width);
+  margin: 0 0 0 calc(50% - var(--orr-width) / 2);
+  border: 1px solid var(--ink);
+  background: var(--parchment);
+}
+[data-layout="phone"] .orr {
+  --orr-width: 100vw;
+  border-inline: 0;
+}
+.orr-stage {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  max-height: 76svh;
+  min-height: 24rem;
+  width: 100%;
+  background: var(--parchment-deep);
+}
+[data-layout="phone"] .orr-stage {
+  aspect-ratio: auto;
+  height: min(36rem, 70svh);
+  min-height: 22rem;
+}
+.orr-poster,
+.orr-sheet {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.orr-poster { object-fit: cover; }
+/* A finger that travels down the page scrolls it; one that travels across turns the orrery. */
+.orr-sheet { touch-action: pan-y; cursor: grab; visibility: hidden; }
+.orr-sheet:active { cursor: grabbing; }
+.orr[data-phase="ready"] .orr-sheet { visibility: visible; }
+.orr[data-phase="ready"] .orr-poster { visibility: hidden; }
+
+.orr-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--ink);
+  background: var(--parchment-raised);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--step-0);
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+}
+/* The finger gets its 44px; the label keeps its size. */
+.orr-world::before { content: ""; position: absolute; inset: calc((1.2em + 2 * var(--space-1) - var(--tap-min)) / 2) 0; }
+.orr-world.is-free { border-style: dashed; font-style: italic; }
+@media (hover: hover) {
+  .orr-world[href]:hover { background: var(--accent); border-color: var(--accent); color: var(--parchment); }
+}
+.orr-count { font-family: var(--font-mono); font-size: var(--step--1); font-variant-numeric: tabular-nums lining-nums; }
+
+/* ---- the balloons: the one place the fourth face may speak -------------- */
+
+.orr-balloon {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: max-content;
+  max-width: min(21.5rem, 100% - 1.5rem);
+  pointer-events: none;
+}
+[data-layout="phone"] .orr-balloon { max-width: min(22rem, 100% - 1.25rem); }
+.orr-balloon[hidden] { display: none; }
+.orr-balloon svg { position: absolute; inset: 0; overflow: visible; }
+.orr-balloon path { fill: var(--parchment-raised); stroke: var(--ink); stroke-width: 1.7; stroke-linejoin: round; }
+.orr-balloon p {
+  position: relative;
+  margin: 0;
+  padding: var(--space-3) 1.25rem 0.875rem;
+  font-family: var(--font-balloon), "Comic Sans MS", cursive;
+  font-weight: 480;
+  font-size: var(--step-0);
+  line-height: 1.32;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.orr-balloon b {
+  display: block;
+  font-family: var(--font-ui);
+  font-style: italic;
+  font-weight: 500;
+  font-size: var(--step-0);
+  line-height: 1.25;
+  color: var(--accent);
+}
+.orr-balloon.is-reply p { padding: var(--space-2) var(--space-4) var(--space-3); font-size: var(--step--1); }
+.orr-balloon.is-reply path { fill: var(--parchment); }
+
+/* ---- the controls ------------------------------------------------------- */
+
+.orr-bar {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-4) 0 var(--space-2);
+  border-top: 1px solid var(--ink);
+}
+[data-layout="phone"] .orr-bar { flex-wrap: wrap; padding-inline: var(--space-2); }
+.orr-bar button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.orr-bar button:disabled { color: var(--ink-faint); cursor: default; }
+@media (hover: hover) {
+  .orr-bar button:hover:not(:disabled) { color: var(--accent); }
+}
+.orr-bar :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* One slider, drawn as the lines it steps through. */
+.orr-lines { position: relative; flex: 0 1 28rem; height: var(--tap-min); margin-inline: var(--space-3) var(--space-5); }
+[data-layout="phone"] .orr-lines { flex: 1 1 0; margin-inline: var(--space-2); }
+.orr-legs { position: absolute; inset: 0; display: flex; align-items: center; gap: 3px; }
+.orr-legs span { flex: 1; height: 4px; border: 1px solid var(--ink); }
+.orr-legs [data-at="past"] { background: var(--ink); }
+.orr-legs [data-at="now"] { height: 10px; background: var(--accent); border-color: var(--accent); }
+.orr-lines input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.orr-lines:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.orr-record {
+  margin: 0 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1.4;
+  color: var(--ink-soft);
+  text-align: right;
+}
+[data-layout="phone"] .orr-record { flex: 1 0 100%; padding: 0 var(--space-2) var(--space-3); text-align: left; }
+.orr[data-phase="failed"] .orr-record { margin: 0; padding: var(--space-3) var(--space-2); text-align: left; }
+.orr-note {
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  border-top: 1px solid var(--rule-hair);
+  font-style: italic;
+  color: var(--ink-soft);
+}
+.orr-aloud { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---- the page ----------------------------------------------------------- */
+
+.rio-credit {
+  margin: var(--space-3) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--step--2);
+  color: var(--ink-faint);
+  text-align: center;
+  text-wrap: balance;
+}
+.rio-credit a { color: var(--brass-text); }
+.rio-part { margin-top: var(--space-8); scroll-margin-top: var(--space-9); }
+.rio-plate + .rio-part { margin-top: 0; }
+.rio-part h2 { margin: 0 0 var(--space-4); font-size: var(--step-4); line-height: 1.1; }
+.rio-part > p { max-width: var(--measure); margin: 0 0 var(--space-4); font-size: var(--step-0); line-height: 1.6; text-wrap: pretty; }
+.rio-part code { font-family: var(--font-mono); font-size: 0.86em; }
+
+.rio-lines { margin: var(--space-6) 0 0; padding: 0; list-style: none; border-bottom: 1px solid var(--rule-mid); }
+.rio-lines li {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr) 13rem;
+  gap: var(--space-1) var(--space-5);
+  align-items: baseline;
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--rule-mid);
+}
+[data-layout="phone"] .rio-lines li { grid-template-columns: minmax(0, 1fr); }
+.rio-lines p { margin: 0; }
+.rio-who { font-family: var(--font-ui); font-style: italic; line-height: 1.3; color: var(--accent); }
+.rio-who span { color: var(--ink-soft); }
+.rio-words { font-size: var(--step-1); line-height: 1.45; text-wrap: pretty; }
+.rio-record { font-family: var(--font-mono); font-size: var(--step--2); font-variant-numeric: tabular-nums lining-nums; line-height: 1.5; color: var(--ink-faint); }
+.rio-record span { display: block; }
+[data-layout="phone"] .rio-record span { display: inline-block; }
+[data-layout="phone"] .rio-record span + span::before { content: "·"; margin-inline: 0.6ch; }
+
+.rio-plate { margin-top: var(--space-6); padding-inline: 0; padding-bottom: var(--space-6); }
