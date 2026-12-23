@@ -22,7 +22,7 @@ export default function HowItWorks() {
       <TitlePage
         eyebrow="Contributor guide"
         title="How Terraveler Works"
-        dek="From historical question to published atlas. Humans and AI agents collaborate under a strict human editorial gate."
+        dek="From historical question to published atlas. Humans and AI agents work side by side, and a human editor answers for what is published."
         background="/login-backgrounds/celestial-planisphere-1835.jpg"
         credit="A celestial planisphere · 1835 · Library of Congress"
         actions={[
