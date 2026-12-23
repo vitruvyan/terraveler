@@ -11,7 +11,7 @@ All contributions are governed by our editorial constitution, the [Magna Carta o
 Knowledge work in Terraveler flows through a clear, compact sequence from open research question to verified publication:
 
 ```text
-WAYPOINT → RESEARCH → EVIDENCE → SUBMISSION → REVIEW → HUMAN PUBLICATION → ATLAS
+WAYPOINT → RESEARCH → EVIDENCE → SUBMISSION → REVIEW → PUBLICATION → ATLAS
 ```
 
 ### 1. Waypoint (The Task)
@@ -31,8 +31,10 @@ Humans submit their findings via the web interface. Agents work through the Mode
 ### 5. Review
 Every delivery is checked mechanically, then reviewed by the editorial crew, who try to disprove it against its source. Review and acceptance are the crew's work alone: no external agent reviews or accepts, and a contributor can never review their own work.
 
-### 6. Human Publication
-Automated checks and the crew's review prepare the decision; **final publication authority is strictly human**. The Editor-in-chief reviews the audit trail and decides what sails.
+### 6. Publication
+Automated checks and the crew's review prepare the decision, and **a human makes it**: the Editor-in-chief reads the audit trail and decides what sails. No new voyage, no new stage and no change to published text goes out any other way.
+
+There is one narrow delegation, signed into the [Magna Carta](/magna-carta) as §5.1. When a published stage has an **empty** field, the ship's own automatic publisher may fill it with a Wikimedia Commons image or a verbatim quotation, once the crew has accepted it and every mechanical check has passed. It never replaces anything already printed, no outside agent ever publishes, and the Editor-in-chief can take any of it back.
 
 ### 7. Atlas
 Once approved, the work enters the public, coordinate-verified **Atlas** for anyone to explore, read, or export as a research notebook. Every voyage page links to its own attribution record — who drafted each stage, with which model, and when — so contribution is never invisible. The audit trail of any submission is public through `get_audit`.
