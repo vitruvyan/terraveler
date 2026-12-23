@@ -283,29 +283,47 @@ a { color: var(--ink); text-decoration-color: var(--brass); }
 }
 .maplibregl-ctrl-attrib a { color: var(--ink-soft); }
 
-/* --- Waypoint markers, coloured by confidence --- */
+/* --- Waypoint markers, coloured by confidence ---
+   A landfall is a door into the log, so it is a <button>: .wp-hit. The mark
+   stays a 12px dot (.wp-dot, drawn inside it), because a route with forty
+   landfalls cannot afford forty 24px discs; the button around it is the
+   target, transparent, and takes the size a hand needs. 24px meets WCAG 2.5.8
+   with a mouse; under a finger it grows to the site's floor. Neighbouring
+   targets may overlap on a dense route; the later one wins, as on paper the
+   later label does. */
+.wp-hit {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  appearance: none;
+}
+@media (pointer: coarse) {
+  .wp-hit { width: var(--tap-min); height: var(--tap-min); }
+}
 .wp-dot {
+  display: block;
   width: 12px;
   height: 12px;
   border-radius: 50%;
   border: 2px solid var(--ink);
   background: var(--brass);
-  cursor: pointer;
   box-shadow: 0 0 0 2px rgba(var(--paper-rgb), 0.85);
   transition: transform 0.15s ease;
-  /* It is a <button> now (a landfall is a door into the log), so the
-     platform's own padding and font must not resize the dot. */
-  padding: 0;
-  font: inherit;
-  appearance: none;
 }
-.wp-dot:focus-visible {
+.wp-hit:focus-visible { outline: none; }
+.wp-hit:focus-visible .wp-dot {
   outline: 2px solid var(--ink);
   outline-offset: 3px;
   transform: scale(1.45);
 }
 @media (hover: hover) {
-  .wp-dot:hover { transform: scale(1.45); }
+  .wp-hit:hover .wp-dot { transform: scale(1.45); }
 }
 .wp-dot.conf-approximate { background: #c9a24a; }
 .wp-dot.conf-reconstructed { background: transparent; border-style: dashed; }
