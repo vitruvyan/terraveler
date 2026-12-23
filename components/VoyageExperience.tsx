@@ -419,10 +419,16 @@ export default function VoyageExperience({
            MapLibre writes its generic "Map marker" label in addTo(), so the
            name goes on after it. */
         L.forEach((l) => {
+          /* The dot is drawn at 12px; the button around it is the target, so
+             the finger gets the floor without the map getting a bigger mark. */
           const el = document.createElement("button");
           el.type = "button";
+          el.className = "wp-hit";
           const hasMedia = !!l.wp.media && l.wp.media.length > 0;
-          el.className = `wp-dot conf-${l.wp.confidence}${hasMedia ? " has-media" : ""}`;
+          const dot = document.createElement("span");
+          dot.className = `wp-dot conf-${l.wp.confidence}${hasMedia ? " has-media" : ""}`;
+          dot.setAttribute("aria-hidden", "true");
+          el.appendChild(dot);
           const place = l.wp.place_historical ?? l.wp.place_modern ?? "";
           el.title = place;
           el.addEventListener("click", () => openLogRef.current(l.arrival));
