@@ -27,7 +27,7 @@ const balloon = localFont({
    over the guest's head where there is height, beside it on a phone. */
 const BALLOONS = {
   wide: { words: "I found a map for Rio. Want to see how?", w: 228, h: 66, tail: [150, 98] },
-  phone: { words: "I found a map for Rio!", w: 200, h: 42, tail: [226, 32] },
+  phone: { words: "I found a map for Rio!", w: 200, h: 42, tail: [226, 23] },
 } as const;
 
 /** The guest of the crew's orrery, leaning out of the invitation. A picture of
