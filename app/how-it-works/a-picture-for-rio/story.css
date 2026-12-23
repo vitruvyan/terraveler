@@ -2,6 +2,19 @@
    The scene is a plate that moves: full measure, a hairline round it, flat.
    Arrangement by [data-layout], beside the rule it replaces (lib/layout.ts). */
 
+/* ---- the opening, on a phone -------------------------------------------- */
+
+/* The scene plays by itself, so a phone opens on it: the crew and the controls
+   share the first screen with the title. The task numbers and the dates that go
+   are said again beside the dialogue. */
+[data-layout="phone"] .tp-page:has(.orr) .tp-head { padding: var(--space-4); }
+[data-layout="phone"] .tp-page:has(.orr) .tp-eyebrow { margin-bottom: var(--space-2); }
+[data-layout="phone"] .tp-page:has(.orr) .tp-title { font-size: var(--step-5); }
+[data-layout="phone"] .tp-page:has(.orr) .tp-dek { margin-top: var(--space-3); font-size: var(--step-0); line-height: 1.4; text-wrap: balance; }
+[data-layout="phone"] .tp-page:has(.orr) .tp-row { display: none; }
+[data-layout="phone"] .tp-page:has(.orr) .tp-rule { display: none !important; } /* the ornament sets its display inline */
+[data-layout="phone"] .tp-page:has(.orr) .ed-body { padding-top: 0; }
+
 /* ---- the scene ---------------------------------------------------------- */
 
 .orr {
@@ -26,7 +39,7 @@
 }
 [data-layout="phone"] .orr-stage {
   aspect-ratio: auto;
-  height: min(36rem, 70svh);
+  height: min(36rem, 60svh);
   min-height: 22rem;
 }
 .orr-poster,

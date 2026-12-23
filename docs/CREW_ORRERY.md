@@ -70,7 +70,9 @@ of the owner's own events, turned into lines, and nothing new in here.
   Editor-in-chief has a face.
 - One speaker at a time. A wide sheet keeps the line being answered; a tall one shows
   only the current line. A balloon never covers the head of whoever is speaking.
-- The camera frames who speaks and who is spoken to, then holds still.
+- The camera frames who speaks and who is spoken to, or the picture when it is the
+  subject, then holds still.
+- On a phone the page opens on the scene: title, crew and controls share the first screen.
 
 ## Everyone reads it
 
@@ -87,8 +89,8 @@ of the owner's own events, turned into lines, and nothing new in here.
 ## Known limits
 
 - Figures walk where we make them walk. Nothing on the record says who stood where.
-- Not yet tried on real phones, which is why the page is unlinked and asks search
-  engines to stay away. Opening it means removing `robots` from the page and adding it
+- Tried by the owner on one Android phone, and on no other device or screen reader yet.
+  Until then the page is unlinked and asks search engines to stay away. Opening it means removing `robots` from the page and adding it
   to `app/sitemap.ts`, `docs/HOW_IT_WORKS.md` and the Rio stage.
 - The still has to be taken again by hand when the scene's opening view changes.
 
