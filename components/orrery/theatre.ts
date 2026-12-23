@@ -304,14 +304,15 @@ export class Theatre {
     return this.tall ? { x: 0.4, y: -2.4, w: 13, h: 16, pitch: 0.5 } : { x: 2.6, y: -1.6, w: 30, h: 15.6, pitch: 0.37 };
   }
 
-  /** A panel holds whoever speaks and whoever is spoken to, or the picture once it hangs, with air above for the balloon. */
+  /** A panel holds whoever speaks and whoever is spoken to, or the picture when it is the subject, with air above for the balloon. */
   private shot(): Shot {
     const room = this.wide(), { scene } = this;
     if (!scene) return room;
     const flat = (p: THREE.Vector3, up: number) => ({ x: p.x, y: p.y + up - p.z * Math.tan(room.pitch) });
     const person = (id: CastId) => flat(this.cast.get(id)!.figure.group.position, 1.6);
     const a = person(scene.speaker);
-    const b = scene.picture === "set" ? flat(this.picture.position, -0.6) : person(scene.to ?? scene.speaker);
+    const shown = scene.picture === "set" || (scene.picture === "guest" && !scene.to); // the picture is the subject
+    const b = shown ? flat(this.picture.position, -1) : person(scene.to ?? scene.speaker);
     const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y);
     return this.tall
       ? { ...room, x, y: y + 1.5, w: clamp(dx + 4.6, 7.2, 15), h: clamp(dy + 8.4, 9.6, 18) }
