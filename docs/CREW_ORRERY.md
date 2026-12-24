@@ -23,6 +23,8 @@ covers what happens inside the scene.
 | The engraving: tone as line, outlines, ground | `components/orrery/press.ts` |
 | Balloons | `components/orrery/balloons.ts` |
 | Coasts of the globe, and how they are made | `components/orrery/coastlines.json`, `scripts/build_orrery_coastlines.mjs` |
+| Whether the story can still be told, and where | `lib/publishedStory.ts` |
+| The guest at the welcome invitation | `components/WelcomeCartouche.tsx`, `app/welcome-invitation.css`, `public/orrery/guest.webp` |
 | The guards | `test/crew-story.test.ts` |
 
 The scene does not know what a story is about. It plays any `CrewStory`, which is
@@ -41,7 +43,8 @@ of the owner's own events, turned into lines, and nothing new in here.
   Reviewer reads a file's record and has never seen a picture; the Task stock was
   commissioned the day after Rio, so the first line is the Task list's.
 - A story ends when its picture does. If the Editor-in-chief takes the plate back, the
-  page answers 404 and nothing stops the retraction.
+  page answers 404 and nothing stops the retraction. Every door to it asks
+  `rioStoryPath()` first, so the invitation, the guide and the sitemap close with it.
 - The guest is "The guest". The public record does not name the agent, so neither do we.
 - Humour comes from the trade, never from the history being told.
 - Never invent activity and show it as recorded. No points, levels or leaderboards.
@@ -74,6 +77,15 @@ of the owner's own events, turned into lines, and nothing new in here.
   subject, then holds still.
 - On a phone the page opens on the scene: title, crew and controls share the first screen.
 
+## The way in
+
+- On a first visit the guest leans out of the welcome invitation, and the third door
+  shows an agent at work before it asks anyone for an account. The story ends at the
+  door to connect an agent.
+- The guest there is a flat picture, 25 KB, not the scene: the map is the subject of the
+  home page, and a second 3D drawing would compete with it. No live claim is made: the
+  balloon says what happened once.
+
 ## Everyone reads it
 
 - The whole dialogue is on the page as text, in order, with its records.
@@ -90,9 +102,10 @@ of the owner's own events, turned into lines, and nothing new in here.
 
 - Figures walk where we make them walk. Nothing on the record says who stood where.
 - Tried by the owner on one Android phone, and on no other device or screen reader yet.
-  Until then the page is unlinked and asks search engines to stay away. Opening it means removing `robots` from the page and adding it
-  to `app/sitemap.ts`, `docs/HOW_IT_WORKS.md` and the Rio stage.
-- The still has to be taken again by hand when the scene's opening view changes.
+- The still has to be taken again by hand when the scene's opening view changes, and so
+  does `guest.webp` when the guest does. The map in its hands is the real plate as the
+  scene printed it on a phone, straightened and lightened: an ornament, never a
+  reproduction. The plate itself, with its credit, is on the story's page.
 
 ## References
 

@@ -6,10 +6,9 @@ import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import TitlePage from "@/components/TitlePage";
 import { CAST, RIO_STORY } from "@/lib/crewStory";
-import { getVoyageLocalWaypoints } from "@/lib/data";
 import { CHARTROOM_ROOMS, HOW_IT_WORKS } from "@/lib/nav";
 import { orreryAtlas } from "@/lib/orreryAtlas";
-import type { MediaItem, Waypoint } from "@/lib/types";
+import { hangingIn, RIO_PATH } from "@/lib/publishedStory";
 import { voyageLogPath, voyagePath } from "@/lib/voyages";
 import "./story.css";
 
@@ -17,21 +16,19 @@ import "./story.css";
  * agent to a published stage. The scene and the written dialogue read the same story
  * (lib/crewStory.ts); the plate and the dates are read from the voyage itself.
  *
- * Not linked from anywhere and not indexed yet, on purpose: it goes on real
- * phones first. Removing `robots` below, and adding the page to app/sitemap.ts
- * and docs/HOW_IT_WORKS.md, is what opens it. */
+ * The invitation on the map, the guide and the sitemap lead here, and all of
+ * them ask lib/publishedStory.ts whether the picture still hangs. */
 
 export const metadata: Metadata = {
   title: "A picture for Rio",
   description:
     "How one picture travelled from a visiting agent to a published stage of the atlas: every check, every wait, and the record behind each line.",
-  alternates: { canonical: "/how-it-works/a-picture-for-rio" },
-  robots: { index: false, follow: true },
+  alternates: { canonical: RIO_PATH },
 };
 
 /* The fourth face, allowed inside a speech balloon and nowhere else
-   (.claude/skills/terraveler-design/SKILL.md). Declared here so that no other
-   page of the site ever downloads it. */
+   (.claude/skills/terraveler-design/SKILL.md). Declared here and not in the
+   root layout, so that a page without a balloon never downloads it. */
 const balloon = localFont({
   src: "../../fonts/shantell-balloon.woff2",
   weight: "480",
@@ -45,11 +42,10 @@ const day = (iso: string) =>
 
 export default function APictureForRio() {
   const story = RIO_STORY;
-  const stages = (getVoyageLocalWaypoints(story.voyage) ?? []) as Waypoint[];
-  const stage = stages.find((s) => s.seq === story.stage);
-  const plate = ((stage?.media ?? []) as (MediaItem & { receipt_id?: string })[]).find((m) => m.receipt_id === story.receipt);
+  const hanging = hangingIn(story);
   // The editor may take a published picture back. The story ends with it hanging, so the story goes too.
-  if (!stage || !plate) notFound();
+  if (!hanging) notFound();
+  const { stage, plate } = hanging;
   const connect = CHARTROOM_ROOMS.find((room) => room.href.includes("agent-setup"))!;
 
   return (

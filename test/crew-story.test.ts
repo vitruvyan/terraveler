@@ -7,7 +7,9 @@ import { CAST, RIO_STORY, secondsFor } from "../lib/crewStory";
 import { getVoyageLocalWaypoints } from "../lib/data";
 import { orreryAtlas } from "../lib/orreryAtlas";
 import { realmOf } from "../lib/realms";
+import { hangingIn, RIO_PATH, rioStoryPath } from "../lib/publishedStory";
 import { ATLAS } from "../lib/voyages";
+import sitemap from "../app/sitemap";
 import record from "./fixtures/rio-public-record.json";
 
 /* The crew speaks in our words about things that happened. These hold the second
@@ -130,7 +132,7 @@ test("every realm with a voyage has a world on its arm", () => {
   assert.ok(stages > routes.flat().length);
 });
 
-test("the comic face stays inside the balloons of this one page", () => {
+test("the comic face stays inside the balloons", () => {
   const sheets: string[] = [], code: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(join(ROOT, dir))) {
@@ -145,15 +147,19 @@ test("the comic face stays inside the balloons of this one page", () => {
   const uses = sheets.flatMap((path) =>
     [...read(path).matchAll(/([^{}]+)\{[^{}]*var\(--font-balloon\)[^{}]*\}/g)].map((m) => m[1].trim().split("\n").at(-1)),
   );
-  assert.deepEqual(uses, [".orr-balloon p"]);
-  assert.deepEqual(code.filter((path) => read(path).includes("shantell")), ["app/how-it-works/a-picture-for-rio/page.tsx"]);
+  assert.deepEqual(uses, [".orr-balloon p", ".welcome-balloon"]);
+  assert.deepEqual(code.filter((path) => read(path).includes("shantell")), ["app/how-it-works/a-picture-for-rio/page.tsx", "components/WelcomeCartouche.tsx"]);
 });
 
-test("the page is hidden everywhere or nowhere", () => {
-  const hidden = /robots:\s*\{\s*index:\s*false/.test(read("app/how-it-works/a-picture-for-rio/page.tsx"));
-  const leads = (path: string) => read(path).includes("a-picture-for-rio");
-  if (!hidden) assert.ok(leads("app/sitemap.ts"), "the page is open and the sitemap does not know it");
-  else for (const path of ["app/sitemap.ts", "docs/HOW_IT_WORKS.md", "lib/nav.ts"]) {
-    assert.ok(!leads(path), `${path} leads to a page that asks not to be found`);
+test("whatever leads to the story closes when its picture is taken down", () => {
+  assert.equal(rioStoryPath(), plate ? RIO_PATH : undefined);
+  assert.equal(sitemap().some((page) => page.url.endsWith(RIO_PATH)), !!plate);
+  assert.equal(hangingIn({ ...RIO_STORY, receipt: "a picture nobody hung" }), null);
+  // A link written by hand would outlive the picture, so every door asks for the path.
+  for (const door of ["app/page.tsx", "app/sitemap.ts", "app/how-it-works/page.tsx"]) {
+    assert.match(read(door), /rioStoryPath\(\)/, door);
+  }
+  for (const text of ["components/WelcomeCartouche.tsx", "docs/HOW_IT_WORKS.md", "lib/nav.ts"]) {
+    assert.ok(!read(text).includes(RIO_PATH), `${text} leads to the story without asking whether it can still be told`);
   }
 });

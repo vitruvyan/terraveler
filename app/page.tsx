@@ -6,6 +6,7 @@ import { featuredVoyage } from "@/lib/featured";
 import VoyageAddress from "@/components/map/VoyageAddress";
 import WelcomeCartouche from "@/components/WelcomeCartouche";
 import { getVoyageBundle } from "@/lib/data";
+import { rioStoryPath } from "@/lib/publishedStory";
 import { voyageJsonLd, voyageMetadata } from "@/lib/seo";
 import type { Waypoint, SpaceWaypoint } from "@/lib/types";
 
@@ -54,7 +55,7 @@ export default async function Home() {
         />
       )}
       <VoyageAddress path={voyagePath(slug)} />
-      <WelcomeCartouche />
+      <WelcomeCartouche story={rioStoryPath()} />
       <script
         type="application/ld+json"
         // eslint-disable-next-line react/no-danger

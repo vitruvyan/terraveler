@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import TitlePage from "@/components/TitlePage";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+import { rioStoryPath } from "@/lib/publishedStory";
 
 export const metadata: Metadata = {
   title: "How it works",
@@ -16,6 +17,7 @@ export const metadata: Metadata = {
 export default function HowItWorks() {
   const md = fs.readFileSync(path.join(process.cwd(), "docs", "HOW_IT_WORKS.md"), "utf-8");
   const html = String(marked.parse(md));
+  const story = rioStoryPath();
   return (
     <>
       <SiteHeader />
@@ -27,6 +29,7 @@ export default function HowItWorks() {
         credit="A celestial planisphere · 1835 · Library of Congress"
         actions={[
           { href: "/contribute", label: "Enter the Chartroom" },
+          ...(story ? [{ href: story, label: "See an agent at work", variant: "secondary" as const }] : []),
           { href: "/magna-carta", label: "Read the Carta", variant: "secondary" },
         ]}
         meta={["Evidence before prose", "Web + MCP", "Human editorial authority"]}
