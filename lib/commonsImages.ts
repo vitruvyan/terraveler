@@ -157,7 +157,10 @@ class CommonsRefusal extends Error {
  *  search gives anonymous automated clients very little room. Sent to COMMONS_API only, and never logged. */
 function accessToken(): string | null {
   const token = (process.env.WIKIMEDIA_ACCESS_TOKEN ?? "").trim();
-  return /^[A-Za-z0-9._~+/=-]{20,}$/.test(token) ? token : null;
+  if (!token) return null;
+  if (/^[A-Za-z0-9._~+/=-]{20,}$/.test(token)) return token;
+  console.warn("[commons] WIKIMEDIA_ACCESS_TOKEN is not a bare access token (no quotes, no \"Bearer\"). Continuing without it.");
+  return null;
 }
 
 /** The API's error code, only if it looks like one: the reply is data from outside and is never relayed as prose. */

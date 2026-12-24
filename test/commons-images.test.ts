@@ -203,8 +203,10 @@ test("the Wikimedia token is sent only when set, and a refused one is dropped wi
       assert.deepEqual(await searchCommonsImages("Gaspé", 5, server(refuse)), []);
       assert.deepEqual(sent, [`Bearer ${token}`, null]);
     }
-    assert.equal(logged.length, 2);
-    assert.ok(logged.every((line) => /WIKIMEDIA_ACCESS_TOKEN was not accepted/.test(line) && !line.includes(token)));
+    assert.equal(logged.length, 3);
+    assert.match(logged[0], /not a bare access token/);
+    assert.ok(!logged[0].includes("not a token"));
+    assert.ok(logged.slice(1).every((line) => /WIKIMEDIA_ACCESS_TOKEN was not accepted/.test(line) && !line.includes(token)));
   } finally {
     console.warn = warn;
     if (previous === undefined) delete process.env.WIKIMEDIA_ACCESS_TOKEN;
