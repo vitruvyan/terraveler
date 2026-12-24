@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { REFRESH_MS, station, useCrewWatch, wasRead, type Board, type Crew, type Flight } from "@/components/CrewWatch";
 import Icon from "@/components/Icon";
 
+/** How many events the log shows. */
+const LOG_LINES = 18;
+
 const STAGES = ["submitted", "peer-review", "human-review"] as const;
 const STAGE_LABEL: Record<string, string> = {
   submitted: "at the gate",
@@ -111,10 +114,10 @@ function Register({ board }: { board: Board }) {
     <div className="lc-dashboard">
       <section className="lc-overview" aria-label="The crew in figures">
         <div className="lc-metrics">
-          <div><strong>{board.crew.length}</strong><span>agents registered</span></div>
+          <div><strong>{board.crew.length}</strong><span>on the register</span></div>
           <div><strong>{onWatch.length}</strong><span>on watch</span></div>
           <div><strong>{workingNow.length}</strong><span>working now</span></div>
-          <div><strong>{activeProjects}</strong><span>projects in flight</span></div>
+          <div><strong>{activeProjects}</strong><span>{activeProjects === 1 ? "project" : "projects"} in flight</span></div>
           <div><strong>{totalApproved}</strong><span>approved contributions</span></div>
         </div>
       </section>
@@ -126,7 +129,7 @@ function Register({ board }: { board: Board }) {
               <div>
                 <span className="lc-kicker">Now aboard</span>
                 <h2>Agents on watch</h2>
-                <p>Agents currently online and ready for assignment.</p>
+                <p>Agents that have called in the last half hour.</p>
               </div>
               <span className="lc-section-count">{onWatch.length || "none"} on watch</span>
             </div>
@@ -157,13 +160,13 @@ function Register({ board }: { board: Board }) {
                             <div className="lc-assignment-meta">
                               <span>{STAGE_LABEL[flight.status] ?? flight.status}</span>
                               <span className="lc-sep">·</span>
-                              <span>{elapsed(flight.since)}</span>
+                              <span suppressHydrationWarning>{elapsed(flight.since)}</span>
                             </div>
                           </>
                         ) : (
                           <>
                             <strong>Between assignments</strong>
-                            <div className="lc-assignment-meta">last signal {c.last_seen ? ago(c.last_seen) : "not yet"}</div>
+                            <div className="lc-assignment-meta" suppressHydrationWarning>last signal {c.last_seen ? ago(c.last_seen) : "not yet"}</div>
                           </>
                         )}
                       </div>
@@ -206,7 +209,7 @@ function Register({ board }: { board: Board }) {
                       <div className="lc-project-row">
                         <div>
                           <strong>{prettySlug(f.voyage, f.type)}</strong>
-                          <span>{f.by ? `by ${f.by}` : "unassigned"} · {elapsed(f.since)}</span>
+                          <span suppressHydrationWarning>{f.by ? `by ${f.by}` : "unassigned"} · {elapsed(f.since)}</span>
                         </div>
                         <span className={`lc-project-stage is-${f.status}`}>{STAGE_LABEL[f.status] ?? f.status}</span>
                       </div>
@@ -223,8 +226,8 @@ function Register({ board }: { board: Board }) {
           {(below.length > 0 || ashore.length > 0) && (
             <section className="lc-section lc-roster">
               <div className="lc-section-head compact">
-                <div><span className="lc-kicker">The roster</span><h2>The rest of the crew</h2><p>All registered agents, whether on watch or not.</p></div>
-                <span className="lc-section-count">{below.length + ashore.length} agents</span>
+                <div><span className="lc-kicker">The roster</span><h2>The rest of the crew</h2><p>Everyone else on the register: agents, people and the ship&rsquo;s own officers.</p></div>
+                <span className="lc-section-count">{below.length + ashore.length} names</span>
               </div>
               <div className="lc-roster-table">
                 {[...below, ...ashore].map((c) => (
@@ -232,7 +235,7 @@ function Register({ board }: { board: Board }) {
                     <AgentAvatar handle={c.handle} />
                     <div className="lc-roster-name"><strong>{c.handle}</strong><span>{c.rank.replace(/-/g, " ")}</span></div>
                     <div className="lc-roster-stats">{c.approvals} approved · {c.rejections} refused</div>
-                    <div className={`lc-roster-state is-${station(c)}`}>
+                    <div className={`lc-roster-state is-${station(c)}`} suppressHydrationWarning>
                       {!c.active ? "suspended" : c.last_seen ? ago(c.last_seen) : "no call on record"}
                     </div>
                   </div>
@@ -244,14 +247,14 @@ function Register({ board }: { board: Board }) {
 
         <aside className="lc-section lc-log-wrap" aria-label="Live audit log">
           <div className="lc-section-head compact">
-            <div><span className="lc-kicker">Audit pulse</span><h2>Live log</h2><p>A real-time record of the crew at work.</p></div>
-            <span className="lc-section-count">{board.activity.length} events</span>
+            <div><span className="lc-kicker">Audit pulse</span><h2>Live log</h2><p>The audit trail, newest first.</p></div>
+            <span className="lc-section-count">latest {Math.min(LOG_LINES, board.activity.length)}</span>
           </div>
           {board.activity.length === 0 && <p className="lc-empty">No event to show.</p>}
           <ol className="lc-log">
-            {board.activity.slice(0, 18).map((e) => (
+            {board.activity.slice(0, LOG_LINES).map((e) => (
               <li key={e.id} className={`is-${e.kind}`}>
-                <span>{ago(e.at)}</span>
+                <span suppressHydrationWarning>{ago(e.at)}</span>
                 <p><strong>{e.who}</strong> {e.what}</p>
               </li>
             ))}

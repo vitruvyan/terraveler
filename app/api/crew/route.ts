@@ -17,13 +17,18 @@ import { sb } from "@/lib/deskAuth";
  *
  *   email addresses — the audit records the editor as `human:<address>` because
  *   that is who acted. Attribution belongs in the trail; the address does not
- *   belong on a public page, so it is reduced to a role here.
+ *   belong on a public page, so it is reduced to a role here. Contributors from
+ *   before the Chartroom were named by their address: they lose it here too.
  *
  *   anything about a suspended contributor beyond the fact — a public record of
  *   standing is not a pillory.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/** The name a contributor goes by in public. An address is never one. */
+const publicName = (handle: string, id?: number | string | null): string =>
+  handle.includes("@") ? (id == null ? "a contributor" : `contributor-${id}`) : handle;
 
 /**
  * `human:someone@example.com` is attribution in the trail and a leak on a page.
@@ -44,13 +49,13 @@ function maskActor(actor: string, crewHandles: ReadonlySet<string> = new Set()):
   if (actor.startsWith("human:")) return { who: "the editor", kind: "human" };
   if (actor.startsWith("contributor:")) {
     const handle = actor.slice(12);
-    return crewHandles.has(handle) ? { who: "the crew reviewer", kind: "crew" } : { who: handle, kind: "scribe" };
+    return crewHandles.has(handle) ? { who: "the crew reviewer", kind: "crew" } : { who: publicName(handle), kind: "scribe" };
   }
   if (actor === "editor-in-chief") return { who: "the editor", kind: "human" };
   if (actor === "curator-gate") return { who: "the gate", kind: "machine" };
   if (actor === "curator-desk") return { who: "the Curator", kind: "machine" };
   if (actor === "mcp" || actor === "oauth") return { who: "the atlas", kind: "machine" };
-  return { who: actor, kind: "machine" };
+  return { who: publicName(actor), kind: "machine" };
 }
 
 /**
@@ -60,7 +65,7 @@ function maskActor(actor: string, crewHandles: ReadonlySet<string> = new Set()):
  */
 const TOLD = [
   "register", "authorize", "revoke", "verdict", "review", "appeal", "correction",
-  "suspend", "credentials", "proposal", "suggestion", "task-delivered",
+  "suspend", "credentials", "proposal", "suggestion", "task-delivered", "task-delivery-failed", "task-reviewed",
 ];
 
 /** What happened, in words rather than in column names. */
@@ -76,7 +81,7 @@ function describe(a: any): string | null {
     case "verdict":
       if (v === "pass-gate")  return `cleared the instant gate${on}`;
       if (v === "approve")    return `approved${on}`;
-      if (v === "changes")    return `asked for changes${on}`;
+      if (v === "changes" || v === "changes-requested") return `asked for changes${on}`;
       if (v === "reject")     return `rejected${on}`;
       return `ruled${on}`;
     case "review":
@@ -90,7 +95,9 @@ function describe(a: any): string | null {
     case "credentials":  return "issued credentials from the desk";
     case "proposal":     return `proposed an idea${on}`;
     case "suggestion":   return `suggested something${on}`;
-    case "task-delivered": return `delivered a task${on}`;
+    case "task-delivered": return "delivered a task";
+    case "task-delivery-failed": return "sent a delivery that failed its check";
+    case "task-reviewed": return "reviewed a delivery";
     default:             return null;
   }
 }
@@ -110,7 +117,12 @@ export async function GET() {
 
   const crewHandles = new Set<string>((crewRows ?? []).map((r: any) => String(r.contributors?.handle ?? "")).filter(Boolean));
   const byId = new Map((contributors ?? []).map((c: any) => [c.id, c]));
-  const connOf = new Map((connections ?? []).map((c: any) => [c.contributor_id, c]));
+  // An agent may hold several live connections: the one that called last speaks for it.
+  const connOf = new Map<unknown, any>();
+  for (const c of connections ?? []) {
+    const held = connOf.get(c.contributor_id);
+    if (!held || String(c.last_used_at ?? "") > String(held.last_used_at ?? "")) connOf.set(c.contributor_id, c);
+  }
 
   // A retired contributor is kept for the record (the audit log points at it) but is
   // no longer part of the crew: test and abandoned accounts, never a sanction.
@@ -118,7 +130,7 @@ export async function GET() {
     const c: any = byId.get(s.id) ?? {};
     const conn: any = connOf.get(s.id);
     return {
-      handle: s.handle,
+      handle: publicName(String(s.handle), s.id),
       rank: s.rank,
       approvals: s.approvals ?? 0,
       rejections: s.rejections ?? 0,
@@ -140,6 +152,10 @@ export async function GET() {
       const what = describe(a);
       if (!what) return null;
       const { who, kind } = maskActor(String(a.actor), crewHandles);
+      // Anyone may connect an agent and disconnect it: a person doing so is its owner, not the editor.
+      if (kind === "human" && String(a.actor).startsWith("human:") && ["authorize", "revoke"].includes(a.action)) {
+        return { id: a.id, who: "an agent's owner", kind, what, at: a.created_at };
+      }
       return { id: a.id, who, kind, what, at: a.created_at };
     })
     .filter(Boolean);
@@ -152,7 +168,7 @@ export async function GET() {
       type: s.type,
       voyage: s.target_voyage,
       status: s.status,
-      by: (byId.get(s.contributor_id) as any)?.handle ?? null,
+      by: byId.has(s.contributor_id) ? publicName(String((byId.get(s.contributor_id) as any).handle), s.contributor_id) : null,
       since: s.created_at,
     })),
   }, { headers: { "Cache-Control": "no-store" } });

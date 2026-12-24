@@ -61,7 +61,11 @@ of the owner's own events, turned into lines, and nothing new in here.
 - **The scene is a replay until it can show live work, and the page says so in its first
   sentence**, before anything moves. Who is on watch comes only from the register: the
   sentence and the table read the same board (`CrewWatch`), so they cannot disagree.
-- A register that could not be read says that. It never says "nobody".
+- A register that could not be read says that. It never says "nobody", and neither does an
+  open page whose last good read is more than thirty seconds old.
+- The page opens whatever the feed does (down, slow, not JSON): the scene waits
+  four seconds for it at most.
+- No address on the page, not even as the name of a contributor who predates the Chartroom.
 - The name lives in `lib/nav.ts` and always travels with its plain words, "Agents at work".
 - The address is `/wayfarers`. `/crew` was a permanent redirect to
   `/contribute?mode=crew`; browsers remember those, so making it a page would send some

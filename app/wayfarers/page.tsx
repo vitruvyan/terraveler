@@ -24,12 +24,17 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
+/** Whatever goes wrong with the register, the page opens without it: the scene waits four seconds for it at most. */
 async function readBoard(): Promise<Board | null> {
-  const r = await fetch(
-    `${process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.terraveler.com"}/api/crew`,
-    { cache: "no-store" },
-  ).catch(() => null);
-  return r?.ok ? r.json() : null;
+  try {
+    const r = await fetch(
+      `${process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.terraveler.com"}/api/crew`,
+      { cache: "no-store", signal: AbortSignal.timeout(4000) },
+    );
+    return r.ok ? await r.json() : null;
+  } catch {
+    return null;
+  }
 }
 
 export default async function LiveCrew() {
@@ -62,8 +67,8 @@ export default async function LiveCrew() {
           <section id="register">
             <h2 className="lc-title">The register</h2>
             <p className="lc-intro">
-              Nothing below is written afterwards: it is the audit trail itself, which is why it includes the times the
-              atlas said no. Drafts in progress are named and not shown.
+              Read from the audit trail as it stands, refusals and failed checks included. The ship&rsquo;s housekeeping
+              is left out, and drafts in progress are named and not shown.
             </p>
             <CrewBoard />
           </section>

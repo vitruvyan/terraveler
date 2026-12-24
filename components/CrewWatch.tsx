@@ -20,6 +20,8 @@ export type Board = { crew: Crew[]; activity: CrewEvent[]; in_flight: Flight[] }
 export const ON_WATCH_MIN = 30;
 const BELOW_MIN = 60 * 24;
 export const REFRESH_MS = 10000;
+/** A board older than this is let go: kept while the clock runs, it would turn an outage into an empty deck. */
+const STALE_MS = 30000;
 
 /** The feed answers an unreachable database with empty lists. A crew of nobody was not read. */
 export const wasRead = (board: Board | null): board is Board => !!board && board.crew.length > 0;
@@ -47,16 +49,20 @@ export default function CrewWatch({ initial, children }: { initial: Board | null
 
   useEffect(() => {
     let alive = true;
+    let read = Date.now();
     const load = async () => {
       if (document.hidden) return;
       try {
-        const r = await fetch("/api/crew", { cache: "no-store" });
+        const r = await fetch("/api/crew", { cache: "no-store", signal: AbortSignal.timeout(REFRESH_MS - 1000) });
         const next: Board | null = r.ok ? await r.json() : null;
         if (alive && wasRead(next)) {
+          read = Date.now();
           setBoard(next);
           setChecked(new Date());
+          return;
         }
-      } catch { /* keep the last good frame */ }
+      } catch { /* one missed read is not an outage */ }
+      if (alive && Date.now() - read > STALE_MS) setBoard(null);
     };
     const poll = setInterval(load, REFRESH_MS);
     const wake = () => { if (!document.hidden) load(); };

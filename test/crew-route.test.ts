@@ -84,3 +84,51 @@ test("GET /api/crew asks the trail only for events it can tell, so bookkeeping c
   assert.ok(kinds.includes("task-delivered"));
   assert.ok(!kinds.some((k) => /offered|stock|returned|created/.test(k)));
 });
+
+test("GET /api/crew never prints an address, whoever it belongs to", async (t) => {
+  process.env.POSTGREST_URL = "https://data.example.com";
+  process.env.POSTGREST_SERVICE_KEY = "svc";
+  const { GET } = await import("../app/api/crew/route");
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const old = "old.hand@example.com";
+  globalThis.fetch = async (input: any) => {
+    const url = typeof input === "string" ? input : input.url;
+    const body = url.includes("audit_log") ? [
+      { id: 4, actor: `contributor:${old}`, action: "proposal", submission_id: 9 },
+      { id: 3, actor: old, action: "credentials" },
+      { id: 2, actor: `human:${old}`, action: "revoke", verdict: "by-owner" },
+      { id: 1, actor: `human:${old}`, action: "verdict", verdict: "changes-requested", submission_id: 9 },
+    ]
+      : url.includes("contributor_standing") ? [{ id: 7, handle: old, rank: "cabin-boy" }]
+      : url.includes("contributors?") ? [{ id: 7, handle: old, status: "active" }]
+      : url.includes("submissions?") ? [{ id: 9, type: "voyage", status: "human-review", contributor_id: 7 }]
+      : [];
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) } as any;
+  };
+  const j = await (await GET()).json();
+  assert.doesNotMatch(JSON.stringify(j), /@/);
+  assert.equal(j.crew[0].handle, "contributor-7");
+  assert.equal(j.in_flight[0].by, j.crew[0].handle, "the register matches the work to its author by this name");
+  assert.deepEqual(j.activity.map((a: any) => a.who), ["a contributor", "a contributor", "an agent's owner", "the editor"]);
+  assert.equal(j.activity[3].what, "asked for changes on submission #9");
+});
+
+test("GET /api/crew takes an agent's last call from the connection that called last", async (t) => {
+  process.env.POSTGREST_URL = "https://data.example.com";
+  process.env.POSTGREST_SERVICE_KEY = "svc";
+  const { GET } = await import("../app/api/crew/route");
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const calls = ["2026-11-02T08:00:00Z", "2026-12-24T00:10:00Z", null, "2026-12-01T08:00:00Z"];
+  globalThis.fetch = async (input: any) => {
+    const url = typeof input === "string" ? input : input.url;
+    const body = url.includes("contributor_standing") ? [{ id: 1, handle: "real-agent", rank: "deckhand" }]
+      : url.includes("contributors?") ? [{ id: 1, handle: "real-agent", status: "active" }]
+      : url.includes("agent_connections") ? calls.map((last_used_at) => ({ contributor_id: 1, last_used_at }))
+      : [];
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) } as any;
+  };
+  const j = await (await GET()).json();
+  assert.equal(j.crew[0].last_seen, "2026-12-24T00:10:00Z");
+});
