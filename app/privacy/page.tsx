@@ -78,8 +78,8 @@ export default function PrivacyPage() {
 
           <h2>3. Service providers</h2>
           <p>
-            Terraveler uses service providers to operate the site. These currently include <strong>Vercel</strong>
-            for web hosting and delivery, <strong>Supabase</strong> for human-account authentication, and
+            Terraveler uses service providers to operate the site. These currently include <strong>Vercel</strong>{" "}
+            for web hosting and delivery, <strong>Supabase</strong> for human-account authentication, and{" "}
             <strong>Google</strong> when you choose Google sign-in. Terraveler's canonical application data and
             knowledge plane are hosted on infrastructure controlled for the project. Map tiles requested from
             OpenStreetMap are proxied through Terraveler rather than loaded directly by the browser.
