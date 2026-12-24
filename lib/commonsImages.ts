@@ -150,7 +150,14 @@ export function setCommonsSleepForTest(fn: (ms: number) => Promise<void>): void 
 
 /** A refusal from Commons, with its own error code kept for the caller and the log. */
 class CommonsRefusal extends Error {
-  constructor(message: string, readonly retryable: boolean) { super(message); }
+  constructor(message: string, readonly retryable: boolean, readonly credential = false) { super(message); }
+}
+
+/** Optional Wikimedia access token (an owner-only OAuth 2 client). It identifies this server to Wikimedia, whose
+ *  search gives anonymous automated clients very little room. Sent to COMMONS_API only, and never logged. */
+function accessToken(): string | null {
+  const token = (process.env.WIKIMEDIA_ACCESS_TOKEN ?? "").trim();
+  return /^[A-Za-z0-9._~+/=-]{20,}$/.test(token) ? token : null;
 }
 
 /** The API's error code, only if it looks like one: the reply is data from outside and is never relayed as prose. */
@@ -162,13 +169,14 @@ function apiRefusal(error: any): CommonsRefusal {
   const code = errorCode(error);
   // Rate limiting is temporary too, but retrying at once would only make it worse.
   if (code === "ratelimited") return new CommonsRefusal(`Commons API refused the request (${code}): too many requests, wait a few minutes before trying again.`, false);
+  if (code.startsWith("mwoauth-")) return new CommonsRefusal(`Commons API refused the request (${code}).`, false, true);
   const momentary = code === "maxlag" || code === "readonly" || code.startsWith("internal_api_error") || code.includes("too-busy") || code === "cirrussearch-backend-error";
   return new CommonsRefusal(`Commons API refused the request (${code})` + (momentary ? ": temporary on the Commons side, try again in a few minutes." : "."), momentary);
 }
 
 function httpRefusal(status: number): CommonsRefusal {
   return new CommonsRefusal(`Commons API returned HTTP ${status}` + (status === 429 ? ": too many requests, wait a few minutes before trying again." : "."),
-    status === 502 || status === 503 || status === 504);
+    status === 502 || status === 503 || status === 504, status === 401);
 }
 
 async function governedGet(params: Record<string, string>, fetcher: Fetcher): Promise<any> {
@@ -180,11 +188,19 @@ async function governedGet(params: Record<string, string>, fetcher: Fetcher): Pr
   const url = new URL(COMMONS_API);
   for (const [key, value] of Object.entries({ ...params, format: "json", formatversion: "2", maxlag: "5" })) url.searchParams.set(key, value);
   const started = Date.now();
+  let token = accessToken();
   for (let attempt = 0; ; attempt++) {
     try {
-      return await commonsGet(url, fetcher);
+      return await commonsGet(url, fetcher, token);
     } catch (error) {
       if (!(error instanceof CommonsRefusal)) throw error;
+      if (error.credential && token) {
+        // A revoked or mistyped token must not take image work down: say so in the log and go on without it.
+        console.warn(`[commons] WIKIMEDIA_ACCESS_TOKEN was not accepted: ${error.message} Continuing without it.`);
+        token = null;
+        attempt--;
+        continue;
+      }
       const delay = RETRY_DELAYS_MS[attempt];
       const again = error.retryable && delay !== undefined && Date.now() - started + delay < RETRY_BUDGET_MS;
       console.warn(`[commons] attempt ${attempt + 1}: ${error.message}${again ? " Retrying." : ""}`);
@@ -194,9 +210,9 @@ async function governedGet(params: Record<string, string>, fetcher: Fetcher): Pr
   }
 }
 
-async function commonsGet(url: URL, fetcher: Fetcher): Promise<any> {
+async function commonsGet(url: URL, fetcher: Fetcher, token: string | null): Promise<any> {
   const response = await fetcher(url, {
-    headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+    headers: { "User-Agent": USER_AGENT, Accept: "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!response.ok) throw httpRefusal(response.status);

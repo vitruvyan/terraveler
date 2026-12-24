@@ -171,3 +171,43 @@ test("a Commons refusal names its code, momentary ones are retried, and outside 
     setCommonsSleepForTest((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   }
 });
+
+test("the Wikimedia token is sent only when set, and a refused one is dropped without leaking or failing", async () => {
+  const { searchCommonsImages } = await import("../lib/commonsImages");
+  const token = "fixture.token-value_0123456789";
+  const sent: (string | null)[] = [];
+  const logged: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => { logged.push(args.join(" ")); };
+  const previous = process.env.WIKIMEDIA_ACCESS_TOKEN;
+  const server = (withToken: () => Response) => (async (_url: any, init: any) => {
+    const auth = new Headers(init.headers).get("authorization");
+    sent.push(auth);
+    return auth ? withToken() : Response.json({ query: { pages: [] } });
+  }) as typeof fetch;
+  const ok = () => Response.json({ query: { pages: [] } });
+  try {
+    delete process.env.WIKIMEDIA_ACCESS_TOKEN;
+    await searchCommonsImages("Gaspé", 5, server(ok));
+    process.env.WIKIMEDIA_ACCESS_TOKEN = "not a token";
+    await searchCommonsImages("Gaspé", 5, server(ok));
+    process.env.WIKIMEDIA_ACCESS_TOKEN = ` ${token}\n`;
+    await searchCommonsImages("Gaspé", 5, server(ok));
+    assert.deepEqual(sent, [null, null, `Bearer ${token}`]);
+
+    for (const refuse of [
+      () => Response.json({ error: { code: "mwoauth-invalid-authorization" } }),
+      () => new Response("", { status: 401 }),
+    ]) {
+      sent.length = 0;
+      assert.deepEqual(await searchCommonsImages("Gaspé", 5, server(refuse)), []);
+      assert.deepEqual(sent, [`Bearer ${token}`, null]);
+    }
+    assert.equal(logged.length, 2);
+    assert.ok(logged.every((line) => /WIKIMEDIA_ACCESS_TOKEN was not accepted/.test(line) && !line.includes(token)));
+  } finally {
+    console.warn = warn;
+    if (previous === undefined) delete process.env.WIKIMEDIA_ACCESS_TOKEN;
+    else process.env.WIKIMEDIA_ACCESS_TOKEN = previous;
+  }
+});
