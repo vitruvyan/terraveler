@@ -1,4 +1,5 @@
-/* A PICTURE FOR RIO — the crew's orrery, and the same dialogue in writing.
+/* A STORY TOLD BY THE CREW — the orrery, and the same dialogue in writing.
+   Two pages show one: the case itself and The Wayfarers.
    The scene is a plate that moves: full measure, a hairline round it, flat.
    Arrangement by [data-layout], beside the rule it replaces (lib/layout.ts). */
 
@@ -179,9 +180,9 @@
 }
 .orr-aloud { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* ---- the page ----------------------------------------------------------- */
+/* ---- the story in writing ------------------------------------------------ */
 
-.rio-credit {
+.story-credit {
   margin: var(--space-3) 0 0;
   font-family: var(--font-mono);
   font-size: var(--step--2);
@@ -189,15 +190,15 @@
   text-align: center;
   text-wrap: balance;
 }
-.rio-credit a { color: var(--brass-text); }
-.rio-part { margin-top: var(--space-8); scroll-margin-top: var(--space-9); }
-.rio-plate + .rio-part { margin-top: 0; }
-.rio-part h2 { margin: 0 0 var(--space-4); font-size: var(--step-4); line-height: 1.1; }
-.rio-part > p { max-width: var(--measure); margin: 0 0 var(--space-4); font-size: var(--step-0); line-height: 1.6; text-wrap: pretty; }
-.rio-part code { font-family: var(--font-mono); font-size: 0.86em; }
+.story-credit a { color: var(--brass-text); }
+.story-part { margin-top: var(--space-8); scroll-margin-top: var(--space-9); }
+.story-plate + .story-part { margin-top: 0; }
+.story-part h2 { margin: 0 0 var(--space-4); font-size: var(--step-4); line-height: 1.1; }
+.story-part > p { max-width: var(--measure); margin: 0 0 var(--space-4); font-size: var(--step-0); line-height: 1.6; text-wrap: pretty; }
+.story-part code { font-family: var(--font-mono); font-size: 0.86em; }
 
-.rio-lines { margin: var(--space-6) 0 0; padding: 0; list-style: none; border-bottom: 1px solid var(--rule-mid); }
-.rio-lines li {
+.story-lines { margin: var(--space-6) 0 0; padding: 0; list-style: none; border-bottom: 1px solid var(--rule-mid); }
+.story-lines li {
   display: grid;
   grid-template-columns: 9.5rem minmax(0, 1fr) 13rem;
   gap: var(--space-1) var(--space-5);
@@ -205,14 +206,14 @@
   padding: var(--space-4) 0;
   border-top: 1px solid var(--rule-mid);
 }
-[data-layout="phone"] .rio-lines li { grid-template-columns: minmax(0, 1fr); }
-.rio-lines p { margin: 0; }
-.rio-who { font-family: var(--font-ui); font-style: italic; line-height: 1.3; color: var(--accent); }
-.rio-who span { color: var(--ink-soft); }
-.rio-words { font-size: var(--step-1); line-height: 1.45; text-wrap: pretty; }
-.rio-record { font-family: var(--font-mono); font-size: var(--step--2); font-variant-numeric: tabular-nums lining-nums; line-height: 1.5; color: var(--ink-faint); }
-.rio-record span { display: block; }
-[data-layout="phone"] .rio-record span { display: inline-block; }
-[data-layout="phone"] .rio-record span + span::before { content: "·"; margin-inline: 0.6ch; }
+[data-layout="phone"] .story-lines li { grid-template-columns: minmax(0, 1fr); }
+.story-lines p { margin: 0; }
+.story-who { font-family: var(--font-ui); font-style: italic; line-height: 1.3; color: var(--accent); }
+.story-who span { color: var(--ink-soft); }
+.story-words { font-size: var(--step-1); line-height: 1.45; text-wrap: pretty; }
+.story-record { font-family: var(--font-mono); font-size: var(--step--2); font-variant-numeric: tabular-nums lining-nums; line-height: 1.5; color: var(--ink-faint); }
+.story-record span { display: block; }
+[data-layout="phone"] .story-record span { display: inline-block; }
+[data-layout="phone"] .story-record span + span::before { content: "·"; margin-inline: 0.6ch; }
 
-.rio-plate { margin-top: var(--space-6); padding-inline: 0; padding-bottom: var(--space-6); }
+.story-plate { margin-top: var(--space-6); padding-inline: 0; padding-bottom: var(--space-6); }

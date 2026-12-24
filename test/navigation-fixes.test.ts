@@ -73,15 +73,45 @@ test("Escape reaches the surface on top: layer first, then the last opened", asy
   assert.equal(topOf([]), undefined);
 });
 
-test("one menu shape: every shell draws MENU, four entries, Chartroom always glossed", async () => {
+test("one menu shape: every shell draws MENU, five entries, a branded name always glossed", async () => {
   const { MENU } = await import("../lib/nav");
-  assert.deepEqual(MENU.map((e) => e.label), ["Atlas", "How it works", "The Chartroom", "About"]);
+  assert.deepEqual(MENU.map((e) => e.label), ["Atlas", "The Wayfarers", "How it works", "The Chartroom", "About"]);
   assert.equal(MENU.find((e) => e.label === "The Chartroom")?.descriptor, "Contribute");
+  assert.equal(MENU.find((e) => e.label === "The Wayfarers")?.descriptor, "Agents at work");
   for (const f of ["components/SiteHeader.tsx", "components/map/MapDoors.tsx", "components/SiteFooter.tsx"]) {
     const src = readFileSync(join(ROOT, f), "utf8");
     assert.match(src, /MENU\.(map|filter)\(/, `${f} must draw the shared MENU`);
     assert.doesNotMatch(src, /\b(PRIMARY|PROJECT|ALL)\.map\(/, `${f} draws a partial list`);
   }
+});
+
+test("the crew has one address, and the old ones cannot send a reader in a circle", async () => {
+  const { CREW, CHARTROOM_ROOMS } = await import("../lib/nav");
+  // Browsers may remember /crew as a permanent redirect to /contribute?mode=crew.
+  assert.equal(CREW.href, "/wayfarers");
+  assert.ok(!CHARTROOM_ROOMS.some((room) => room.label === CREW.label));
+  const config = readFileSync(join(ROOT, "next.config.mjs"), "utf8");
+  assert.match(config, /source: "\/crew", destination: "\/wayfarers"/);
+  assert.doesNotMatch(config, /destination: "[^"]*(mode=crew|\/crew)"/);
+  assert.match(readFileSync(join(ROOT, "app/contribute/page.tsx"), "utf8"), /modeRaw === "crew"\) permanentRedirect\(CREW\.href\)/);
+});
+
+test("the crew page says what the register says, and says when it was not read", async () => {
+  const { watchSentence, wasRead } = await import("../components/CrewWatch");
+  const now = Date.parse("2026-12-24T00:00:00Z");
+  const agent = (minutes: number | null, active = true) => ({
+    handle: "a", rank: "cabin-boy", approvals: 0, rejections: 0, joined: null, client: null, sails_under: "",
+    active, last_seen: minutes === null ? null : new Date(now - minutes * 60000).toISOString(),
+  });
+  const say = (...crew: ReturnType<typeof agent>[]) => watchSentence({ crew, activity: [], in_flight: [] }, now);
+  assert.equal(say(agent(5), agent(29), agent(31)), "2 agents are on watch now.");
+  assert.equal(say(agent(5), agent(null)), "One agent is on watch now.");
+  // A suspended agent is not on watch, however recently it called.
+  assert.equal(say(agent(5, false), agent(45)), "No agent has called in the last half hour.");
+  // The feed answers an unreachable database with empty lists: that is not a crew of nobody.
+  assert.equal(say(), "The register cannot be read just now.");
+  assert.equal(watchSentence(null, now), "The register cannot be read just now.");
+  assert.equal(wasRead({ crew: [], activity: [], in_flight: [] }), false);
 });
 
 test("the switcher says where you are and is never a bare medallion", () => {

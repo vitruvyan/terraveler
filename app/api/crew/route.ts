@@ -53,6 +53,16 @@ function maskActor(actor: string, crewHandles: ReadonlySet<string> = new Set()):
   return { who: actor, kind: "machine" };
 }
 
+/**
+ * The kinds of event this page can tell. The trail also holds the ship's bookkeeping (tasks offered, returned,
+ * restocked), written by the hour. The newest forty rows are asked for among these kinds only: asked for among
+ * all of them, bookkeeping filled the forty and the log came back empty.
+ */
+const TOLD = [
+  "register", "authorize", "revoke", "verdict", "review", "appeal", "correction",
+  "suspend", "credentials", "proposal", "suggestion", "task-delivered",
+];
+
 /** What happened, in words rather than in column names. */
 function describe(a: any): string | null {
   const v = a.verdict as string | null;
@@ -80,6 +90,7 @@ function describe(a: any): string | null {
     case "credentials":  return "issued credentials from the desk";
     case "proposal":     return `proposed an idea${on}`;
     case "suggestion":   return `suggested something${on}`;
+    case "task-delivered": return `delivered a task${on}`;
     default:             return null;
   }
 }
@@ -90,7 +101,7 @@ export async function GET() {
     sb("GET", "contributors?select=id,handle,status,created_at,human_sponsor,human_principal_id"),
     sb("GET", "agent_connections?revoked_at=is.null&select=contributor_id,last_used_at," +
               "human_principal_id,oauth_clients(client_name)"),
-    sb("GET", "audit_log?action=neq.task-created&order=id.desc&limit=40&select=id,submission_id,actor,action,verdict,created_at"),
+    sb("GET", `audit_log?action=in.(${TOLD.join(",")})&order=id.desc&limit=40&select=id,submission_id,actor,action,verdict,created_at`),
     sb("GET", "submissions?status=in.(peer-review,human-review,submitted)" +
               "&order=created_at.desc&select=id,type,target_voyage,status,created_at,contributor_id"),
     // Who is the crew: a registered crew reviewer. Unreadable means nobody is called the crew by handle.

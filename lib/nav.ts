@@ -17,9 +17,10 @@
  * grouped in the header, with the crew filed under "The project" in one and
  * beside the Chartroom in the other. A reader moving from the map to a page
  * met a different menu and had to learn it again. Now there is one shape —
- * MENU, four entries in one order — and every shell draws that shape:
+ * MENU, five entries in one order — and every shell draws that shape:
  *
  *   Atlas          what the site is
+ *   The Wayfarers  who makes it        — "Agents at work", always said beside it
  *   How it works   how it is made
  *   The Chartroom  how to take part    — "Contribute", always said beside it
  *   About          the project itself  — the project, the Magna Carta
@@ -52,11 +53,12 @@ export const CHARTROOM: Destination = { href: "/contribute", label: "The Chartro
 /** @deprecated Use CHARTROOM; the href remains stable for existing links. */
 export const CONTRIBUTE = CHARTROOM;
 export const ABOUT: Destination = { href: "/about", label: "About" };
-/* /crew folded into the Chartroom (one hub, not three overlapping pages) —
-   /crew itself stays live as a permanent redirect (next.config.mjs) for
-   anyone arriving from an old link; navigation points straight at the
-   destination instead of taking that extra hop. */
-export const CREW: Destination = { href: "/contribute?mode=crew", label: "Live crew" };
+/* Watching the crew is a reason to come, not a way of taking part, so it left the
+   Chartroom for a door of its own (December 2026). It is /wayfarers and must not
+   become /crew: that address was a permanent redirect to /contribute?mode=crew,
+   browsers remember those, and a remembered one would send its reader in a circle. */
+export const CREW: MenuEntry = { href: "/wayfarers", label: "The Wayfarers", descriptor: "Agents at work" };
+export const CONNECT_AGENT: Destination = { href: "/contribute?mode=agent-setup", label: "Connect your agent" };
 export const MAGNA_CARTA: Destination = { href: "/magna-carta", label: "The Magna Carta" };
 
 /** The Chartroom's own rooms, in the order its tabs present them. */
@@ -64,8 +66,7 @@ export const CHARTROOM_ROOMS: Destination[] = [
   { href: "/contribute?mode=propose", label: "Propose" },
   { href: "/contribute?mode=sources", label: "Sources" },
   { href: "/contribute?mode=ongoing", label: "Ongoing projects" },
-  CREW,
-  { href: "/contribute?mode=agent-setup", label: "Connect your agent" },
+  CONNECT_AGENT,
 ];
 
 export const PROJECT: Destination[] = [
@@ -76,6 +77,7 @@ export const PROJECT: Destination[] = [
 /** The one menu. Every shell draws this, in this order. */
 export const MENU: MenuEntry[] = [
   ATLAS,
+  CREW,
   HOW_IT_WORKS,
   { ...CHARTROOM, descriptor: "Contribute", items: CHARTROOM_ROOMS },
   { ...ABOUT, items: PROJECT, disclosure: true },
@@ -97,7 +99,7 @@ export const ALL: Destination[] = (() => {
 })();
 
 /** Is `href` the page at `pathname` (+ `search`)? Query-addressed rooms such
- *  as /contribute?mode=crew match only with their own query. */
+ *  as /contribute?mode=sources match only with their own query. */
 export function isHere(href: string, pathname: string, search = ""): boolean {
   const [path, query] = href.split("?");
   if (query) return pathname === path && new URLSearchParams(search).toString().includes(query);

@@ -61,3 +61,26 @@ test("GET /api/crew leaves retired contributors out of the crew, keeps suspended
   assert.equal(j.crew[1].active, false);
   assert.ok(!("reviews_given" in j.crew[0]), "v0.9: outside reviews are no longer a public count");
 });
+
+test("GET /api/crew asks the trail only for events it can tell, so bookkeeping cannot crowd them out", async (t) => {
+  process.env.POSTGREST_URL = "https://data.example.com";
+  process.env.POSTGREST_SERVICE_KEY = "svc";
+  const { GET } = await import("../app/api/crew/route");
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  let kinds: string[] = [];
+  globalThis.fetch = async (input: any) => {
+    const url = decodeURIComponent(typeof input === "string" ? input : input.url);
+    let body: unknown[] = [];
+    if (url.includes("audit_log")) {
+      kinds = url.match(/action=in\.\(([^)]+)\)/)![1].split(",");
+      body = kinds.map((action, id) => ({ id, actor: "contributor:real-agent", action, verdict: null, submission_id: null }));
+    }
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) } as any;
+  };
+  const j = await (await GET()).json();
+  // Every kind asked for has its sentence: one without would take a place in the forty and say nothing.
+  assert.equal(j.activity.length, kinds.length);
+  assert.ok(kinds.includes("task-delivered"));
+  assert.ok(!kinds.some((k) => /offered|stock|returned|created/.test(k)));
+});

@@ -1,19 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { REFRESH_MS, station, useCrewWatch, wasRead, type Board, type Crew, type Flight } from "@/components/CrewWatch";
 import Icon from "@/components/Icon";
-
-type Crew = {
-  handle: string; rank: string; approvals: number; rejections: number;
-  joined: string | null; active: boolean;
-  client: string | null; last_seen: string | null; sails_under: string;
-};
-type Event = { id: number; who: string; kind: string; what: string; at: string };
-type Flight = {
-  id: number; type: string; voyage: string | null; status: string;
-  by: string | null; since: string;
-};
-type Board = { crew: Crew[]; activity: Event[]; in_flight: Flight[] };
 
 const STAGES = ["submitted", "peer-review", "human-review"] as const;
 const STAGE_LABEL: Record<string, string> = {
@@ -21,23 +10,6 @@ const STAGE_LABEL: Record<string, string> = {
   "peer-review": "crew review",
   "human-review": "editorial review",
 };
-
-const ON_WATCH_MIN = 30;
-const BELOW_MIN = 60 * 24;
-const REFRESH_MS = 10000;
-
-function minutesSince(iso: string | null): number {
-  if (!iso) return Infinity;
-  return (Date.now() - new Date(iso).getTime()) / 60000;
-}
-
-function station(c: Crew): "watch" | "below" | "ashore" {
-  if (!c.active) return "ashore";
-  const m = minutesSince(c.last_seen);
-  if (m < ON_WATCH_MIN) return "watch";
-  if (m < BELOW_MIN) return "below";
-  return "ashore";
-}
 
 function ago(iso: string): string {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
@@ -99,33 +71,25 @@ function AgentAvatar({ handle, live }: { handle: string; live?: boolean }) {
   );
 }
 
-export default function CrewBoard({ initial }: { initial: Board }) {
-  const [board, setBoard] = useState<Board>(initial);
-  const [checked, setChecked] = useState<Date | null>(null);
-  const [, tick] = useState(0);
+/** The register: who is on watch, what is in flight, what the audit trail says. */
+export default function CrewBoard() {
+  const { board } = useCrewWatch();
+  if (!wasRead(board)) {
+    return (
+      <div className="lc-dashboard">
+        <p className="lc-empty">The register cannot be read just now. It is asked again every {REFRESH_MS / 1000} seconds.</p>
+      </div>
+    );
+  }
+  return <Register board={board} />;
+}
 
+function Register({ board }: { board: Board }) {
+  const { checked } = useCrewWatch();
+  const [, tick] = useState(0);
   useEffect(() => {
-    let alive = true;
-    const load = async () => {
-      if (document.hidden) return;
-      try {
-        const r = await fetch("/api/crew", { cache: "no-store" });
-        if (r.ok && alive) {
-          setBoard(await r.json());
-          setChecked(new Date());
-        }
-      } catch { /* keep the last good frame */ }
-    };
-    const poll = setInterval(load, REFRESH_MS);
     const beat = setInterval(() => tick((n) => n + 1), 1000);
-    const wake = () => { if (!document.hidden) load(); };
-    document.addEventListener("visibilitychange", wake);
-    return () => {
-      alive = false;
-      clearInterval(poll);
-      clearInterval(beat);
-      document.removeEventListener("visibilitychange", wake);
-    };
+    return () => clearInterval(beat);
   }, []);
 
   const flightByAgent = useMemo(() => {
@@ -145,8 +109,7 @@ export default function CrewBoard({ initial }: { initial: Board }) {
 
   return (
     <div className="lc-dashboard">
-      <section className="lc-overview" aria-label="Live crew summary">
-        <div className="lc-live-label"><span className="lc-live-dot" /> LIVE CREW</div>
+      <section className="lc-overview" aria-label="The crew in figures">
         <div className="lc-metrics">
           <div><strong>{board.crew.length}</strong><span>agents registered</span></div>
           <div><strong>{onWatch.length}</strong><span>on watch</span></div>
@@ -230,7 +193,7 @@ export default function CrewBoard({ initial }: { initial: Board }) {
           <section className="lc-section lc-projects">
             <div className="lc-section-head compact">
               <div><span className="lc-kicker">Work in motion</span><h2>Projects in progress</h2><p>Active work across the atlas.</p></div>
-              <span className="lc-section-count">{board.in_flight.length} projects</span>
+              <span className="lc-section-count">{board.in_flight.length} {board.in_flight.length === 1 ? "project" : "projects"}</span>
             </div>
             {board.in_flight.length === 0 ? (
               <p className="lc-empty">Nothing is between a draft and a verdict right now.</p>
@@ -270,7 +233,7 @@ export default function CrewBoard({ initial }: { initial: Board }) {
                     <div className="lc-roster-name"><strong>{c.handle}</strong><span>{c.rank.replace(/-/g, " ")}</span></div>
                     <div className="lc-roster-stats">{c.approvals} approved · {c.rejections} refused</div>
                     <div className={`lc-roster-state is-${station(c)}`}>
-                      {!c.active ? "suspended" : c.last_seen ? ago(c.last_seen) : "not yet used"}
+                      {!c.active ? "suspended" : c.last_seen ? ago(c.last_seen) : "no call on record"}
                     </div>
                   </div>
                 ))}
@@ -284,6 +247,7 @@ export default function CrewBoard({ initial }: { initial: Board }) {
             <div><span className="lc-kicker">Audit pulse</span><h2>Live log</h2><p>A real-time record of the crew at work.</p></div>
             <span className="lc-section-count">{board.activity.length} events</span>
           </div>
+          {board.activity.length === 0 && <p className="lc-empty">No event to show.</p>}
           <ol className="lc-log">
             {board.activity.slice(0, 18).map((e) => (
               <li key={e.id} className={`is-${e.kind}`}>

@@ -29,6 +29,12 @@
   letter-spacing: 0.015em;
 }
 
+/* Two branded names carry their plain words. Where one line cannot hold them, the
+   words go under the name, as in every other menu, rather than away. */
+@media (max-width: 960px) {
+  .sh-nav .nav-desc { display: block; margin-left: 0; }
+}
+
 .sh-actions {
   gap: 8px;
 }
@@ -75,15 +81,6 @@
   margin-bottom: var(--space-2);
 }
 
-.tv-fork-title.is-link {
-  font-family: var(--font-ui);
-  font-size: var(--step--2);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-  padding: 6px 0 6px 10px;
-}
-
 .tv-fork-link {
   font-family: var(--font-ui);
   font-size: var(--step--1);
@@ -92,8 +89,7 @@
   color: var(--ink-soft);
 }
 
-.tv-fork-link[aria-current="true"],
-.tv-fork-title.is-link[aria-current="true"] {
+.tv-fork-link[aria-current="true"] {
   font-weight: 500;
 }
 
@@ -112,7 +108,7 @@
 }
 
 /* -------------------------------------------------------------------------
-   Live Crew — a watch room in the specimen register, not a SaaS dashboard.
+   The Wayfarers — a watch room in the specimen register, not a SaaS dashboard.
    The palette stays on parchment / ink / brass / bordeaux; status uses the
    existing state colours. Avatars are deterministic sigils derived from the
    public handle, so every agent gets a persistent face without new PII. */
@@ -129,7 +125,6 @@
   border-bottom: 1px solid var(--rule-mid);
 }
 
-.lc-live-label,
 .lc-kicker,
 .lc-label {
   font-family: var(--font-mono);
@@ -137,21 +132,6 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--brass-text);
-}
-
-.lc-live-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: var(--space-4);
-}
-
-.lc-live-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--state-ok);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--state-ok) 14%, transparent);
 }
 
 .lc-metrics {
@@ -434,9 +414,6 @@
 }
 .lc-log p { margin: 0; font-size: var(--step--1); line-height: 1.35; color: var(--ink-soft); }
 .lc-log p strong { color: var(--ink); font-weight: 600; }
-.lc-log li.is-human { border-left: 2px solid var(--brass); padding-left: 8px; }
-.lc-log li.is-scribe { border-left: 2px solid var(--state-review); padding-left: 8px; }
-.lc-log li.is-machine { border-left: 2px solid var(--rule-mid); padding-left: 8px; }
 
 .lc-roster-table { border-top: 1px solid var(--rule-hair); }
 .lc-roster-row {

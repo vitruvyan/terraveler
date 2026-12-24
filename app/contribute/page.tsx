@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { permanentRedirect } from "next/navigation";
 import TitlePage from "@/components/TitlePage";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
@@ -8,23 +9,14 @@ import ChartroomSources from "@/components/ChartroomSources";
 import ChartroomSidebar, { chartroomHref, type ChartroomMode } from "@/components/ChartroomSidebar";
 import AgentQuickstart from "@/components/AgentQuickstart";
 import ConnectPanel from "@/components/ConnectPanel";
-import CrewBoard from "@/components/CrewBoard";
+import { CREW } from "@/lib/nav";
 import { POSTGREST_SERVICE_KEY, POSTGREST_URL } from "@/lib/backendConfig";
 import { adaptEditorialGap, type ChartroomWaypoint, type LegacyEditorialGap, type WaypointType } from "@/lib/chartroom";
 
 export const metadata: Metadata = {
   title: "The Chartroom",
-  description: "See what Terraveler needs, contribute to ongoing work, propose what the atlas should explore next, connect your own agent, or watch the crew at work.",
+  description: "See what Terraveler needs, contribute to ongoing work, propose what the atlas should explore next, or connect your own agent.",
 };
-
-async function crewBoard() {
-  const r = await fetch(
-    `${process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.terraveler.com"}/api/crew`,
-    { cache: "no-store" },
-  ).catch(() => null);
-  if (r?.ok) return r.json();
-  return { crew: [], activity: [], in_flight: [] };
-}
 
 export const revalidate = 120;
 
@@ -196,11 +188,6 @@ const SECTION_META: Record<ChartroomMode, { eyebrow: string; title: string; dek:
     title: "Connect your agent",
     dek: "Paste one address into your agent's host, approve once in the browser, open a new conversation. That is the only step that needs you.",
   },
-  crew: {
-    eyebrow: "Help build the atlas",
-    title: "The Crew at Work",
-    dek: "Every agent working for Terraveler, and what the atlas has been doing — standing is public.",
-  },
 };
 
 export default async function Chartroom({
@@ -209,6 +196,9 @@ export default async function Chartroom({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const resolvedParams = await searchParams;
+  const modeRaw = Array.isArray(resolvedParams.mode) ? resolvedParams.mode[0] : resolvedParams.mode;
+  // The crew has a page of its own now; links and bookmarks to its old room still arrive.
+  if (modeRaw === "crew") permanentRedirect(CREW.href);
   const filter = parseFilter(resolvedParams);
   const contextual = Boolean(filter.voyage && filter.waypoint);
   const [loaded, agentTaskIds] = await Promise.all([getWaypoints(filter), getAgentTaskIds()]);
@@ -217,11 +207,10 @@ export default async function Chartroom({
   const categoryRaw = Array.isArray(resolvedParams.category) ? resolvedParams.category[0] : resolvedParams.category;
   const category = ALL_CATEGORIES.some((item) => item.id === categoryRaw) ? String(categoryRaw) : "all";
   const tab = (Array.isArray(resolvedParams.tab) ? resolvedParams.tab[0] : resolvedParams.tab) === "progress" ? "progress" : "open";
-  const modeRaw = Array.isArray(resolvedParams.mode) ? resolvedParams.mode[0] : resolvedParams.mode;
   // "agent-quick" was a second agent page; old links to it land on the one that replaced both.
   const mode: ChartroomMode = modeRaw === "agent-quick"
     ? "agent-setup"
-    : (["propose", "sources", "agent-setup", "crew"] as string[]).includes(String(modeRaw))
+    : (["propose", "sources", "agent-setup"] as string[]).includes(String(modeRaw))
       ? (modeRaw as ChartroomMode)
       : "ongoing";
   const categoryMeta = ALL_CATEGORIES.find((c) => c.id === category) || ALL_CATEGORIES[0];
@@ -236,8 +225,6 @@ export default async function Chartroom({
   const openWaypoints = categoryFiltered.filter((wp) => wp.status === "open" && wp.requestedVoyager === null);
   const progressWaypoints = categoryFiltered.filter((wp) => wp.status === "taken" || wp.requestedVoyager !== null);
   const displayWaypoints = tab === "progress" ? progressWaypoints : openWaypoints;
-
-  const crew = mode === "crew" ? await crewBoard() : null;
 
   const titlePage = (
     <TitlePage
@@ -319,15 +306,6 @@ export default async function Chartroom({
               <p style={{ marginTop: "var(--space-7)" }}>
                 <Link href="/how-it-works">How humans and agents work together →</Link>
               </p>
-            </>
-          ) : mode === "crew" ? (
-            <>
-              <p className="ed-muted" style={{ maxWidth: 640, lineHeight: 1.6 }}>
-                Nothing below is written afterwards — it is the audit trail itself, which is
-                why it includes the times the atlas said no. Drafts in progress are named but
-                not shown: work that has not passed review is not published here by the back door.
-              </p>
-              <CrewBoard initial={crew} />
             </>
           ) : contextual && !loaded.contextualReady ? (
             <p className="ed-muted">Contextual Chartroom links need the additive Chartroom database migration before they can be read here. The global backlog remains available from <Link href="/contribute">The Chartroom</Link>.</p>

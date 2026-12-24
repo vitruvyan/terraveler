@@ -147,14 +147,15 @@ test("the comic face stays inside the balloons", () => {
   const uses = sheets.flatMap((path) =>
     [...read(path).matchAll(/([^{}]+)\{[^{}]*var\(--font-balloon\)[^{}]*\}/g)].map((m) => m[1].trim().split("\n").at(-1)),
   );
-  assert.deepEqual(uses, [".orr-balloon p", ".welcome-balloon"]);
-  assert.deepEqual(code.filter((path) => read(path).includes("shantell")), ["app/how-it-works/a-picture-for-rio/page.tsx", "components/WelcomeCartouche.tsx"]);
+  assert.deepEqual(uses, [".welcome-balloon", ".orr-balloon p"]);
+  assert.deepEqual(code.filter((path) => read(path).includes("shantell")), ["components/WelcomeCartouche.tsx", "components/orrery/StoryScene.tsx"]);
 });
 
 test("whatever leads to the story closes when its picture is taken down", () => {
   assert.equal(rioStoryPath(), plate ? RIO_PATH : undefined);
   assert.equal(sitemap().some((page) => page.url.endsWith(RIO_PATH)), !!plate);
   assert.equal(hangingIn({ ...RIO_STORY, receipt: "a picture nobody hung" }), null);
+  assert.match(read("app/wayfarers/page.tsx"), /\{hanging && \(<>\s*<StoryScene/);
   // A link written by hand would outlive the picture, so every door asks for the path.
   for (const door of ["app/page.tsx", "app/sitemap.ts", "app/how-it-works/page.tsx"]) {
     assert.match(read(door), /rioStoryPath\(\)/, door);

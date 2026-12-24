@@ -547,7 +547,7 @@ are editing is already migrated; check it. As of the typography commit:
   to a canvas or a WebGL layer — `SolarSystemMap`, `SolarSystem3D`, the empire
   fills, the border lines — is still literal and has the same problem.
 
-- **A live view says when it is idle.** `/crew` is the watch bill: who has the
+- **A live view says when it is idle.** `/wayfarers` is the watch bill: who has the
   deck now, who is below, what is on the stocks. Liveness is carried by facts
   that change — an elapsed time, a Scribe crossing from below to the watch, a
   new line in the log — and never by a pulsing dot, a glow or a shimmer, which
