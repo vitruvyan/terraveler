@@ -112,7 +112,19 @@
       "diary_source_citation": null,
       "diary_source_url": null,
       "confidence": "reconstructed",
-      "media_url": null
+      "media_url": null,
+      "media": [
+        {
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5f/Croix_de_Jacques_Cartier.jpg/1280px-Croix_de_Jacques_Cartier.jpg",
+          "caption": "Croix de Jacques Cartier",
+          "credit": "Jeangagnon",
+          "license": "CC BY-SA 3.0",
+          "source_url": "https://commons.wikimedia.org/wiki/File:Croix_de_Jacques_Cartier.jpg",
+          "date": "2015-07-06",
+          "receipt_id": "30c98c39-50bb-450f-8a1d-e0ffc18465b5",
+          "receipt_sha256": "01a961f0e1c62550c9938a2780fac9b82cbeb892fffa6b0ef269974f128c6ce0"
+        }
+      ]
     },
     {
       "id": 6,
@@ -455,6 +467,24 @@
       "diary_source_url": "https://archive.org/download/voyagesofjacques0000cart_f4g3/voyagesofjacques0000cart_f4g3_djvu.txt",
       "confidence": "reconstructed",
       "media_url": null
+    }
+  ],
+  "provenance": [
+    {
+      "ideator": null,
+      "scribe_model": null,
+      "carta_version": "0.10",
+      "date": "2026-12-24T16:41:03.326991+00:00",
+      "submission_id": 120,
+      "verdict_audit_id": 1042,
+      "approving_actor": "auto-publisher",
+      "payload_sha256": "fda7a090706f5f476b2cd2135a31956e640be91b6066f41a7f3485c79cc9fe3b",
+      "publish_run_id": "publish-120-20261224T174102Z",
+      "commit_parent": "969d217a1bc5a03bba620ce8b72833e955ad48c8",
+      "type": "waypoint-enrichment",
+      "waypoints": [
+        5
+      ]
     }
   ]
 }
