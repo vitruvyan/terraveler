@@ -10,7 +10,8 @@ transform baked in cannot be edited back into a drawing.
   decimals. If the drawing changes, re-derive from this file rather than
   editing the path in the component.
 
-- `sun-rose.py` — Sun Rose, the mark of the atlas. The drawing is the script:
-  it writes both cuts to `public/brand/`, the favicon to `app/icon.svg` and the
-  path data `components/Mark.tsx` draws. Change a number there and run it
-  again; never edit one of those paths by hand.
+- `orbis.py` — Orbis, the mark of the atlas: the T-O map, a disc of three
+  lands parted by a T of sea. The drawing is the script: it writes both cuts
+  to `public/brand/`, the favicon to `app/icon.svg` and the path data
+  `components/Mark.tsx` draws. Change a number there and run it again; never
+  edit one of those paths by hand.
