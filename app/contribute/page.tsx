@@ -102,19 +102,27 @@ async function getWaypoints(query: ChartroomQuery): Promise<ChartroomLoad> {
   }
 }
 
+const CREW_ONLY_TASKS = new Set(["review_evidence"]);
+
 /** Ids of the typed research tasks: the only rows an agent can take through MCP (claim_task).
  *  The untyped Chartroom gaps are the website's, so their cards must not hand an agent a prompt. */
-async function getAgentTaskIds(): Promise<Set<number>> {
-  if (!POSTGREST_URL) return new Set();
+async function getAgentTaskIds(): Promise<{ agent: Set<number>; crewOnly: Set<number> }> {
+  const none = { agent: new Set<number>(), crewOnly: new Set<number>() };
+  if (!POSTGREST_URL) return none;
   try {
     const response = await fetch(
-      `${POSTGREST_URL}/rest/v1/editorial_gaps?task_type=not.is.null&status=in.(open,claimed)&select=id&limit=1000`,
+      `${POSTGREST_URL}/rest/v1/editorial_gaps?task_type=not.is.null&status=in.(open,claimed)&select=id,task_type&limit=1000`,
       { headers: dataHeaders(), next: { revalidate: 120 } },
     );
-    if (!response.ok) return new Set();
-    return new Set((await response.json()).map((row: any) => Number(row.id)));
+    if (!response.ok) return none;
+    const rows = (await response.json()) as { id: number; task_type: string }[];
+    // Reviewing a delivery is the crew's work: it is never shown as something to take on.
+    return {
+      agent: new Set(rows.filter((row) => !CREW_ONLY_TASKS.has(row.task_type)).map((row) => Number(row.id))),
+      crewOnly: new Set(rows.filter((row) => CREW_ONLY_TASKS.has(row.task_type)).map((row) => Number(row.id))),
+    };
   } catch {
-    return new Set();
+    return none;
   }
 }
 
@@ -201,8 +209,10 @@ export default async function Chartroom({
   if (modeRaw === "crew") permanentRedirect(CREW.href);
   const filter = parseFilter(resolvedParams);
   const contextual = Boolean(filter.voyage && filter.waypoint);
-  const [loaded, agentTaskIds] = await Promise.all([getWaypoints(filter), getAgentTaskIds()]);
-  const waypoints = loaded.waypoints?.map((wp) => ({ ...wp, agentTask: agentTaskIds.has(wp.id) })) ?? null;
+  const [loaded, typed] = await Promise.all([getWaypoints(filter), getAgentTaskIds()]);
+  const waypoints = loaded.waypoints
+    ?.filter((wp) => !typed.crewOnly.has(wp.id))
+    .map((wp) => ({ ...wp, agentTask: typed.agent.has(wp.id) })) ?? null;
 
   const categoryRaw = Array.isArray(resolvedParams.category) ? resolvedParams.category[0] : resolvedParams.category;
   const category = ALL_CATEGORIES.some((item) => item.id === categoryRaw) ? String(categoryRaw) : "all";

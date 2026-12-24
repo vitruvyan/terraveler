@@ -157,14 +157,7 @@ export default function ChartroomSources({ sourceNeeds }: { sourceNeeds: Chartro
 
   return (
     <div style={{ marginTop: 8 }}>
-      <section
-        style={{
-          display: "grid",
-          gridTemplateColumns: "minmax(0, 1.25fr) minmax(260px, .75fr)",
-          gap: 18,
-          alignItems: "stretch",
-        }}
-      >
+      <section className="ed-split" style={{ "--split-cols": "minmax(0, 1.25fr) minmax(260px, .75fr)", alignItems: "stretch" } as React.CSSProperties}>
         <div className="ed-panel" style={{ padding: 24, background: "var(--parchment-raised)", borderLeft: "4px solid var(--brass)" }}>
           <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.7rem", letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--brass-text)" }}>
             Knowledge sources
@@ -294,7 +287,7 @@ export default function ChartroomSources({ sourceNeeds }: { sourceNeeds: Chartro
         </div>
       </section>
 
-      <section style={{ marginTop: 28, display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(260px, .7fr)", gap: 18 }}>
+      <section className="ed-split" style={{ marginTop: 28, "--split-cols": "minmax(0, 1fr) minmax(260px, .7fr)" } as React.CSSProperties}>
         <div>
           <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.68rem", textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--brass-text)" }}>
             Where Terraveler looks

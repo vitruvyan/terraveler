@@ -63,8 +63,10 @@ test("/connect is one page: the host sign-in comes before the prompt, and the co
     assert.doesNotMatch(text, /peer review|submit(s)? a draft|API key|review knowledge/i,
       `${name}: external agents deliver evidence; they do not draft, review or hold keys`);
   }
-  assert.match(board, /waypoint\.agentTask && \(/,
+  assert.match(board, /waypoint\.agentTask && waypoint\.status === "open"/,
     "an untyped Chartroom gap cannot be claimed through MCP, so its card offers no agent prompt");
+  assert.match(board, /waypoint\.agentTask \? \([\s\S]{0,400}Give this to my agent[\s\S]{0,400}Claim Opportunity/,
+    "a typed task is handed to an agent and never claimed from the website; only an untyped gap offers the claim");
 });
 
 test("human and agent identities are first-class and independent in the schema", async () => {
