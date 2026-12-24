@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { MARK_DISPLAY, MARK_SUN } from "@/components/markPaths";
+import { MARK_DISPLAY } from "@/components/markPaths";
 
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
@@ -34,10 +34,9 @@ export default function Image() {
             border: "2px solid #2b2117",
           }}
         />
-        {/* Sun Rose, the mark: the display cut in the brass the site prints marks in. */}
+        {/* Orbis, the mark: the display cut in ink, as the header prints it. */}
         <svg width="132" height="132" viewBox="0 0 256 256" style={{ marginBottom: 14 }}>
-          <circle cx={MARK_SUN.cx} cy={MARK_SUN.cy} r={MARK_SUN.r} fill="#a9772f" />
-          <path d={MARK_DISPLAY} fill="#a9772f" />
+          <path d={MARK_DISPLAY} fill="#2b2117" fillRule="evenodd" />
         </svg>
         <div style={{ fontSize: 76, color: "#2b2117", letterSpacing: 2, fontWeight: 700 }}>
           TERRAVELER
