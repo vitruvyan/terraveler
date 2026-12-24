@@ -2570,6 +2570,16 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   line-height: 1.65;
 }
 .ed-panel p:last-child { margin-bottom: 0; }
+
+/* A main panel and its side panel. The columns are the caller's; on a phone
+   there is one column, because a side panel with a floor in pixels would
+   otherwise take the whole width and leave the main panel a sliver. */
+.ed-split {
+  display: grid;
+  grid-template-columns: var(--split-cols, minmax(0, 1fr));
+  gap: 18px;
+}
+[data-layout="phone"] .ed-split { grid-template-columns: minmax(0, 1fr); }
 .ed-link-row {
   display: flex;
   gap: 12px;

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import ReleaseOfferButton from "@/components/ReleaseOfferButton";
 import { adaptEditorialGap, waypointTypeLabel, type LegacyEditorialGap, type WaypointType } from "@/lib/chartroom";
+import { voyagePath } from "@/lib/voyages";
 
 export type ContributionSummary = {
   id: number;
@@ -23,7 +24,9 @@ export type OfferedWaypoint = {
   requested_agent_offered_at: string | null;
 };
 
-function WaypointList({ rows, empty }: { rows: LegacyEditorialGap[]; empty: string }) {
+/** `handIn` is for work the person holds: the site has no hand-in of its own yet, so the
+ *  item points at its voyage, where the stage's Contribute panel takes the work. */
+function WaypointList({ rows, empty, handIn = false }: { rows: LegacyEditorialGap[]; empty: string; handIn?: boolean }) {
   if (!rows.length) return <p className="ed-muted">{empty}</p>;
   return (
     <div className="account-work-list">
@@ -35,6 +38,14 @@ function WaypointList({ rows, empty }: { rows: LegacyEditorialGap[]; empty: stri
             <div>
               <strong>{waypoint.title}</strong>
               <p>Waypoint #{waypoint.id} · {waypoint.status.replace("_", " ")}</p>
+              {handIn && (waypoint.context.voyage ? (
+                <p>
+                  <Link href={voyagePath(waypoint.context.voyage)}>Open the voyage to hand it in</Link>
+                  {waypoint.context.waypointSeq ? ` · go to stop ${waypoint.context.waypointSeq}${waypoint.context.place ? `, ${waypoint.context.place}` : ""} and use Contribute` : " · pick the stop and use Contribute"}
+                </p>
+              ) : (
+                <p className="ed-muted">This item is not tied to a voyage, so it cannot be handed in from the site yet.</p>
+              ))}
             </div>
           </article>
         );
@@ -92,7 +103,7 @@ export default function AccountWorkspace({
       <section id="my-waypoints" className="account-workspace-section">
         <h2>My Waypoints</h2>
         <p>Work you have taken on through the web.</p>
-        <WaypointList rows={mine} empty="You have no active Waypoints." />
+        <WaypointList rows={mine} empty="You have no active Waypoints." handIn />
       </section>
 
       <section id="voyager-offers" className="account-workspace-section">

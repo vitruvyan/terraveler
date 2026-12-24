@@ -26,7 +26,9 @@ export default async function AccountPage() {
   if (!user) redirect(`/login?next=${encodeURIComponent("/account")}`);
 
   const contributor = await ensureHumanContributor(user);
-  const fields = "id,title,description,kind,priority,status,claimed_by,claimed_at";
+  const fields = "id,title,description,kind,priority,status,claimed_by,claimed_at,context_voyage,context_waypoint_seq,context_place";
+  // Reviewing a delivery is the crew's work and is never offered to a contributor.
+  const notCrewOnly = "&or=(task_type.is.null,task_type.neq.review_evidence)";
   const offerFields = [
     "id", "title", "type", "status", "context_voyage", "context_waypoint_seq", "context_place",
     "requested_agent_id", "requested_agent_name", "requested_agent_handle", "requested_agent_offered_at",
@@ -37,7 +39,7 @@ export default async function AccountPage() {
       `editorial_gaps?claimed_by=eq.${encodeURIComponent(contributor.handle)}` +
         `&status=eq.claimed&order=claimed_at.desc&select=${fields}`,
     ),
-    safeData(`editorial_gaps?status=eq.open&order=priority.asc,id.asc&limit=6&select=${fields}`),
+    safeData(`editorial_gaps?status=eq.open${notCrewOnly}&order=priority.asc,id.asc&limit=6&select=${fields}`),
     safeData(
       `submissions?contributor_id=eq.${contributor.id}` +
         `&order=created_at.desc&limit=12&select=id,type,target_voyage,status,created_at`,

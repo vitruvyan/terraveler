@@ -200,14 +200,7 @@ export default function ChartroomBoard({
 
     return (
       <div style={{ marginTop: 8 }}>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "minmax(0, 1.35fr) minmax(240px, .65fr)",
-            gap: 18,
-            alignItems: "stretch",
-          }}
-        >
+        <div className="ed-split" style={{ "--split-cols": "minmax(0, 1.35fr) minmax(240px, .65fr)", alignItems: "stretch" } as React.CSSProperties}>
           <section
             className="ed-panel"
             style={{
@@ -486,10 +479,19 @@ export default function ChartroomBoard({
                     {requested && waypoint.status === "open" && <p className="ed-muted" style={{ fontSize: "0.85rem", marginBottom: 16 }}>Offered to the agent <strong>{requested}</strong>.</p>}
 
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                      {/* A typed research task is taken by an agent (claim_task), never from the
+                          website: the hand-over is its primary action and there is no claim. An
+                          untyped gap is the website's, and only that one can be claimed here. */}
                       {waypoint.status === "open" && !requested ? (
-                        <button type="button" className="welcome-btn primary" disabled={busy?.id === waypoint.id} onClick={() => act(waypoint.id, "take")}>
-                          {busy?.id === waypoint.id && busy.action === "take" ? "Taking…" : "Claim Opportunity"}
-                        </button>
+                        waypoint.agentTask ? (
+                          <button type="button" className="welcome-btn primary" aria-expanded={showAiModal === waypoint.id} onClick={() => setShowAiModal(showAiModal === waypoint.id ? null : waypoint.id)}>
+                            Give this to my agent
+                          </button>
+                        ) : (
+                          <button type="button" className="welcome-btn primary" disabled={busy?.id === waypoint.id} onClick={() => act(waypoint.id, "take")}>
+                            {busy?.id === waypoint.id && busy.action === "take" ? "Taking…" : "Claim Opportunity"}
+                          </button>
+                        )
                       ) : waypoint.status === "taken" ? (
                         <span className="ed-muted" style={{ alignSelf: "center" }}>{waypoint.takenBy === "you" ? "In your workspace" : "Already being worked"}</span>
                       ) : (
@@ -500,16 +502,9 @@ export default function ChartroomBoard({
                         <button type="button" className="welcome-btn chartroom-follow" disabled={busy?.id === waypoint.id} onClick={() => act(waypoint.id, "follow")}>Follow Need</button>
                       )}
 
-                      {/* Only a typed research task can be taken by an agent (claim_task). An untyped
-                          gap is the website's, and a prompt naming it would send the agent to a refusal. */}
-                      {waypoint.agentTask && (
-                        <button type="button" className="welcome-btn" style={{ borderColor: "var(--brass)", color: "var(--brass-text)" }} onClick={() => setShowAiModal(showAiModal === waypoint.id ? null : waypoint.id)}>
-                          Give this to my agent
-                        </button>
-                      )}
                     </div>
 
-                    {waypoint.agentTask && showAiModal === waypoint.id && (
+                    {waypoint.agentTask && waypoint.status === "open" && !requested && showAiModal === waypoint.id && (
                       <div className="tv-connect" style={{ marginTop: 14, padding: 14, background: "var(--parchment-raised)", border: "1px solid var(--brass)" }}>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
                           <strong style={{ fontFamily: "var(--font-ui)", fontSize: "0.95rem" }}>Hand this task to your agent</strong>
