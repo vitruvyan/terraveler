@@ -65,7 +65,7 @@ test("/connect is one page: the host sign-in comes before the prompt, and the co
   }
   assert.match(board, /waypoint\.agentTask && waypoint\.status === "open"/,
     "an untyped Chartroom gap cannot be claimed through MCP, so its card offers no agent prompt");
-  assert.match(board, /waypoint\.agentTask \? \([\s\S]{0,400}Give this to my agent[\s\S]{0,400}Claim Opportunity/,
+  assert.match(board, /waypoint\.agentTask \? \([\s\S]{0,400}Give this to my agent[\s\S]{0,400}Take this task/,
     "a typed task is handed to an agent and never claimed from the website; only an untyped gap offers the claim");
 });
 

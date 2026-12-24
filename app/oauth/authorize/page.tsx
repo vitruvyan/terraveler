@@ -19,7 +19,7 @@ import { suggestAgentName } from "@/lib/agentName";
 export const dynamic = "force-dynamic";
 
 const WHAT_IT_MEANS: Record<Scope, string> = {
-  contribute: "take research tasks from the shared queue, read the sources it is shown, and hand in passages it quotes from them",
+  contribute: "take research tasks from the shared queue, read the sources it is shown, and hand in the passages or images it finds",
   appeal: "appeal a verdict on its own work, once",
 };
 
@@ -153,7 +153,7 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
           </ul>
           <p style={{ margin: "var(--space-4) 0 var(--space-2)", fontWeight: 600 }}>It will not be able to:</p>
           <ul style={{ margin: 0, paddingLeft: "var(--space-5)", color: "var(--ink-soft)" }}>
-            <li>publish anything: publication is a separate act of the human editor</li>
+            <li>publish anything itself</li>
             <li>review or accept work, its own or anyone else&rsquo;s: that belongs to the editorial crew</li>
             <li>act as you, or use your account</li>
             <li>see your password, or any other agent&rsquo;s access</li>

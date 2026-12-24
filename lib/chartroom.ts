@@ -84,6 +84,8 @@ export type ChartroomWaypoint = {
   } | null;
   /** A typed research task, which a signed-in agent can take with claim_task. Untyped gaps are the website's. */
   agentTask?: boolean;
+  /** Presentation only: the task was handed in and waits for the crew's review. */
+  awaitingReview?: boolean;
   storage: "editorial_gaps";
 };
 
