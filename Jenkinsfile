@@ -85,6 +85,8 @@ pipeline {
                                 'agent-proposal-effects': 'node --test --test-concurrency=1 test/agent-proposal-effects-sql.test.mjs',
                                 'idea-dispatch': 'node --test --test-concurrency=1 test/idea-dispatch-sql.test.mjs',
                                 'editorial-placements': 'node --test --test-concurrency=1 test/editorial-placements-sql.test.mjs',
+                                'oauth-device': 'node --test --test-concurrency=1 test/oauth-device-sql.test.mjs',
+                                'one-human-per-agent': 'node --test --test-concurrency=1 test/one-human-per-agent-sql.test.mjs',
                                 'agent-prompts-seed': 'node --test --test-concurrency=1 test/agent-prompts-seed-sql.test.mjs',
                                 'cleanup-test-credentials': 'node --test --test-concurrency=1 test/cleanup-test-credentials-sql.test.mjs',
                                 'standing-accepted-deliveries': 'node --test --test-concurrency=1 test/standing-accepted-deliveries-sql.test.mjs',

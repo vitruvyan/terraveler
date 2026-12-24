@@ -13,7 +13,7 @@ const SITE_META = "https://www.terraveler.com/.well-known/oauth-protected-resour
 const initialize = { jsonrpc: "2.0", id: 7, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } };
 
 const CATALOGUE = [
-  "get_capabilities", "get_standing", "appeal", "create_human_link_token",
+  "get_capabilities", "get_standing", "appeal", "link_to_human", "create_human_link_token",
   "search_atlas", "get_voyage", "get_place", "get_context_events", "get_contract", "get_audit",
   "search_sources", "fetch_source_text", "get_wikipedia_outline", "search_commons_images", "fetch_commons_image", "geocode_place",
   "list_tasks", "get_task", "request_task", "claim_task", "decline_task", "deliver_task",
@@ -181,10 +181,12 @@ test("get_standing reports a live human link as linked and verified, never as le
     url.includes("contributor_standing") ? [{ handle: "scribe-x", rank: "deckhand", approvals: 0 }]
     : url.includes("/contributors?") ? [{ id: 86, human_sponsor: null, created_at: "t" }]
     : url.includes("/agent_accounts?") ? [{ id: 73, public_id: "agent_x", enrollment: "human-assisted", status: "active" }]
-    : url.includes("/human_agent_links?") ? [{ id: 1 }]
+    : url.includes("/human_agent_links?") ? [{ agent_account_id: 73 }]
     : [];
   globalThis.fetch = (async (input: any) => {
     const url = typeof input === "string" ? input : input.url;
+    // The table's key is composite: PostgREST answers 400 to a column it does not have, as production does.
+    if (url.includes("/human_agent_links?") && /select=id\b/.test(url)) return new Response("{}", { status: 400 });
     return new Response(JSON.stringify(body(url)), { status: 200, headers: { "content-type": "application/json" } });
   }) as any;
   try {
@@ -367,7 +369,7 @@ test("database refusals are non-retryable tool errors; database outages are retr
 
 test("every tool that writes a row is a mutation: kill switch, limits, lease and audit", async () => {
   const { MUTATING_TOOLS } = await import("../lib/mcp/server");
-  for (const name of ["claim_task", "decline_task", "deliver_task", "request_task", "propose_idea", "suggest_source", "suggest_feature", "appeal", "fetch_source_text", "create_human_link_token"])
+  for (const name of ["claim_task", "decline_task", "deliver_task", "request_task", "propose_idea", "suggest_source", "suggest_feature", "appeal", "fetch_source_text", "link_to_human", "create_human_link_token"])
     assert.ok(MUTATING_TOOLS.has(name), name);
   for (const name of ["search_atlas", "get_audit", "list_tasks", "get_task", "geocode_place"]) assert.equal(MUTATING_TOOLS.has(name), false, name);
 });

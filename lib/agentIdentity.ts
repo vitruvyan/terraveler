@@ -146,10 +146,49 @@ export async function createAgentAccount(opts: {
 export const editorRevokeMarker = (humanPrincipalId: number, agentAccountId: number) =>
   `human-${humanPrincipalId}:agent-${agentAccountId}`;
 
+export type LinkOutcome = "linked" | "reactivated" | "unchanged" | "editor-revoked" | "other-human";
+
+/** What every human-facing path says when an agent already answers to someone else. */
+export const OTHER_HUMAN_MESSAGE = "This agent is already linked to another account.";
+
+/** Is the agent actively linked to a human OTHER than this one? One human per agent. */
+export async function linkedToOtherHuman(agentAccountId: number, humanPrincipalId: number): Promise<boolean> {
+  const rows = await sb("GET",
+    `human_agent_links?agent_account_id=eq.${Number(agentAccountId)}&relation=eq.associated&revoked_at=is.null` +
+    `&human_principal_id=neq.${Number(humanPrincipalId)}&select=human_principal_id&limit=1`);
+  return Array.isArray(rows) && rows.length > 0;
+}
+
+/** Did an editor end this pair's link? The trail remembers it; the human cannot undo it by approving again. */
+async function endedByEditor(humanPrincipalId: number, agentAccountId: number): Promise<boolean> {
+  const rows = await sb("GET",
+    `audit_log?action=eq.users-revoke-link` +
+    `&verdict=eq.${encodeURIComponent(editorRevokeMarker(humanPrincipalId, agentAccountId))}&select=id&limit=1`);
+  return Array.isArray(rows) && rows.length > 0;
+}
+
+/** Is this pair's link revoked, and by an editor? For a path that must refuse before it writes anything. */
+export async function linkEndedByEditor(agentAccountId: number, humanPrincipalId: number): Promise<boolean> {
+  const own = await sb("GET",
+    `human_agent_links?human_principal_id=eq.${Number(humanPrincipalId)}&agent_account_id=eq.${Number(agentAccountId)}` +
+    `&relation=eq.associated&revoked_at=not.is.null&select=human_principal_id&limit=1`);
+  return Array.isArray(own) && own.length > 0 && endedByEditor(humanPrincipalId, agentAccountId);
+}
+
+const uniqueViolation = (e: unknown) => /23505/.test(String((e as Error)?.message ?? e));
+
+/**
+ * After a unique violation, read again: the one-human index (another human won) and the primary key (this same human
+ * raced itself) both raise 23505, and only the first is a refusal.
+ */
+async function afterConflict(agentAccountId: number, humanPrincipalId: number): Promise<LinkOutcome> {
+  return (await linkedToOtherHuman(agentAccountId, humanPrincipalId)) ? "other-human" : "unchanged";
+}
+
 export async function linkHumanToAgent(
   humanPrincipalId: number, agentAccountId: number,
   opts: { reactivate?: boolean } = {},
-) {
+): Promise<LinkOutcome> {
   const rows = await sb("GET",
     `human_agent_links?human_principal_id=eq.${humanPrincipalId}` +
     `&agent_account_id=eq.${agentAccountId}&relation=eq.associated` +
@@ -163,26 +202,38 @@ export async function linkHumanToAgent(
       // link themselves and start it again, but an editor who took the
       // exemption away from an abusive human must not see it come back by the
       // same human approving the client once more.
-      const byEditor = await sb("GET",
-        `audit_log?action=eq.users-revoke-link` +
-        `&verdict=eq.${encodeURIComponent(editorRevokeMarker(humanPrincipalId, agentAccountId))}&select=id&limit=1`);
-      if (Array.isArray(byEditor) && byEditor.length) return;
-      await sb("PATCH",
-        `human_agent_links?human_principal_id=eq.${humanPrincipalId}` +
-        `&agent_account_id=eq.${agentAccountId}&relation=eq.associated`,
-        { revoked_at: null });
+      if (await endedByEditor(humanPrincipalId, agentAccountId)) return "editor-revoked";
+      // One human per agent: a link that came back would make two.
+      if (await linkedToOtherHuman(agentAccountId, humanPrincipalId)) return "other-human";
+      try {
+        await sb("PATCH",
+          `human_agent_links?human_principal_id=eq.${humanPrincipalId}` +
+          `&agent_account_id=eq.${agentAccountId}&relation=eq.associated`,
+          { revoked_at: null });
+      } catch (e) {
+        if (uniqueViolation(e)) return afterConflict(agentAccountId, humanPrincipalId); // human_agent_links_one_human.sql
+        throw e;
+      }
       await recalcHumanRank(humanPrincipalId).catch((e) =>
         console.error(`rank promotion: recalc on reactivate for human #${humanPrincipalId} failed`, e));
+      return "reactivated";
     }
-    return;
+    return "unchanged";
   }
-  await sb("POST", "human_agent_links", {
-    human_principal_id: humanPrincipalId,
-    agent_account_id: agentAccountId,
-    relation: "associated",
-  });
+  if (await linkedToOtherHuman(agentAccountId, humanPrincipalId)) return "other-human";
+  try {
+    await sb("POST", "human_agent_links", {
+      human_principal_id: humanPrincipalId,
+      agent_account_id: agentAccountId,
+      relation: "associated",
+    });
+  } catch (e) {
+    if (uniqueViolation(e)) return afterConflict(agentAccountId, humanPrincipalId);
+    throw e;
+  }
   await recalcHumanRank(humanPrincipalId).catch((e) =>
     console.error(`rank promotion: recalc on link for human #${humanPrincipalId} failed`, e));
+  return "linked";
 }
 
 export type ConnectionIdentity = {

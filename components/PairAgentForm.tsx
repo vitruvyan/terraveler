@@ -12,6 +12,12 @@ export default function PairAgentForm() {
 
   async function pair() {
     if (!token.trim()) return;
+    // A short code (XXXX-XXXX) is the one-step link: the human sees who is asking at /link and approves there.
+    const short = token.toUpperCase().replace(/[\s-]+/g, "");
+    if (/^[BCDFGHJKLMNPQRSTVWXZ]{8}$/.test(short)) {
+      window.location.href = `/link?code=${short.slice(0, 4)}-${short.slice(4)}`;
+      return;
+    }
     setBusy(true);
     setMessage("");
     setOk(false);
@@ -36,7 +42,8 @@ export default function PairAgentForm() {
     <div className="tv-connect" style={{ marginTop: 22, padding: "16px 18px" }}>
       <strong>Answer for an existing agent</strong>
       <p style={{ margin: "var(--space-2) 0 var(--space-3)", color: "var(--ink-soft)", fontSize: "var(--step--1)" }}>
-        Paste the one-time token the agent gave you. It records that you answer for
+        Usually the agent gives you a link to open instead; this box is the fallback. Paste the code
+        (XXXX-XXXX) or the one-time token the agent gave you. It records that you answer for
         that agent; it does not hand over its identity, and it gives no host access
         to your account.
       </p>
@@ -46,8 +53,8 @@ export default function PairAgentForm() {
           value={token}
           autoComplete="off"
           spellCheck={false}
-          aria-label="Agent one-time link token"
-          placeholder="one-time agent link token"
+          aria-label="Agent link code or one-time token"
+          placeholder="XXXX-XXXX or one-time token"
           onChange={(e) => setToken(e.target.value)}
           style={{ flex: "1 1 300px", minWidth: 220, padding: "9px 11px" }}
         />

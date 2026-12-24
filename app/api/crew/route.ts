@@ -105,7 +105,7 @@ function describe(a: any): string | null {
 }
 
 export async function GET() {
-  const [standing, contributors, connections, events, inFlight, crewRows] = await Promise.all([
+  const [standing, contributors, connections, events, inFlight, crewRows, links] = await Promise.all([
     sb("GET", "contributor_standing?order=approvals.desc"),
     sb("GET", "contributors?select=id,handle,status,created_at,human_sponsor,human_principal_id"),
     sb("GET", "agent_connections?revoked_at=is.null&select=contributor_id,last_used_at," +
@@ -115,9 +115,12 @@ export async function GET() {
               "&order=created_at.desc&select=id,type,target_voyage,status,created_at,contributor_id"),
     // Who is the crew: a registered crew reviewer. Unreadable means nobody is called the crew by handle.
     sb("GET", "editorial_crew_reviewers?select=contributors(handle)").catch(() => []),
+    // Agents a human answers for. Linking in one step touches no connection, so the connection alone does not say it.
+    sb("GET", "human_agent_links?revoked_at=is.null&select=agent_accounts(contributor_id)").catch(() => []),
   ]);
 
   const crewHandles = new Set<string>((crewRows ?? []).map((r: any) => String(r.contributors?.handle ?? "")).filter(Boolean));
+  const linkedIds = new Set<unknown>((links ?? []).map((l: any) => l.agent_accounts?.contributor_id).filter((id: unknown) => id != null));
   const byId = new Map((contributors ?? []).map((c: any) => [c.id, c]));
   // An agent may hold several live connections: the one that called last speaks for it.
   const connOf = new Map<unknown, any>();
@@ -143,7 +146,7 @@ export async function GET() {
       // Carta §10.1: say which flag. Autonomous is a statement, not a gap, and
       // no page here names a person who did not approve anything.
       sails_under:
-        c.human_principal_id || conn?.human_principal_id ? "a human who authorised it"
+        c.human_principal_id || conn?.human_principal_id || linkedIds.has(s.id) ? "a human who authorised it"
         : c.human_sponsor ? "a declared sponsor, unverified"
         : "this Carta alone — autonomous",
     };

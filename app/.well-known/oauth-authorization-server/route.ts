@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { deviceFlowEnabled } from "@/lib/deviceFlowFlag";
 
 /**
  * RFC 8414 — the authorization server's own description.
@@ -15,9 +16,12 @@ import { NextResponse } from "next/server";
  * registration.
  */
 export const runtime = "nodejs";
-export const dynamic = "force-static";
+// Read per request: the device flow is advertised only while the operator has switched it on.
+export const dynamic = "force-dynamic";
 
 const SITE = "https://www.terraveler.com";
+// RFC 8628; the same string lib/oauthDevice.ts uses (not imported: this route is static and must stay free of backend config).
+const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 
 export function GET() {
   return NextResponse.json(
@@ -29,9 +33,11 @@ export function GET() {
       registration_endpoint: `${SITE}/api/oauth/register`,
       client_id_metadata_document_supported: true,
       revocation_endpoint: `${SITE}/api/oauth/revoke`,
+      // RFC 8628: an agent with no browser asks a human to approve it at /link (only while enabled).
+      ...(deviceFlowEnabled() ? { device_authorization_endpoint: `${SITE}/api/oauth/device_authorization` } : {}),
       scopes_supported: ["contribute", "appeal"],
       response_types_supported: ["code"],
-      grant_types_supported: ["authorization_code", "refresh_token", "client_credentials"],
+      grant_types_supported: ["authorization_code", "refresh_token", "client_credentials", ...(deviceFlowEnabled() ? [DEVICE_GRANT] : [])],
       code_challenge_methods_supported: ["S256"],
       token_endpoint_auth_methods_supported: ["none", "client_secret_post"],
       // MCP 2026-07-28 / RFC 9207. Every authorization response carries `iss`

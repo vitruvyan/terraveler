@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUser, readCookie, rpc, sb } from "@/lib/deskAuth";
-import { getAgentAccount, linkHumanToAgent } from "@/lib/agentIdentity";
+import { OTHER_HUMAN_MESSAGE, getAgentAccount, linkHumanToAgent } from "@/lib/agentIdentity";
 import { sha256 } from "@/lib/oauth";
 
 export const runtime = "nodejs";
@@ -44,7 +44,16 @@ export async function POST(req: Request) {
   if (!principal?.id)
     return NextResponse.json({ error: "Could not resolve your human account." }, { status: 500 });
 
-  await linkHumanToAgent(principal.id, agent.id, { reactivate: true });
+  const outcome = await linkHumanToAgent(principal.id, agent.id, { reactivate: true });
+  if (outcome === "other-human" || outcome === "editor-revoked") {
+    await sb("POST", "audit_log", {
+      submission_id: null, actor: `human:${user.email ?? user.sub}`, action: "associate-agent",
+      verdict: outcome === "other-human" ? "link-refused-other-human" : "agent-link-refused-editor-revoked",
+      findings: [["INFO", 0, `agent ${agent.public_id}; one-time link token`]], carta_version: null,
+    }).catch(() => {});
+    return NextResponse.json({ error: outcome === "other-human" ? OTHER_HUMAN_MESSAGE
+      : "An editor ended this agent's link to your account; it cannot be linked again from here." }, { status: 409 });
+  }
   await sb("POST", "audit_log", {
     submission_id: null,
     actor: `human:${user.email ?? user.sub}`,

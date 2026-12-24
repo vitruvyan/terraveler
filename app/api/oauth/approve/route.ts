@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getUser, readCookie, sb } from "@/lib/deskAuth";
-import { ensureAgentForConnection, getAgentAccount, linkHumanToAgent } from "@/lib/agentIdentity";
+import {
+  OTHER_HUMAN_MESSAGE, ensureAgentForConnection, getAgentAccount, linkHumanToAgent, linkedToOtherHuman,
+} from "@/lib/agentIdentity";
 import { CODE_TTL_S, MCP_RESOURCE, canonicalResource, parseScopes, redirectAllowed, secret, sha256 } from "@/lib/oauth";
 import { resolveOAuthClient } from "@/lib/cimd";
 import { chosenAgentName } from "@/lib/agentName";
@@ -114,6 +116,19 @@ export async function POST(req: Request) {
   let connection = existing?.[0];
   let createdConnection = false;
 
+  // One human per agent, before any write: the agent this approval would link is the one chosen, or the one a live
+  // connection is already bound to (a revoked connection loses its binding below and gets a fresh agent).
+  const boundAgentId = selectedAgent?.id
+    ?? (connection && !connection.revoked_at && connection.agent_account_id != null ? Number(connection.agent_account_id) : null);
+  if (boundAgentId != null && await linkedToOtherHuman(boundAgentId, principal.id)) {
+    await sb("POST", "audit_log", {
+      submission_id: null, actor: `human:${user.email ?? user.sub}`, action: "associate-agent",
+      verdict: "link-refused-other-human",
+      findings: [["INFO", 0, `agent account ${boundAgentId}; client ${String(client_id)}; browser approval`]], carta_version: null,
+    }).catch(() => {});
+    return NextResponse.json({ error: "access_denied", error_description: OTHER_HUMAN_MESSAGE }, { status: 409 });
+  }
+
   if (connection) {
     // A re-approval is a fresh grant: the scopes are exactly what the human
     // approves now, never a union with scopes the server no longer offers.
@@ -156,6 +171,16 @@ export async function POST(req: Request) {
         reactivateLink: true,   // the human is approving this client right now
         displayName: chosenAgentName(body?.agent_name, client.client_name),
       });
+    }
+    // One human per agent: this connection's agent may since have been linked to someone else.
+    if (await linkedToOtherHuman(agent.id, principal.id)) {
+      if (createdConnection) await sb("DELETE", `agent_connections?id=eq.${connection.id}`).catch(() => {});
+      await sb("POST", "audit_log", {
+        submission_id: null, actor: `human:${user.email ?? user.sub}`, action: "associate-agent",
+        verdict: "link-refused-other-human",
+        findings: [["INFO", 0, `agent ${agent.public_id}; client ${String(client_id)}; browser approval`]], carta_version: null,
+      }).catch(() => {});
+      return NextResponse.json({ error: "access_denied", error_description: OTHER_HUMAN_MESSAGE }, { status: 409 });
     }
   } catch (error) {
     if (createdConnection) await sb("DELETE", `agent_connections?id=eq.${connection.id}`).catch(() => {});
