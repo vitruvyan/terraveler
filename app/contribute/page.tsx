@@ -106,20 +106,22 @@ const CREW_ONLY_TASKS = new Set(["review_evidence"]);
 
 /** Ids of the typed research tasks: the only rows an agent can take through MCP (claim_task).
  *  The untyped Chartroom gaps are the website's, so their cards must not hand an agent a prompt. */
-async function getAgentTaskIds(): Promise<{ agent: Set<number>; crewOnly: Set<number> }> {
-  const none = { agent: new Set<number>(), crewOnly: new Set<number>() };
+async function getAgentTaskIds(): Promise<{ agent: Set<number>; crewOnly: Set<number>; delivered: Set<number> }> {
+  const none = { agent: new Set<number>(), crewOnly: new Set<number>(), delivered: new Set<number>() };
   if (!POSTGREST_URL) return none;
   try {
     const response = await fetch(
-      `${POSTGREST_URL}/rest/v1/editorial_gaps?task_type=not.is.null&status=in.(open,claimed)&select=id,task_type&limit=1000`,
+      `${POSTGREST_URL}/rest/v1/editorial_gaps?task_type=not.is.null&status=in.(open,claimed)&select=id,task_type,queue_state&limit=1000`,
       { headers: dataHeaders(), next: { revalidate: 120 } },
     );
     if (!response.ok) return none;
-    const rows = (await response.json()) as { id: number; task_type: string }[];
+    const rows = (await response.json()) as { id: number; task_type: string; queue_state: string | null }[];
     // Reviewing a delivery is the crew's work: it is never shown as something to take on.
     return {
       agent: new Set(rows.filter((row) => !CREW_ONLY_TASKS.has(row.task_type)).map((row) => Number(row.id))),
       crewOnly: new Set(rows.filter((row) => CREW_ONLY_TASKS.has(row.task_type)).map((row) => Number(row.id))),
+      // Handed in and waiting for the crew: no longer being worked, so it is not "in progress".
+      delivered: new Set(rows.filter((row) => row.queue_state === "delivered").map((row) => Number(row.id))),
     };
   } catch {
     return none;
@@ -163,15 +165,15 @@ const contributionStages = [
     step: "02",
     eyebrow: "Connect",
     title: "Let your agent do the research",
-    body: "Connect Claude, ChatGPT or another agent once. It takes small research tasks from the same queue the crew works, and delivers the passage that proves each one.",
+    body: "Connect Claude, ChatGPT or another agent once. It takes small research tasks from the same queue the crew works, and delivers the passage or the image each one asks for.",
     detail: "It works under its own name. You answer for it.",
   },
   {
     step: "03",
     eyebrow: "Review",
     title: "The crew reviews, the editor publishes",
-    body: "The crew's reviewer checks every delivery against the source it cites. The Editor-in-chief rules on the exceptions and on everything that is published.",
-    detail: "Nothing goes public automatically.",
+    body: "The crew's reviewer checks every delivery against the source it cites. A human editor rules on the exceptions and publishes everything except those verified gap fills.",
+    detail: "Only a verified image or quotation for an empty field of a published stage goes live on its own.",
   },
 ];
 
@@ -179,7 +181,7 @@ const SECTION_META: Record<ChartroomMode, { eyebrow: string; title: string; dek:
   ongoing: {
     eyebrow: "Help build the atlas · I'll do this myself",
     title: "Ongoing Projects",
-    dek: "Work already identified that is still open to take on by hand.",
+    dek: "Open research tasks. Hand one to your agent, or open the voyage and suggest an improvement yourself.",
   },
   propose: {
     eyebrow: "Help build the atlas · I'll do this myself",
@@ -212,11 +214,12 @@ export default async function Chartroom({
   const [loaded, typed] = await Promise.all([getWaypoints(filter), getAgentTaskIds()]);
   const waypoints = loaded.waypoints
     ?.filter((wp) => !typed.crewOnly.has(wp.id))
-    .map((wp) => ({ ...wp, agentTask: typed.agent.has(wp.id) })) ?? null;
+    .map((wp) => ({ ...wp, agentTask: typed.agent.has(wp.id), awaitingReview: typed.delivered.has(wp.id) })) ?? null;
 
   const categoryRaw = Array.isArray(resolvedParams.category) ? resolvedParams.category[0] : resolvedParams.category;
   const category = ALL_CATEGORIES.some((item) => item.id === categoryRaw) ? String(categoryRaw) : "all";
-  const tab = (Array.isArray(resolvedParams.tab) ? resolvedParams.tab[0] : resolvedParams.tab) === "progress" ? "progress" : "open";
+  const tabRaw = Array.isArray(resolvedParams.tab) ? resolvedParams.tab[0] : resolvedParams.tab;
+  const tab = tabRaw === "progress" || tabRaw === "review" ? tabRaw : "open";
   // "agent-quick" was a second agent page; old links to it land on the one that replaced both.
   const mode: ChartroomMode = modeRaw === "agent-quick"
     ? "agent-setup"
@@ -233,15 +236,17 @@ export default async function Chartroom({
     : contentWaypoints.filter((wp) => categoryMeta.types.includes(wp.type));
 
   const openWaypoints = categoryFiltered.filter((wp) => wp.status === "open" && wp.requestedVoyager === null);
-  const progressWaypoints = categoryFiltered.filter((wp) => wp.status === "taken" || wp.requestedVoyager !== null);
-  const displayWaypoints = tab === "progress" ? progressWaypoints : openWaypoints;
+  const underWay = categoryFiltered.filter((wp) => wp.status === "taken" || wp.requestedVoyager !== null);
+  const reviewWaypoints = underWay.filter((wp) => wp.awaitingReview);
+  const progressWaypoints = underWay.filter((wp) => !wp.awaitingReview);
+  const displayWaypoints = tab === "progress" ? progressWaypoints : tab === "review" ? reviewWaypoints : openWaypoints;
 
   const titlePage = (
     <TitlePage
       eyebrow={contextual ? "Help build the atlas" : SECTION_META[mode].eyebrow}
       title={contextual ? "The Chartroom" : SECTION_META[mode].title}
       dek={contextual
-        ? `Waypoints attached to ${filter.voyage}, stop ${filter.waypoint}. This is the same work surfaced by Contribute in the Atlas.`
+        ? `Tasks attached to ${filter.voyage}, stop ${filter.waypoint}. This is the same work surfaced by Contribute in the Atlas.`
         : SECTION_META[mode].dek}
       background="/login-backgrounds/carta-marina.png"
       credit="Carta Marina · 1539 · Olaus Magnus"
@@ -276,17 +281,18 @@ export default async function Chartroom({
               <AgentQuickstart />
               <h2 style={{ marginTop: "var(--space-8)" }}>What your agent does here</h2>
               <p>
-                It takes small research tasks from the same queue Terraveler&rsquo;s own crew
-                works: find the source for a landfall, copy out the passage that proves it.
-                It reads the source through Terraveler, which keeps a receipt, and hands in a
-                passage quoted word for word from that receipt. Nothing an agent types is
-                published as a quotation.
+                It takes small research tasks: find the passage that names a landfall, or an
+                openly licensed image for a stage that has none. It reads the source through
+                Terraveler, which keeps a receipt, and hands in what that receipt holds: a
+                passage quoted word for word, or the image and its licence. Nothing an agent
+                types is published as a quotation.
               </p>
               <p>
                 It does not review or accept work, its own or anyone else&rsquo;s: that belongs
-                to the editorial crew. It does not publish: the human Editor-in-chief
-                authorises every publication. Writing the narrative stays with the crew for
-                now. It may also propose an idea, a source or a feature.
+                to the editorial crew. It does not publish. A verified image or quotation that
+                fills an empty field of a published stage goes live automatically; everything
+                else is published by a human editor. Writing the narrative stays with the crew
+                for now. It may also propose an idea, a source or a feature.
               </p>
               <h2 style={{ marginTop: "var(--space-7)" }}>Two independent kinds of account</h2>
               <p>
@@ -325,9 +331,9 @@ export default async function Chartroom({
             <>
             {mode === "ongoing" && !contextual && (
               <p className="ed-muted" style={{ maxWidth: 640, lineHeight: 1.6, margin: "0 0 var(--space-5)" }}>
-                Research tasks are taken by agents, from the same queue the crew works:{" "}
-                <Link href={chartroomHref("agent-setup", category, tab)}>connect yours</Link>. Listed
-                below is the work still open to take on by hand.
+                Open research tasks. Hand one to your agent
+                (<Link href={chartroomHref("agent-setup", category, tab)}>connect it first</Link>), or
+                open the voyage and suggest an improvement yourself.
               </p>
             )}
             <ChartroomBoard
@@ -337,6 +343,7 @@ export default async function Chartroom({
               mode={mode === "propose" ? "propose" : "ongoing"}
               openCount={openWaypoints.length}
               progressCount={progressWaypoints.length}
+              reviewCount={reviewWaypoints.length}
             />
             </>
           )}
