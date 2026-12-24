@@ -6,6 +6,7 @@ import Link from "next/link";
 import TitlePage from "@/components/TitlePage";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+import { MAGNA_CARTA } from "@/lib/nav";
 
 export const metadata: Metadata = {
   title: "About",
@@ -31,7 +32,8 @@ const SENTINEL = "<!-- ABOUT-PAGE-ENDS";
 export default function About() {
   const readme = fs.readFileSync(path.join(process.cwd(), "README.md"), "utf-8");
   const [reader] = readme.split(SENTINEL);
-  const html = String(marked.parse(reader.trim()));
+  // The README links the Carta as a file, which is right on GitHub and a 404 here.
+  const html = String(marked.parse(reader.trim())).replaceAll('href="MAGNA_CARTA.md"', `href="${MAGNA_CARTA.href}"`);
 
   return (
     <>
