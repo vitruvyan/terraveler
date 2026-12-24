@@ -93,9 +93,31 @@ dumps (see its `OFFSITE_CMD` note). Both scripts support the same
 `OFFSITE_CMD` hook to ship the file elsewhere:
 
 ```bash
-export OFFSITE_CMD='rclone copy "$1" contabo:terraveler-backups/'
+OFFSITE_CMD='$HOME/terraveler/db/offsite.sh "$1"'
 ```
 
-Not configured yet. Until it is, a whole-VPS loss takes the encrypted
-backups down with it — only the passphrase, if actually copied into a
-password manager as instructed above, would survive.
+## Off-site: `db/offsite.sh` (Google Drive, encrypted)
+
+`db/offsite.sh` uploads each finished backup to an rclone **crypt** remote
+(`terraveler-crypt:`) layered over a dedicated Google Drive folder
+(`gdrive:terraveler-backups`, OAuth scope `drive.file`, so rclone sees only
+the files it created). Contents and file names are encrypted on the VPS
+before they leave it. Every upload is checked with `rclone cryptcheck`
+(the remote copy decrypts to exactly the local bytes) and only then are old
+copies pruned: `daily/` keeps 7 nights, `weekly/` keeps 4 Sundays.
+
+The crypt password and salt live in `~/.config/rclone/rclone.conf` (0600)
+and in `~/.config/terraveler/offsite-crypt.secret` (0600). **Copy both
+values into a password manager, off this VPS.** Without them the Drive copies
+cannot be decrypted, which is exactly the failure this backup exists to avoid.
+
+Restore check (downloads the newest dump and verifies it, read-only):
+
+```bash
+~/terraveler/db/offsite.sh --verify-latest
+```
+
+Restore from Drive on a fresh machine: recreate the two remotes with the same
+password and salt (`rclone config`), then
+`rclone copy terraveler-crypt:daily/ ./restore/` and load the dump with
+`zcat terraveler_<ts>.sql.gz | psql`.
