@@ -141,6 +141,36 @@ export function normalizeFileTitle(input: string): string {
   return value;
 }
 
+/** Waits before the 2nd and 3rd attempts. Only for errors Commons itself describes as momentary. */
+const RETRY_DELAYS_MS = [1000, 3000];
+/** No new attempt starts once this much time has gone by, so a slow Commons cannot hold the caller. */
+const RETRY_BUDGET_MS = 8000;
+let sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+export function setCommonsSleepForTest(fn: (ms: number) => Promise<void>): void { sleep = fn; }
+
+/** A refusal from Commons, with its own error code kept for the caller and the log. */
+class CommonsRefusal extends Error {
+  constructor(message: string, readonly retryable: boolean) { super(message); }
+}
+
+/** The API's error code, only if it looks like one: the reply is data from outside and is never relayed as prose. */
+function errorCode(error: any): string {
+  return typeof error?.code === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(error.code) ? error.code : "unknown";
+}
+
+function apiRefusal(error: any): CommonsRefusal {
+  const code = errorCode(error);
+  // Rate limiting is temporary too, but retrying at once would only make it worse.
+  if (code === "ratelimited") return new CommonsRefusal(`Commons API refused the request (${code}): too many requests, wait a few minutes before trying again.`, false);
+  const momentary = code === "maxlag" || code === "readonly" || code.startsWith("internal_api_error") || code.includes("too-busy") || code === "cirrussearch-backend-error";
+  return new CommonsRefusal(`Commons API refused the request (${code})` + (momentary ? ": temporary on the Commons side, try again in a few minutes." : "."), momentary);
+}
+
+function httpRefusal(status: number): CommonsRefusal {
+  return new CommonsRefusal(`Commons API returned HTTP ${status}` + (status === 429 ? ": too many requests, wait a few minutes before trying again." : "."),
+    status === 502 || status === 503 || status === 504);
+}
+
 async function governedGet(params: Record<string, string>, fetcher: Fetcher): Promise<any> {
   await ensureRegistry();
   if (registryUnavailable())
@@ -149,16 +179,32 @@ async function governedGet(params: Record<string, string>, fetcher: Fetcher): Pr
     throw new Error("commons.wikimedia.org is not an active Terraveler source endpoint — refusing to fetch.");
   const url = new URL(COMMONS_API);
   for (const [key, value] of Object.entries({ ...params, format: "json", formatversion: "2", maxlag: "5" })) url.searchParams.set(key, value);
+  const started = Date.now();
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await commonsGet(url, fetcher);
+    } catch (error) {
+      if (!(error instanceof CommonsRefusal)) throw error;
+      const delay = RETRY_DELAYS_MS[attempt];
+      const again = error.retryable && delay !== undefined && Date.now() - started + delay < RETRY_BUDGET_MS;
+      console.warn(`[commons] attempt ${attempt + 1}: ${error.message}${again ? " Retrying." : ""}`);
+      if (!again) throw error;
+      await sleep(delay);
+    }
+  }
+}
+
+async function commonsGet(url: URL, fetcher: Fetcher): Promise<any> {
   const response = await fetcher(url, {
     headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
     redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (!response.ok) throw new Error(`Commons API returned HTTP ${response.status}.`);
+  if (!response.ok) throw httpRefusal(response.status);
   const text = await response.text();
   if (text.length > MAX_RESPONSE_BYTES) throw new Error("Commons API response exceeds the size limit.");
   let body: any;
   try { body = JSON.parse(text); } catch { throw new Error("Commons API returned invalid JSON."); }
-  if (body?.error) throw new Error("Commons API refused the request.");
+  if (body?.error) throw apiRefusal(body.error);
   return body;
 }
 
