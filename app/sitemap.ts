@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { CREW } from "@/lib/nav";
 import { rioStoryPath } from "@/lib/publishedStory";
 import { ATLAS, voyageLogPath, voyageMapPath } from "@/lib/voyages";
 
@@ -13,6 +14,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${BASE}/voyages`, changeFrequency: "weekly", priority: 0.9 },
     { url: `${BASE}/about`, changeFrequency: "monthly", priority: 0.5 },
     { url: `${BASE}/contribute`, changeFrequency: "monthly", priority: 0.6 },
+    { url: `${BASE}${CREW.href}`, changeFrequency: "daily", priority: 0.7 },
     { url: `${BASE}/how-it-works`, changeFrequency: "monthly", priority: 0.6 },
     ...(story ? [{ url: `${BASE}${story}`, changeFrequency: "monthly" as const, priority: 0.6 }] : []),
     { url: `${BASE}/magna-carta`, changeFrequency: "monthly", priority: 0.4 },

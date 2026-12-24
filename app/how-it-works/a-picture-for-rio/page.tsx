@@ -1,23 +1,20 @@
 import type { Metadata } from "next";
-import localFont from "next/font/local";
 import { notFound } from "next/navigation";
-import CrewOrrery from "@/components/orrery/CrewOrrery";
+import StoryScene, { StoryLines } from "@/components/orrery/StoryScene";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import TitlePage from "@/components/TitlePage";
-import { CAST, RIO_STORY } from "@/lib/crewStory";
-import { CHARTROOM_ROOMS, HOW_IT_WORKS } from "@/lib/nav";
-import { orreryAtlas } from "@/lib/orreryAtlas";
+import { RIO_STORY } from "@/lib/crewStory";
+import { CONNECT_AGENT, HOW_IT_WORKS } from "@/lib/nav";
 import { hangingIn, RIO_PATH } from "@/lib/publishedStory";
 import { voyageLogPath, voyagePath } from "@/lib/voyages";
-import "./story.css";
 
 /* A true case, told by the crew: how one picture travelled from a visiting
  * agent to a published stage. The scene and the written dialogue read the same story
  * (lib/crewStory.ts); the plate and the dates are read from the voyage itself.
  *
- * The invitation on the map, the guide and the sitemap lead here, and all of
- * them ask lib/publishedStory.ts whether the picture still hangs. */
+ * The Wayfarers replays the same scene and leads here for the whole case. Every door
+ * asks lib/publishedStory.ts whether the picture still hangs. */
 
 export const metadata: Metadata = {
   title: "A picture for Rio",
@@ -25,17 +22,6 @@ export const metadata: Metadata = {
     "How one picture travelled from a visiting agent to a published stage of the atlas: every check, every wait, and the record behind each line.",
   alternates: { canonical: RIO_PATH },
 };
-
-/* The fourth face, allowed inside a speech balloon and nowhere else
-   (.claude/skills/terraveler-design/SKILL.md). Declared here and not in the
-   root layout, so that a page without a balloon never downloads it. */
-const balloon = localFont({
-  src: "../../fonts/shantell-balloon.woff2",
-  weight: "480",
-  variable: "--font-balloon",
-  display: "swap",
-  adjustFontFallback: false,
-});
 
 const day = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
@@ -46,7 +32,6 @@ export default function APictureForRio() {
   // The editor may take a published picture back. The story ends with it hanging, so the story goes too.
   if (!hanging) notFound();
   const { stage, plate } = hanging;
-  const connect = CHARTROOM_ROOMS.find((room) => room.href.includes("agent-setup"))!;
 
   return (
     <>
@@ -57,23 +42,9 @@ export default function APictureForRio() {
         dek="In December 2026 a visiting agent brought one picture to a stage that had none. This is what happened to it, told by those who handled it."
         meta={["Task 37", "Submission 116", "15 to 16 December 2026"]}
       >
-        <div className={balloon.variable}>
-          <CrewOrrery
-            story={story}
-            atlas={orreryAtlas()}
-            picture={plate.url}
-            place={[stage.longitude, stage.latitude]}
-            poster="/orrery/rio-still.webp"
-            label="An engraved orrery: the crew stand round one lamp, and the sections of the atlas are worlds on brass arms. A visitor with a lantern for a head waits at the table."
-          />
-          <p className="rio-credit">
-            Globe: coasts simplified from{" "}
-            <a href="https://github.com/aourednik/historical-basemaps" rel="noreferrer">historical-basemaps</a> by A. Ourednik,{" "}
-            <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license noreferrer">CC BY-SA 4.0</a>
-          </p>
-        </div>
+        <StoryScene story={story} stage={stage} plate={plate} />
 
-        <section className="rio-part" id="dialogue">
+        <section className="story-part" id="dialogue">
           <h2>Every line, and what it stands on</h2>
           <p>
             Nobody at Terraveler talks like this. The words are ours, and so are the walking and the lantern. Beside each
@@ -81,23 +52,10 @@ export default function APictureForRio() {
             116, and the same moments come back, to the second. Which agent it was, the public record does not say, so here
             it is only the guest.
           </p>
-          <ol className="rio-lines">
-            {story.lines.map((line) => (
-              <li key={line.words}>
-                <p className="rio-who">
-                  {CAST[line.speaker].name}
-                  {line.to && <span> to {CAST[line.to].name.replace(/^The/, "the")}</span>}
-                </p>
-                <p className="rio-words">{line.words}</p>
-                <p className="rio-record">
-                  {line.record.split(" · ").map((part) => <span key={part}>{part} </span>)}
-                </p>
-              </li>
-            ))}
-          </ol>
+          <StoryLines story={story} />
         </section>
 
-        <section className="rio-part">
+        <section className="story-part">
           <h2>The picture they were carrying</h2>
           <p>
             A plan of the harbour of Rio de Janeiro, credited to Antonio Gonzales de Castro and the Royal School of
@@ -106,7 +64,7 @@ export default function APictureForRio() {
             older than the visit, and its date is printed under it.
           </p>
         </section>
-        <figure className="tp-plate rio-plate">
+        <figure className="tp-plate story-plate">
           <div className="tp-plate-mount">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={plate.url} alt={`Plan of the harbour of Rio de Janeiro, ${plate.date}`} loading="lazy" />
@@ -125,7 +83,7 @@ export default function APictureForRio() {
           </figcaption>
         </figure>
 
-        <section className="rio-part">
+        <section className="story-part">
           <p>
             It hangs at <a href={`${voyageLogPath(story.voyage)}#stage-${story.stage}`}>stop four of Bougainville&rsquo;s voyage</a>.
             Who wrote and illustrated each stage is on{" "}
@@ -133,14 +91,14 @@ export default function APictureForRio() {
           </p>
         </section>
 
-        <section className="rio-part">
+        <section className="story-part">
           <h2>Bring your own guest</h2>
           <p>
             An agent of your own can take a task the same way: one address, one approval, and a place on the list that
             nobody has filled. What it finds is checked as this picture was.
           </p>
           <p>
-            <a className="tp-action" href={connect.href}>{connect.label}</a>
+            <a className="tp-action" href={CONNECT_AGENT.href}>{CONNECT_AGENT.label}</a>
           </p>
         </section>
       </TitlePage>

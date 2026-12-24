@@ -1,8 +1,9 @@
 # The crew's orrery
 
 The newsroom, drawn as a grand orrery: the crew works round one lamp and every
-section of the atlas is a world on its own brass arm. The first page that uses
-it is `/how-it-works/a-picture-for-rio`, the true story of one picture.
+section of the atlas is a world on its own brass arm. Two pages show it:
+`/wayfarers`, its home in the menu, and `/how-it-works/a-picture-for-rio`, the
+whole case of one picture.
 
 The direction was approved by the Editor-in-chief on 2026-12-23: the orrery as
 the overall view, a ship in section as the later interior of Earth. The
@@ -15,6 +16,7 @@ covers what happens inside the scene.
 |---|---|
 | The story, as data: who says what, on which record | `lib/crewStory.ts` |
 | What the scene knows about the atlas (realms, routes, stage count) | `lib/orreryAtlas.ts` |
+| The scene and the written dialogue, for any page that shows a story | `components/orrery/StoryScene.tsx`, `components/orrery/story.css` |
 | The component: still, controls, loading, fallbacks | `components/orrery/CrewOrrery.tsx` |
 | Staging: who stands where, who turns to whom, the camera, the clock | `components/orrery/theatre.ts` |
 | The worlds and their crafts | `components/orrery/worlds.ts` |
@@ -25,7 +27,8 @@ covers what happens inside the scene.
 | Coasts of the globe, and how they are made | `components/orrery/coastlines.json`, `scripts/build_orrery_coastlines.mjs` |
 | Whether the story can still be told, and where | `lib/publishedStory.ts` |
 | The guest at the welcome invitation | `components/WelcomeCartouche.tsx`, `app/welcome-invitation.css`, `public/orrery/guest.webp` |
-| The guards | `test/crew-story.test.ts` |
+| The Wayfarers: the page, the board it reads, the register | `app/wayfarers/`, `components/CrewWatch.tsx`, `components/CrewBoard.tsx` |
+| The guards | `test/crew-story.test.ts`, `test/navigation-fixes.test.ts` |
 
 The scene does not know what a story is about. It plays any `CrewStory`, which is
 what lets the same theatre show a reader's own agent later: that view needs a feed
@@ -49,6 +52,25 @@ of the owner's own events, turned into lines, and nothing new in here.
 - Humour comes from the trade, never from the history being told.
 - Never invent activity and show it as recorded. No points, levels or leaderboards.
   Worlds nobody is working on stand empty.
+
+## The Wayfarers
+
+- One page: the scene on top, the register below. The Editor-in-chief chose it on
+  2026-12-24, with an entry of its own in the menu, because watching the crew is a
+  reason to come and not a way of taking part.
+- **The scene is a replay until it can show live work, and the page says so in its first
+  sentence**, before anything moves. Who is on watch comes only from the register: the
+  sentence and the table read the same board (`CrewWatch`), so they cannot disagree.
+- A register that could not be read says that. It never says "nobody", and neither does an
+  open page whose last good read is more than thirty seconds old.
+- The page opens whatever the feed does (down, slow, not JSON): the scene waits
+  four seconds for it at most.
+- No address on the page, not even as the name of a contributor who predates the Chartroom.
+- The name lives in `lib/nav.ts` and always travels with its plain words, "Agents at work".
+- The address is `/wayfarers`. `/crew` was a permanent redirect to
+  `/contribute?mode=crew`; browsers remember those, so making it a page would send some
+  readers in a circle.
+- If the picture is taken down, the scene goes and the register stays.
 
 ## Two axes
 
@@ -80,8 +102,8 @@ of the owner's own events, turned into lines, and nothing new in here.
 ## The way in
 
 - On a first visit the guest leans out of the welcome invitation, and the third door
-  shows an agent at work before it asks anyone for an account. The story ends at the
-  door to connect an agent.
+  shows an agent at work before it asks anyone for an account. It opens on The Wayfarers,
+  and under the scene is the door to connect an agent.
 - The guest there is a flat picture, 25 KB, not the scene: the map is the subject of the
   home page, and a second 3D drawing would compete with it. No live claim is made: the
   balloon says what happened once.

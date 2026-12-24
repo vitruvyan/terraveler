@@ -4670,28 +4670,6 @@ main.prose {
   color: var(--ink);
   margin: 0 0 var(--space-3);
 }
-/* A top-level entry with no children (The Crew) reads as a clickable ROW,
-   not a label — same reasoning as the desk sidebar: a glance should tell
-   "clickable" from "heading" without indentation doing the work. It takes
-   the same hover/current states as an ordinary link below, not the static
-   group titles above it. */
-.tv-fork-title.is-link {
-  all: unset;
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--space-2);
-  width: 100%;
-  box-sizing: border-box;
-  border-left: 3px solid transparent;
-  padding: var(--space-1) 0 var(--space-1) var(--space-3);
-  margin: 0;
-  cursor: pointer;
-  font-family: var(--font-display);
-  font-size: var(--step-2);
-  color: var(--ink-soft);
-  transition: color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
-}
 .tv-fork-link {
   display: flex;
   justify-content: space-between;
@@ -4713,15 +4691,13 @@ main.prose {
    state keeps the full-strength brass rule and the bold weight, so the two
    states read as different in kind, not just in opacity. */
 @media (hover: hover) {
-  .tv-fork-link:hover,
-  .tv-fork-title.is-link:hover {
+  .tv-fork-link:hover {
     color: var(--ink);
     border-left-color: color-mix(in srgb, var(--brass) 45%, transparent);
     transform: translateX(3px);
   }
 }
-.tv-fork-link[aria-current="true"],
-.tv-fork-title.is-link[aria-current="true"] {
+.tv-fork-link[aria-current="true"] {
   color: var(--ink);
   font-weight: 600;
   border-left-color: var(--brass);

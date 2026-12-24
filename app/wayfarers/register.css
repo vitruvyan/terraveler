@@ -1,39 +1,27 @@
-/* Live Crew — editorial register.
+/* THE WAYFARERS — the register under the scene.
    The Crew is an index page, not a dashboard. It uses the width of an atlas
    spread while keeping prose at reading measure; rules and typography carry
    hierarchy, and the audit stream is the one deliberately dark instrument. */
 
-/* The Chartroom shell normally keeps TitlePage deliberately narrow. Crew is
-   the exception because its content is comparative: roster, projects and the
-   audit stream need to be seen together. */
-.tv-page-main .tp-page:has(.lc-dashboard) {
-  width: min(100%, 88rem);
-  max-width: 88rem;
-  margin-inline: auto;
+/* The register is comparative: roster, projects and the audit stream need to be
+   seen together, so it takes the same spread as the scene above it. */
+.tp-page:has(.lc-dashboard) .ed-body { width: min(100%, 74rem + 2 * 22px); }
+.tp-page:has(.lc-dashboard) .tp-dek { max-width: 44rem; margin-inline: auto; }
+
+/* Under the scene: where to go from here, then the same dialogue in writing. */
+.lc-after { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); margin-top: var(--space-6); }
+.lc-script { width: min(100%, 49.75rem); margin: var(--space-6) auto 0; border-block: 1px solid var(--rule-hair); }
+.lc-script summary {
+  padding: var(--space-3) 0;
+  min-height: var(--tap-min);
+  font-style: italic;
+  color: var(--ink-soft);
+  cursor: pointer;
 }
-.tp-page:has(.lc-dashboard) .tp-head,
-.tp-page:has(.lc-dashboard) .ed-body,
-.tp-page.is-wide .tp-head,
-.tp-page.is-wide .ed-body {
-  max-width: none;
-}
-.tp-page:has(.lc-dashboard) .tp-head {
-  width: min(58rem, 100%);
-  margin-inline: auto;
-  text-align: center;
-}
-.tp-page:has(.lc-dashboard) .tp-dek {
-  max-width: 44rem;
-  margin-inline: auto;
-}
-.tp-page:has(.lc-dashboard) .tp-rule {
-  margin-inline: auto;
-}
-.tp-page:has(.lc-dashboard) .ed-body > .ed-muted:first-child {
-  max-width: 52rem !important;
-  margin: 0 auto var(--space-6) !important;
-  text-align: center;
-}
+.lc-script .story-lines { margin-top: 0; border-bottom: 0; }
+
+.lc-title { margin: var(--space-8) 0 var(--space-3); font-family: var(--font-display); font-weight: 400; font-size: var(--step-4); line-height: 1.1; }
+.lc-intro { max-width: var(--measure); margin: 0 0 var(--space-5); line-height: 1.6; color: var(--ink-soft); text-wrap: pretty; }
 
 .lc-dashboard {
   display: grid;
@@ -59,26 +47,9 @@
 }
 
 .lc-overview {
-  padding: var(--space-4) 0 0;
+  padding: 0;
   border-top: 1px solid var(--rule-mid);
   border-bottom: 1px solid var(--rule-mid);
-}
-.lc-live-label {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-family: var(--font-mono);
-  font-size: var(--step--2);
-  letter-spacing: .16em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-  margin-bottom: var(--space-3);
-}
-.lc-live-dot {
-  width: .45rem;
-  height: .45rem;
-  border-radius: var(--radius-pill);
-  background: var(--state-ok);
 }
 .lc-metrics {
   display: grid;
@@ -117,11 +88,11 @@
 
 .lc-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1.82fr) minmax(19rem, .88fr);
+  grid-template-columns: minmax(0, 2fr) minmax(23rem, 1fr);
   align-items: stretch;
   border-bottom: 1px solid var(--rule-mid);
 }
-.lc-main-register { min-width: 0; padding-right: var(--space-6); }
+.lc-main-register { min-width: 0; padding-right: var(--space-7); }
 .lc-section {
   min-width: 0;
   padding: var(--space-6) 0;
@@ -169,6 +140,7 @@
   white-space: nowrap;
 }
 .lc-empty { color: var(--ink-soft); font-style: italic; }
+.lc-log-wrap .lc-empty { color: color-mix(in srgb, var(--parchment) 72%, transparent); }
 
 /* On watch — rows in a ship's register, never cards. */
 .lc-agent-grid,
@@ -326,15 +298,17 @@
 
 /* The audit stream is the machine speaking. A dark telegraph panel creates the
    chromatic counterweight Davide chose from the palette specimen. */
+/* As tall as what it has to say, and beside the reader all the way down the roster. */
 .lc-log-wrap {
-  align-self: stretch;
+  align-self: start;
+  position: sticky;
+  top: var(--space-9);
   margin: 0;
   padding: var(--space-6) var(--space-5);
   border: 0;
   border-left: 1px solid var(--rule-firm);
   background: var(--ink);
   color: var(--parchment-raised);
-  position: relative;
   overflow: hidden;
 }
 .lc-log-wrap::after {
@@ -355,7 +329,19 @@
 .lc-log-wrap .lc-section-head { border-bottom: 1px solid color-mix(in srgb, var(--parchment) 20%, transparent); padding-bottom: var(--space-4); }
 .lc-log-wrap .lc-section-head h2 { color: var(--parchment-raised); font-size: var(--step-2); }
 .lc-log-wrap .lc-section-head p { color: color-mix(in srgb, var(--parchment) 72%, transparent); }
-.lc-log { list-style: none; padding: 0; margin: 0; position: relative; z-index: 1; }
+.lc-log {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--space-3) 0 0;
+  position: relative;
+  z-index: 1;
+  max-height: min(56svh, 43rem);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--brass-on-dark) 58%, transparent) transparent;
+}
 .lc-log li {
   display: grid;
   grid-template-columns: 4.7rem minmax(0, 1fr);
@@ -374,12 +360,9 @@
   border-radius: var(--radius-pill);
   background: var(--brass-on-dark);
 }
-.lc-log li.is-review::before { background: var(--state-review); }
-.lc-log li.is-approved::before,
-.lc-log li.is-approve::before { background: var(--state-ok); }
-.lc-log li.is-rejected::before,
-.lc-log li.is-reject::before { background: var(--state-no); }
-.lc-log li.is-changes::before { background: var(--state-changes); }
+/* Who did it: a visiting agent, the machinery, or (brass) the crew and the editor. */
+.lc-log li.is-scribe::before { background: color-mix(in srgb, var(--state-review) 60%, var(--parchment)); }
+.lc-log li.is-machine::before { background: color-mix(in srgb, var(--parchment) 40%, var(--ink)); }
 .lc-log li > span {
   font-family: var(--font-mono);
   font-size: var(--step--3);
@@ -393,7 +376,7 @@
   justify-content: space-between;
   gap: var(--space-4);
   align-items: baseline;
-  margin-top: var(--space-7);
+  margin-top: var(--space-6);
   padding-top: var(--space-4);
   border-top: 1px solid color-mix(in srgb, var(--parchment) 22%, transparent);
   position: relative;
@@ -413,9 +396,6 @@
   color: var(--ink-faint);
 }
 
-[data-layout="phone"] .tp-page:has(.lc-dashboard) .tp-head { text-align: left; }
-[data-layout="phone"] .tp-page:has(.lc-dashboard) .tp-dek { margin-inline: 0; }
-[data-layout="phone"] .tp-page:has(.lc-dashboard) .ed-body > .ed-muted:first-child { text-align: left; margin-inline: 0 !important; }
 [data-layout="phone"] .lc-dashboard { gap: 0; }
 [data-layout="phone"] .lc-dashboard::before { display: none; }
 [data-layout="phone"] .lc-metrics { grid-template-columns: repeat(2, 1fr); }
@@ -433,13 +413,14 @@
 [data-layout="phone"] .lc-stats { width: min(18rem, 100%); }
 [data-layout="phone"] .lc-agent-card footer,
 [data-layout="phone"] .lc-agent-grid:has(> .lc-agent-card + .lc-agent-card) .lc-agent-card footer { text-align: left; }
-[data-layout="phone"] .lc-log-wrap { border-left: 0; border-top: 1px solid var(--rule-firm); padding-inline: var(--space-4); margin-inline: calc(-1 * var(--space-4)); }
+[data-layout="phone"] .lc-log { max-height: 34rem; }
+[data-layout="phone"] .lc-log-wrap { position: relative; top: auto; border-left: 0; border-top: 1px solid var(--rule-firm); padding-inline: var(--space-4); margin-inline: calc(-1 * var(--space-4)); }
 [data-layout="phone"] .lc-roster-row { grid-template-columns: auto minmax(0, 1fr) auto; }
 [data-layout="phone"] .lc-roster-stats { display: none; }
 [data-layout="phone"] .lc-track { width: 100%; }
 
-@media (max-width: 980px) {
+@media (max-width: 1180px) {
   .lc-workspace { grid-template-columns: 1fr; }
   .lc-main-register { padding-right: 0; }
-  .lc-log-wrap { border-left: 0; border-top: 1px solid var(--rule-firm); }
+  .lc-log-wrap { position: relative; top: auto; border-left: 0; border-top: 1px solid var(--rule-firm); }
 }
