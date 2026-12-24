@@ -20,7 +20,7 @@
  */
 import { ATLAS } from "@/lib/voyages";
 import { taskQueueEnabled } from "@/lib/agentCapabilities";
-import { redeliveryHint, returnNotice, type ReturnedTask } from "@/lib/taskReturn";
+import { deliveryHint, redeliveryHint, returnNotice, type ReturnedTask } from "@/lib/taskReturn";
 
 export const taskSupplyEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
   taskQueueEnabled(env) && (env.TASK_SUPPLY_ENABLED ?? "").trim() === "1";
@@ -120,6 +120,8 @@ export type NextStepInput = {
   held: number;
   max: number;
   heldTaskIds?: number[];
+  /** task_type by task id, so the step names the tools that type is answered with. */
+  taskTypes?: ReadonlyMap<number, string>;
   /** Tasks the crew sent back to the caller for correction (lib/taskReturn.ts). They come first. */
   returned?: ReturnedTask[];
   supplyEnabled: boolean;
@@ -187,14 +189,14 @@ export function nextSteps(i: NextStepInput): NextStep[] {
       scenario: "finish_your_tasks",
       why: `You hold ${i.held} of the ${i.max} task(s) your rank may hold at once. Deliver one (or let its lease lapse) before taking another.`,
       call: first ? { tool: "get_task", arguments: { task_id: first } } : { tool: "get_capabilities", arguments: {} },
-      then: "fetch_source_text with find=<the place>, then deliver_task {task_id, request_id, evidence: {consultation_id, span}}.",
+      then: deliveryHint(first ? i.taskTypes?.get(first) : undefined),
     });
   } else if (i.eligibleTaskIds.length) {
     steps.push({
       scenario: "open_task",
       why: "An open task you may take now.",
       call: { tool: "claim_task", arguments: { task_id: i.eligibleTaskIds[0] } },
-      then: "fetch_source_text with find=<the place>, then deliver_task with a span from that receipt.",
+      then: deliveryHint(i.taskTypes?.get(i.eligibleTaskIds[0])),
     });
   }
 

@@ -40,6 +40,23 @@ test("next_steps: an empty queue still offers three moves; at the claim limit th
     { tool: "request_task", arguments: { voyage: "cook-1768" } });
 });
 
+test("next_steps: an image task names the image tools, a passage task the source tools", async () => {
+  const { nextSteps } = await SUPPLY;
+  const taskTypes = new Map([[48, "find_image"], [92, "find_source"]]);
+  const open = (id: number) => nextSteps({ eligibleTaskIds: [id], held: 0, max: 1, taskTypes, supplyEnabled: true, pick })[0].then!;
+  const held = (id: number) => nextSteps({ eligibleTaskIds: [], held: 1, max: 1, heldTaskIds: [id], taskTypes, supplyEnabled: true, pick })[0].then!;
+  for (const then of [open(48), held(48)]) {
+    assert.match(then, /search_commons_images.*fetch_commons_image.*deliver_task/);
+    assert.doesNotMatch(then, /fetch_source_text|span/);
+  }
+  for (const then of [open(92), held(92)]) {
+    assert.match(then, /fetch_source_text.*deliver_task.*span/);
+    assert.doesNotMatch(then, /commons/);
+  }
+  // Type unknown: both ways, and where to find out which.
+  assert.match(open(7), /get_task.*find_image.*fetch_commons_image.*fetch_source_text/);
+});
+
 test("request_task arguments: a stage needs its voyage; slugs and seqs are validated", async () => {
   const { parseSupplyRequest } = await SUPPLY;
   assert.deepEqual(parseSupplyRequest({}), { voyage: null, seq: null, kind: "quotation" });

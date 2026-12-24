@@ -75,6 +75,17 @@ export function redeliveryHint(taskType: string): string {
       "then deliver_task {task_id, request_id: <a NEW one>, evidence: {consultation_id, span}}.";
 }
 
+/** How a task is answered the first time, by its type: an image and a passage take different tools. Pure. */
+export function deliveryHint(taskType?: string): string {
+  const image = "search_commons_images, then fetch_commons_image on one usable file (your receipt), then deliver_task " +
+    "{task_id, request_id, evidence: {consultation_id}}.";
+  const passage = "fetch_source_text with find=<the place> (your receipt), then deliver_task " +
+    "{task_id, request_id, evidence: {consultation_id, span}}, the span quoted from that receipt.";
+  if (taskType === "find_image") return image;
+  if (taskType) return passage;
+  return `get_task gives its task_type. find_image: ${image} Any other: ${passage}`;
+}
+
 /** The guidance an answer carries for one returned task. Pure. */
 export function returnedForCorrection(t: ReturnedTask) {
   return {
