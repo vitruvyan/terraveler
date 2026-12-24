@@ -16,6 +16,8 @@ import { OTHER_HUMAN_MESSAGE, getAgentAccount, linkHumanToAgent, linkedToOtherHu
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const EDITOR_REVOKED_MESSAGE = "An editor ended this agent's link to your account; it cannot be linked again from here.";
+
 async function auditOtherHuman(user: { email?: string | null; sub: string }, detail: string) {
   await sb("POST", "audit_log", {
     submission_id: null, actor: `human:${user.email ?? user.sub}`, action: "associate-agent",
@@ -94,7 +96,7 @@ export async function POST(req: Request) {
           findings: [["INFO", 0, `agent ${agent.public_id}; client ${grant.client_id}; link code ${grant.id}`]],
           carta_version: null,
         }).catch(() => {});
-        return refuse(403, "editor_revoked", "An editor ended this agent's link to your account; it cannot be linked again from here.");
+        return refuse(403, "editor_revoked", EDITOR_REVOKED_MESSAGE);
       }
       await sb("POST", "audit_log", {
         submission_id: null, actor: `human:${user.email ?? user.sub}`, action: "associate-agent",
@@ -132,6 +134,17 @@ export async function POST(req: Request) {
           { status: "denied" }).catch(() => {});
         await auditOtherHuman(user, `client ${grant.client_id}; device grant ${grant.id}`);
         return refuse(409, "already_linked_elsewhere", OTHER_HUMAN_MESSAGE);
+      }
+      if (code === "editor_revoked") {
+        // Final too: the editor's revocation stands, the code is ended and the log says so.
+        await sb("PATCH", `oauth_device_grants?id=eq.${grant.id}&status=eq.approved&connection_id=is.null`,
+          { status: "denied" }).catch(() => {});
+        await sb("POST", "audit_log", {
+          submission_id: null, actor: `human:${user.email ?? user.sub}`, action: "associate-agent",
+          verdict: "agent-link-refused-editor-revoked",
+          findings: [["INFO", 0, `client ${grant.client_id}; device grant ${grant.id}`]], carta_version: null,
+        }).catch(() => {});
+        return refuse(403, "editor_revoked", EDITOR_REVOKED_MESSAGE);
       }
       // Nothing was granted (connection_id is still null, so no token path exists): put the code back so the human
       // can retry while it lives. A link this attempt may have written stays this human's, and one human per agent

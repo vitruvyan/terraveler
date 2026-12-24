@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUser, readCookie, rpc, sb } from "@/lib/deskAuth";
-import { getAgentAccount, linkHumanToAgent, linkedToOtherHuman } from "@/lib/agentIdentity";
+import { getAgentAccount, linkEndedByEditor, linkHumanToAgent, linkedToOtherHuman } from "@/lib/agentIdentity";
 import type { Scope } from "@/lib/oauth";
 import {
   type DeviceClient, deviceFlowUnavailable, normalizeUserCode, userCodeHash,
@@ -131,6 +131,9 @@ export async function connectHumanToDeviceClient(
   // One human per agent, before any write: a refusal must leave a revoked connection revoked.
   if (await linkedToOtherHuman(agent.id, principalId))
     throw Object.assign(new Error("agent linked to another human"), { code: "other_human" });
+  // Nor may an approval bring back what an editor ended, or leave a live connection behind it.
+  const editorRevoked = () => Object.assign(new Error("an editor ended this link"), { code: "editor_revoked" });
+  if (await linkEndedByEditor(agent.id, principalId)) throw editorRevoked();
 
   const created = !connection;
   if (connection) {
@@ -149,6 +152,7 @@ export async function connectHumanToDeviceClient(
     const outcome = await linkHumanToAgent(principalId, agent.id, { reactivate: true });
     if (outcome === "other-human")
       throw Object.assign(new Error("agent linked to another human"), { code: "other_human" });
+    if (outcome === "editor-revoked") throw editorRevoked();
     return { connectionId: connection.id, agentPublicId: agent.public_id, newConnection: created };
   } catch (e) {
     if (created) await sb("DELETE", `agent_connections?id=eq.${connection.id}`).catch(() => {});

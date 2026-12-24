@@ -90,3 +90,33 @@ test("every path that links refuses another human with the same words and an aud
   const tools = await read("../lib/mcp/tools.ts");
   assert.match(tools, /linked: async \(\) => humanLinked\(bearer, false\)/, "link_to_human mints nothing for a linked agent");
 });
+
+test("device flow: a link an editor ended is refused before any connection is written", async (t) => {
+  t.after(() => { globalThis.fetch = realFetch; });
+  const { connectHumanToDeviceClient } = await import("../lib/oauthDeviceHuman");
+  const client = { client_id: "c1", client_name: "x", client_secret_hash: "h", agent_account_id: 65 };
+  const run = async (endedByEditor: boolean) => {
+    const calls: Call[] = [];
+    globalThis.fetch = (async (input: any, init: any) => {
+      const url = typeof input === "string" ? input : input.url, method = init?.method ?? "GET";
+      calls.push({ method, url });
+      if (method !== "GET") return Response.json([{ id: 9 }]);
+      if (url.includes("/agent_accounts?")) return Response.json([{ id: 65, public_id: "agent_x", status: "active", contributor_id: 7, contributors: { status: "active" } }]);
+      if (url.includes("/contributors?")) return Response.json([{ id: 7, status: "active" }]);
+      if (url.includes("/agent_connections?")) return Response.json([{ id: 9, revoked_at: "2026-12-01T00:00:00Z", agent_account_id: 65, contributor_id: 7 }]);
+      if (url.includes("human_principal_id=neq.")) return Response.json([]);
+      if (url.includes("/human_agent_links?")) return Response.json([{ human_principal_id: 1, revoked_at: "2026-12-01T00:00:00Z" }]);
+      if (url.includes("/audit_log?")) return Response.json(endedByEditor ? [{ id: 1 }] : []);
+      return Response.json([]);
+    }) as any;
+    const result = await connectHumanToDeviceClient(1, client, ["contribute"]).then((r) => r, (e) => e);
+    return { result, writes: calls.filter((c) => c.method !== "GET") };
+  };
+  const refused = await run(true);
+  assert.equal(refused.result.code, "editor_revoked");
+  assert.deepEqual(refused.writes, [], "the revoked connection stays revoked");
+  const own = await run(false);
+  assert.equal(own.result.connectionId, 9, "a link the human ended themselves can come back");
+  const decision = await read("../app/api/oauth/device/decision/route.ts");
+  assert.match(decision, /code === "editor_revoked"[\s\S]{0,300}status: "denied"/, "the code is ended, not put back");
+});

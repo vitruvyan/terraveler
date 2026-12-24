@@ -159,6 +159,22 @@ export async function linkedToOtherHuman(agentAccountId: number, humanPrincipalI
   return Array.isArray(rows) && rows.length > 0;
 }
 
+/** Did an editor end this pair's link? The trail remembers it; the human cannot undo it by approving again. */
+async function endedByEditor(humanPrincipalId: number, agentAccountId: number): Promise<boolean> {
+  const rows = await sb("GET",
+    `audit_log?action=eq.users-revoke-link` +
+    `&verdict=eq.${encodeURIComponent(editorRevokeMarker(humanPrincipalId, agentAccountId))}&select=id&limit=1`);
+  return Array.isArray(rows) && rows.length > 0;
+}
+
+/** Is this pair's link revoked, and by an editor? For a path that must refuse before it writes anything. */
+export async function linkEndedByEditor(agentAccountId: number, humanPrincipalId: number): Promise<boolean> {
+  const own = await sb("GET",
+    `human_agent_links?human_principal_id=eq.${Number(humanPrincipalId)}&agent_account_id=eq.${Number(agentAccountId)}` +
+    `&relation=eq.associated&revoked_at=not.is.null&select=human_principal_id&limit=1`);
+  return Array.isArray(own) && own.length > 0 && endedByEditor(humanPrincipalId, agentAccountId);
+}
+
 const uniqueViolation = (e: unknown) => /23505/.test(String((e as Error)?.message ?? e));
 
 /**
@@ -186,10 +202,7 @@ export async function linkHumanToAgent(
       // link themselves and start it again, but an editor who took the
       // exemption away from an abusive human must not see it come back by the
       // same human approving the client once more.
-      const byEditor = await sb("GET",
-        `audit_log?action=eq.users-revoke-link` +
-        `&verdict=eq.${encodeURIComponent(editorRevokeMarker(humanPrincipalId, agentAccountId))}&select=id&limit=1`);
-      if (Array.isArray(byEditor) && byEditor.length) return "editor-revoked";
+      if (await endedByEditor(humanPrincipalId, agentAccountId)) return "editor-revoked";
       // One human per agent: a link that came back would make two.
       if (await linkedToOtherHuman(agentAccountId, humanPrincipalId)) return "other-human";
       try {

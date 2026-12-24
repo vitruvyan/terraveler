@@ -18,7 +18,7 @@
 -- Prerequisites: oauth.sql, agent_identity.sql, oauth_atomic.sql and
 -- mcp_external_beta_hardening.sql (rate limits) are already applied.
 --
---   docker exec -i terraveler_postgres psql -U terraveler -d terraveler \
+--   docker exec -i terraveler_postgres psql -v ON_ERROR_STOP=1 -1 -U terraveler -d terraveler \
 --     < supabase/oauth_device.sql
 
 do $$

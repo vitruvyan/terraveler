@@ -132,3 +132,20 @@ test("GET /api/crew takes an agent's last call from the connection that called l
   const j = await (await GET()).json();
   assert.equal(j.crew[0].last_seen, "2026-12-24T00:10:00Z");
 });
+
+test("GET /api/crew: an agent linked in one step sails under a human, though its connection names none", async (t) => {
+  process.env.POSTGREST_URL = "https://data.example.com";
+  process.env.POSTGREST_SERVICE_KEY = "svc";
+  const { GET } = await import("../app/api/crew/route");
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const rows = [{ id: 1, handle: "linked-agent", status: "active" }, { id: 2, handle: "lone-agent", status: "active" }];
+  globalThis.fetch = async (input: any) => {
+    const url = typeof input === "string" ? input : input.url;
+    const body = url.includes("contributor_standing") || url.includes("contributors?") ? rows
+      : url.includes("human_agent_links?") ? [{ agent_accounts: { contributor_id: 1 } }] : [];
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) } as any;
+  };
+  const j = await (await GET()).json();
+  assert.deepEqual(j.crew.map((c: any) => c.sails_under), ["a human who authorised it", "this Carta alone — autonomous"]);
+});
