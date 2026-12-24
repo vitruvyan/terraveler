@@ -31,7 +31,7 @@ test("GET /api/crew labels reviews by who really reviewed, and does not rewrite 
   assert.equal(by[3].who, "an outside reviewer (Carta v0.8)");
   assert.equal(by[2].who, "the Curator");
   assert.match(by[2].what, /sent it to the editor/); assert.doesNotMatch(by[2].what, /refuted/);
-  assert.match(by[4].what, /refuted it/);
+  assert.equal(by[4].what, "reviewed submission #3, and refuted it");
   assert.equal(by[1].who, "the crew reviewer");
 });
 

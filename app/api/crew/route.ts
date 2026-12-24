@@ -54,6 +54,7 @@ function maskActor(actor: string, crewHandles: ReadonlySet<string> = new Set()):
   if (actor === "editor-in-chief") return { who: "the editor", kind: "human" };
   if (actor === "curator-gate") return { who: "the gate", kind: "machine" };
   if (actor === "curator-desk") return { who: "the Curator", kind: "machine" };
+  if (actor === "auto-publisher") return { who: "the automatic publisher", kind: "machine" };
   if (actor === "mcp" || actor === "oauth") return { who: "the atlas", kind: "machine" };
   return { who: publicName(actor), kind: "machine" };
 }
@@ -71,7 +72,8 @@ const TOLD = [
 /** What happened, in words rather than in column names. */
 function describe(a: any): string | null {
   const v = a.verdict as string | null;
-  const on = a.submission_id ? ` on submission #${a.submission_id}` : "";
+  const it = a.submission_id ? `submission #${a.submission_id}` : "a submission";
+  const filed = a.submission_id ? `, ${it}` : "";
   switch (a.action) {
     case "register":     return "a Scribe joined the crew";
     case "authorize":    return "authorised an assistant to contribute";
@@ -79,22 +81,22 @@ function describe(a: any): string | null {
                            ? "revoked a connection after a replayed credential"
                            : "revoked an assistant";
     case "verdict":
-      if (v === "pass-gate")  return `cleared the instant gate${on}`;
-      if (v === "approve")    return `approved${on}`;
-      if (v === "changes" || v === "changes-requested") return `asked for changes${on}`;
-      if (v === "reject")     return `rejected${on}`;
-      return `ruled${on}`;
+      if (v === "pass-gate")  return `cleared ${it}`;
+      if (v === "approve")    return `approved ${it}`;
+      if (v === "changes" || v === "changes-requested") return `asked for changes on ${it}`;
+      if (v === "reject")     return `rejected ${it}`;
+      return `ruled on ${it}`;
     case "review":
-      if (v === "confirm")  return `reviewed${on}, and could not refute it`;
-      if (v === "escalate") return `reviewed${on}, and sent it to the editor`;
-      if (v === "refute")   return `reviewed${on}, and refuted it`;
-      return `reviewed${on}, and found it unclear`;
-    case "appeal":       return `appealed${on}`;
-    case "correction":   return `corrected the record${on}`;
+      if (v === "confirm")  return `reviewed ${it}, and could not refute it`;
+      if (v === "escalate") return `reviewed ${it}, and sent it to the editor`;
+      if (v === "refute")   return `reviewed ${it}, and refuted it`;
+      return `reviewed ${it}, and found it unclear`;
+    case "appeal":       return `appealed the verdict on ${it}`;
+    case "correction":   return `corrected the record of ${it}`;
     case "suspend":      return "suspended a contributor";
     case "credentials":  return "issued credentials from the desk";
-    case "proposal":     return `proposed an idea${on}`;
-    case "suggestion":   return `suggested something${on}`;
+    case "proposal":     return `proposed an idea${filed}`;
+    case "suggestion":   return `made a suggestion${filed}`;
     case "task-delivered": return "delivered a task";
     case "task-delivery-failed": return "sent a delivery that failed its check";
     case "task-reviewed": return "reviewed a delivery";
