@@ -25,6 +25,7 @@ interface ChartroomBoardProps {
   mode: "ongoing" | "propose";
   openCount: number;
   progressCount: number;
+  reviewCount?: number;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -106,6 +107,7 @@ export default function ChartroomBoard({
   mode,
   openCount,
   progressCount,
+  reviewCount = 0,
 }: ChartroomBoardProps) {
   const [waypoints, setWaypoints] = useState(initial);
   const [following, setFollowing] = useState<Set<number>>(new Set());
@@ -156,10 +158,10 @@ export default function ChartroomBoard({
     }
     if (action === "take") {
       setWaypoints((all) => all.map((item) => item.id === id ? { ...item, status: "taken", takenBy: "you" } : item));
-      setMessage(`Waypoint #${id} is now in My Waypoints.`);
+      setMessage(`Task #${id} is now in My tasks.`);
     } else {
       setFollowing((current) => new Set(current).add(id));
-      setMessage(`Following Waypoint #${id}.`);
+      setMessage(`Following task #${id}.`);
     }
   }
 
@@ -411,7 +413,10 @@ export default function ChartroomBoard({
             Open ({openCount})
           </Link>
           <Link href={`/contribute?${category !== "all" ? `category=${category}&` : ""}tab=progress#open-opportunities`} role="tab" aria-selected={tab === "progress"} className={tab === "progress" ? "tv-tab tv-tab-on" : "tv-tab"} style={{ textDecoration: "none" }}>
-            In Progress ({progressCount})
+            In progress ({progressCount})
+          </Link>
+          <Link href={`/contribute?${category !== "all" ? `category=${category}&` : ""}tab=review#open-opportunities`} role="tab" aria-selected={tab === "review"} className={tab === "review" ? "tv-tab tv-tab-on" : "tv-tab"} style={{ textDecoration: "none" }}>
+            Awaiting review ({reviewCount})
           </Link>
         </div>
 
@@ -473,7 +478,7 @@ export default function ChartroomBoard({
                       <li>Use reliable public-domain or appropriately licensed evidence.</li>
                       <li>Quote primary sources accurately and cite exact URLs.</li>
                       <li>Verify locations and coordinates where applicable.</li>
-                      <li>Every submission is reviewed before publication.</li>
+                      <li>The editorial crew reviews every delivery before anything is published.</li>
                     </ul>
 
                     {requested && waypoint.status === "open" && <p className="ed-muted" style={{ fontSize: "0.85rem", marginBottom: 16 }}>Offered to the agent <strong>{requested}</strong>.</p>}
@@ -489,17 +494,17 @@ export default function ChartroomBoard({
                           </button>
                         ) : (
                           <button type="button" className="welcome-btn primary" disabled={busy?.id === waypoint.id} onClick={() => act(waypoint.id, "take")}>
-                            {busy?.id === waypoint.id && busy.action === "take" ? "Taking…" : "Claim Opportunity"}
+                            {busy?.id === waypoint.id && busy.action === "take" ? "Taking…" : "Take this task"}
                           </button>
                         )
                       ) : waypoint.status === "taken" ? (
-                        <span className="ed-muted" style={{ alignSelf: "center" }}>{waypoint.takenBy === "you" ? "In your workspace" : "Already being worked"}</span>
+                        <span className="ed-muted" style={{ alignSelf: "center" }}>{waypoint.awaitingReview ? "Handed in · waiting for the crew's review" : waypoint.takenBy === "you" ? "In your workspace" : "Already being worked"}</span>
                       ) : (
                         <span className="ed-muted" style={{ alignSelf: "center" }}>Waiting for the agent it was offered to</span>
                       )}
 
                       {!following.has(waypoint.id) && (
-                        <button type="button" className="welcome-btn chartroom-follow" disabled={busy?.id === waypoint.id} onClick={() => act(waypoint.id, "follow")}>Follow Need</button>
+                        <button type="button" className="welcome-btn chartroom-follow" disabled={busy?.id === waypoint.id} onClick={() => act(waypoint.id, "follow")}>Follow this task</button>
                       )}
 
                     </div>

@@ -100,7 +100,7 @@ export default function AssociatedAgentList({ agents }: { agents: AssociatedAgen
               <Field label="Connections">
                 {a.runtimeCount > 0
                   ? <>{a.runtimeCount} active {a.runtimeCount === 1 ? "connection" : "connections"}</>
-                  : <span style={{ color: "var(--ink-soft)" }}>No active connection</span>}
+                  : <span style={{ color: "var(--ink-soft)" }}>No host connected. An agent that signs in with its own credential shows none here.</span>}
               </Field>
               <Field label="Current work">
                 {act === null
