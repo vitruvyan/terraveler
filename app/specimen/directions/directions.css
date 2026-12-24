@@ -1,0 +1,71 @@
+/* Header directions: a specimen, not a component. Tokens only. */
+.dir { max-width: 1180px; margin: 0 auto var(--space-8); padding: 0 var(--space-5); }
+.dir-cap { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-3); align-items: baseline; margin-bottom: var(--space-4); }
+.dir-cap b { font: 400 var(--step--1)/1 var(--font-mono); color: var(--brass-text); }
+.dir-cap h2 { margin: 0; font: 500 var(--step-3)/1.1 var(--font-display); }
+.dir-cap p { grid-column: 2; margin: var(--space-1) 0 0; font-size: var(--step--1); color: var(--ink-soft); max-width: 62ch; }
+
+.dir-head { background: var(--parchment); border: 1px solid var(--rule-hair); color: var(--ink); }
+.dir-actions { display: inline-flex; gap: var(--space-2); }
+.dir-act { display: inline-grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--rule-firm); border-radius: var(--radius-pill); color: var(--ink); }
+
+/* ---- A ---- */
+.dir-a { display: flex; align-items: center; gap: var(--space-6); padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--rule-mid); }
+.dir-a-brand { display: grid; grid-template-columns: auto auto; column-gap: var(--space-3); align-items: center; margin-right: auto; }
+.dir-a-mark { grid-row: 1 / span 2; width: 38px; height: 38px; }
+.dir-a-word { font-size: 1.6rem; color: var(--ink); }
+.dir-a-tag { font: italic 400 var(--step--2)/1.2 var(--font-body); color: var(--ink-soft); padding-left: 0.3em; }
+.dir-a-nav { display: flex; gap: var(--space-5); align-items: flex-start; }
+.dir-a-link { display: flex; flex-direction: column; font: 400 var(--step-0)/1.2 var(--font-ui); padding-bottom: var(--space-1); border-bottom: 2px solid transparent; }
+.dir-a-link small { font: 400 var(--step--2)/1.3 var(--font-mono); color: var(--ink-soft); }
+.dir-a-link[data-here] { border-bottom-color: var(--brass); }
+
+/* ---- B ---- */
+.dir-b { display: flex; flex-direction: column; align-items: center; padding: 0 var(--space-6); border-bottom: 3px double var(--brass); }
+.dir-b-strip { align-self: stretch; display: flex; justify-content: space-between; padding: var(--space-2) 0; border-bottom: 1px solid var(--rule-hair); font: 400 var(--step--2)/1 var(--font-mono); color: var(--ink-soft); }
+.dir-b-name { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-5); }
+.dir-b-name i { width: 72px; border-top: 1px solid var(--brass); }
+.dir-b-mark { width: 44px; height: 44px; }
+.dir-b-word { font-size: 2.7rem; letter-spacing: 0.24em; margin-top: var(--space-1); color: var(--ink); }
+.dir-b-tag { font: italic 400 var(--step-0)/1.3 var(--font-body); color: var(--ink-soft); margin: var(--space-1) 0 var(--space-4); }
+.dir-b-nav { align-self: stretch; display: flex; justify-content: center; align-items: center; gap: var(--space-6); padding: var(--space-2) 0; border-top: 1px solid var(--rule-mid); font: 400 var(--step-0)/1 var(--font-ui); }
+.dir-b-nav > span[data-here] { color: var(--accent); }
+.dir-b-nav .dir-actions { margin-left: var(--space-4); }
+.dir-b-nav .dir-act { width: 34px; height: 34px; }
+
+/* ---- C ---- */
+.dir-c { display: flex; align-items: center; gap: var(--space-6); padding: var(--space-3) var(--space-6); border-bottom: 1px solid var(--rule-mid); }
+.dir-c-brand { display: flex; align-items: center; gap: var(--space-3); margin-right: auto; }
+.dir-c-seal { display: inline-grid; place-items: center; width: 52px; height: 52px; border: 1px solid var(--brass); border-radius: var(--radius-pill); outline: 1px solid var(--brass); outline-offset: 3px; margin: 4px; }
+.dir-c-seal .brand-mark { width: 34px; height: 34px; }
+.dir-c-words { display: flex; flex-direction: column; gap: 2px; }
+.dir-c-word { font-size: 1.7rem; color: var(--ink); }
+.dir-c-tag { font: 400 var(--step--2)/1 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--brass-text); padding-left: 0.35em; }
+.dir-c-nav { display: flex; gap: var(--space-5); font: 500 var(--step-0)/1 var(--font-ui); font-variant-caps: all-small-caps; letter-spacing: 0.1em; }
+.dir-c-nav span { position: relative; padding-bottom: var(--space-3); }
+.dir-c-nav span[data-here]::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 7px; height: 7px; background: var(--brass); transform: translateX(-50%) rotate(45deg); }
+
+/* ---- the Desk bar, in the night register ---- */
+.dir .desk-night { margin-top: var(--space-3); }
+.dir-desk { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); background: var(--parchment); color: var(--ink); border: 1px solid var(--rule-mid); }
+.dir-desk .dir-a-mark { width: 30px; height: 30px; }
+.dir-desk-word { font-size: 1.3rem; color: var(--ink); }
+.dir-desk-rule { width: 1px; height: 22px; background: var(--rule-firm); }
+.dir-desk-name { font: italic 500 var(--step-2)/1 var(--font-display); color: var(--brass-text); }
+.dir-desk-b { justify-content: center; border-bottom: 3px double var(--brass); }
+.dir-desk-c .dir-c-seal { width: 38px; height: 38px; outline-offset: 2px; }
+.dir-desk-c .dir-c-seal .brand-mark { width: 24px; height: 24px; }
+
+/* ---- logo concepts ---- */
+.lg-sizes { display: flex; align-items: flex-end; gap: var(--space-6); margin-bottom: var(--space-4); padding: var(--space-5); border: 1px solid var(--rule-hair); }
+.lg-sizes svg { display: block; width: 100%; height: 100%; fill: var(--ink); }
+.lg-sizes .lg-big { width: 200px; height: 200px; }
+.lg-mark { fill: var(--ink); }
+.desk-night .lg-mark { fill: var(--brass); }
+/* Horizon: the bar of the T carried across the name, and a half sun standing on it. */
+.lg-horizon { position: relative; display: inline-block; line-height: 1.3; }
+.lg-horizon::before { content: ""; position: absolute; left: 0.2em; right: 0.2em; top: 0.3em; border-top: 0.055em solid currentColor; }
+.lg-horizon::after { content: ""; position: absolute; left: 50%; top: -0.1em; width: 0.8em; height: 0.4em; margin-left: -0.4em; border-radius: 0.4em 0.4em 0 0; background: var(--brass); }
+[data-horizon] .dir-a-word { font-size: 2rem; }
+[data-horizon] .dir-a-brand { grid-template-columns: auto; }
+[data-horizon] .dir-a-tag { padding-left: 0.2em; }

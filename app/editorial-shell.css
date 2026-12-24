@@ -31,8 +31,12 @@
 
 /* Two branded names carry their plain words. Where one line cannot hold them, the
    words go under the name, as in every other menu, rather than away. */
-@media (max-width: 960px) {
-  .sh-nav .nav-desc { display: block; margin-left: 0; }
+.sh-nav { align-items: flex-start; }
+.sh-nav .nav-desc { display: block; margin: 1px 0 0; }
+.sh-nav a,
+.sh-nav-btn { text-align: left; transition: border-color var(--dur-2) var(--ease); }
+@media (prefers-reduced-motion: reduce) {
+  .sh-nav a, .sh-nav-btn { transition: none; }
 }
 
 .sh-actions {

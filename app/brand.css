@@ -24,13 +24,22 @@
 .brand-mark .bm-small,
 .brand-mark[data-cut="small"] .bm-display { display: none; }
 .brand-mark[data-cut="small"] .bm-small { display: inline; }
-.sh-wordmark .brand-mark { width: 32px; height: 32px; }
+/* In the header the mark stands beside both lines of the lockup, the name and
+   the tagline, and the tagline hangs from the name's left edge, not the mark's.
+   It takes the heavier cut here: beside a name in ink the display cut's half
+   points thin out to nothing. */
+.sh-brand { --sh-mark: 38px; position: relative; padding-left: calc(var(--sh-mark) + var(--space-3)); }
+.sh-wordmark .brand-mark { position: absolute; left: 0; top: 50%; width: var(--sh-mark); height: var(--sh-mark); transform: translateY(-50%); }
+.sh-wordmark .brand-mark .bm-display { display: none; }
+.sh-wordmark .brand-mark .bm-small { display: inline; }
+.sh-wordmark.brand-lockup { gap: 0; }
+.sh-tagline { padding-left: 0.3em; }
 .auth-wordmark.brand-lockup { display: inline-flex; }
 .auth-wordmark .brand-mark { width: 24px; height: 24px; }
 [data-layout="phone"] .brand-lockup .brand-mark .bm-display { display: none; }
 [data-layout="phone"] .brand-lockup .brand-mark .bm-small { display: inline; }
-[data-layout="phone"] .sh-wordmark .brand-mark { width: 24px; height: 24px; }
-[data-layout="phone"] .sh-wordmark.brand-lockup { gap: var(--space-1); letter-spacing: .12em; }
+[data-layout="phone"] .sh-brand { --sh-mark: 24px; padding-left: calc(var(--sh-mark) + var(--space-2)); }
+[data-layout="phone"] .sh-wordmark.brand-lockup { letter-spacing: .12em; }
 
 /* The imprint's mark is ink on the chart, and it carries the same halo as the
    word beside it, for the same reason: the ground under it is not ours. A
