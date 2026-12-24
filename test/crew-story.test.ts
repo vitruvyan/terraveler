@@ -155,7 +155,7 @@ test("whatever leads to the story closes when its picture is taken down", () => 
   assert.equal(rioStoryPath(), plate ? RIO_PATH : undefined);
   assert.equal(sitemap().some((page) => page.url.endsWith(RIO_PATH)), !!plate);
   assert.equal(hangingIn({ ...RIO_STORY, receipt: "a picture nobody hung" }), null);
-  assert.match(read("app/wayfarers/page.tsx"), /\{hanging && \(<>\s*<StoryScene/);
+  assert.match(read("app/wayfarers/page.tsx"), /\{hanging && \(\s*<Meanwhile>\s*<StoryScene/);
   // A link written by hand would outlive the picture, so every door asks for the path.
   for (const door of ["app/page.tsx", "app/sitemap.ts", "app/how-it-works/page.tsx"]) {
     assert.match(read(door), /rioStoryPath\(\)/, door);
