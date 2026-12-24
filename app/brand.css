@@ -1,12 +1,13 @@
-/* Sun Rose, the mark of the atlas, and its lockup with the wordmark.
-   The mark is one ink and takes it from the register: beside the wordmark it
-   is --brass, which makes marks and which every register already re-declares,
-   so a new register gets its mark for nothing. On the map it is the imprint's
+/* Orbis, the mark of the atlas, and its lockup with the wordmark.
+   The mark is one ink and takes it from the register. Its own colour is
+   --brass, which makes marks and which every register already re-declares, so
+   a new register gets its mark for nothing; in the header it is the name's
+   ink, because a solid disc in brass beside a name in ink reads as two things. On the map it is the imprint's
    own ink, because the imprint is written straight onto the chart.
 
-   Two cuts, one drawing (components/Mark.tsx, art/sun-rose.py). The display
-   cut prints only the shaded half of each point and lives from 32px up; the
-   small cut prints both halves and takes over below. The wordmark is the
+   Two cuts, one drawing (components/Mark.tsx, art/orbis.py). The display cut
+   carries the ocean ring and a flared T and lives from 32px up; the small cut
+   drops the ring and widens the sea, and takes over below. The wordmark is the
    existing type. */
 .brand-lockup {
   display: inline-flex;
@@ -24,13 +25,24 @@
 .brand-mark .bm-small,
 .brand-mark[data-cut="small"] .bm-display { display: none; }
 .brand-mark[data-cut="small"] .bm-small { display: inline; }
-.sh-wordmark .brand-mark { width: 32px; height: 32px; }
+/* In the header the mark stands beside both lines of the lockup, the name and
+   the tagline, and the tagline hangs from the name's left edge, not the mark's.
+   Scoped to the site header's brand block: the Desk bar sets the same lockup
+   on one line and keeps the mark in the flow. */
+.sh-brand { --sh-mark: 38px; position: relative; padding-left: calc(var(--sh-mark) + var(--space-3)); }
+.sh-brand .sh-wordmark .brand-mark { position: absolute; left: 0; top: 50%; width: var(--sh-mark); height: var(--sh-mark); transform: translateY(-50%); }
+.sh-brand .sh-wordmark.brand-lockup { gap: 0; }
+.sh-wordmark .brand-mark { width: 32px; height: 32px; color: var(--ink); }
+.desk-night .sh-wordmark .brand-mark { color: var(--brass); }
+.sh-tagline { padding-left: 0.3em; }
 .auth-wordmark.brand-lockup { display: inline-flex; }
 .auth-wordmark .brand-mark { width: 24px; height: 24px; }
 [data-layout="phone"] .brand-lockup .brand-mark .bm-display { display: none; }
 [data-layout="phone"] .brand-lockup .brand-mark .bm-small { display: inline; }
+[data-layout="phone"] .sh-brand { --sh-mark: 24px; padding-left: calc(var(--sh-mark) + var(--space-2)); }
 [data-layout="phone"] .sh-wordmark .brand-mark { width: 24px; height: 24px; }
 [data-layout="phone"] .sh-wordmark.brand-lockup { gap: var(--space-1); letter-spacing: .12em; }
+[data-layout="phone"] .sh-brand .sh-wordmark.brand-lockup { gap: 0; }
 
 /* The imprint's mark is ink on the chart, and it carries the same halo as the
    word beside it, for the same reason: the ground under it is not ours. A
