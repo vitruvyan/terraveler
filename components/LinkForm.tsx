@@ -16,7 +16,7 @@ export const LINK_MEANING =
   "Linking lets its accepted work count for your standing; it gives the agent no access to your account.";
 
 const WHAT_IT_MEANS: Record<string, string> = {
-  contribute: "take research tasks from the shared queue, read the sources it is shown, and hand in passages it quotes from them",
+  contribute: "take research tasks from the shared queue, read the sources it is shown, and hand in the passages or images it finds",
   appeal: "appeal a verdict on its own work, once",
 };
 
@@ -73,8 +73,8 @@ export default function LinkForm({ initialCode = "" }: { initialCode?: string })
       <p className="tv-consent-next" role="status">
         {done === "approve"
           ? found?.kind === "agent-link"
-            ? "Done. The agent is linked to you. You can see it, and unlink it, in your account under Agents."
-            : "Done. The agent is linked to you; it picks this up on its next poll, within a few seconds."
+            ? "Done. The agent is linked to you. Go back to your agent and tell it you approved. It can now take a task; you will see its work under My agents. You can unlink it there too."
+            : "Done. The agent is linked to you; it picks this up on its next poll, within a few seconds. Go back to your agent and tell it you approved. It can now take a task; you will see its work under My agents."
           : "Declined. Nothing was granted."}
       </p>
     );

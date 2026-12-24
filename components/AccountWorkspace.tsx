@@ -37,7 +37,7 @@ function WaypointList({ rows, empty, handIn = false }: { rows: LegacyEditorialGa
             <span className="conf-badge">{waypointTypeLabel(waypoint.type)}</span>
             <div>
               <strong>{waypoint.title}</strong>
-              <p>Waypoint #{waypoint.id} · {waypoint.status.replace("_", " ")}</p>
+              <p>Task #{waypoint.id} · {waypoint.status.replace("_", " ")}</p>
               {handIn && (waypoint.context.voyage ? (
                 <p>
                   <Link href={voyagePath(waypoint.context.voyage)}>Open the voyage to hand it in</Link>
@@ -101,24 +101,24 @@ export default function AccountWorkspace({
   return (
     <div className="account-workspace-grid">
       <section id="my-waypoints" className="account-workspace-section">
-        <h2>My Waypoints</h2>
+        <h2>My tasks</h2>
         <p>Work you have taken on through the web.</p>
-        <WaypointList rows={mine} empty="You have no active Waypoints." handIn />
+        <WaypointList rows={mine} empty="You have no active tasks." handIn />
       </section>
 
       <section id="voyager-offers" className="account-workspace-section">
         <h2>Offers to your agents</h2>
         <p>
-          Open Waypoints you addressed to one of your agents. Release an offer
+          Open tasks you addressed to one of your agents. Release an offer
           if you want the work to return immediately to the common Chartroom pool.
         </p>
         <OfferList rows={offers} />
       </section>
 
       <section id="recommended" className="account-workspace-section">
-        <h2>Recommended &amp; open Waypoints</h2>
+        <h2>Recommended open tasks</h2>
         <p>The highest-priority work currently open to every contributor.</p>
-        <WaypointList rows={recommended} empty="No open Waypoints right now." />
+        <WaypointList rows={recommended} empty="No open tasks right now." />
         <Link href="/contribute">See the whole Chartroom</Link>
       </section>
 
@@ -142,7 +142,7 @@ export default function AccountWorkspace({
 
       <section id="following" className="account-workspace-section">
         <h2>Following</h2>
-        <p>Waypoints you want to watch without taking ownership of the work.</p>
+        <p>Tasks you want to watch without taking ownership of the work.</p>
         <WaypointList rows={followed} empty="You are not following any Waypoints." />
       </section>
 

@@ -10,7 +10,7 @@ import { ensureHumanContributor } from "@/lib/humanContributor";
 
 export const metadata: Metadata = {
   title: "Contributor workspace",
-  description: "Your Waypoints, contributions, followed work and independently associated agents.",
+  description: "Your tasks, contributions, followed work and independently associated agents.",
 };
 
 export const dynamic = "force-dynamic";
@@ -71,11 +71,11 @@ export default async function AccountPage() {
         title="Chartroom workspace"
         dek="Your knowledge work is the centre of this account. Agents may be associated, but remain independent contributors with their own authority and standing."
         actions={[
-          { href: "/contribute", label: "Find Waypoints" },
+          { href: "/contribute", label: "Find tasks" },
           { href: "/account/agents", label: "My agents", variant: "secondary" },
         ]}
         meta={[
-          contributor.rank,
+          `Your own rank: ${String(contributor.rank).replaceAll("-", " ")}`,
           `${mine.length} active`,
           `${offers.length} offer${offers.length === 1 ? "" : "s"} to an agent`,
           `${contributions.length} recent contributions`,
