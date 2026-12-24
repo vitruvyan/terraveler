@@ -41,7 +41,18 @@
       "diary_source_url": "https://www.gutenberg.org/cache/epub/8106/pg8106.txt",
       "confidence": "certain",
       "media_url": null,
-      "media": []
+      "media": [
+        {
+          "url": "https://upload.wikimedia.org/wikipedia/commons/f/fd/Plymouth_%2C_Plymouth_Sound_-_geograph.org.uk_-_1144906.jpg",
+          "caption": "Plymouth , Plymouth Sound - geograph.org.uk - 1144906",
+          "credit": "Lewis Clarke",
+          "license": "CC BY-SA 2.0",
+          "source_url": "https://commons.wikimedia.org/wiki/File:Plymouth_%2C_Plymouth_Sound_-_geograph.org.uk_-_1144906.jpg",
+          "date": "2006-07-27",
+          "receipt_id": "52acbb55-28d5-4ab1-b4e7-cb9eda6a3ef4",
+          "receipt_sha256": "93e9ccc32524147d5da07a7492eabb5d3fa080a621fc0d45a12b4d473e240015"
+        }
+      ]
     },
     {
       "id": 302,
@@ -669,6 +680,24 @@
       "confidence": "reconstructed",
       "media_url": null,
       "media": []
+    }
+  ],
+  "provenance": [
+    {
+      "ideator": null,
+      "scribe_model": null,
+      "carta_version": "0.10",
+      "date": "2026-12-24T16:41:02.898149+00:00",
+      "submission_id": 119,
+      "verdict_audit_id": 1040,
+      "approving_actor": "auto-publisher",
+      "payload_sha256": "1b1587645f42397d72c03bf7b20dcc26ff639c4e11496889cbffb8a2ce6cbe9a",
+      "publish_run_id": "publish-119-20261224T164103Z",
+      "commit_parent": "0d2eb205a065b1a41df73907bd78ef181d6ac1ed",
+      "type": "waypoint-enrichment",
+      "waypoints": [
+        1
+      ]
     }
   ]
 }
