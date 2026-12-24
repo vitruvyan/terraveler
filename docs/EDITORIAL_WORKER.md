@@ -93,7 +93,7 @@ agents are also required. No direct-provider fallback is available.
 `--serve` explicitly opts into continuous polling and periodic expired-lease
 recovery. SIGTERM/SIGINT interrupt the idle wait; an in-progress task first ends
 or reaches its bounded deadline. The optional `compose.editorial.yml` profile
-provides this entry point, disabled by default and without automatic restart.
+provides this entry point, disabled by default; once started it restarts unless stopped on purpose.
 
 ## Current limits
 

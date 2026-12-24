@@ -124,7 +124,7 @@ test("the retired door is not offered anywhere", async () => {
  * wrapper leaves the rule exactly where it was. It also cannot drift, which a
  * hand-written 680 could.
  */
-const STYLESHEETS = ["app/globals.css", "app/specimen/specimen.css"];
+const STYLESHEETS = ["app/globals.css", "app/specimen/specimen.css", "components/orrery/story.css", "app/wayfarers/register.css"];
 
 test("no hover rule fires where there is no pointer", () => {
   const naked: string[] = [];
@@ -311,10 +311,8 @@ function blocksOf(source: string) {
    file. The migration to [data-layout] empties this; nothing may be added. */
 const KNOWN_SPLIT: Record<string, number> = {
   ".autopause-toggle": 2,
-  /* Down from four. `bottom: 150px !important` in the 680 block is gone: it
-     was the only reason the derived stack's own rule needed a bang of its own,
-     and both lost it together when the launcher was put on a named rung. */
-  ".pig-launch": 3,
+  /* .pig-launch is repaid: four declarations, then three, then none — the
+     assistant's door was retired into the rail (December 2026). */
   ".transport-bar": 3,
   ".world-strip": 3,
   /* .win and .win-body are repaid: a panel is a page on a phone, declared

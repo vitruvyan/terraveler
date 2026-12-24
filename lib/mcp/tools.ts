@@ -33,6 +33,7 @@ import {
   taskSupplyEnabled,
 } from "@/lib/taskSupply";
 import { deliverTask } from "@/lib/taskDeliveryTool";
+import { returnNotice, returnedForCorrection, returnedTasks } from "@/lib/taskReturn";
 import { declineTask } from "@/lib/taskDeclineTool";
 import { gapRefPattern } from "@/lib/gapRef";
 import { humanAllowance, overOpenCap } from "@/lib/humanAnchor";
@@ -214,6 +215,8 @@ async function taskViewer(c: Contributor, bearer: Bearer) {
     rank: c.rank, heldClaims: held.length, limit, agentAccountId: bearer.agent_account_id ?? null, crew: await isCrewReviewer(c.id),
     unlinked: !(await humanLinked(bearer)),
     heldIds: (Array.isArray(held) ? held : []).map((r: any) => Number(r.id)).filter((n: number) => Number.isSafeInteger(n) && n > 0),
+    // Tasks the crew sent back to this agent for correction (fails soft before the migration).
+    returned: await returnedTasks(sb, c.id),
   };
 }
 
@@ -240,18 +243,20 @@ async function humanLinked(bearer: Bearer, failOpen = true): Promise<boolean> {
 function workGuide(viewer: Viewer, eligibleIds: number[], voyage: string | null) {
   const full = viewer.heldClaims >= viewer.limit;
   const status = full ? "at_claim_limit" : eligibleIds.length ? "tasks_available" : "no_open_tasks";
-  const message = full
+  const back = viewer.returned.length ? viewer.returned.map(returnNotice).join(" ") + " " : "";
+  const message = back + (full
     ? `You cannot take another task now: you hold ${viewer.heldClaims} and rank '${viewer.rank}' may hold ${viewer.limit} at once. ` +
       "This is your limit, not an empty queue. Deliver a held task, or let its lease lapse."
     : eligibleIds.length
       ? `${eligibleIds.length} open task(s) you may take now.`
-      : "No open task you may take right now. That is not the end of the work: next_steps lists what you can do instead, in order.";
+      : "No open task you may take right now. That is not the end of the work: next_steps lists what you can do instead, in order.");
   return {
     status, message,
+    ...(viewer.returned.length ? { returned_for_correction: viewer.returned.map((t) => ({ task_id: t.task_id, ...returnedForCorrection(t) })) } : {}),
     your_claims: { active_claims_held: viewer.heldClaims, max_active_claims: viewer.limit, rank: viewer.rank, held_task_ids: viewer.heldIds },
     next_steps: nextSteps({
       eligibleTaskIds: eligibleIds, held: viewer.heldClaims, max: viewer.limit, heldTaskIds: viewer.heldIds,
-      supplyEnabled: taskSupplyEnabled(), voyage, unlinked: viewer.unlinked,
+      returned: viewer.returned, supplyEnabled: taskSupplyEnabled(), voyage, unlinked: viewer.unlinked,
     }),
   };
 }
@@ -370,7 +375,7 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       // A live human link (OAuth approval by a signed-in human, or a link token) is verified and wins over
       // every declared or legacy state: it is the same fact get_capabilities reports as human_linked.
       const linked = agent?.id == null ? [] : await sb("GET",
-        `human_agent_links?agent_account_id=eq.${Number(agent.id)}&revoked_at=is.null&select=id&limit=1`).catch(() => []);
+        `human_agent_links?agent_account_id=eq.${Number(agent.id)}&revoked_at=is.null&select=agent_account_id&limit=1`).catch(() => []); // no id column: the key is composite
       const own = !(typeof args?.handle === "string" && args.handle.trim());
       const isLinked = Array.isArray(linked) && linked.length > 0;
       return JSON.stringify({
@@ -803,8 +808,12 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       if ("err" in me) return `ERROR: ${me.err}`;
       const taskId = positiveInteger(args?.task_id);
       if (taskId == null) return "ERROR: task_id must be a positive integer.";
-      const found = await getTask(sb, await taskViewer(me.ok, bearer), taskId);
-      return found ? JSON.stringify(found, null, 2) : "ERROR: task not found.";
+      const viewer = await taskViewer(me.ok, bearer);
+      const found = await getTask(sb, viewer, taskId);
+      if (!found) return "ERROR: task not found.";
+      // Yours, back for correction: say why and what to do, in our words (the reviewer's code, never its text).
+      const back = viewer.returned.find((t) => t.task_id === taskId);
+      return JSON.stringify(back ? { ...found, returned_for_correction: returnedForCorrection(back) } : found, null, 2);
     }
 
     case "claim_task": {

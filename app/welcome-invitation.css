@@ -133,9 +133,10 @@
 
 .welcome-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 16px;
-  width: min(760px, 100%);
+  align-items: stretch;
+  width: min(900px, 100%);
   margin: 18px auto 0;
 }
 
@@ -154,6 +155,8 @@
   border-radius: var(--radius-1);
   background: rgba(248,240,222,.84);
   color: var(--ink);
+  font: inherit;
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
   box-shadow:
@@ -224,14 +227,6 @@
   height: 14px;
   accent-color: var(--accent);
 }
-.welcome-note {
-  margin: 0;
-  font-family: var(--font-ui);
-  font-size: var(--step--2);
-  line-height: 1.35;
-  color: var(--ink-soft);
-  text-shadow: 0 1px 0 rgba(248,240,222,.98);
-}
 
 /* Phone keeps the same engraved artwork but lets the card grow vertically so
    the invitation remains readable without an inner scrollbar. */
@@ -253,8 +248,82 @@
 [data-layout="phone"] .welcome-actions { grid-template-columns: 1fr; gap: 8px; margin-top: 13px; }
 [data-layout="phone"] .welcome-choice { min-height: 60px; }
 [data-layout="phone"] .welcome-foot { margin-top: 10px; gap: 5px; }
-[data-layout="phone"] .welcome-note { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .welcome-choice { transition: none; }
+}
+
+/* The guest of the crew's orrery leans out of the invitation, over its frame,
+   and is measured in the invitation's own width so that it keeps its place
+   between the third door and the edge. */
+.welcome-cart:has(.welcome-guest) { overflow: visible; }
+.welcome-guest {
+  position: absolute;
+  z-index: 2;
+  right: -21px; /* the invitation's padding, and a little of its frame */
+  bottom: -23px;
+  width: 13cqw;
+  color: var(--ink);
+  text-decoration: none;
+}
+.welcome-guest img { display: block; width: 100%; height: auto; }
+.welcome-balloon {
+  position: absolute;
+  right: -10px;
+  bottom: calc(100% + 2.6cqw);
+  width: max(21.5cqw, 10.75rem);
+  padding: 1.2cqw 1.6cqw 1.3cqw 1.9cqw;
+  font-family: var(--font-balloon), "Comic Sans MS", cursive;
+  font-size: clamp(.72rem, 1.5cqw, 1rem);
+  font-weight: 480;
+  line-height: 1.3;
+  text-align: left;
+}
+.welcome-balloon svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.welcome-balloon path {
+  fill: var(--parchment-raised);
+  stroke: var(--ink);
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.welcome-balloon span { position: relative; }
+.welcome-choice.has-guest span { text-wrap: balance; }
+
+/* On a phone the guest stands at the third door itself, and the balloon takes
+   the line above it. The kicker and the rule give up their room: one was
+   printed across the engraved compass, the other parts two lines of text. */
+[data-layout="phone"] .welcome-cart:has(.welcome-guest) { overflow: hidden auto; }
+[data-layout="phone"] .welcome-copy:has(.welcome-guest) :is(.welcome-kicker, .welcome-rule) { display: none; }
+[data-layout="phone"] .welcome-copy:has(.welcome-guest) .welcome-body { margin-top: var(--space-3); }
+[data-layout="phone"] .welcome-actions:has(.welcome-guest) { position: relative; }
+[data-layout="phone"] .welcome-choice.has-guest {
+  align-items: flex-start;
+  min-height: 80px;
+  margin-top: 50px;
+  padding: 10px 104px 10px 16px;
+  text-align: left;
+}
+[data-layout="phone"] .welcome-guest { right: 6px; bottom: -10px; width: 74px; }
+[data-layout="phone"] .welcome-balloon {
+  right: calc(100% - 28px);
+  bottom: auto;
+  top: 2px;
+  width: max-content;
+  padding: 10px 16px 11px;
+  font-size: .94rem;
+  white-space: nowrap;
+}
+
+/* A telephone on its side has no height for a figure: the door is enough. */
+@media (max-height: 520px) and (min-width: 681px) {
+  .welcome-guest { display: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .welcome-guest { animation: guest-leans-out .55s .5s ease-out both; }
+}
+@keyframes guest-leans-out {
+  from { opacity: 0; transform: translateX(18px) rotate(5deg); }
+  to   { opacity: 1; transform: none; }
 }

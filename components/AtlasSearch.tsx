@@ -51,6 +51,7 @@ export default function AtlasSearch({
   kind,
   excludeSlug,
   browseAll = true,
+  browse = true,
 }: {
   autoFocus?: boolean;
   placeholder?: string;
@@ -61,6 +62,9 @@ export default function AtlasSearch({
   excludeSlug?: string;
   /** Show the link out to the full atlas (off on the atlas page itself). */
   browseAll?: boolean;
+  /** Show the empty-query browse view (eras, a handful of voyages). Off where
+   *  the host already lists the voyages itself, as the map's switcher does. */
+  browse?: boolean;
   /** Fires when the field goes from empty to searching and back, so a host
    *  panel can hide its own browse list instead of stacking it under the
    *  results. */
@@ -79,6 +83,13 @@ export default function AtlasSearch({
 
   useEffect(() => {
     const mine = ++seq.current;
+    /* Nothing to fetch for an empty field when the host lists the voyages
+       itself — the browse view is the only thing an empty query returns. */
+    if (!browse && !q.trim()) {
+      setRes(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     const t = setTimeout(async () => {
       try {
@@ -95,7 +106,7 @@ export default function AtlasSearch({
       }
     }, q ? 180 : 0);   // debounce typing; load the browse view immediately
     return () => clearTimeout(t);
-  }, [q, kind, excludeSlug]);
+  }, [q, kind, excludeSlug, browse]);
 
   // Tell the atlas it was asked for something it does not hold — but only once
   // the asking has stopped.
@@ -154,7 +165,7 @@ export default function AtlasSearch({
 
       {/* Empty query: browse what the atlas holds. Grows with the atlas
           instead of being a hand-kept shortlist. */}
-      {!q.trim() && res?.topics && (
+      {browse && !q.trim() && res?.topics && (
         <div className="atlas-search-browse">
           {res.counts && (
             <div className="atlas-search-count">

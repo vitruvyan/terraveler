@@ -13,13 +13,14 @@ const nextConfig = {
     "/how-it-works": ["./docs/HOW_IT_WORKS.md"],
   },
 
-  // /connect and /crew are folded into the Chartroom (one hub, not three
-  // pages telling an overlapping story) — permanent redirects so existing
-  // links and bookmarks still land somewhere real.
+  // Old addresses still land somewhere real. /crew was a permanent redirect to
+  // /contribute?mode=crew, which browsers may remember: that address now answers
+  // with /wayfarers (app/contribute/page.tsx), so nothing may redirect back to
+  // either of them.
   async redirects() {
     return [
       { source: "/connect", destination: "/contribute?mode=agent-setup", permanent: true },
-      { source: "/crew", destination: "/contribute?mode=crew", permanent: true },
+      { source: "/crew", destination: "/wayfarers", permanent: true },
     ];
   },
 

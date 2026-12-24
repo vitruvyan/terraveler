@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net";
 import {
   ensureRegistry,
   fetchSourceText,
+  isGovernedHost,
   isParesDescriptionUrl,
   paresRecordText,
   resetRegistryCache,
@@ -75,7 +76,7 @@ test("PARES: fetch_source_text kind=pares is gated like every other kind", async
   await t.test("an unapproved registry does not govern the host at all", async () => {
     resetRegistryCache();
     setRegistryRequiredForTest(false);
-    await assert.rejects(() => fetchSourceText(URL_OK, "pares"), /not an active Terraveler source endpoint/);
+    await assert.rejects(() => fetchSourceText(URL_OK, "pares"), /not a registered Terraveler source \(unknown host\)/);
   });
 
   await t.test("once approved, a non-record URL on the host is refused before any request", async () => {
@@ -90,7 +91,39 @@ test("PARES: fetch_source_text kind=pares is gated like every other kind", async
   await t.test("kind=pares against another governed host is refused", async () => {
     resetRegistryCache();
     await ensureRegistry(Date.now(), backend);
-    await assert.rejects(() => fetchSourceText("https://www.gutenberg.org/x", "pares"), /is not pares\.cultura\.gob\.es/);
+    await assert.rejects(() => fetchSourceText("https://www.gutenberg.org/x", "pares"), /only on pares\.cultura\.gob\.es/);
+  });
+
+  resetRegistryCache();
+});
+
+test("PARES: the legacy pares.mcu.es host the editor approved as collection_trusted (row 22)", async (t) => {
+  const rows = (mode: string, decision = "approve") => async (path: string) => {
+    if (path.startsWith("source_endpoints"))
+      return [{ id: 22, institution_id: null, host_pattern: "pares.mcu.es", match_type: "exact", status: "active", trust_mode: mode }];
+    if (path.startsWith("source_policy_decisions"))
+      return [{ endpoint_id: 22, decision_outcome: decision, rights_class: "mixed" }];
+    throw new Error(path);
+  };
+  const SEARCH = "https://pares.mcu.es/ParesBusquedas/servlet/inicio";
+
+  await t.test("it is governed (no longer 'not an active endpoint'); kind=pares then says what it can read", async () => {
+    resetRegistryCache();
+    await ensureRegistry(Date.now(), rows("collection_trusted"));
+    assert.equal(isGovernedHost(SEARCH), true);
+    await assert.rejects(() => fetchSourceText(SEARCH, "pares"), /only on pares\.cultura\.gob\.es[\s\S]*scanned images/);
+  });
+
+  await t.test("link_only is refused WITH the reason", async () => {
+    resetRegistryCache();
+    await ensureRegistry(Date.now(), rows("link_only"));
+    await assert.rejects(() => fetchSourceText(SEARCH, "pares"), /endpoint #22 \(pares\.mcu\.es\) has trust mode link_only/);
+  });
+
+  await t.test("an endpoint with no approve decision is refused WITH the reason", async () => {
+    resetRegistryCache();
+    await ensureRegistry(Date.now(), rows("collection_trusted", "reject"));
+    await assert.rejects(() => fetchSourceText(SEARCH, "pares"), /no approve decision with a rights class is in force/);
   });
 
   resetRegistryCache();

@@ -181,10 +181,12 @@ test("get_standing reports a live human link as linked and verified, never as le
     url.includes("contributor_standing") ? [{ handle: "scribe-x", rank: "deckhand", approvals: 0 }]
     : url.includes("/contributors?") ? [{ id: 86, human_sponsor: null, created_at: "t" }]
     : url.includes("/agent_accounts?") ? [{ id: 73, public_id: "agent_x", enrollment: "human-assisted", status: "active" }]
-    : url.includes("/human_agent_links?") ? [{ id: 1 }]
+    : url.includes("/human_agent_links?") ? [{ agent_account_id: 73 }]
     : [];
   globalThis.fetch = (async (input: any) => {
     const url = typeof input === "string" ? input : input.url;
+    // The table's key is composite: PostgREST answers 400 to a column it does not have, as production does.
+    if (url.includes("/human_agent_links?") && /select=id\b/.test(url)) return new Response("{}", { status: 400 });
     return new Response(JSON.stringify(body(url)), { status: 200, headers: { "content-type": "application/json" } });
   }) as any;
   try {

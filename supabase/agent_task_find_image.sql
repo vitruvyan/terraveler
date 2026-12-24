@@ -15,8 +15,8 @@
 --   1. editorial_record_consultation_owner accepts a fetch_commons_image consultation as well as a
 --      fetch_source_text one, so the Commons file an agent read is ITS receipt, exactly as a text read is.
 --   2. editorial_supply_find_image_tasks: the find_source supply's twin (agent_task_supply.sql) for PUBLISHED
---      stages with no image (waypoints.media_url empty and waypoints.media empty). Same guardrails: only voyages
---      opened as exactly one Desk project; everything in a task is read here from published rows; caps bounded
+--      stages with no image (waypoints.media_url empty and waypoints.media empty). Same guardrails: every published
+--      voyage, with its Desk project's topic_id only when unambiguous; everything in a task is read here from published rows; caps bounded
 --      here; one advisory lock (the same one as the find_source supply, so the two cannot race each other's
 --      counts); one audit row per task with the requesting contributor as a machine-readable finding; tasks
 --      are open to every eligible agent. Terrestrial voyages only: the Publisher merges terrestrial stops only.
@@ -77,7 +77,7 @@ grant execute on function public.editorial_record_consultation_owner(uuid, bigin
 
 -- 2. Supply. Returns {created, task_ids, reason, existing_task_id, open_supplied, caps}. reason is null when a
 -- task was opened, else one code: global_cap | contributor_cap | voyage_cap | unknown_voyage | unknown_stage |
--- stage_has_image | stage_not_taskable | not_terrestrial | already_tasked | voyage_not_open | no_gap.
+-- stage_has_image | stage_not_taskable | not_terrestrial | already_tasked | no_gap.
 create or replace function public.editorial_supply_find_image_tasks(
   p_contributor_id bigint, p_voyage text, p_seq int, p_caps jsonb, p_carta text
 ) returns jsonb
@@ -117,11 +117,15 @@ begin
   elsif mine_day >= cap_contributor then reason := 'contributor_cap';
   else
     for c in
-      with bound as (
+      with bound as (  -- the voyage's Desk project, when exactly one project targets it and nothing else
         select ts.snapshot->>'target_voyage' as slug, min(ts.topic_id) as topic_id
           from public.editorial_topic_submissions ts
          where coalesce(ts.snapshot->>'target_voyage', '') <> ''
          group by 1 having count(distinct ts.topic_id) = 1
+      ), owned as (
+        select b.slug, b.topic_id from bound b
+         where not exists (select 1 from public.editorial_topic_submissions o
+                            where o.topic_id = b.topic_id and coalesce(o.snapshot->>'target_voyage', '') not in ('', b.slug))
       )
       select v.slug, b.topic_id, w.seq, btrim(w.place_historical) as hist,
              nullif(left(btrim(coalesce(w.place_modern, '')), 200), '') as modern,
@@ -132,12 +136,10 @@ begin
                where g.origin = 'published-gap' and g.task_type = 'find_image' and g.context_voyage = v.slug
                  and g.queue_state in ('open','assigned','expired')) as open_here
         from public.voyages v
-        join bound b on b.slug = v.slug
+        left join owned b on b.slug = v.slug  -- every published voyage; the project only when unambiguous
         join public.waypoints w on w.voyage_id = v.id
         left join public.navigators n on n.id = v.navigator_id
        where (p_voyage is null or v.slug = p_voyage) and (p_seq is null or w.seq = p_seq)
-         and not exists (select 1 from public.editorial_topic_submissions o
-                          where o.topic_id = b.topic_id and coalesce(o.snapshot->>'target_voyage', '') not in ('', v.slug))
          and coalesce(v.kind, 'earth') = 'earth' and coalesce(v.body, 'earth') = 'earth'
          and nullif(btrim(coalesce(w.media_url, '')), '') is null
          and (w.media is null or jsonb_typeof(w.media) <> 'array' or jsonb_array_length(w.media) = 0)
@@ -156,7 +158,10 @@ begin
        where origin = 'published-gap' and task_type = 'find_image' and context_voyage = c.slug and queue_state in ('open','assigned','expired');
       if here >= cap_voyage then capped := true; continue; end if;
       place_slug := trim(both '-' from left(regexp_replace(lower(c.hist), '[^a-z0-9]+', '-', 'g'), 60));
-      dk := format('find_image:t%s:seq%s:%s', c.topic_id, c.seq, coalesce(nullif(place_slug, ''), 'x'));
+      -- With no project the key names the voyage: two voyages can share a place at the same seq (Lisbon, stop 1).
+      dk := case when c.topic_id is null
+                 then format('find_image:t0:%s:seq%s:%s', c.slug, c.seq, coalesce(nullif(place_slug, ''), 'x'))
+                 else format('find_image:t%s:seq%s:%s', c.topic_id, c.seq, coalesce(nullif(place_slug, ''), 'x')) end;
       insert into public.editorial_gaps (title, description, kind, priority, status, task_type, queue_state, origin,
                                          topic_id, dedupe_key, contract,
                                          context_type, context_voyage, context_waypoint_seq, context_place)
@@ -203,8 +208,6 @@ begin
       elsif p_seq is not null and exists (select 1 from public.voyages v join public.waypoints w on w.voyage_id = v.id
                                            where v.slug = p_voyage and w.seq = p_seq
                                              and length(btrim(coalesce(w.place_historical, ''))) not between 1 and 200) then reason := 'stage_not_taskable';
-      elsif p_voyage is not null and (select count(distinct ts.topic_id) from public.editorial_topic_submissions ts
-                                        where ts.snapshot->>'target_voyage' = p_voyage) <> 1 then reason := 'voyage_not_open';
       elsif capped then reason := 'voyage_cap';
       else reason := 'no_gap';
       end if;

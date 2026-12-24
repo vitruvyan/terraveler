@@ -8,13 +8,19 @@ import { useLayoutMode, isPhoneNow } from "@/lib/layout";
 import type { BodyId, MediaItem, Navigator, Voyage, VoyageKind, Waypoint } from "@/lib/types";
 import { voyageEventsFor, formatHistoricalMonthYear, parsePartialDate, type VoyageContextEvent } from "@/lib/world-events";
 import DraggableWindow from "@/components/DraggableWindow";
+import { useEscape } from "@/lib/escape";
+import { realmOf } from "@/lib/realms";
+import { lexiconFor, toolsFor, type ToolId } from "@/lib/lexicon";
+import ToolRail from "@/components/map/ToolRail";
+import PigafettaChat, { usePigafetta } from "@/components/Pigafetta";
+import { ATLAS } from "@/lib/voyages";
 import MapTop from "@/components/map/MapTop";
 import MapNote from "@/components/map/MapNote";
 import TransportBar from "@/components/map/TransportBar";
 import ContributePanel from "@/components/ContributePanel";
 import { voyageLogPath } from "@/lib/voyages";
 import AtlasBrowser from "@/components/AtlasBrowser";
-import { OTHER_COLOR, empireColorExpression, epochFor } from "@/lib/historical-maps";
+import { MAX_EPOCH_DISTANCE, OTHER_COLOR, empireColorExpression, epochFor, voyageYear } from "@/lib/historical-maps";
 import { unwrapLngFrom } from "@/lib/route-geometry";
 import { basemapStyle, bodyBlurb, TILE_ATTRIBUTION, collapseAttributionOnPhone } from "@/lib/basemaps";
 import {
@@ -27,7 +33,7 @@ import {
   type MotionLeg,
 } from "@/lib/voyage-motion";
 
-type Lens = "log" | "chart" | "carto" | "plates";
+type Lens = ToolId;
 
 // Great powers and colours now come from the era's entry in lib/historical-maps.
 
@@ -151,7 +157,6 @@ export default function VoyageExperience({
   voyage,
   waypoints,
   body = "earth",
-  atlasCount,
 }: {
   navigator: Navigator;
   voyage: Voyage;
@@ -159,17 +164,19 @@ export default function VoyageExperience({
   body?: BodyId;
   /** How many voyages the atlas holds. A number, not the list — ATLAS stays
    *  out of this bundle on purpose, and a count is what the imprint needs. */
-  atlasCount?: number;
 }) {
   const isEarth = body === "earth";
   // Which political reconstruction this voyage is drawn over: the nearest in
-  // time, not a fixed year. Stable for the map's lifetime, so the source URL
-  // and the legend can both read it.
-  const epoch = epochFor(voyage.start_date);
-  const voyageYears = [voyage.start_date, voyage.end_date]
-    .map((d) => (d ? String(d).slice(0, 4) : ""))
-    .filter(Boolean)
-    .join("–");
+  // time, not a fixed year — or none, when no reconstruction is close enough.
+  // Stable for the map's lifetime, so the source URL and the legend can both
+  // read it. Dated by the stops when the voyage has no start date of its own.
+  const year = voyageYear(voyage.start_date, waypoints);
+  const epoch = isEarth ? epochFor(year) : null;
+  const voyageYears =
+    [voyage.start_date, voyage.end_date]
+      .map((d) => (d ? String(d).slice(0, 4) : ""))
+      .filter(Boolean)
+      .join("–") || (year !== null ? `c. ${year}` : "");
   const legs = useMemo(() => buildLegs(waypoints), [waypoints]);
   const minTime = legs.length ? legs[0].arrival : 0;
   const maxTime = legs.length ? legs[legs.length - 1].departure : 1;
@@ -210,6 +217,18 @@ export default function VoyageExperience({
   const [playing, setPlaying] = useState(false);
   const [ready, setReady] = useState(false);
   const [lens, setLens] = useState<Lens>("log");
+  /* The instruments' words: by realm, and on Earth by how the voyage
+     travelled. Bundles from the data plane do not carry `mode`; the atlas
+     index does, so it is read from there. */
+  const lex = useMemo(() => {
+    const entry = ATLAS.find((v) => v.slug === voyage.slug);
+    return lexiconFor({ kind: voyage.kind ?? entry?.kind, mode: voyage.mode ?? entry?.mode });
+  }, [voyage.slug, voyage.kind, voyage.mode]);
+  /* The marker handlers are bound once, when the map loads. */
+  const lexRef = useRef(lex);
+  lexRef.current = lex;
+  const tools = useMemo(() => toolsFor(lex, { plates: plateWaypoints.length > 0 }), [lex, plateWaypoints.length]);
+  const pigafetta = usePigafetta(voyage.slug, lex.stop);
   const [showHist, setShowHist] = useState(true);
   const [autopause, setAutopause] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -229,7 +248,6 @@ export default function VoyageExperience({
      stack is derived rather than guessed — see lib/useEdgeStack.ts. */
   const barRef = useRef<HTMLDivElement | null>(null);
   const noteRef = useRef<HTMLDivElement | null>(null);
-  const [railOpen, setRailOpen] = useState(false);
 
   /* The welcome cartouche is a sibling mounted by the page, at a higher
      z-index, and the two knew nothing about each other — so opening the atlas
@@ -254,15 +272,8 @@ export default function VoyageExperience({
       .catch(() => setSignedIn(false));
   }, []);
 
-  // Esc closes the plate lightbox.
-  useEffect(() => {
-    if (!lightbox) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLightbox(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [lightbox]);
+  // Esc closes the plate lightbox — and only it, when it sits over a panel.
+  useEscape(Boolean(lightbox), () => setLightbox(null), 2);
 
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -331,7 +342,7 @@ export default function VoyageExperience({
         collapseAttributionOnPhone(containerRef.current);
         const full = L.map((l) => [l.lng, l.lat] as [number, number]);
 
-        if (body === "earth") {
+        if (body === "earth" && epoch) {
           // The political world nearest in time to THIS voyage — see epoch above.
           map.addSource("hist", { type: "geojson", data: epoch.file });
           const empireColor: any = empireColorExpression(epoch);
@@ -365,7 +376,10 @@ export default function VoyageExperience({
               histPopup.remove();
               return;
             }
-            const emp = p.EMPIRE && p.EMPIRE !== "Other" ? String(p.EMPIRE) : "";
+            // The sovereign, when upstream names one other than the territory itself
+            // ("Great Khanate" · "Mongol Empire"). Skip truncations like "Persia" · "Persi".
+            const sub = String(p.SUBJECTO || "").trim();
+            const emp = sub && !name.startsWith(sub) ? sub : "";
             histPopup
               .setLngLat(e.lngLat)
               .setHTML(
@@ -400,18 +414,32 @@ export default function VoyageExperience({
         });
 
         // Waypoint markers (click to jump there in time).
+        /* A landfall is a door into the log, so it is a button: reachable by
+           Tab, opened by Enter or Space, and named for what it leads to.
+           MapLibre writes its generic "Map marker" label in addTo(), so the
+           name goes on after it. */
         L.forEach((l) => {
-          const el = document.createElement("div");
+          /* The dot is drawn at 12px; the button around it is the target, so
+             the finger gets the floor without the map getting a bigger mark. */
+          const el = document.createElement("button");
+          el.type = "button";
+          el.className = "wp-hit";
           const hasMedia = !!l.wp.media && l.wp.media.length > 0;
-          el.className = `wp-dot conf-${l.wp.confidence}${hasMedia ? " has-media" : ""}`;
-          el.title = l.wp.place_historical ?? l.wp.place_modern ?? "";
+          const dot = document.createElement("span");
+          dot.className = `wp-dot conf-${l.wp.confidence}${hasMedia ? " has-media" : ""}`;
+          dot.setAttribute("aria-hidden", "true");
+          el.appendChild(dot);
+          const place = l.wp.place_historical ?? l.wp.place_modern ?? "";
+          el.title = place;
           el.addEventListener("click", () => openLogRef.current(l.arrival));
           new gl.Marker({ element: el }).setLngLat([l.lng, l.lat]).addTo(map!);
+          el.setAttribute("aria-label", `${lexRef.current.stop} ${l.wp.seq}${place ? ` — ${place}` : ""}`);
         });
 
         // The moving ship.
         const shipEl = document.createElement("div");
         shipEl.className = "ship-marker";
+        shipEl.setAttribute("aria-hidden", "true");
         shipEl.innerHTML = isEarth ? SHIP_SVG : BOOT_SVG;
         shipMarkerRef.current = new gl.Marker({ element: shipEl })
           .setLngLat([L[0].lng, L[0].lat])
@@ -563,7 +591,7 @@ export default function VoyageExperience({
     if (playing && t >= maxTime) setPlaying(false);
   }, [t, playing, maxTime]);
 
-  // Toggle the 1715 political overlay (Earth only — non-Earth bodies never
+  // Toggle the period political overlay (Earth only — non-Earth bodies never
   // add the "hist-*" layers, see the map.on("load") block above).
   useEffect(() => {
     const map = mapRef.current;
@@ -631,14 +659,25 @@ export default function VoyageExperience({
   }
 
   const placeName = current?.place_historical || current?.place_modern || "";
-  const panelTitle =
-    lens === "log"
-      ? "Ship's Log"
-      : lens === "chart"
-      ? "Navigation Chart"
-      : lens === "plates"
-      ? "Plates"
-      : "Cartographer";
+  const panelTitle = lex.tools[lens].label;
+
+  /* The instruments. On a wide screen a rail at the left edge; on a phone the
+     same list as tabs at the head of the bottom sheet (the transport bar). */
+  const instruments = (
+    <ToolRail
+      tools={tools}
+      active={panelOpen ? lens : null}
+      onSelect={(id) => {
+        if (panelOpen && lens === id) {
+          setPanelOpen(false);
+        } else {
+          setLens(id);
+          setPanelOpen(true);
+        }
+      }}
+      phone={isMobile}
+    />
+  );
 
   return (
     /* This component draws two of the three atlases. Which one is a property
@@ -646,7 +685,7 @@ export default function VoyageExperience({
        the same road an Age-of-Sail voyage does, and used to arrive wearing its
        parchment. data-body carries the accent; see .worlds in globals.css. */
     <div
-      className={isEarth ? undefined : "worlds"}
+      className={realmOf(voyage).register ?? (isEarth ? undefined : "worlds")}
       data-body={isEarth ? undefined : body}
       style={{ position: "relative", height: "100dvh", overflow: "hidden" }}
     >
@@ -671,7 +710,7 @@ export default function VoyageExperience({
           is that this is one chart of many, and how to see the others. */}
       <MapTop
         title={voyage.title}
-        atlasCount={atlasCount}
+        realm={realmOf(voyage).label}
         pickerOpen={pickerOpen}
         onTogglePicker={() => setPickerOpen((o) => !o)}
         researchLink={voyage.slug === "pizarro-1532" ? {
@@ -680,93 +719,10 @@ export default function VoyageExperience({
         } : undefined}
       />
 
-      {/* Vertical lens rail — left edge, vertically centred. On mobile it
-          collapses to a single small button showing the active lens. */}
-      <div className="lens-rail" role="group" aria-label="View lens">
-        {isMobile && !railOpen ? (
-          <button
-            className="lens-btn lens-btn-ico rail-toggle"
-            aria-label="Open tools"
-            title="Tools"
-            onClick={() => setRailOpen(true)}
-          >
-            <Icon name={lens === "log" ? "anchor" : lens === "chart" ? "map" : lens === "plates" ? "plates" : "compass"} size={19} />
-          </button>
-        ) : (
-          <>
-            <button
-              className={`lens-btn lens-btn-ico ${lens === "log" ? "active" : ""}`}
-              title="Ship's Log — the journal at each landfall"
-              aria-label="Ship's Log"
-              onClick={() => {
-                setLens("log");
-                setPanelOpen(true);
-                setRailOpen(false);
-              }}
-            >
-              {/* An anchor is a thing you drop in water. */}
-              <Icon name={isEarth ? "anchor" : "bootprint"} size={19} />
-            </button>
-            <button
-              className={`lens-btn lens-btn-ico ${lens === "chart" ? "active" : ""}`}
-              title="Navigation Chart — the voyage's instruments"
-              aria-label="Navigation Chart"
-              onClick={() => {
-                setLens("chart");
-                setPanelOpen(true);
-                setRailOpen(false);
-              }}
-            >
-              <Icon name="map" size={19} />
-            </button>
-            <button
-              className={`lens-btn lens-btn-ico ${lens === "carto" ? "active" : ""}`}
-              title="Cartographer — map layers and legend"
-              aria-label="Cartographer"
-              onClick={() => {
-                setLens("carto");
-                setPanelOpen(true);
-                setRailOpen(false);
-              }}
-            >
-              <Icon name="compass" size={19} />
-            </button>
-            <button
-              className={`lens-btn lens-btn-ico ${lens === "plates" ? "active" : ""}`}
-              title="Plates — period images from the log"
-              aria-label="Plates"
-              onClick={() => {
-                setLens("plates");
-                setPanelOpen(true);
-                setRailOpen(false);
-              }}
-            >
-              <Icon name="plates" size={19} />
-            </button>
-            {/* A moai rather than a feather. The feather is pan-ethnic shorthand
-                that belongs to no actual people — it says "native" the way a
-                silhouette says "person". The moai belongs to Rapa Nui and to
-                nobody else, and it carries what this lens is for: Roggeveen
-                found the statues already standing in 1722, no European ever saw
-                one raised, and the people who raised them explained themselves
-                in stone because no journal of theirs survives. Art outliving
-                the record is the whole argument. See issue #11. */}
-            <button className="lens-btn lens-btn-ico" disabled title="Peoples — coming soon" aria-label="Peoples (coming soon)">
-              <Icon name="antiquity" size={19} />
-            </button>
-            {isMobile && (
-              <button
-                className="lens-btn lens-btn-ico rail-close"
-                aria-label="Collapse tools"
-                title="Collapse"
-                onClick={() => setRailOpen(false)}
-              >
-                ×
-              </button>
-            )}
-          </>
-        )}
-      </div>
+      {/* The instruments: one rail for every experience, its words supplied
+          by the voyage — see components/map/ToolRail.tsx. Choosing the open
+          instrument again closes its panel. */}
+      {!isMobile && instruments}
 
       {/* The Atlas panel */}
       {pickerOpen && (
@@ -853,7 +809,7 @@ export default function VoyageExperience({
       <div style={{ position: "absolute", inset: 0 }}>
         <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />
 
-        {isEarth && (
+        {isEarth && epoch && (
           <MapNote
             className="hist-note"
             ref={noteRef}
@@ -868,6 +824,13 @@ export default function VoyageExperience({
             </a>
           </MapNote>
         )}
+        {isEarth && !epoch && (
+          <MapNote className="hist-note" ref={noteRef} label="No period borders" short="—">
+            No period borders: no reconstruction lies within {MAX_EPOCH_DISTANCE} years of this
+            voyage{voyageYears ? ` (${voyageYears})` : ""}, and borders from another century
+            would mislead. The map underneath is today&rsquo;s.
+          </MapNote>
+        )}
 
         {/* Below the door cluster, not behind it. With no anchor the log fell to
             DraggableWindow's top-right default — which is precisely where the
@@ -878,8 +841,10 @@ export default function VoyageExperience({
             onClose={() => setPanelOpen(false)}
             initial={{ right: 16, top: 68 }}
           >
-            {lens === "carto" ? (
-              isEarth ? (
+            {lens === "ask" ? (
+              <PigafettaChat convo={pigafetta} />
+            ) : lens === "carto" ? (
+              isEarth && epoch ? (
               <>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                   <span style={{ fontSize: 12, color: "var(--brass)", letterSpacing: "0.08em" }}>
@@ -913,6 +878,21 @@ export default function VoyageExperience({
                   Show period borders &amp; territories
                 </label>
               </>
+              ) : isEarth ? (
+              <>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                  <span style={{ fontSize: 12, color: "var(--brass)", letterSpacing: "0.08em" }}>
+                    Map key
+                  </span>
+                  {voyageYears && <span className="conf-badge">{voyageYears}</span>}
+                </div>
+                <h2 style={{ margin: "4px 0 6px", fontSize: "1.3rem" }}>No period borders</h2>
+                <p style={{ fontSize: 13, lineHeight: 1.5, color: "var(--ink-soft)", margin: "0 0 10px" }}>
+                  The atlas holds no border reconstruction within {MAX_EPOCH_DISTANCE} years of
+                  this voyage. Rather than draw the powers of another century, no period layer
+                  is shown: the map underneath is today&rsquo;s, with today&rsquo;s borders.
+                </p>
+              </>
               ) : (
               <>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
@@ -938,7 +918,7 @@ export default function VoyageExperience({
                   <span style={{ fontSize: 12, color: "var(--brass)", letterSpacing: "0.08em" }}>
                     The plates
                   </span>
-                  <span className="conf-badge">{plateWaypoints.length} landfalls</span>
+                  <span className="conf-badge">{plateWaypoints.length} {lex.stop.toLowerCase()}s</span>
                 </div>
                 <h2 style={{ margin: "4px 0 6px", fontSize: "1.3rem" }}>Images from the log</h2>
                 {plateWaypoints.length === 0 ? (
@@ -1025,7 +1005,7 @@ export default function VoyageExperience({
               <>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                   <span style={{ fontSize: 12, color: "var(--brass)", letterSpacing: "0.08em" }}>
-                    Landfall {current.seq}
+                    {lex.stop} {current.seq}
                   </span>
                   <span className="conf-badge">{current.confidence}</span>
                 </div>
@@ -1085,7 +1065,7 @@ export default function VoyageExperience({
                   </>
                 ) : (
                   <div style={{ fontSize: 12, color: "var(--ink-soft)", fontStyle: "italic" }}>
-                    No verified journal excerpt for this landfall yet.
+                    No verified journal excerpt for this {lex.stop.toLowerCase()} yet.
                   </div>
                 )}
                 {/* The whole journal, as a plain readable page — the reader is
@@ -1117,11 +1097,11 @@ export default function VoyageExperience({
                     <strong>{fmtLat(shipNow.lat)}</strong>
                   </div>
                   <div>
-                    <span>{isEarth ? "Days at sea" : "Days on the surface"}</span>
+                    <span>{lex.days}</span>
                     <strong>{daysAtSea}</strong>
                   </div>
                   <div>
-                    <span>{isEarth ? "Sailed so far" : "Traveled so far"}</span>
+                    <span>{lex.travelled}</span>
                     <strong>{isEarth ? fmtNm(totalNm) : fmtKm(totalNm)}</strong>
                   </div>
                   <div>
@@ -1129,7 +1109,7 @@ export default function VoyageExperience({
                     <strong>{legNm ? (isEarth ? fmtNm(legNm) : fmtKm(legNm)) : "—"}</strong>
                   </div>
                   <div>
-                    <span>{isEarth ? "Ports made" : "Stops made"}</span>
+                    <span>{lex.stopsMade}</span>
                     <strong>
                       {idx + 1} / {legs.length}
                     </strong>
@@ -1159,7 +1139,7 @@ export default function VoyageExperience({
                 <button
                   className="vt-step"
                   onClick={() => stepStop(-1)}
-                  aria-label="Previous landfall"
+                  aria-label={`Previous ${lex.stop.toLowerCase()}`}
                 >
                   <Icon name="stage-prev" size={18} />
                 </button>
@@ -1178,7 +1158,7 @@ export default function VoyageExperience({
                     setPlaying(true);
                   }}
                 >
-                  Sail on
+                  {lex.onward}
                   <Icon name="stage-next" size={16} />
                 </button>
               </div>
@@ -1200,6 +1180,7 @@ export default function VoyageExperience({
 
       <TransportBar
         barRef={barRef}
+        head={isMobile ? instruments : undefined}
         playing={playing}
         onTogglePlay={togglePlay}
         dateLabel={dateLabel}
@@ -1210,7 +1191,7 @@ export default function VoyageExperience({
           {
             key: "voyage",
             tab: "Voyage",
-            caption: placeName ? `Off ${placeName}` : "",
+            caption: placeName ? `${lex.near} ${placeName}` : "",
             marks: legs.map((l) => ({
               id: l.wp.id,
               at: l.arrival,

@@ -5,8 +5,8 @@ import Link from "next/link";
  * confusing page, not a place. The one real fork a visitor makes here is
  * "who does the work" — a human themselves, or an agent they hand it to —
  * so that fork is the top of the tree, not a sentence buried in a modal.
- * The Crew sits outside both: it's something to look at regardless of
- * which path you take.
+ * (The Crew sat here too, outside both paths. Something to look at is not a
+ * way of taking part, so it has a door of its own in the menu: lib/nav.ts.)
  *
  * A first draft borrowed the desk sidebar's own visual register wholesale —
  * tiny mono uppercase labels, dense rows with no boundary of its own. That
@@ -27,11 +27,10 @@ import Link from "next/link";
 
 export type ChartroomMode =
   | "ongoing" | "propose" | "sources"
-  | "agent-setup"
-  | "crew";
+  | "agent-setup";
 
 export function chartroomHref(mode: ChartroomMode, category: string, tab: string): string {
-  if (mode === "agent-setup" || mode === "crew") {
+  if (mode === "agent-setup") {
     return `/contribute?mode=${mode}#chartroom`;
   }
   const params = new URLSearchParams();
@@ -57,15 +56,15 @@ export default function ChartroomSidebar({
     <nav className="tv-fork" aria-label="Chartroom sections">
       <div className="tv-fork-group">
         <span className="tv-fork-title">I&rsquo;m a human</span>
-        <Link className="tv-fork-link" aria-current={mode === "ongoing"} href={chartroomHref("ongoing", category, tab)}>
-          Ongoing Projects
-          {openCount > 0 && <span className="tv-fork-badge">{openCount}</span>}
-        </Link>
         <Link className="tv-fork-link" aria-current={mode === "propose"} href={chartroomHref("propose", category, "open")}>
           Propose
         </Link>
         <Link className="tv-fork-link" aria-current={mode === "sources"} href={chartroomHref("sources", "all", "open")}>
           Sources
+        </Link>
+        <Link className="tv-fork-link" aria-current={mode === "ongoing"} href={chartroomHref("ongoing", category, tab)}>
+          Ongoing Projects
+          {openCount > 0 && <span className="tv-fork-badge">{openCount}</span>}
         </Link>
       </div>
 
@@ -73,12 +72,6 @@ export default function ChartroomSidebar({
         <span className="tv-fork-title">My agent will do this</span>
         <Link className="tv-fork-link" aria-current={mode === "agent-setup"} href={chartroomHref("agent-setup", category, tab)}>
           Connect your agent
-        </Link>
-      </div>
-
-      <div className="tv-fork-group">
-        <Link className="tv-fork-title is-link" aria-current={mode === "crew"} href={chartroomHref("crew", category, tab)}>
-          Live Crew
         </Link>
       </div>
     </nav>

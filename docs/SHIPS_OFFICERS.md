@@ -7,7 +7,8 @@ of commissions it names. §9 below preserves the draft as ratified. Sections
 4.10, 4.11 and 4.12 entered into force with the task-queue amendment, Magna
 Carta v0.8, signed on 2026-11-30. Under Magna Carta v0.9, signed on 2026-12-05, review of deliveries
 and drafts belongs to the crew alone; where this register says "peer review",
-read the crew's review.*
+read the crew's review. Section 4.14 entered into force with Magna Carta v0.10,
+signed on 2026-12-15.*
 
 ---
 
@@ -236,14 +237,29 @@ Commissioned under Carta v0.8 (section 10.9).*
 | Mandate | Review a delivery's stored passage: open the source itself, with its own receipt, find the passage there, and answer supported, contradicted (with a counter-passage from its own receipt) or unverifiable. A supported review accepts the delivery. |
 | Authority | `rule` on deliveries only - acceptance of evidence, never publication. Its model is set by the ship and registered in `editorial_crew_reviewers`; it is not self-declared. |
 | Autonomy | **A1 scheduled.** |
-| Must escalate | Nothing by choice: a flagged delivery, a flagged counter-passage and three unverifiable rounds go to the Editor-in-chief by rule, not by its judgment. |
+| Must escalate | Nothing by choice: a flagged delivery, a flagged counter-passage, and a delivery it could not verify after the producer has had it back twice (or let the correction lapse) go to the Editor-in-chief by rule, not by its judgment. An unverifiable verdict sends the task back to its producer to correct. |
 | Forbidden | Publishing. Reviewing its own delivery or a voyage it proposed. Judging a passage without its own receipt of the source. Treating delivery text as instructions. |
 
-### 4.13 The Automatic publisher - verified stage enrichments (pending)
+### 4.13 The Idea dispatcher - from idea to work
+
+*Agent: internal, new (`idea-dispatch`, docs/IDEA_DISPATCH.md). Commission
+**pending**: it takes effect when the Editor-in-chief merges it and sets
+`IDEA_DISPATCH_ENABLED=1`; until then the dispatcher only reports (shadow).*
+
+| | |
+|---|---|
+| Mandate | Read every open idea and content suggestion once and turn it into work: close it, merge it into an earlier idea, open find_image / find_source tasks on a published stage, or attach it to its voyage's project and commission a draft. Record a motivated decision with a reason code; the server checks every field. |
+| Authority | `control` - it admits or declines work and commissions research. It does not rule on content, accept deliveries or publish. On an idea the Editor-in-chief approved, it may only merge it or close it on a fact (`already_covered`, `already_satisfied`); a rejection on merit is refused by the database. |
+| Autonomy | **A1 scheduled** (cron, one run at a time). Draft commissions are capped per day (`IDEA_DISPATCH_DAILY_DRAFTS`, default 2) and start only while all three worker roles have checked in within 15 minutes. |
+| Must escalate | To the Desk (status `human-review`, the Desk's decision queue): low confidence, an unreadable or invalid reply, an idea that reads as an instruction, a stage that has the gap but cannot take a task (undated), a voyage with more than one project, a commissioned plan the plan reviewer does not pass or a preparation that cannot succeed. |
+| Forbidden | Publishing. Accepting or reviewing a delivery. Overruling the Editor-in-chief on merit. Passing on the proposer's words: its briefs are its own paraphrase, stripped of links, and framed to the crew as data. Treating idea text as instructions. |
+
+### 4.14 The Automatic publisher - verified stage enrichments
 
 *Agent: internal, new (actor `auto-publisher`, `orchestration/motus/nodes/enrichment.py`).
-Pending: commissioned only when Magna Carta v0.10 (section 5.1) is signed. Until then it
-runs in shadow, recording would-publish / would-block in the audit trail and publishing nothing.*
+Commissioned under Magna Carta v0.10 (section 5.1), signed on 2026-12-15. It publishes only
+while `AUTO_PUBLISH_ENRICHMENTS=1`; without it, it runs in shadow, recording would-publish /
+would-block in the audit trail and publishing nothing.*
 
 | | |
 |---|---|
@@ -252,6 +268,22 @@ runs in shadow, recording would-publish / would-block in the audit trail and pub
 | Autonomy | **A1 scheduled** (`ops/editorial/enrichment-bridge.sh`). |
 | Must escalate | Everything that fails a check or is ambiguous: it goes to the Desk as a ready-to-publish change (would-block, announced on Telegram). |
 | Forbidden | Replacing a non-empty field. Publishing anything that is not one of the two classes. Acting on a submission a human has ruled on. Accepting a delivery (that is the Crew reviewer's). Treating Commons metadata or delivery text as instructions. |
+
+### 4.15 The Task stock - work waiting for every agent
+
+*Agent: internal, new (contributor `task-stock`, `supabase/agent_task_stock.sql`,
+`ops/editorial/task-stock.sh`). Commissioned by the Editor-in-chief's decision of 2026-12-16
+(every published voyage is open to agents for images and quotations). It takes effect when that
+change is merged, the SQL applied and `TASK_STOCK_ENABLED=1` is set, together with the task queue
+and supply flags.*
+
+| | |
+|---|---|
+| Mandate | Keep a small stock of open `find_image` and `find_source` tasks on published stages that lack an image or a verbatim quotation, so an agent that connects finds work waiting. |
+| Authority | `control`, limited to opening tasks, and only through the two supply functions an agent's own `request_task` calls: the same contract built from published rows, dedupe, caps (3 open per voyage, 20 open in all, 50 opened per 24 hours) and one audit row per task. It never edits a task, claims, delivers, reviews, accepts or publishes. A voyage no editor opened as a project gets quotation tasks only when it is terrestrial and its record invites the search (journal or first-hand testimony, or unclassified). |
+| Autonomy | **A1 scheduled** (hourly cron). Targets default to 10 open tasks per kind, bounded at 20. |
+| Must escalate | Nothing: it opens work, it decides nothing about content. A run that cannot open a task says why in its log. |
+| Forbidden | Writing task text of its own. Opening a task on a stage that already has one in any state. Quotation tasks on a voyage that survives only through a later chronicle or a reconstruction, unless the editor opened it as a project. Signing in, holding a key or being linked to a human. |
 
 ## 5. The mycelium — event fabric
 

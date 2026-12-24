@@ -29,7 +29,7 @@ async function setup({ upTo = null } = {}) {
   claimed_by text,claimed_at timestamptz,claimed_by_contributor_id bigint);
  alter table editorial_gaps enable row level security;
  create table navigators(id bigint primary key,name text,nationality text);
- create table voyages(id bigint primary key,slug text unique not null,navigator_id bigint,title text,kind text,body text);
+ create table voyages(id bigint primary key,slug text unique not null,navigator_id bigint,title text,kind text,body text,evidence_basis text);
  create table waypoints(id bigint generated always as identity primary key,voyage_id bigint not null,seq int not null,place_historical text,place_modern text,arrival_date text,diary_excerpt text,media_url text,media jsonb);
  create function mcp_contributor(p_contributor_id bigint) returns table (id bigint, handle text, rank text, err text) language plpgsql as $f$
  declare c record; begin select cn.id, cn.handle, cn.rank, cn.status into c from contributors cn where cn.id = p_contributor_id;
@@ -95,7 +95,7 @@ test('preflight: refuses before its prerequisites', async () => {
  try { await assert.rejects(db2.exec(sql.stage_enrichments), /requires agent_task_review\.sql, agent_task_find_image\.sql/); } finally { await db2.close(); }
 });
 
-test('supply opens find_image tasks only for terrestrial, Desk-open stages with no image, built from published rows', async () => {
+test('supply opens find_image tasks for terrestrial stages of every published voyage with no image, built from published rows', async () => {
  const db = await setup();
  try {
   const r = await supply(db, 1, 'cortes-1519');
@@ -112,12 +112,16 @@ test('supply opens find_image tasks only for terrestrial, Desk-open stages with 
   assert.equal((await supply(db, 1, 'cortes-1519', 11)).reason, 'already_tasked');
   assert.equal((await supply(db, 1, 'cortes-1519', 99)).reason, 'unknown_stage');
   assert.equal((await supply(db, 1, 'apollo-11')).reason, 'not_terrestrial');
-  assert.equal((await supply(db, 1, 'unbound-1')).reason, 'voyage_not_open');
+  // a voyage with no Desk project is supplied all the same, with no project (every published voyage is open)
+  const u = await supply(db, 1, 'unbound-1');
+  assert.equal(u.created, 1); assert.equal(u.reason, null);
+  const ug = (await db.query(`select topic_id, dedupe_key, contract from editorial_gaps where context_voyage='unbound-1'`)).rows[0];
+  assert.equal(ug.topic_id, null); assert.equal(ug.dedupe_key, 'find_image:t0:unbound-1:seq1:somewhere'); assert.equal('topic_id' in ug.contract, false);
   // a find_source task on the same stage does not block an image task, and vice versa
   assert.equal((await db.query(`select editorial_supply_find_source_tasks(1,'cortes-1519',12,$1::jsonb,'t') as r`, [JSON.stringify(CAPS)])).rows[0].r.created, 1);
   assert.equal((await supply(db, 1, 'cortes-1519', 12)).created, 1);
   const audit = (await db.query(`select findings from audit_log where actor='task-supply' order by id`)).rows;
-  assert.equal(audit.length, 4); assert.deepEqual(audit[0].findings[1], ['REQUESTED_BY', 0, '1']);
+  assert.equal(audit.length, 5); assert.deepEqual(audit[0].findings[1], ['REQUESTED_BY', 0, '1']);
   // caps are bounded and per type; the per-contributor day count is shared with find_source
   assert.equal((await supply(db, 1, null, null, { ...CAPS, per_contributor_day: 4 })).reason, 'contributor_cap');
  } finally { await db.close(); }

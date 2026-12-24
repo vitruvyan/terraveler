@@ -29,6 +29,12 @@
   letter-spacing: 0.015em;
 }
 
+/* Two branded names carry their plain words. Where one line cannot hold them, the
+   words go under the name, as in every other menu, rather than away. */
+@media (max-width: 960px) {
+  .sh-nav .nav-desc { display: block; margin-left: 0; }
+}
+
 .sh-actions {
   gap: 8px;
 }
@@ -75,15 +81,6 @@
   margin-bottom: var(--space-2);
 }
 
-.tv-fork-title.is-link {
-  font-family: var(--font-ui);
-  font-size: var(--step--2);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-  padding: 6px 0 6px 10px;
-}
-
 .tv-fork-link {
   font-family: var(--font-ui);
   font-size: var(--step--1);
@@ -92,8 +89,7 @@
   color: var(--ink-soft);
 }
 
-.tv-fork-link[aria-current="true"],
-.tv-fork-title.is-link[aria-current="true"] {
+.tv-fork-link[aria-current="true"] {
   font-weight: 500;
 }
 
@@ -112,7 +108,7 @@
 }
 
 /* -------------------------------------------------------------------------
-   Live Crew — a watch room in the specimen register, not a SaaS dashboard.
+   The Wayfarers — a watch room in the specimen register, not a SaaS dashboard.
    The palette stays on parchment / ink / brass / bordeaux; status uses the
    existing state colours. Avatars are deterministic sigils derived from the
    public handle, so every agent gets a persistent face without new PII. */
@@ -129,7 +125,6 @@
   border-bottom: 1px solid var(--rule-mid);
 }
 
-.lc-live-label,
 .lc-kicker,
 .lc-label {
   font-family: var(--font-mono);
@@ -137,21 +132,6 @@
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--brass-text);
-}
-
-.lc-live-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: var(--space-4);
-}
-
-.lc-live-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--state-ok);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--state-ok) 14%, transparent);
 }
 
 .lc-metrics {
@@ -434,9 +414,6 @@
 }
 .lc-log p { margin: 0; font-size: var(--step--1); line-height: 1.35; color: var(--ink-soft); }
 .lc-log p strong { color: var(--ink); font-weight: 600; }
-.lc-log li.is-human { border-left: 2px solid var(--brass); padding-left: 8px; }
-.lc-log li.is-scribe { border-left: 2px solid var(--state-review); padding-left: 8px; }
-.lc-log li.is-machine { border-left: 2px solid var(--rule-mid); padding-left: 8px; }
 
 .lc-roster-table { border-top: 1px solid var(--rule-hair); }
 .lc-roster-row {
@@ -514,64 +491,52 @@
   box-shadow: var(--elev-1);
 }
 
+/* The dim over the page is a shadow, not a ::before. The pseudo-element sat at
+   z-index -1 inside the menu's own stacking context, which paints it ABOVE the
+   menu's background: the whole menu read as grey paper under a veil. The
+   ::before stays, transparent, to keep catching taps outside the menu. */
+[data-layout="phone"] .sh-mobile-menu {
+  box-shadow: var(--elev-1), 0 0 0 100vmax rgba(43, 33, 23, 0.34);
+}
 [data-layout="phone"] .sh-mobile-menu::before {
   content: "";
   position: fixed;
   inset: 0;
   z-index: -1;
-  background: rgba(43, 33, 23, 0.34);
 }
 
-[data-layout="phone"] .sh-mobile-menu > a {
+/* Four entries, as everywhere: the door, its gloss under it, and the pages
+   behind it one step smaller and indented. */
+[data-layout="phone"] .sh-mobile-group > a:not(.sh-mobile-sub) {
   display: block;
   padding: 12px 2px;
   border-bottom: 1px solid var(--rule-hair);
   font-family: var(--font-ui);
   font-size: var(--step-0);
+  color: var(--ink);
   text-decoration: none;
 }
-
-[data-layout="phone"] .sh-mobile-menu > a[aria-current="page"] {
+[data-layout="phone"] .sh-mobile-group > a[aria-current="page"]:not(.sh-mobile-sub) {
   color: var(--accent-deep);
   border-bottom-color: var(--brass);
 }
-
-[data-layout="phone"] .sh-mobile-section {
-  margin-top: var(--space-6);
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--rule-mid);
-}
-
-[data-layout="phone"] .sh-mobile-section-title {
-  display: block;
-  margin-bottom: 7px;
-  font-family: var(--font-ui);
-  font-size: var(--step--3);
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
-}
-
-[data-layout="phone"] .sh-mobile-section a {
+[data-layout="phone"] .sh-mobile-group > a.sh-mobile-sub {
   display: flex;
   align-items: center;
   min-height: var(--tap-min);
-  padding: 8px 0;
+  padding: 4px 0 4px 14px;
   font-family: var(--font-ui);
   font-size: var(--step--1);
   color: var(--ink-soft);
   text-decoration: none;
 }
-
-[data-layout="phone"] .sh-mobile-section a[aria-current="page"] {
+[data-layout="phone"] .sh-mobile-group > a.sh-mobile-sub[aria-current="page"] {
   color: var(--ink);
   font-weight: 600;
 }
 
 @media (hover: hover) {
-  .sh-mobile-section a:hover,
-  .sh-mobile-menu > a:hover {
+  .sh-mobile-group > a:hover {
     color: var(--ink);
   }
 }

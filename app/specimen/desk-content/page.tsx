@@ -36,6 +36,6 @@ export default function DeskContentSpecimen() {
   return <>
     <div className="dk-page"><Chapters current="/specimen/desk-content" /><h1 className="dk-title">The catalogue</h1>
       <p>The content catalogue in the night register, with illustrative records. The three figures on the right are the projects by state, and each is the filter that shows them.</p></div>
-    <div className="desk-night"><DeskRail active="content" current="/desk?tab=content"><section><ContentCatalogue data={data} loading={false} error="" /></section></DeskRail></div>
+    <div className="desk-night"><DeskRail active="voyages" show="all"><section><ContentCatalogue data={data} loading={false} error="" /></section></DeskRail></div>
   </>;
 }

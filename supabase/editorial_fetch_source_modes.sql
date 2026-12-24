@@ -72,7 +72,7 @@ declare body jsonb; rec public.editorial_mcp_consultations; begin
         or body->>'mode' is distinct from 'offset'))
    or (not (p_arguments ? 'find' or p_arguments ? 'offset') and body ? 'mode')
    or jsonb_typeof(p_arguments->'kind') is distinct from 'string'
-   or p_arguments->>'kind' not in ('gutenberg','wikipedia','wikisource','archive','pares')
+   or p_arguments->>'kind' not in ('gutenberg','wikipedia','wikisource','archive','pares','ntrs')
    or body->>'url' is distinct from p_arguments->>'url'
    or body->>'kind' is distinct from p_arguments->>'kind'
    or coalesce(body->'lang','null'::jsonb) is distinct from coalesce(p_arguments->'lang','null'::jsonb)

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Icon, { type IconName } from "@/components/Icon";
 import { GoogleMark } from "@/components/AuthBackdrop";
+import { useEscape } from "@/lib/escape";
 
 type Me = { signed_in: boolean; email?: string; is_editor?: boolean };
 
@@ -20,10 +21,9 @@ const READER: Item[] = [
   { href: "/account#my-agents", icon: "key", label: "My Agents", note: "Independent associated agents" },
 ];
 
+/* One room, one name, one link: the Desk's own rail lists what is inside it. */
 const EDITOR: Item[] = [
-  { href: "/desk", icon: "scroll", label: "Editorial desk", note: "Platform status, current work and drafts to inspect" },
-  { href: "/desk/projects", icon: "map", label: "Projects", note: "Contributions, assigned work and private previews" },
-  { href: "/desk/team", icon: "wheel", label: "Agent team", note: "Editorial roles, models and instructions" },
+  { href: "/desk", icon: "scroll", label: "Desk", note: "What waits for you, the voyages, the sources and the crew" },
 ];
 
 /* The destination cannot survive the Google round trip in a query string — the
@@ -48,14 +48,7 @@ export default function AccountPanel({ open, onClose }: { open: boolean; onClose
       .catch(() => setMe({ signed_in: false }));
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, open]);
+  useEscape(open, onClose, 2);
 
   if (!open) return null;
 

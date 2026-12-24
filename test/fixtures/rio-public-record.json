@@ -1,0 +1,42 @@
+{
+  "source": "get_task(37) and get_audit(116) on https://www.terraveler.com/api/mcp, read 2026-12-23; trimmed to what lib/crewStory.ts states. A record of what the public record said, never edited to fit a line.",
+  "task": {
+    "id": 37,
+    "task_type": "find_image",
+    "origin": "published-gap",
+    "description": "A published stage with no image. Find a public-domain or CC Wikimedia Commons file that depicts Rio-Janeiro, this voyage or its traveller, with its author, date and licence stated on Commons.",
+    "voyage": "boudeuse-1766",
+    "waypoint_seq": 4,
+    "delivery": { "id": 9, "created_at": "2026-12-15T12:30:24.51249+00:00", "check_passed": true, "findings": [] },
+    "decision": { "id": 7, "delivery_id": 9, "decision": "accepted", "review_delivery_id": 10, "created_at": "2026-12-15T13:23:11.326182+00:00" }
+  },
+  "submission": {
+    "id": 116,
+    "submitted_at": "2026-12-15T13:41:02.246764+00:00",
+    "trail": [
+      { "actor": "enrichment-bridge", "action": "enrichment-proposed", "carta_version": "0.9", "created_at": "2026-12-15T13:41:02.246764+00:00" },
+      {
+        "actor": "auto-publisher",
+        "action": "enrichment-gate",
+        "verdict": "would-publish",
+        "mode": "shadow",
+        "checks": ["class_allowed:pass", "accepted_by_crew:pass", "no_injection_flag:pass", "stage_still_empty:pass", "stage_identity:pass", "review_image_checks:pass", "file_predates_task:pass", "plate_complete:pass"],
+        "receipt": "33a4dfef-d451-4cf3-b44a-164f2b17f346",
+        "carta_version": "0.9",
+        "created_at": "2026-12-15T13:41:02.647199+00:00"
+      },
+      {
+        "actor": "auto-publisher",
+        "action": "enrichment-gate",
+        "verdict": "auto-publish",
+        "mode": "live",
+        "checks": ["class_allowed:pass", "accepted_by_crew:pass", "no_injection_flag:pass", "stage_still_empty:pass", "stage_identity:pass", "review_image_checks:pass", "file_predates_task:pass", "plate_complete:pass"],
+        "receipt": "33a4dfef-d451-4cf3-b44a-164f2b17f346",
+        "carta_version": "0.10",
+        "created_at": "2026-12-16T10:41:01.723043+00:00"
+      },
+      { "actor": "publisher", "action": "publish", "carta_version": "0.10", "created_at": "2026-12-16T10:51:45.007518+00:00" },
+      { "actor": "editor-in-chief", "action": "plate-url-corrected", "carta_version": "0.10", "created_at": "2026-12-16T11:15:29.350592+00:00" }
+    ]
+  }
+}

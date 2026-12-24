@@ -1,35 +1,11 @@
 /* Map chrome refinement — controls should feel like engraved instruments,
    not generic app buttons. Keep all tap targets and behaviour unchanged. */
 
-/* The two map doors rest as medallions so the controls do not occupy the map
-   while idle. A real pointer (or keyboard focus) opens the engraved label. */
-.map-atlas-door,
-.pig-pill {
-  width: var(--tap-min);
-  height: var(--tap-min);
-  min-width: var(--tap-min);
-  padding: 0;
-  gap: 0;
-  justify-content: center;
-  overflow: hidden;
-  white-space: nowrap;
-  border-radius: 50%;
-  transition:
-    width var(--dur-1) var(--ease),
-    padding var(--dur-1) var(--ease),
-    gap var(--dur-1) var(--ease),
-    border-radius var(--dur-1) var(--ease),
-    background var(--dur-1) var(--ease);
-}
-.map-atlas-door > span,
-.pig-pill-word {
-  max-width: 0;
-  overflow: hidden;
-  opacity: 0;
-  transition:
-    max-width var(--dur-1) var(--ease),
-    opacity var(--dur-1) var(--ease);
-}
+/* The assistant's door used to rest here as a medallion that opened its label
+   under a hovering mouse. It is the last instrument on the rail now, and
+   carries its name there. The voyage switcher once rested the same way, which
+   was the defect the December 2026 navigation review found first: a legible
+   control does not need to be taught. */
 
 .map-atlas-door {
   position: relative;
@@ -37,7 +13,7 @@
   background:
     linear-gradient(rgba(43, 33, 23, .93), rgba(43, 33, 23, .97)),
     var(--parchment);
-  color: var(--parchment-raised);
+  color: var(--door-ink);
   box-shadow:
     0 5px 14px rgba(43, 33, 23, .22),
     inset 0 0 0 2px rgba(216, 178, 92, .10),
@@ -64,7 +40,7 @@
   position: relative;
   border: 1px solid rgba(216, 178, 92, .62);
   background: rgba(43, 33, 23, .95);
-  color: var(--parchment-raised);
+  color: var(--door-ink);
   box-shadow:
     0 5px 14px rgba(43, 33, 23, .20),
     inset 0 0 0 2px rgba(216, 178, 92, .10),
@@ -77,51 +53,6 @@
   border: 1px solid rgba(216, 178, 92, .22);
   border-radius: 50%;
   pointer-events: none;
-}
-
-/* Pigafetta: a brass-edged nameplate, not a SaaS launcher. */
-.pig-pill {
-  position: relative;
-  border: 1px solid rgba(216, 178, 92, .76);
-  background: rgba(43, 33, 23, .96);
-  color: var(--parchment-raised);
-  box-shadow:
-    0 5px 14px rgba(43, 33, 23, .24),
-    inset 0 0 0 2px rgba(216, 178, 92, .11),
-    inset 0 0 0 3px rgba(43, 33, 23, .34);
-  font-family: var(--font-ui);
-  letter-spacing: .10em;
-  text-transform: uppercase;
-}
-.pig-pill::before,
-.pig-pill::after {
-  content: none;
-}
-
-@media (hover: hover) {
-  .map-atlas-door:hover,
-  .map-atlas-door:focus-visible {
-    width: 190px;
-  }
-  .pig-pill:hover,
-  .pig-pill:focus-visible {
-    width: 174px;
-  }
-  .map-atlas-door:hover,
-  .map-atlas-door:focus-visible,
-  .pig-pill:hover,
-  .pig-pill:focus-visible {
-    padding: 0 var(--space-3);
-    gap: var(--space-2);
-    border-radius: var(--radius-2);
-  }
-  .map-atlas-door:hover > span,
-  .map-atlas-door:focus-visible > span,
-  .pig-pill:hover .pig-pill-word,
-  .pig-pill:focus-visible .pig-pill-word {
-    max-width: 160px;
-    opacity: 1;
-  }
 }
 
 /* Left lens rail: treat it like a slim ivory instrument case. */
@@ -230,10 +161,9 @@
 
 @media (hover: hover) {
   .map-atlas-door:hover,
-  .pig-pill:hover,
   .tr-cluster .tr-btn:hover {
     background: var(--accent-deep);
-    color: var(--parchment-raised);
+    color: var(--door-ink);
     border-color: var(--brass-on-dark);
   }
   .transport-bar .play-btn:hover {
@@ -246,7 +176,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .map-atlas-door,
-  .pig-pill,
   .tr-cluster .tr-btn,
   .transport-bar .play-btn { transition: none; }
 }

@@ -20,6 +20,7 @@
  */
 import { ATLAS } from "@/lib/voyages";
 import { taskQueueEnabled } from "@/lib/agentCapabilities";
+import { redeliveryHint, returnNotice, type ReturnedTask } from "@/lib/taskReturn";
 
 export const taskSupplyEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
   taskQueueEnabled(env) && (env.TASK_SUPPLY_ENABLED ?? "").trim() === "1";
@@ -64,7 +65,7 @@ export const SUPPLY_REASON: Readonly<Record<string, string>> = Object.freeze({
   stage_has_quotation: "That stage already has a verbatim quotation, so there is no find_source task to open. If you can improve it, verify it and report what you found with propose_idea, as an observation (see next_steps).",
   stage_not_taskable: "That stage has no place or no arrival date to search for, so a find_source task cannot be built for it. Propose the missing fact instead (see next_steps).",
   already_tasked: "That stage already has a source task (open, in progress or done), so request_task does not file it again.",
-  voyage_not_open: "That voyage is not open for generated tasks: the editor has not opened it as a Desk project. Choose another voyage, or ask without one.",
+  voyage_not_first_hand: "That voyage survives only through a later chronicle or a modern reconstruction, so there is no traveller's passage to find for it. Choose another voyage, or ask for an image (kind \"image\").",
   no_gap: "No published stage that the server can turn into a task is waiting right now.",
   stage_has_image: "That stage already has an image, so there is no find_image task to open. An image is added only where a stage has none.",
   not_terrestrial: "That voyage is not on Earth's surface; its stages are edited by hand, so no find_image task is opened for it.",
@@ -104,7 +105,7 @@ export async function supplyTasks(rpc: Rpc, contributorId: number, req: SupplyRe
 
 // ------------------------------------------------------------------------------------------------ next steps
 export type NextStep = {
-  scenario: "link_to_human" | "finish_your_tasks" | "open_task" | "incomplete_content" | "improve_content" | "propose_topic";
+  scenario: "returned_for_correction" | "link_to_human" | "finish_your_tasks" | "open_task" | "incomplete_content" | "improve_content" | "propose_topic";
   why: string;
   call: { tool: string; arguments: Record<string, unknown> };
   then?: string;
@@ -119,12 +120,14 @@ export type NextStepInput = {
   held: number;
   max: number;
   heldTaskIds?: number[];
+  /** Tasks the crew sent back to the caller for correction (lib/taskReturn.ts). They come first. */
+  returned?: ReturnedTask[];
   supplyEnabled: boolean;
   /** Narrow the suggestions to one voyage, when the caller asked about one. */
   voyage?: string | null;
   /** Pick a voyage to suggest; injected so tests are deterministic. */
   pick?: (slugs: string[]) => string;
-  /** True when no human is linked to the caller: the first step is then to link, in one step. */
+  /** True when no human is linked to the caller: linking then comes first, after returned work only. */
   unlinked?: boolean;
 };
 
@@ -156,15 +159,30 @@ const IMPROVE_GUARDRAILS: readonly string[] = Object.freeze([
 
 const defaultPick = (slugs: string[]) => slugs[Math.floor(Math.random() * slugs.length)];
 
-/** The menu, in order: your own tasks, an open task, a gap to fill, something to improve, a topic to propose. */
+/** The menu, in order: returned work, linking to a human (when unlinked), your own tasks, an open task, a gap to fill, something to improve, a topic to propose. */
 export function nextSteps(i: NextStepInput): NextStep[] {
-  const steps: NextStep[] = i.unlinked ? [LINK_TO_HUMAN_STEP] : [];
+  const steps: NextStep[] = [];
   const slugs = ATLAS.map((v) => v.slug);
   const voyage = i.voyage && slugs.includes(i.voyage) ? i.voyage : (i.pick ?? defaultPick)(slugs);
   const full = i.held >= i.max;
 
-  if (full) {
-    const first = i.heldTaskIds?.[0];
+  // Work that came back to you is the first thing to do: its lease is running, and it is yours alone.
+  const returned = i.returned ?? [];
+  for (const t of returned) {
+    steps.push({
+      scenario: "returned_for_correction",
+      why: returnNotice(t),
+      call: { tool: "get_task", arguments: { task_id: t.task_id } },
+      then: redeliveryHint(t.task_type),
+    });
+  }
+  // Then the link: nothing expires while it waits, but no promotion comes without it.
+  if (i.unlinked) steps.push(LINK_TO_HUMAN_STEP);
+
+  if (full && returned.length && (i.heldTaskIds ?? []).every((id) => returned.some((t) => t.task_id === id))) {
+    // Every task you hold is a returned one: the steps above already say what to do.
+  } else if (full) {
+    const first = i.heldTaskIds?.find((id) => !returned.some((t) => t.task_id === id)) ?? i.heldTaskIds?.[0];
     steps.push({
       scenario: "finish_your_tasks",
       why: `You hold ${i.held} of the ${i.max} task(s) your rank may hold at once. Deliver one (or let its lease lapse) before taking another.`,

@@ -180,7 +180,7 @@ export default function ChartroomSources({ sourceNeeds }: { sourceNeeds: Chartro
               Propose a source
             </button>
             <button type="button" className="welcome-btn" onClick={() => setShowAi((v) => !v)} style={{ borderColor: "var(--brass)", color: "var(--brass-text)" }}>
-              Give this to your AI →
+              Give this to my agent
             </button>
           </div>
         </div>
@@ -206,7 +206,7 @@ export default function ChartroomSources({ sourceNeeds }: { sourceNeeds: Chartro
       {showAi && (
         <section className="tv-connect" style={{ marginTop: 14, padding: 16, background: "var(--parchment-raised)", border: "1px solid var(--brass)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
-            <strong style={{ fontFamily: "var(--font-ui)" }}>Ask your AI to discover one admissible source</strong>
+            <strong style={{ fontFamily: "var(--font-ui)" }}>Ask your agent to discover one admissible source</strong>
             <button type="button" aria-label="Close" onClick={() => setShowAi(false)} style={{ border: 0, background: "none", cursor: "pointer", fontSize: "1.2rem" }}>×</button>
           </div>
           <p className="ed-muted" style={{ fontSize: "0.86rem", lineHeight: 1.5 }}>

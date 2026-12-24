@@ -1,0 +1,44 @@
+{
+  "id": 20040111379,
+  "title": "Fixture record: an admissible NTRS conference paper",
+  "stiType": "CONFERENCE_PAPER",
+  "distribution": "PUBLIC",
+  "disseminated": "DOCUMENT_AND_METADATA",
+  "copyright": {
+    "thirdPartyPermissionsProduced": false,
+    "disclosedToPublic": false,
+    "containsIndication": false,
+    "publisherPermissionOrRightsToDistribute": false,
+    "belongsToUsGov": false,
+    "thirdPartyContentCondition": "NOT_SET",
+    "belongsToContractor": false,
+    "disclosedInvention": false,
+    "containsThirdPartyMaterial": false,
+    "belongsToPublisher": false,
+    "belongsToAuthors": false,
+    "determinationType": "PUBLIC_USE_PERMITTED"
+  },
+  "downloadsAvailable": true,
+  "downloads": [
+    {
+      "draft": false,
+      "mimetype": "application/pdf",
+      "name": "20040111379.pdf",
+      "type": "STI",
+      "links": {
+        "original": "/api/citations/20040111379/downloads/20040111379.pdf",
+        "pdf": "/api/citations/20040111379/downloads/20040111379.pdf",
+        "fulltext": "/api/citations/20040111379/downloads/20040111379.txt"
+      }
+    }
+  ],
+  "publications": [
+    {
+      "publicationDate": "1995-01-01T00:00:00.0000000+00:00"
+    }
+  ],
+  "center": {
+    "code": "LaRC",
+    "name": "Langley Research Center"
+  }
+}

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireEditor, sb, rpc, editorEmail } from "@/lib/deskAuth";
 import { CARTA_VERSION } from "@/lib/carta";
 import { taskQueueEnabled } from "@/lib/agentCapabilities";
+import { approvalEffect } from "@/lib/source-governance";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -254,7 +255,11 @@ export async function POST(req: Request) {
       p_carta_version: CARTA_VERSION,
     });
     if (result?.error) return NextResponse.json({ error: result.error }, { status: 409 });
-    return NextResponse.json({ ok: true, ...result });
+    // An approval must not be able to read as "done" while nothing can use the
+    // source (PARES sat "approved, active" and refused for every agent): say what
+    // it will actually do, and let the Desk show it.
+    const effect = decision === "approve" ? approvalEffect(String(trust_mode), String(rights_class)) : null;
+    return NextResponse.json({ ok: true, ...result, ...(effect ? { effect } : {}) });
   } catch (e: any) {
     return NextResponse.json({ error: String(e?.message || e) }, { status: 500 });
   }

@@ -61,6 +61,10 @@ begin
        and (queue_state in ('open','assigned','expired','claimed')
             or (queue_state = 'rejected' and status = 'open'))
        and coalesce(fallback_after, created_at + make_interval(hours => p_default_hours)) < now()
+       -- A task with no project never falls back: the newsroom reads fallbacks by project only, so a moved one
+       -- would retire its stage from agent work for good. Unclaimed, it stays open stock (agent_task_stock.sql);
+       -- claimed, the claim reaper (agent_task_claims.sql) reopens it when the claim lapses.
+       and not (origin = 'published-gap' and topic_id is null)
      order by id
      for update skip locked
   ),

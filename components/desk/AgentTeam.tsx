@@ -1,4 +1,5 @@
 "use client";
+import { deskHref } from "@/lib/deskPlaces";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { EditorialAgent, TeamRole } from "@/lib/editorialTeam";
@@ -251,7 +252,7 @@ export default function AgentTeam({ initialData }: { initialData?: AgentTeamData
             <span className="crew-model-use">{model.agents.length ? model.agents.join(", ") : "Not used by any agent"}</span>
             <span className="crew-model-state">{model.listed ? "listed" : gatewayReady ? "not listed" : "not confirmed"}</span>
           </li>)}</ul>}
-        <p className="ec-meta crew-foot">Saving or enabling a configuration starts nothing and publishes nothing. Work is commissioned in <a href="/desk/projects">Projects</a>; worker heartbeats are on <a href="/desk/home">Today</a>.</p>
+        <p className="ec-meta crew-foot">Saving or enabling a configuration starts nothing and publishes nothing. Work is commissioned under <a href={deskHref("voyages", "under-way", undefined, "projects")}>Voyages, under way</a>; worker heartbeats are on <a href={deskHref("today")}>Today</a>.</p>
       </section>}
 
     </section>

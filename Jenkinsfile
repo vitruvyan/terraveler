@@ -10,7 +10,7 @@ pipeline {
         skipDefaultCheckout(true)
         disableConcurrentBuilds(abortPrevious: true)
         buildDiscarder(logRotator(numToKeepStr: '20'))
-        timeout(time: 30, unit: 'MINUTES')
+        timeout(time: 45, unit: 'MINUTES')
         timestamps()
     }
     environment {
@@ -83,6 +83,10 @@ pipeline {
                                 'agent-task-source-wait-remove': 'node --test --test-concurrency=1 test/agent-task-source-wait-remove-sql.test.mjs',
                                 'agent-task-review-crew-only': 'node --test --test-concurrency=1 test/agent-task-review-crew-only-sql.test.mjs',
                                 'agent-proposal-effects': 'node --test --test-concurrency=1 test/agent-proposal-effects-sql.test.mjs',
+                                'idea-dispatch': 'node --test --test-concurrency=1 test/idea-dispatch-sql.test.mjs',
+                                'editorial-placements': 'node --test --test-concurrency=1 test/editorial-placements-sql.test.mjs',
+                                'oauth-device': 'node --test --test-concurrency=1 test/oauth-device-sql.test.mjs',
+                                'one-human-per-agent': 'node --test --test-concurrency=1 test/one-human-per-agent-sql.test.mjs',
                                 'agent-prompts-seed': 'node --test --test-concurrency=1 test/agent-prompts-seed-sql.test.mjs',
                                 'cleanup-test-credentials': 'node --test --test-concurrency=1 test/cleanup-test-credentials-sql.test.mjs',
                                 'standing-accepted-deliveries': 'node --test --test-concurrency=1 test/standing-accepted-deliveries-sql.test.mjs',

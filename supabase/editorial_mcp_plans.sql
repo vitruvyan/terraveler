@@ -77,7 +77,7 @@ declare body jsonb; rec public.editorial_mcp_consultations; begin
  else
   if exists(select 1 from jsonb_object_keys(p_arguments) as k where k not in ('url','kind','lang'))
    or jsonb_typeof(p_arguments->'kind') is distinct from 'string'
-   or p_arguments->>'kind' not in ('gutenberg','wikipedia','wikisource','archive','pares')
+   or p_arguments->>'kind' not in ('gutenberg','wikipedia','wikisource','archive','pares','ntrs')
    or body->>'url' is distinct from p_arguments->>'url'
    or body->>'kind' is distinct from p_arguments->>'kind'
    or coalesce(body->'lang','null'::jsonb) is distinct from coalesce(p_arguments->'lang','null'::jsonb)

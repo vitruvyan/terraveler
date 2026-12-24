@@ -7,7 +7,7 @@
 
    Write the compact rule BESIDE the rule it replaces. A media query forces it
    to be written somewhere else in the file, and that is not a stylistic
-   matter: .pig-launch has four `bottom` declarations across four responsive
+   matter: .pig-launch had four `bottom` declarations across four responsive
    blocks, the furthest 1300 lines apart, and which one wins is decided by
    source order alone. That is the same failure as the four hand-set numbers on
    the map's bottom edge — a thing no discipline can hold consistent by hand.
@@ -36,6 +36,11 @@
   --parchment: #f2e6cf;
   --parchment-deep: #e7d5b0;
   --parchment-raised: #f8f0de;  /* panels that lift off the page */
+  /* The words on a map door. Every door is the same dark material in every
+     register, so its ink does not change with the register — and must not be
+     --parchment-raised, which .space re-declares as a dark ground: in the
+     orrery the doors' labels were dark on dark. Declared once on purpose. */
+  --door-ink: #f8f0de;
 
   /* -- INK: everything written on it. Three weights, all AA. ------------- */
   --ink: #2b2117;               /* 12.75:1 — primary */
@@ -213,6 +218,7 @@
      own chrome for months. A highlight the platform draws costs no stacking
      context and no per-control sweep. */
   --tap-min: 44px;
+  --desk-bar: calc(var(--tap-min) + var(--space-3)); /* the Desk's thin bar; its rail sticks beneath it */
   --tap-flash: rgba(43, 33, 23, 0.1);
 
   /* ---- THE SAFE AREA -----------------------------------------------------
@@ -277,19 +283,47 @@ a { color: var(--ink); text-decoration-color: var(--brass); }
 }
 .maplibregl-ctrl-attrib a { color: var(--ink-soft); }
 
-/* --- Waypoint markers, coloured by confidence --- */
+/* --- Waypoint markers, coloured by confidence ---
+   A landfall is a door into the log, so it is a <button>: .wp-hit. The mark
+   stays a 12px dot (.wp-dot, drawn inside it), because a route with forty
+   landfalls cannot afford forty 24px discs; the button around it is the
+   target, transparent, and takes the size a hand needs. 24px meets WCAG 2.5.8
+   with a mouse; under a finger it grows to the site's floor. Neighbouring
+   targets may overlap on a dense route; the later one wins, as on paper the
+   later label does. */
+.wp-hit {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  appearance: none;
+}
+@media (pointer: coarse) {
+  .wp-hit { width: var(--tap-min); height: var(--tap-min); }
+}
 .wp-dot {
+  display: block;
   width: 12px;
   height: 12px;
   border-radius: 50%;
   border: 2px solid var(--ink);
   background: var(--brass);
-  cursor: pointer;
   box-shadow: 0 0 0 2px rgba(var(--paper-rgb), 0.85);
   transition: transform 0.15s ease;
 }
+.wp-hit:focus-visible { outline: none; }
+.wp-hit:focus-visible .wp-dot {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  transform: scale(1.45);
+}
 @media (hover: hover) {
-  .wp-dot:hover { transform: scale(1.45); }
+  .wp-hit:hover .wp-dot { transform: scale(1.45); }
 }
 .wp-dot.conf-approximate { background: #c9a24a; }
 .wp-dot.conf-reconstructed { background: transparent; border-style: dashed; }
@@ -1270,77 +1304,19 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   cursor: pointer;
 }
 
-/* --- Pigafetta chat --- */
-.pig-launch { position: fixed; right: 18px; bottom: 116px; /* Below open windows. At 20 the launcher sat on top of the Atlas and the
-     Contribute panels — a floating button covering the thing it is standing
-     next to, which is the one place a launcher must not be. */
-  z-index: 11; }
-/* The same pill as the atlas door. It used to be bordeaux on the grounds that
-   it was an invitation rather than a way through — a distinction real enough
-   to write down and invisible to anyone actually looking at the map, where it
-   just read as a second kind of button. Every door is one material. */
-.pig-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--ink);
-  color: var(--parchment);
-  cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: var(--step--2);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  box-shadow: 0 4px 14px rgba(43, 33, 23, 0.34);
-  transition: background var(--dur-1) var(--ease);
-}
-/* Round on a phone, and 48px so a finger has something to hit — the round
-   doors above are 40 and that is already under the floor. */
-[data-layout="phone"] .pig-pill {
-  width: 48px;
-  height: 48px;
-  padding: 0;
-  justify-content: center;
-  gap: 0;
-}
-[data-layout="phone"] .pig-pill-word { display: none; }
-@media (hover: hover) {
-  .pig-pill:hover { background: var(--accent-deep); }
-}
-.pig-pill:focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
-.pig-mini {
-  position: absolute; right: 0; bottom: 52px; width: 250px;
-  background: rgba(var(--paper-rgb), 0.98); border: 1px solid var(--parchment-deep);
-  border-radius: var(--radius-2); padding: 12px 14px; box-shadow: 0 8px 24px rgba(43, 33, 23, 0.25);
-}
-.pig-mini-title { font-family: var(--font-ui); font-size: var(--step-0); color: var(--ink); }
-.pig-mini-sub { font-size: var(--step--2); color: var(--ink-soft); margin: 3px 0 8px; line-height: 1.4; }
-.pig-dock-toggle { display: flex; align-items: center; gap: 7px; font-size: var(--step--1); color: var(--ink-soft); cursor: pointer; }
-
-.pig-dock {
-  position: fixed; top: 0; right: 0; height: 100dvh; width: min(380px, 92vw);
-  z-index: 20; display: flex; flex-direction: column;
-  background: rgba(var(--paper-rgb), 0.97); border-left: 1px solid var(--parchment-deep);
-  box-shadow: -6px 0 24px rgba(43, 33, 23, 0.18);
-}
-.pig-dock-bar {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 8px 8px 8px 14px; background: var(--parchment-deep);
-  border-bottom: 1px solid rgba(43, 33, 23, 0.12);
-}
-.pig-float-tools { display: flex; justify-content: flex-end; margin: -4px 0 6px; }
-.pig-dock-btn {
-  border: 1px solid var(--parchment-deep); background: transparent; color: var(--ink-soft);
-  font-size: var(--step--2); border-radius: var(--radius-2); padding: 3px 8px; cursor: pointer;
-}
-@media (hover: hover) {
-  .pig-dock-btn:hover { background: rgba(43, 33, 23, 0.08); color: var(--ink); }
-}
-
+/* --- Pigafetta chat ---
+   The assistant is the last instrument on the rail and opens in the same
+   panel as the lenses. Its launcher, hover card, dock and floating window are
+   gone with it: one place a panel appears, one way to close it. */
 .pig-chat { display: flex; flex-direction: column; height: 52dvh; }
-.pig-dock .pig-chat { height: auto; flex: 1; padding: 12px 14px 14px; }
+/* On a phone the panel is a page, so the conversation fills it and the input
+   sits at the foot of the screen, where a thumb expects it. */
+[data-layout="phone"] .win-body:has(> .pig-chat) {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(var(--space-4) + var(--safe-b));
+}
+[data-layout="phone"] .win-body > .pig-chat { flex: 1 1 auto; height: auto; min-height: 0; }
 .pig-msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
 .pig-msg { display: flex; flex-direction: column; }
 .pig-msg.pig-user { align-items: flex-end; }
@@ -1383,10 +1359,6 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   .autopause-toggle { order: 4; }
   .voyage-track { flex: 1 1 100% !important; order: 5; }
 
-  .pig-launch { right: 12px; bottom: 116px; }
-  .pig-pill { font-size: var(--step--1); padding: 8px 14px; }
-  .pig-dock { width: 100vw; }
-  .pig-chat { height: 60dvh; }
 }
 
 /* --- Editorial desk --- */
@@ -1795,6 +1767,24 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   .map-atlas-door:hover { background: var(--accent); color: var(--parchment); }
 }
 .map-atlas-door:focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
+/* Inside the switcher: the realm in the door's own mono capitals, then the
+   voyage in the institution's face, set apart by a hairline. The title is
+   capped and ends in an ellipsis; the whole of it is in the accessible name
+   and in the panel the door opens. */
+.map-atlas-door .door-realm { flex: 0 0 auto; }
+.map-atlas-door .door-title {
+  max-width: 28ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding-left: var(--space-2);
+  border-left: 1px solid rgba(var(--paper-rgb), 0.35);
+  font-family: var(--font-ui);
+  font-size: var(--step--1);
+  letter-spacing: 0;
+  text-transform: none;
+}
+[data-layout="phone"] .map-atlas-door .door-title { display: none; }
 /* On the map the .wordmark class sits on the anchor, which wraps the tagline
    too — so all-small-caps and the 0.2em tracking inherited straight into it
    and the strapline came out as a 400px-wide band of spaced capitals running
@@ -1894,14 +1884,18 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
    is that the four were literals, so they were Earth's four everywhere: over
    regolith the Cartographer's amber fell to 2.77:1, below even the 3:1 floor
    that applies to a graphic. They are a declared layer now, and every theme
-   states its four. Ratios are against that theme's rail. */
-.lens-rail .lens-btn[aria-label="Ship's Log"] { color: var(--lens-log); }
-.lens-rail .lens-btn[aria-label="Navigation Chart"] { color: var(--lens-chart); }
-.lens-rail .lens-btn[aria-label="Cartographer"] { color: var(--lens-carto); }
-.lens-rail .lens-btn[aria-label="Plates"] { color: var(--lens-plates); }
-.lens-rail .lens-btn[aria-label="Peoples (coming soon)"] { color: #896657; }
-.lens-rail .rail-close { color: var(--ink-soft); }
-.lens-rail .rail-div { background: var(--parchment-deep); }
+   states its four. Ratios are against that theme's rail.
+
+   Keyed on data-tool, not on the button's words: the words change with the
+   voyage now (Ship's Log, Travel journal, Mission Log), the instrument does
+   not. */
+[data-tool="log"] > svg { color: var(--lens-log); }
+[data-tool="chart"] > svg { color: var(--lens-chart); }
+[data-tool="carto"] > svg { color: var(--lens-carto); }
+[data-tool="plates"] > svg { color: var(--lens-plates); }
+/* The assistant is the one instrument that is a person, and takes the accent
+   every register already re-declares at AA, rather than a fifth lens token. */
+[data-tool="ask"] > svg { color: var(--accent); }
 .cart-emblem:focus-visible,
 .tr-btn:focus-visible,
 .lens-rail .lens-btn:focus-visible {
@@ -1991,6 +1985,43 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
 @media (hover: hover) {
   .tr-menu > a:hover { background: rgba(43, 33, 23, 0.08); }
 }
+/* The groups: the door, then the pages behind it, set in one step smaller and
+   indented so the menu reads as four entries rather than eleven. */
+.tr-menu-group { display: flex; flex-direction: column; }
+.tr-menu-group > a {
+  padding: 8px 10px;
+  border-radius: var(--radius-2);
+  text-decoration: none;
+  color: var(--ink);
+  font-size: var(--step-0);
+  font-family: var(--font-ui);
+}
+.tr-menu-group > a.tr-menu-sub {
+  padding: 4px 10px 4px 22px;
+  font-size: var(--step--1);
+  color: var(--ink-soft);
+}
+.tr-menu-group + .tr-menu-group { margin-top: 2px; }
+@media (hover: hover) {
+  .tr-menu-group > a:hover { background: rgba(43, 33, 23, 0.08); color: var(--ink); }
+}
+/* The plain word beside a branded name: the margin's voice, so it reads as a
+   gloss on the name rather than as a second destination. */
+.nav-desc {
+  font-family: var(--font-mono);
+  font-size: var(--step--2);
+  color: var(--ink-soft);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+/* In the one-line bar the gloss follows the name; wherever a menu has lines
+   to spare it sits under the name instead of wrapping beside it. */
+.sh-nav .nav-desc { margin-left: 0.45em; }
+.tr-menu-group .nav-desc,
+.sf-col h4 .nav-desc,
+.sh-mobile-group .nav-desc { display: block; margin-top: 1px; }
+.sh-mobile-group { display: flex; flex-direction: column; }
 .tr-menu-foot {
   margin-top: 6px;
   padding: 8px 10px 4px;
@@ -2099,14 +2130,6 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
 @media (max-width: 680px) {
   .world-strip { width: calc(100vw - 176px); top: 12px; left: 64px; transform: none; }
   .transport-bar { flex-wrap: wrap; gap: 8px 12px; bottom: 10px; }
-  /* `.pig-launch { bottom: 150px !important }` is repaid and gone. It was one
-     of four competing `bottom` declarations, and the only reason the derived
-     stack's own rule needed `!important` was to beat this one. Both lose the
-     bang: the stack rung is the single anchor now, and the ratchet in
-     test/layout.test.ts drops from four blocks to three. */
-}
-@media (min-width: 681px) {
-  .pig-launch { bottom: 88px; }
 }
 
 /* ============ Site chrome v2: bold header/footer, account panel, prose ============ */
@@ -2215,42 +2238,6 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
 }
 .sh-acct { box-shadow: none; }
 
-/* The header in the desk's room. On the atlas it is a column of a document,
-   centred on the measure; the desk has no measure, it has a spine and a page,
-   so here the header takes the desk's own grid: the mark stands over the spine
-   and the doors close the page's right edge. The strapline speaks to a reader
-   and the editor is not one, so it is not said. The height is fixed because
-   the spine sticks beneath it. */
-.desk-room .sh-inner {
-  max-width: none;
-  margin: 0;
-  min-height: var(--space-8);
-  padding: 0 var(--space-6) 0 var(--space-3);
-  flex-wrap: nowrap;
-}
-.desk-room .sh-tagline { display: none; }
-.desk-room .admin-navigation { top: var(--space-8); max-height: calc(100dvh - var(--space-8)); }
-[data-layout="phone"] .desk-room .sh-inner { min-height: 0; padding: var(--space-3) var(--space-4); }
-
-/* And in the night register. A door on walnut is drawn, not filled: the dark
-   material every door shares is the ground itself here, so a filled door would
-   be the one pale disc in the room. The rule under the header is the ink rule
-   the rest of the desk uses; nothing floats, so nothing casts. */
-.desk-night .site-header { border-bottom: 1px solid var(--rule-mid); box-shadow: var(--elev-0); }
-.desk-night .site-header .tr-btn { background: transparent; color: var(--ink); border: 1px solid var(--rule-firm); box-shadow: var(--elev-0); }
-.desk-night .sh-nav a,
-.desk-night .sh-nav-btn { color: var(--ink-soft); }
-.desk-night .sh-nav a[aria-current="page"],
-.desk-night .sh-nav-btn[aria-current="page"] { color: var(--ink); }
-.desk-night .sh-submenu a { color: var(--ink); }
-.desk-night .sh-mobile-menu { border-top-color: var(--rule-hair); box-shadow: var(--elev-0); }
-@media (hover: hover) {
-  .desk-night .sh-nav a:hover,
-  .desk-night .sh-nav-btn:hover { color: var(--ink); }
-  .desk-night .site-header .tr-btn:hover { background: var(--accent); color: var(--parchment); border-color: var(--accent); }
-  .desk-night .sh-mobile-menu a:hover { background: var(--tap-flash); }
-}
-
 /* --- Rich footer (editorial pages) --- */
 .site-footer2 {
   margin-top: 60px;
@@ -2263,7 +2250,7 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   margin: 0 auto;
   padding: 34px 22px 22px;
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr 1fr;
+  grid-template-columns: 2fr repeat(4, 1fr);
   gap: 26px;
 }
 .sf-col { display: flex; flex-direction: column; gap: 7px; font-size: var(--step--1); }
@@ -2275,6 +2262,7 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   color: var(--brass-text);
 }
 .sf-col a { color: var(--ink); text-decoration: none; }
+.sf-col h4 a { color: inherit; }
 @media (hover: hover) {
   .sf-col a:hover { color: var(--ink); text-decoration: underline; }
 }
@@ -2774,6 +2762,23 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   text-decoration: none;
   border-bottom: 1px solid rgba(70, 96, 138, 0.28);
 }
+.ed-voyage-footer { justify-content: space-between; gap: var(--space-3); }
+.ed-voyage-footer a.ed-voyage-open { font-weight: 600; }
+.ed-voyage-footer a.ed-voyage-log { color: var(--ink-soft); border-bottom-color: var(--rule-hair); }
+/* The realm index over the list: the switcher's tabs, as a contents line. */
+.ed-realm-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: var(--space-6) 0 var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--rule-hair);
+  font-family: var(--font-ui);
+  font-size: var(--step-0);
+}
+.ed-realm-index a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--brass); }
+.ed-realm-index span { font-family: var(--font-mono); font-size: var(--step--2); color: var(--ink-soft); }
+.ed-index-section[id] { scroll-margin-top: var(--space-9); }
 @media (hover: hover) {
   .ed-voyage-footer a:hover {
     color: var(--ink);
@@ -3068,27 +3073,8 @@ main.prose {
     width: auto;
     bottom: calc(var(--edge) + var(--tv-bar-h, 96px));
   }
-  /* The rung above the note. It gets a NAME because two things stand on it
-     now — the assistant's door on the right and the lens rail on the left —
-     and a level written out twice is the disease this stack was built to end.
-     They were at different heights on opposite edges, which read as accident
-     rather than arrangement, and it was called ugly by the person looking at
-     it, which is the only test that matters for this. */
-  :root {
-    --rung-above-note: calc(
-      var(--edge) + var(--tv-bar-h, 96px) + var(--tv-attr-h, 40px) + var(--band)
-      + var(--tv-note-h, 72px) + var(--band)
-    );
-  }
-  .pig-launch { right: 12px; bottom: var(--rung-above-note); }
 }
 
-/* Narrower than this the labelled door and the two round doors cannot share a
-   row: at 360px the imprint has 244px, the mark takes 144 of it with its gap,
-   and the pill wants 131. The word goes and the count stays. */
-@media (max-width: 400px) {
-  .map-door-word { display: none; }
-}
 
 /* --- Cartouche atlas index (voyage picker) --- */
 .cart-atlas {
@@ -3136,43 +3122,117 @@ main.prose {
   padding: 4px;
   box-shadow: 0 6px 18px rgba(43, 33, 23, 0.3);
 }
-/* On a phone it stands on the same rung as the assistant's door, one at each
-   edge, instead of floating at mid-height while the door sat lower on the
-   other side — which read as accident rather than arrangement, and was called
-   ugly by the person looking at it, which is the only test that decides this.
-   The rung has a name (--rung-above-note, published with the derived stack)
-   because two things stand on it now, and a level written out twice is the
-   disease that stack exists to end.
+.lens-rail .lens-btn-ico { font-size: var(--step-1); padding: 8px 8px; }
 
-   Their SHAPES are deliberately not brought into line. A door is dark and
-   round; an instrument is a parchment rectangle; that difference is how the
-   two classes are told apart in one look. Matching them would spend a
-   distinction to buy a symmetry. They share the rung, not the material. */
-[data-layout="phone"] .lens-rail {
-  top: auto;
-  transform: none;
-  bottom: var(--rung-above-note);
-}
-/* Collapsed, it takes the door's exact 48 so the two align on their CENTRES
-   and not merely on their bottoms. Sharing a baseline while differing by 5px
-   in height is what "slightly misaligned" looks like, and it is the kind of
-   thing only an eye catches. */
-[data-layout="phone"] .lens-rail .rail-toggle {
-  /* 38 + 4px of rail padding either side + 1px of border either side = 48,
-     which is the door’s diameter exactly. At 40 the rail came out 50 and the
-     two centres sat a pixel apart — invisible in a measurement, visible to
-     whoever is looking at it. */
-  width: 38px;
-  height: 38px;
-  padding: 0 !important;
+/* The labelled rail. Each instrument prints its name beside its mark: the
+   names used to live in title= tooltips, which say nothing under a finger and
+   nothing to a reader who does not already know to hover. The name is the
+   institution's voice; the mark keeps the instrument's hue. */
+.lens-rail .lens-btn-ico {
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: var(--space-2);
 }
-.lens-rail .lens-btn-ico { font-size: var(--step-1); padding: 8px 8px; }
-.rail-div { height: 1px; background: var(--parchment-deep); margin: 3px 5px; }
-.rail-toggle { font-size: var(--step-0) !important; padding: 7px 9px !important; }
-.rail-close { font-size: var(--step-0) !important; color: var(--ink-soft); }
+.lens-rail.is-labelled .lens-btn-ico {
+  justify-content: flex-start;
+  padding: 7px 14px 7px 8px;
+}
+.rail-label {
+  font-family: var(--font-ui);
+  font-size: var(--step--1);
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.lens-rail .lens-btn.active .rail-label { color: var(--accent-deep); }
+/* Folding the names away is a reader's preference, so it is the quietest
+   thing on the rail: the margin's voice, under a hairline. */
+.lens-rail .rail-fold {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: 2px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--parchment-deep);
+  border-radius: 0;
+  color: var(--ink-soft);
+}
+.rail-fold-label {
+  font-family: var(--font-mono);
+  font-size: var(--step--3);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+/* THE BOTTOM SHEET (phone). One parchment block at the foot of the screen:
+   the instruments as named tabs on top, where you are in the voyage below.
+   It replaced a floating rail button on one side, the assistant's door on the
+   other and two timelines competing for the bottom edge. The tabs are inside
+   the bar, so the derived stack measures them with it and nothing above the
+   bar needed a new number. */
+.tb-head {
+  flex: 1 1 100%;
+  order: -1;
+  min-width: 0;
+  margin: calc(-1 * var(--space-1)) 0 0;
+  border-bottom: 1px solid var(--parchment-deep);
+}
+.rail-tabs {
+  display: flex;
+  gap: 2px;
+}
+/* Every instrument fits the width, named: the mark above, the word below,
+   as many columns as the voyage has instruments. A scrolling row hid the
+   last of them — the assistant — off the edge, which is a door nobody finds. */
+.rail-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: var(--tap-min);
+  padding: var(--space-1) 2px 5px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.rail-tab .rail-label {
+  font-size: var(--step--2);
+  line-height: 1.15;
+  white-space: normal;
+  text-align: center;
+  letter-spacing: 0.01em;
+}
+/* Pressed is a rule under the word, the way a tab is marked on paper, and the
+   word takes the accent. It does not go dark: dark is the doors' material. */
+.rail-tab.active { border-bottom-color: var(--accent); }
+.rail-tab.active .rail-label { color: var(--accent-deep); }
+.rail-tab:focus-visible { outline: 2px solid var(--brass); outline-offset: -2px; }
+
+/* A panel opens as the sheet's upper half: the map stays in view above it,
+   the instruments and the timeline stay in reach below it, and it raises to
+   a full page with one tap. It is opaque, scrolls on its own and nothing is
+   laid over it — the half sheet that was retired here had the rail on its
+   title, the launcher and the bar across its text and the note legible
+   through it, and none of those exist any more. */
+[data-layout="phone"] .win.is-sheet {
+  inset: auto 12px calc(var(--edge) + var(--tv-bar-h, 96px) - 1px) 12px;
+  width: auto;
+  height: min(58dvh, calc(100dvh - var(--edge) - var(--tv-bar-h, 96px) - 72px));
+  border: 1px solid var(--parchment-deep);
+  border-bottom: 0;
+  border-radius: var(--radius-2) var(--radius-2) 0 0;
+  box-shadow: 0 -6px 18px rgba(43, 33, 23, 0.18);
+}
+[data-layout="phone"] .win.is-sheet .win-body { padding-bottom: var(--space-5); }
+[data-layout="phone"] .space .win.is-sheet { box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.4); }
+.win-btn.win-size { display: inline-flex; align-items: center; justify-content: center; }
 
 /* Voyage picker cards */
 .voy-card {
@@ -3200,8 +3260,6 @@ main.prose {
 @media (max-width: 680px) {
   /* The bottom sheet and its drawn-but-inert drag handle are gone: a panel is
      a page here now, declared beside the base rule under [data-layout]. */
-  .lens-rail { left: 8px; padding: 4px; border-radius: var(--radius-2); }
-  .lens-rail .lens-btn-ico { font-size: var(--step-1); padding: 7px 8px; }
 
   .plates-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
   .plates-thumb-btn img { height: 76px; }
@@ -3249,35 +3307,29 @@ main.prose {
 .atlas-chip.cur { border-color: var(--brass); color: var(--ink); background: rgba(169, 119, 47, 0.12); }
 .atlas-chip.off { opacity: 0.55; }
 
-/* --- New Atlas Browser --- */
-.atlas-browser-orientation {
-  margin-bottom: var(--space-2);
+/* --- The voyage switcher's panel (components/AtlasBrowser.tsx) --- */
+.switcher-now {
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--parchment-deep);
 }
-.atlas-orientation-title {
-  font-family: var(--font-ui);
-  font-size: var(--step--1);
-  font-weight: 600;
-  color: var(--ink);
-  margin-top: 2px;
+.switcher-now .log-full-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
 }
 .realm-explanation {
   font-size: var(--step--2);
   color: var(--ink-soft);
   font-style: italic;
   line-height: 1.4;
-  margin-bottom: var(--space-3);
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--parchment-deep);
-}
-.current-voyage-section {
-  margin-top: var(--space-4);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--parchment-deep);
+  margin: 0 0 var(--space-3);
 }
 .current-voyage-title {
-  font-family: var(--font-serif);
+  font-family: var(--font-ui);
   font-size: var(--step-0);
-  font-weight: bold;
+  font-weight: 600;
   color: var(--ink);
   margin-top: 2px;
   line-height: 1.35;
@@ -3287,38 +3339,50 @@ main.prose {
   color: var(--ink-soft);
   margin-top: 2px;
 }
-.current-voyage-ships {
-  font-size: var(--step--2);
+.switcher-list { margin-top: var(--space-3); }
+.switcher-group + .switcher-group { margin-top: var(--space-3); }
+/* The century is the margin speaking: a running head, not a title. */
+.switcher-group-head {
+  margin: 0 0 var(--space-1);
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--rule-hair);
+  font-family: var(--font-mono);
+  font-size: var(--step--3);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   color: var(--ink-soft);
-  font-style: italic;
-  margin-top: 1px;
 }
-.current-voyage-actions {
-  margin-top: var(--space-2);
+.switcher-item {
+  display: block;
+  padding: 6px 8px 6px 10px;
+  border-left: 2px solid transparent;
+  border-radius: var(--radius-1);
+  text-decoration: none;
+  color: var(--ink);
+  font-size: var(--step--1);
+  line-height: 1.35;
 }
-.atlas-grow-cta {
-  margin-top: var(--space-4);
-  padding-top: var(--space-3);
-  border-top: 1px dashed var(--parchment-deep);
+.switcher-item strong { display: block; font-weight: 600; font-family: var(--font-ui); }
+.switcher-item span { display: block; font-size: var(--step--2); color: var(--ink-soft); }
+/* The voyage on the map, marked with the brass rule "current" wears elsewhere. */
+.switcher-item[aria-current="page"] { border-left-color: var(--brass); background: rgba(169, 119, 47, 0.08); }
+@media (hover: hover) {
+  .switcher-item:hover { background: rgba(255, 255, 255, 0.55); }
+  .space .switcher-item:hover { background: rgba(255, 255, 255, 0.08); }
 }
-.cta-text {
-  font-size: var(--step--2);
-  color: var(--ink-soft);
-  line-height: 1.45;
-  margin: 4px 0 8px;
-}
-.cta-link {
+.switcher-item:focus-visible { outline: 2px solid var(--brass); outline-offset: 1px; }
+.switcher-full {
   display: inline-block;
+  margin-top: var(--space-4);
   font-family: var(--font-ui);
-  font-size: var(--step--2);
+  font-size: var(--step--1);
+  font-weight: 600;
   color: var(--accent);
   text-decoration: none;
-  font-weight: bold;
+  border-bottom: 1px solid var(--parchment-deep);
 }
 @media (hover: hover) {
-  .cta-link:hover {
-    text-decoration: underline;
-  }
+  .switcher-full:hover { color: var(--ink); border-bottom-color: var(--brass); }
 }
 
 /* --- Pigafetta suggested questions --- */
@@ -3724,7 +3788,8 @@ main.prose {
 .space .world-strip,
 .space .transport-bar { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); }
 @media (hover: hover) {
-  .space .tr-menu > a:hover { background: rgba(255, 255, 255, 0.08); }
+  .space .tr-menu > a:hover,
+  .space .tr-menu-group > a:hover { background: rgba(255, 255, 255, 0.08); }
 }
 /* The mount takes --parchment-raised, which .space re-declares for itself, so
    the starfield no longer needs an overlay of its own here. */
@@ -4605,28 +4670,6 @@ main.prose {
   color: var(--ink);
   margin: 0 0 var(--space-3);
 }
-/* A top-level entry with no children (The Crew) reads as a clickable ROW,
-   not a label — same reasoning as the desk sidebar: a glance should tell
-   "clickable" from "heading" without indentation doing the work. It takes
-   the same hover/current states as an ordinary link below, not the static
-   group titles above it. */
-.tv-fork-title.is-link {
-  all: unset;
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--space-2);
-  width: 100%;
-  box-sizing: border-box;
-  border-left: 3px solid transparent;
-  padding: var(--space-1) 0 var(--space-1) var(--space-3);
-  margin: 0;
-  cursor: pointer;
-  font-family: var(--font-display);
-  font-size: var(--step-2);
-  color: var(--ink-soft);
-  transition: color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
-}
 .tv-fork-link {
   display: flex;
   justify-content: space-between;
@@ -4648,15 +4691,13 @@ main.prose {
    state keeps the full-strength brass rule and the bold weight, so the two
    states read as different in kind, not just in opacity. */
 @media (hover: hover) {
-  .tv-fork-link:hover,
-  .tv-fork-title.is-link:hover {
+  .tv-fork-link:hover {
     color: var(--ink);
     border-left-color: color-mix(in srgb, var(--brass) 45%, transparent);
     transform: translateX(3px);
   }
 }
-.tv-fork-link[aria-current="true"],
-.tv-fork-title.is-link[aria-current="true"] {
+.tv-fork-link[aria-current="true"] {
   color: var(--ink);
   font-weight: 600;
   border-left-color: var(--brass);
@@ -6542,6 +6583,45 @@ a.dk-demand:focus-visible { outline: 2px solid var(--accent); outline-offset: va
   font-size: var(--step--1);
   line-height: 1.5;
 }
+
+/* What an approval did, once it is recorded. Above the queue and not on the
+   card, because the card is gone the moment the approval lands. In force is a
+   fact to note; not in force is the one the editor would otherwise find out
+   weeks later, so it takes the alarm rule .src-refusal uses. */
+.src-outcomes { list-style: none; margin: 0 0 var(--space-5); padding: 0; display: grid; gap: var(--space-3); }
+.src-outcome {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-2) var(--space-4);
+  align-items: start;
+  padding: var(--space-3) var(--space-4);
+  border-left: 2px solid var(--state-ok);
+  background: var(--parchment-raised);
+  border-radius: var(--radius-2);
+}
+.src-outcome.is-idle { border-left-color: var(--state-alarm); }
+.src-outcome-head {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: baseline;
+  font-family: var(--font-ui);
+  font-size: var(--step-0);
+  color: var(--state-ok);
+}
+.src-outcome.is-idle .src-outcome-head { color: var(--state-alarm); }
+.src-outcome-note {
+  grid-column: 1;
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--step-0);
+  line-height: 1.5;
+  color: var(--ink);
+}
+.src-outcome-close { grid-column: 2; grid-row: 1 / span 2; }
+[data-layout="phone"] .src-outcome { grid-template-columns: 1fr; }
+[data-layout="phone"] .src-outcome-close { grid-column: 1; grid-row: auto; justify-self: start; }
 
 /* ---- the dossier: one row per endpoint, not one row per decision -------
    Replaces the old resolved + flagged tabs. Each <details> is the endpoint;

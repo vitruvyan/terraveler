@@ -1,0 +1,121 @@
+/* The voyage as a ship's log (components/desk/VoyageLog.tsx).
+
+   Four states, four rules, and the rule is the state: solid ink is online,
+   the waiting hue is ready, a dashed line is under way, a dotted pencil line
+   is an idea. A placed fragment is dashed brass: in the layout, not yet public.
+
+   The margin is a column while the log is wide enough to have one. Whether it
+   does depends on the log's own width (the rail takes some of the screen), so
+   this is a container query and not the phone arrangement. */
+
+.vlog { container-type: inline-size; min-width: 0; padding: var(--space-5) var(--space-7) var(--space-9); }
+[data-layout="phone"] .vlog { padding: var(--space-4) var(--space-4) var(--space-8); }
+.vlog h1, .vlog h2, .vlog p, .vlog ol, .vlog dl, .vlog dd, .vlog blockquote { margin: 0; padding: 0; }
+.vlog ol { list-style: none; }
+.vlog a { color: var(--brass-text); }
+.vlog a:focus-visible, .vlog summary:focus-visible { outline: var(--radius-2) solid var(--ink); outline-offset: var(--radius-2); }
+
+/* -- the machine's lines: ids, states, dates, credits */
+.vlog-meta, .vlog-lab, .vlog-credit, .vlog-steps, .vlog-badge { font: var(--step--2)/1.5 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; color: var(--ink-faint); overflow-wrap: anywhere; }
+.vlog-lab, .vlog-credit { display: block; }
+.vlog-lab { margin-bottom: var(--space-1); }
+.vlog-credit { margin-top: var(--space-2); }
+
+/* -- the head: the title on a firm rule, then the ledger line */
+.vlog-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--space-2) var(--space-5); padding-bottom: var(--space-3); border-bottom: 1px solid var(--ink); }
+.vlog-title { font: 500 var(--step-5)/1.05 var(--font-display); text-wrap: balance; }
+.vlog-public { display: inline-flex; align-items: center; min-height: var(--tap-min); font: var(--step-0)/1 var(--font-ui); }
+.vlog-ledger { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); padding-block: var(--space-4) var(--space-3); }
+.vlog-ledger div { display: flex; align-items: baseline; gap: var(--space-2); font: var(--step-0)/1.3 var(--font-ui); color: var(--ink-soft); }
+.vlog-ledger dd { order: -1; font: 500 var(--step-3)/1 var(--font-display); font-variant-numeric: lining-nums; color: var(--ink); }
+/* A zero is said, and asks for nothing. */
+.vlog-ledger dd[data-quiet] { color: var(--ink-faint); }
+.vlog-lede, .vlog-nothing { max-width: var(--measure); padding-block: var(--space-4); font: var(--step-1)/1.5 var(--font-body); color: var(--ink-soft); }
+
+/* -- a stage and, beside it, its margin */
+.vlog-log { border-top: 1px solid var(--rule-hair); }
+.vlog-entry { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--space-9) * 2 + var(--space-7)); column-gap: var(--space-6); padding-block: var(--space-5); border-bottom: 1px solid var(--rule-hair); }
+.vlog-stage { display: grid; grid-template-columns: var(--space-7) minmax(0, 1fr); column-gap: var(--space-3); min-width: 0; }
+.vlog-seq { font: var(--step--1)/1.9 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; color: var(--brass-text); }
+.vlog-place { font: 600 var(--step-1)/1.25 var(--font-ui); }
+.vlog-place small { margin-left: var(--space-3); font: 400 var(--step--2)/1.5 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; color: var(--ink-faint); }
+
+/* -- the layers */
+.vlog-layer { max-width: var(--measure); margin-top: var(--space-3); padding-left: var(--space-4); border-left: 2px solid var(--rule-mid); font: var(--step-0)/1.5 var(--font-body); color: var(--ink-soft); }
+.vlog-layer[data-state="online"] { border-left-color: var(--ink); color: var(--ink); }
+.vlog-layer[data-state="ready"] { border-left-color: var(--state-wait); }
+.vlog-layer[data-state="ready"] .vlog-lab { color: var(--state-wait); }
+.vlog-layer[data-state="work"] { border-left: 2px dashed var(--state-review); }
+.vlog-layer[data-state="work"] .vlog-lab { color: var(--state-review); }
+.vlog-layer[data-state="placed"] { border-left: 2px dashed var(--brass); }
+.vlog-layer blockquote { font-style: italic; }
+.vlog-layer a { display: inline-flex; align-items: center; min-height: var(--tap-min); }
+/* An empty field, said out loud: a pencil line, because nothing is there. */
+.vlog-gap { border-left: 1px dotted var(--ink-faint); font-style: italic; color: var(--ink-faint); }
+.vlog-gap .vlog-lab { font-style: normal; }
+
+/* -- the plate: its slot, and what stands in it */
+.vlog-plate { display: grid; grid-template-columns: calc(var(--space-9) + var(--space-6)) minmax(0, 1fr); gap: var(--space-4); align-items: start; max-width: var(--measure); margin-top: var(--space-4); }
+.vlog-slot { aspect-ratio: 3 / 4; display: grid; place-items: center; box-sizing: border-box; padding: var(--space-2); border: 1px dotted var(--ink-faint); font: italic var(--step--1)/1.3 var(--font-ui); color: var(--ink-faint); text-align: center; }
+.vlog-slot[data-state="placed"] { border: 1px dashed var(--brass); background: var(--parchment-raised); }
+.vlog-slot[data-state="online"] { border: 1px solid var(--ink-soft); background: var(--parchment-raised); }
+.vlog-slot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.vlog-cap { font: var(--step-0)/1.5 var(--font-body); color: var(--ink-soft); }
+.vlog-gap-note { font-style: italic; color: var(--ink-faint); }
+.vlog-badge { display: inline-block; margin-bottom: var(--space-2); padding-inline: var(--space-2); border: 1px solid currentColor; text-transform: uppercase; color: var(--brass-text); }
+.vlog-badge[data-state="online"] { color: var(--state-ok); }
+/* (.vlog ol resets the margin, so this one is said with the same weight) */
+.vlog .vlog-steps { margin-top: var(--space-2); }
+.vlog-steps li { padding-left: var(--space-5); text-indent: calc(-1 * var(--space-5)); }
+.vlog-steps li::before { display: inline-block; width: var(--space-5); text-indent: 0; content: "○"; }
+.vlog-steps li[data-mark="done"] { color: var(--state-ok); }
+.vlog-steps li[data-mark="done"]::before { content: "✓"; }
+.vlog-steps li[data-mark="now"] { color: var(--state-review); }
+.vlog-steps li[data-mark="now"]::before { content: "✱"; }
+
+/* -- the margin: ideas in pencil, stacked where several ask for the same stage */
+.vlog-margin { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.vlog-idea { padding-top: var(--space-2); border-top: 1px dotted var(--ink-faint); font: var(--step--1)/1.45 var(--font-body); color: var(--ink-soft); }
+.vlog .vlog-hand { margin-block: var(--space-1) var(--space-2); font: italic var(--step-0)/1.35 var(--font-body); color: var(--ink); overflow-wrap: anywhere; }
+.vlog-idea a { display: inline-flex; align-items: center; min-height: var(--tap-min); font: var(--step-0)/1 var(--font-ui); }
+.vlog-whole { padding-block: var(--space-4) var(--space-5); border-top: 1px solid var(--rule-hair); }
+.vlog-whole-notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-9) * 2 + var(--space-6)), 1fr)); gap: var(--space-4) var(--space-6); margin-top: var(--space-2); }
+
+/* -- stages with nothing to show, folded into one line that opens */
+.vlog-fold { border-bottom: 1px solid var(--rule-hair); }
+.vlog-fold summary { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); min-height: var(--tap-min); padding-left: calc(var(--space-7) + var(--space-3)); font: var(--step--1)/1.4 var(--font-ui); color: var(--ink-faint); cursor: pointer; list-style: none; }
+.vlog-fold summary::-webkit-details-marker { display: none; }
+.vlog-fold summary b { margin-right: var(--space-2); font: 400 var(--step--2)/1.4 var(--font-mono); font-variant-numeric: lining-nums tabular-nums; color: var(--brass-text); }
+.vlog-fold summary::after { flex: none; content: "open"; font: var(--step--2)/1 var(--font-mono); color: var(--ink-faint); }
+.vlog-fold details[open] > summary::after { content: "close"; }
+.vlog-fold details[open] > summary { border-bottom: 1px dotted var(--rule-mid); }
+.vlog-fold ol > .vlog-entry:last-child { border-bottom: 0; }
+@media (hover: hover) { .vlog-fold summary:hover { color: var(--ink-soft); } }
+
+/* -- no room for a margin: the note drops under its stage, behind its dotted rule */
+@container (max-width: 52rem) {
+  .vlog-entry { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-4); }
+  .vlog-margin { padding-left: calc(var(--space-7) + var(--space-3)); }
+}
+[data-layout="phone"] .vlog-stage { grid-template-columns: var(--space-6) minmax(0, 1fr); column-gap: var(--space-2); }
+[data-layout="phone"] .vlog-margin { padding-left: calc(var(--space-6) + var(--space-2)); }
+[data-layout="phone"] .vlog-fold summary { padding-left: calc(var(--space-6) + var(--space-2)); }
+[data-layout="phone"] .vlog-place small { display: block; margin-left: 0; }
+[data-layout="phone"] .vlog-plate { grid-template-columns: calc(var(--space-9) - var(--space-4)) minmax(0, 1fr); gap: var(--space-3); }
+
+/* -- placing: the editor's two buttons, and the fragment landing in its slot */
+.vlog-room { min-width: 0; }
+.vlog-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-2) var(--space-1); }
+.vlog-btn { min-height: var(--tap-min); padding-inline: var(--space-4); border: 1px solid var(--rule-mid); border-radius: var(--radius-1); background: none; color: var(--ink-soft); font: var(--step-0)/1 var(--font-ui); cursor: pointer; }
+/* Brass is a mark and never a word; here it is the ground, and the word on it is the paper. */
+.vlog-btn[data-primary] { border-color: var(--brass); background: var(--brass); color: var(--parchment); font-weight: 600; }
+.vlog-btn:focus-visible, .vlog [data-placement]:focus-visible { outline: var(--radius-2) solid var(--ink); outline-offset: var(--radius-2); }
+@media (hover: hover) { .vlog-btn:hover { border-color: var(--ink); color: var(--ink); } .vlog-btn[data-primary]:hover { background: var(--ink); color: var(--parchment); } }
+.vlog .vlog-filled { margin-top: var(--space-2); color: var(--state-wait); }
+.vlog-done { margin: 0; padding-top: var(--space-2); border-top: 1px dotted var(--ink-faint); }
+.vlog .vlog-sample { padding-top: var(--space-3); font: var(--step--2)/1.5 var(--font-mono); color: var(--state-wait); }
+.vlog-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The fragment starts where its note was and settles into the stage: the move is the answer to the button. */
+@keyframes vlog-land { from { transform: translate(var(--land-x, 0), var(--land-y, 0)) scale(var(--land-s, 1)); opacity: 0.2; } }
+.vlog [data-landing] { transform-origin: top left; animation: vlog-land calc(var(--dur-2) * 2.5) var(--ease); }
+@media (prefers-reduced-motion: reduce) { .vlog [data-landing] { animation: none; } }

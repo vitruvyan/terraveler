@@ -1,7 +1,7 @@
 "use client";
 
 import Icon from "@/components/Icon";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 
 /* The transport bar, once, with a lexicon — and on a phone, with almost
  * nothing left on it.
@@ -88,6 +88,7 @@ export default function TransportBar({
   onAutopause,
   lexicon,
   phone,
+  head,
 }: {
   barRef: RefObject<HTMLDivElement | null>;
   playing: boolean;
@@ -108,6 +109,11 @@ export default function TransportBar({
   onAutopause: (on: boolean) => void;
   lexicon: TransportLexicon;
   phone: boolean;
+  /** A row at the head of the bar. On a phone the instruments live here, so
+      the bar is the one bottom sheet: what you can open above, where you are
+      in the voyage below. Measured with the bar, so the derived stack above
+      it needs no new number. */
+  head?: ReactNode;
 }) {
   const span = max > min ? max - min : 1;
   const pctOf = (time: number) => Math.max(0, Math.min(100, ((time - min) / span) * 100));
@@ -125,6 +131,7 @@ export default function TransportBar({
 
   return (
     <div className="transport-bar" ref={barRef}>
+      {head && <div className="tb-head">{head}</div>}
       <button className="play-btn" onClick={onTogglePlay} aria-label={playing ? "Pause" : "Play"}>
         <Icon name={playing ? "pause" : "play"} size={17} />
       </button>

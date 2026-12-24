@@ -35,6 +35,20 @@ const WP = [
 ];
 const call = (db, topic, wps) => db.query('select editorial_create_find_source_tasks($1,$2,$3::jsonb,$4) as r', [topic, 'boussole-1785', JSON.stringify(wps), CARTA]).then(r => r.rows[0].r);
 
+test('a stop a live task without this project already covers (e.g. stock) is not filed twice; a settled one is', async () => {
+ const db = await setup();
+ try {
+  await db.exec(create);
+  const stock = (await db.query(`insert into editorial_gaps(title,kind,status,task_type,queue_state,origin,topic_id,dedupe_key,context_type,context_voyage,context_waypoint_seq,context_place,contract)
+   values ('t','waypoint','open','find_source','open','published-gap',null,'find_source:t0:seq13:baie-de-castries','voyage_waypoint','boussole-1785',13,'Baie de Castries','{}'::jsonb) returning id`)).rows[0].id;
+  const r = await call(db, 14, WP);
+  assert.equal(r.created, 2); assert.equal(r.existing, 1);
+  assert.equal(Number((await db.query(`select count(*) from editorial_gaps where context_waypoint_seq=13`)).rows[0].count), 1);
+  await db.query(`update editorial_gaps set queue_state='rejected', status='done' where id=$1`, [stock]);
+  assert.equal((await call(db, 14, WP)).created, 1, 'once the stock task is settled, the project files its own');
+ } finally { await db.close(); }
+});
+
 test('preflight: refuses to apply before the slice-5 queue schema', async () => {
  const db = await setup({ withQueue: false });
  try { await assert.rejects(db.exec(create), /requires agent_task_queue\.sql/); } finally { await db.close(); }

@@ -44,7 +44,7 @@ test("the three workflow lanes keep approved proposals and unreviewed drafts out
     "published",
   );
 });
-test("editor front door has three primary sections and secondary administration, with no raw demand queries", () => {
+test("editor front door has three primary sections, no second way to administration, and no raw demand queries", () => {
   const html = renderToStaticMarkup(
     React.createElement(EditorialWorkspace, {
       submissions: [base],
@@ -54,19 +54,18 @@ test("editor front door has three primary sections and secondary administration,
       onRetry: async () => {},
       onVerdict: async () => ({}),
       busy: false,
-      onAdministration() {},
     }),
   );
   for (const label of [
     "Proposals &amp; drafts",
     "To publish",
     "Published",
-    "Administration",
     "Editorial assistant",
   ])
     assert.ok(html.includes(label), label);
+  /* The catalogue it opened is the Voyages place's own list now; the rail is the one way round. */
   assert.doesNotMatch(
     html,
-    /Add to Chartroom|Asked for, not held|Quarterdeck|nettuno/,
+    /Administration|Add to Chartroom|Asked for, not held|Quarterdeck|nettuno/,
   );
 });

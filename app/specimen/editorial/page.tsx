@@ -1,6 +1,6 @@
 "use client";
 import Chapters from "../Chapters";
-import { AdminShell } from "@/components/desk/AdminNavigation";
+import DeskRail from "@/components/desk/DeskRail";
 import "../specimen.css";
 import EditorialWorkspace from "@/components/desk/EditorialWorkspace";
 import EditorialPreview from "@/components/desk/EditorialPreview";
@@ -73,7 +73,7 @@ const preview: Preview = {
 };
 export default function EditorialSpecimen() {
   return (
-    <><div className="dk-page"><Chapters current="/specimen/editorial" /><p>Illustrative records, read-only review workspace.</p></div><div className="desk-night"><AdminShell active="workspace"><EditorialWorkspace
+    <><div className="dk-page"><Chapters current="/specimen/editorial" /><p>Illustrative records, read-only review workspace.</p></div><div className="desk-night"><DeskRail active="voyages" show="everything"><EditorialWorkspace
       readOnly
       submissions={[
         sample,
@@ -122,7 +122,6 @@ export default function EditorialSpecimen() {
       busy={false}
       onRetry={async () => {}}
       onVerdict={async () => ({})}
-      onAdministration={() => {}}
-    /></AdminShell></div><EditorialPreview preview={preview} /></>
+    /></DeskRail></div><EditorialPreview preview={preview} /></>
   );
 }

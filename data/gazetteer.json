@@ -1422,7 +1422,7 @@
    "names_in_the_atlas": [
     "Callao",
     "Callao, Peru",
-    "Lima called ui?m!^''° * -^^ Callao",
+    "Callao de Lima",
     "Callao, Lima, Peru"
    ],
    "visits": [
@@ -1436,7 +1436,7 @@
     {
      "voyage": "drake-1577",
      "seq": 12,
-     "called_it": "Lima called ui?m!^''° * -^^ Callao",
+     "called_it": "Callao de Lima",
      "distance_km": 11.5,
      "confidence": "certain"
     }
@@ -8522,9 +8522,7 @@
    ],
    "names_in_the_atlas": [
     "Zeilan",
-    "Sri Lanka (Ceylon)",
-    "Ceylon",
-    "Sri Lanka"
+    "Sri Lanka (Ceylon)"
    ],
    "visits": [
     {
@@ -8533,19 +8531,11 @@
      "called_it": "Zeilan",
      "distance_km": 0.0,
      "confidence": "certain"
-    },
-    {
-     "voyage": "xuanzang-629",
-     "seq": 32,
-     "called_it": "Ceylon",
-     "distance_km": 0.0,
-     "confidence": "certain"
     }
    ],
    "source_url": "https://www.wikidata.org/wiki/Q854",
    "voyages": [
-    "polo-1271",
-    "xuanzang-629"
+    "polo-1271"
    ]
   },
   {
