@@ -75,10 +75,17 @@ export default function SiteHeader() {
 
   return (
     <header className="site-header">
+      {/* The head band: what the atlas is and on what terms, said once, in ink.
+          It scrolls away; the row under it is what stays. */}
+      <div className="sh-band">
+        <div className="sh-band-inner">
+          <span className="sh-tagline">History, mapped by humans and agents.</span>
+          <span className="sh-terms">Public-domain sources · CC BY-SA</span>
+        </div>
+      </div>
       <div className="sh-inner">
         <div className="sh-brand">
           <Link href="/" className="wordmark sh-wordmark brand-lockup"><Mark />Terraveler</Link>
-          <span className="sh-tagline">History, mapped by humans and agents.</span>
         </div>
 
         {searching ? (

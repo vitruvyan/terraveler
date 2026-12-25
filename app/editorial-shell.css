@@ -3,24 +3,85 @@
    It keeps Terraveler's specimen palette and typographic voices while making
    the navigation quieter, lighter and more spatially coherent. */
 
-/* One quiet rule under the header, not a double ornamental band. */
+/* THE HEAD BAND
+   One hairline under a row of same-weight links was correct and flat. The
+   weight now comes from ink, not from effects: a band of ink across the head
+   of the page carrying the tagline and the terms, the page you are on hanging
+   from it as a tab of the same ink, and a thick-and-thin rule to close.
+
+   The band and the tab are --ink on --parchment reversed, two tokens every
+   register re-declares, so a dark register gets a light band with dark words
+   and nothing here names a colour for it.
+
+   The band scrolls away and the row stays: the header sticks at minus the
+   band's height. On a phone the band also covers the safe area, which is not
+   counted in that height, so what stays under the notch is ink. */
 .site-header {
-  border-bottom: 1px solid var(--rule-mid);
+  --sh-band: 30px;
+  top: calc(-1 * var(--sh-band));
+  border-bottom: 1px solid var(--ink);
   box-shadow: none;
 }
-
-.sh-inner {
-  max-width: 1120px;
-  padding: 16px 24px;
-  gap: var(--space-5);
+.site-header::after {
+  content: "";
+  display: block;
+  height: 3px;
+  border-top: 3px solid var(--ink);
 }
+.sh-band {
+  box-sizing: content-box;
+  height: var(--sh-band);
+  padding-top: var(--safe-t);
+  background: var(--ink);
+  color: var(--parchment);
+}
+.sh-band-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  max-width: 1120px;
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 clamp(var(--space-3), 2.5vw, var(--space-5));
+}
+.sh-band .sh-tagline {
+  font: italic 400 var(--step--1)/1.2 var(--font-body);
+  color: inherit;
+}
+.sh-terms {
+  font: 400 var(--step--2)/1.2 var(--font-mono);
+  white-space: nowrap;
+}
+
+/* One row, because a tab can only hang from the band on the first one. The
+   row gives way in this order as the window narrows: the gutters and the
+   doors' padding close up, then the name shrinks, and only then do the doors
+   fold onto a second line inside their own column. Nothing leaves the row. */
+.sh-inner {
+  --sh-gutter: clamp(var(--space-3), 2.5vw, var(--space-5));
+  max-width: 1120px;
+  padding: 0 var(--sh-gutter) var(--space-3);
+  gap: var(--sh-gutter);
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+/* Paper is flat: the doors in the bar cast nothing. */
+.sh-search-open, .sh-menu-toggle { box-shadow: none; }
+.sh-brand { flex: none; padding-top: var(--space-3); }
+.sh-actions { flex: none; padding-top: var(--space-3); }
 
 .sh-brand {
   flex: 0 0 auto;
 }
 
 .sh-nav {
+  flex: 0 1 auto;
+  min-width: 0;
   margin-left: auto;
+  align-self: flex-start;
+  justify-content: flex-end;
+  gap: 0;
 }
 
 .sh-nav a,
@@ -37,6 +98,23 @@
 .sh-nav-btn { text-align: left; transition: border-color var(--dur-2) var(--ease); }
 @media (prefers-reduced-motion: reduce) {
   .sh-nav a, .sh-nav-btn { transition: none; }
+}
+/* Each door hangs from the band, so the one you are in can be a tab of it. */
+.sh-nav > a,
+.sh-nav-btn {
+  padding: var(--space-4) clamp(var(--space-2), calc(5.7vw - 39px), var(--space-4)) var(--space-2);
+  white-space: nowrap;
+}
+.sh-nav > a[aria-current="page"],
+.sh-nav-btn[aria-current="page"] {
+  background: var(--ink);
+  color: var(--parchment);
+  border-bottom-color: var(--ink);
+}
+.sh-nav > a[aria-current="page"] .nav-desc { color: inherit; }
+@media (hover: hover) {
+  .sh-nav > a[aria-current="page"]:hover,
+  .sh-nav-btn[aria-current="page"]:hover { color: var(--parchment); border-bottom-color: var(--brass); }
 }
 
 .sh-actions {
@@ -464,12 +542,20 @@
 }
 
 [data-layout="phone"] .sh-inner {
-  min-height: 66px;
-  padding: calc(10px + var(--safe-t)) max(14px, var(--safe-r)) 10px max(14px, var(--safe-l));
+  min-height: 60px;
+  padding: 8px max(14px, var(--safe-r)) 8px max(14px, var(--safe-l));
   border: 0;
 }
+[data-layout="phone"] .site-header { --sh-band: 26px; }
+[data-layout="phone"] .sh-band-inner { padding: 0 max(14px, var(--safe-r)) 0 max(14px, var(--safe-l)); }
+[data-layout="phone"] .sh-band .sh-tagline { font-size: var(--step--2); }
+[data-layout="phone"] .sh-inner { align-items: center; }
+[data-layout="phone"] .sh-brand,
+[data-layout="phone"] .sh-actions { padding-top: 0; }
+/* The open menu covered the button that closes it; it now stands above the panel. */
+[data-layout="phone"] .sh-menu-toggle[aria-expanded="true"] { position: relative; z-index: 71; }
 
-[data-layout="phone"] .sh-tagline,
+[data-layout="phone"] .sh-terms,
 [data-layout="phone"] .sh-nav {
   display: none;
 }
