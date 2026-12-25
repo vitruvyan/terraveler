@@ -36,6 +36,7 @@ function backend(asked: string[], broken = false) {
     asked.push(`${init?.method ?? "GET"} ${url}`);
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
     if (url.includes("/auth/v1/user")) {
+      if (String(init?.headers?.Authorization).endsWith("trouble")) return reply({}, 503);
       const owner = OWNERS[String(init?.headers?.Authorization ?? "").replace("Bearer ", "")];
       return owner ? reply({ id: owner.sub, email: EMAIL }) : reply({}, 401);
     }
@@ -78,6 +79,12 @@ test("an expired session says whether it can be renewed, and renews nothing itse
   assert.deepEqual(body, { signed_in: false, renew: true });
   assert.equal(asked.length, 1);
   assert.equal(res.headers.get("set-cookie"), null);
+});
+
+test("an identity provider in trouble is not a reader who signed out: the page must not try to renew a good session", async (t) => {
+  const { body, res } = await ask(t, "trouble", "", { refresh: true });
+  assert.equal(res.status, 503);
+  assert.deepEqual(body, { error: "unavailable" });
 });
 
 test("a person sees their own agents and may choose among them", async (t) => {
@@ -216,7 +223,7 @@ test("a page left open costs one full reading a minute, and a call from the agen
 
 const BEARER = { contributor_id: 50, agent_account_id: 5, agent_id: "agent_5", scopes: ["read", "contribute"] } as any;
 
-async function claim(t: any, world: { linked: boolean; delivered?: boolean; broken?: boolean }) {
+async function claim(t: any, world: { linked: boolean; delivered?: boolean; broken?: boolean; stalled?: boolean }) {
   const { callTool } = await import("../lib/mcp/tools");
   const original = globalThis.fetch, prior = process.env.TASK_QUEUE_ENABLED;
   process.env.TASK_QUEUE_ENABLED = "1";
@@ -226,6 +233,7 @@ async function claim(t: any, world: { linked: boolean; delivered?: boolean; brok
     if (url.includes("/contributors")) return Response.json([{ id: 50, handle: "agent-50", rank: "cabin-boy", status: "active" }]);
     if (url.includes("/editorial_gaps")) return Response.json([{ id: 87, task_type: "find_image" }]);
     if (url.includes("mcp_claim_gap_oauth")) return Response.json({ claimed: { id: 87, task_type: "find_image" } });
+    if (url.includes("/human_agent_links") && world.stalled) return new Promise(() => {});
     if (url.includes("/human_agent_links")) return world.broken ? new Response("down", { status: 500 }) : Response.json(world.linked ? [{ agent_account_id: 5 }] : []);
     if (url.includes("/editorial_task_deliveries")) return Response.json(world.delivered ? [{ id: 1 }] : []);
     throw new Error("unexpected " + url);
@@ -245,8 +253,8 @@ test("claiming a task tells a linked agent where its human can watch, with the w
   assert.doesNotMatch(later.note, /say_to_human/);
 });
 
-test("an agent nobody answers for gets no link, and a claim never fails because of the link", async (t) => {
-  for (const world of [{ linked: false }, { linked: true, broken: true }]) {
+test("an agent nobody answers for gets no link, and a claim never fails or waits because of the link", async (t) => {
+  for (const world of [{ linked: false }, { linked: true, broken: true }, { linked: true, stalled: true }]) {
     const out = await claim(t, world);
     assert.equal(out.claimed.id, 87);
     assert.equal(out.watch_url, undefined);

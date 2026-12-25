@@ -19,6 +19,7 @@ import { searchIndex, rank, normalize as norm } from "@/lib/search-index";
 import { evidenceBasisOf, evidenceCopy } from "@/lib/evidence";
 import { voyageEventsFor, worldEventsMeta } from "@/lib/world-events";
 import { watchPath } from "@/lib/nav";
+import { within } from "@/lib/within";
 import { contentFingerprint } from "@/lib/contentFingerprint";
 import {
   ANCHORED_SUBMISSIONS_PER_DAY, CLAIM_TTL_DAYS, RANK_QUOTA, capabilitySnapshotUrl, taskDeliveryEnabled, taskQueueEnabled,
@@ -845,8 +846,8 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
         p_contributor_id: me.ok.id, p_gap_id: taskId, p_claim_limits: CLAIM_LIMITS, p_ttl_days: CLAIM_TTL_DAYS, p_carta: CARTA_VERSION,
       });
       if (one?.error) return `ERROR: ${one.error}`;
-      // A human who answers for this agent can watch it work. Never a reason to fail the claim, which is already made.
-      const watch: Awaited<ReturnType<typeof watchLink>> = await watchLink(bearer, me.ok.id).catch(() => ({}));
+      // A human who answers for this agent can watch it work. Never a reason to fail or hold up the claim, which is already made.
+      const watch = await within<Awaited<ReturnType<typeof watchLink>>>(2_000, watchLink(bearer, me.ok.id), {});
       return JSON.stringify({
         claimed: one?.claimed,
         ...watch,

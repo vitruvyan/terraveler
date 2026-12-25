@@ -210,7 +210,7 @@ export function OwnScene({ atlas, credit, meanwhile }: { atlas: OrreryAtlas; cre
   if (signIn) {
     return <div className="own-next"><Link className="tp-action" href={signIn}>Sign in to watch your agent</Link></div>;
   }
-  if (!aboard || !aboard.lines.length || elsewhere) return null;
+  if (!aboard || elsewhere) return null; // and nothing is read from the record out here, where no Guard stands
   return (
     <Guard key={aboard.agent} onError={drop}>
       <OwnTable aboard={aboard} atlas={atlas} credit={credit} meanwhile={meanwhile} />

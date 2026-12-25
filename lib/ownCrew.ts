@@ -324,12 +324,14 @@ export interface OwnMoment extends Pick<OwnTrail, "calledAt" | "holding"> {
   last: { task: OwnTask; is: Ending; since: string } | null;
 }
 
-/** What a deed leaves behind it. A reading or the start of a story leaves nothing. */
-function endingOf(deed: OwnDeed): Ending | null {
+/** What a deed leaves behind it. A reading or the start of a story leaves nothing. `delivered`: the agent handed something in for that task. */
+function endingOf(deed: OwnDeed, delivered: boolean): Ending | null {
   switch (deed.what) {
     case "linked": case "oriented": case "read-source": case "read-file": return null;
-    // Where a task goes after these is for the queue to say: a correction that never came goes to the editor.
-    case "claimed": case "returned": case "expired": case "spent": return deed.task.waits === "editor" ? "with-editor" : "reopened";
+    // Where a task goes after these is for the queue to say: a correction that never came goes to the editor. From an
+    // agent that handed nothing in there is nothing to decide on, and what the editor has is another agent's.
+    case "claimed": case "returned": case "expired": case "spent":
+      return delivered && deed.task.waits === "editor" ? "with-editor" : "reopened";
     case "delivered": return deed.task.waits === "editor" ? "with-editor" : deed.passed ? "handed-in" : "reopened";
     case "accepted": case "filed": return "accepted";
     case "referred": return "with-editor";
@@ -341,8 +343,8 @@ function endingOf(deed: OwnDeed): Ending | null {
 export function momentOf(trail: OwnTrail): OwnMoment {
   const { calledAt, holding } = trail;
   const inOrder = [...trail.deeds].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || ORDER.indexOf(a.what) - ORDER.indexOf(b.what));
-  for (const deed of inOrder.reverse()) {
-    const is = endingOf(deed);
+  for (const deed of inOrder.toReversed()) {
+    const is = "task" in deed ? endingOf(deed, inOrder.some((d) => d.what === "delivered" && d.task.id === deed.task.id)) : null;
     if (is && "task" in deed) return { calledAt, holding, last: { task: deed.task, is, since: deed.at } };
   }
   return { calledAt, holding, last: null };

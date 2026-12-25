@@ -170,6 +170,8 @@ test("a live view says when nothing is happening, and why", () => {
     ["rejected", { deeds: then({ ...story[5], what: "rejected" } as OwnDeed) }, 50, /was not accepted/],
     ["published", { deeds: story }, 50, /is in the atlas, with the picture your agent found/],
     ["retracted", { deeds: [...story, { ...about, what: "retracted", id: "outcome:12", at: at(99) }] }, 100, /back out of the atlas/],
+    // The place lapsed, somebody else delivered it, and that delivery went to the editor: not this agent's news.
+    ["reopened", { deeds: waits("editor", [story[1], { what: "expired", id: "lapse:1", at: at(800), task: gaspe }]) }, 801, /ask for another place/],
     ["reopened", { deeds: waits("anyone", [story[1], { what: "expired", id: "lapse:1", at: at(800), task: gaspe }]) }, 801, /ask for it again/],
     ["reopened", { deeds: [story[1], { what: "spent", id: "lapse:1", at: at(800), task: gaspe }] }, 801, /may ask for another place\.$/],
   ];

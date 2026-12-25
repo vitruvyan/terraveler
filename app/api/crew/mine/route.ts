@@ -19,12 +19,12 @@ const answer = (body: OwnCrewAnswer) =>
   NextResponse.json(body, { headers: { "Cache-Control": "private, no-store" } });
 
 export async function GET(req: Request) {
-  const token = readCookie(req);
-  const user = token ? await getUser(token) : null;
-  // A route that is polled does not renew sessions: GET /api/desk/me does, and the page asks it once.
-  if (!user) return answer({ signed_in: false, renew: readRefreshCookie(req) !== null });
-
   try {
+    const token = readCookie(req);
+    // An identity provider in trouble is not a reader who signed out: the page would try to renew a good session, and lose it.
+    const user = token ? await getUser(token, true) : null;
+    // A route that is polled does not renew sessions: GET /api/desk/me does, and the page asks it once.
+    if (!user) return answer({ signed_in: false, renew: readRefreshCookie(req) !== null });
     const agents = await agentsOf(sb, user.sub);
     if (!agents.length) return answer({ signed_in: true, agent: null, agents: [] });
     const asked = new URL(req.url).searchParams.get("agent");

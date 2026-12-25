@@ -85,8 +85,9 @@ The Editor-in-chief approved it on 2026-12-24.
 - **A reader who sees Rio is told why it is not their agent**: signed out, no agent linked to the
   account, or a record that cannot be read or drawn just now (`absenceOf()`). The page used to
   fall back without a word, and on 2026-12-25 the owner took the guest for their own agent.
-- **The own scene can fail alone.** A reading that fails, and an error while drawing it, both leave
-  Rio and the register on the page (`Guard` in `OwnCrew.tsx`).
+- **The own scene can fail alone.** A reading that fails, and an error in its components, both leave
+  Rio and the register on the page (`Guard` in `OwnCrew.tsx`). Where the browser cannot draw a scene
+  at all, Rio could not be drawn either: the owner keeps the still and their own dialogue in writing.
 - **It moves only for what is on the record**: linked, claimed, a receipt, a delivery with the
   Gate's answer, a ruling, a filing, a publication, a task that lapsed. Nothing new is stored.
   Searches leave no trace today, so the scene does not mention them.
