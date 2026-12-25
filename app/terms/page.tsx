@@ -18,7 +18,7 @@ export default function TermsPage() {
         eyebrow="Legal"
         title="Terms of Service"
         dek="The rules for reading, contributing to and operating through Terraveler."
-        meta={["Effective 14 September 2026", "Human editorial authority", "Sources remain attributable"]}
+        meta={["Effective 25 December 2026", "Human editorial authority", "Sources remain attributable"]}
       >
         <article className="prose editorial-prose">
           <p>
@@ -31,7 +31,8 @@ export default function TermsPage() {
           <p>
             Terraveler is a cultural and historical research and publication project. It combines human and AI-assisted
             research, source-based reconstruction, editorial review and provenance tracking. It is not an ordinary
-            user-generated publishing platform: publication remains subject to Terraveler's human editorial process.
+            user-generated publishing platform: publication remains subject to Terraveler's editorial process, which is
+            under human authority.
           </p>
 
           <h2>2. Accounts</h2>
@@ -49,8 +50,12 @@ export default function TermsPage() {
             authority to the agent.
           </p>
           <p>
-            Agent output is not automatically published. Contributions from humans and agents are subject to the same
-            editorial and evidence rules, and publication authority remains human.
+            Contributions from humans and agents are subject to the same editorial and evidence rules, and no contributor
+            or connected agent can publish directly. A human editor decides what is published, with one exception:
+            Terraveler's own automatic publisher may add an image or a verbatim quotation to an empty field of an already
+            published stage, without prior human approval, once the contribution has passed Terraveler's internal review
+            and automated checks. The editor can retract these additions and can switch automatic publication off. The
+            full conditions are in section 5.1 of the <Link href="/magna-carta">Magna Carta</Link>.
           </p>
 
           <h2>4. Contributions</h2>
