@@ -2,12 +2,14 @@
  *
  * A voyage page lists the stages down a column and, under each, its content in
  * layers by the state it is really in: online, ready, under way, an idea in
- * the margin. The types here are the shape the page needs from the backend's
- * voyage read (GET /api/desk/voyages/[slug]); until that exists the page is
- * fed by lib/deskVoyageFixture behind DESK_VOYAGE_VIEW.
+ * the margin. The types here are the shape the page draws. lib/deskVoyageRead
+ * turns the backend's voyage read (GET /api/desk/voyages/[slug]) into it; the
+ * specimen page feeds it from lib/deskVoyageFixture. Where the backend's read
+ * does not carry a field, the field is null here and the page says so: nothing
+ * is filled in.
  *
  * One rule the types enforce: a placement's state is given, never worked out.
- * Nothing here reads submissions.status, and "approved" is not a state.
+ * Nothing here reads a submission's state, and a ruling is not a place in the log.
  *
  * Pure: no React, no fetch. test/desk-voyage.test.ts holds it.
  */
@@ -17,39 +19,74 @@ export type StageField = "narration" | "quotation" | "plate";
 /** Where a placed fragment stands. The backend's words, in the backend's order. */
 export type PlacementState = "placed" | "task_open" | "delivered" | "accepted" | "online" | "withdrawn" | "slot_filled";
 
-/** A plate carries six fields or it is not shown as online. */
-export type LogPlate = { url: string | null; caption: string; credit: string; license: string; source: string; date: string };
+/** A plate and its provenance. The backend's read gives the provenance as one line (`creditLine`) and no caption. */
+export type LogPlate = {
+  url: string | null; caption: string | null; credit: string | null; license: string | null; source: string | null; date: string | null;
+  creditLine?: string | null;
+};
 
-export type LogQuotation = { text: string; citation: string };
+export type LogQuotation = { text: string; citation: string | null };
 
-/** A complete draft, waiting for the editor or for the veto window to close. */
-export type LogReady = { id: number; field: StageField; summary: string; waits: "you" | "veto"; vetoEnds?: string | null };
+/**
+ * A complete draft and who it waits for: the editor, the crew's review, the
+ * automatic publisher, or the veto window. `field` is null where the read does
+ * not say which field the draft is for; `kind` is the backend's own word for it.
+ */
+export type LogReady = {
+  id: number; field: StageField | null; kind?: string | null; summary: string | null;
+  waits: "you" | "crew" | "publisher" | "veto"; vetoEnds?: string | null;
+};
 
-/** An open task, or a draft being written. `holder` is the agent holding it, or null while nobody does. */
-export type LogTask = { id: number; kind: string; field: StageField; summary: string; holder: string | null };
+/** An open task. `holder` is the agent holding it, or null while nobody does; `delivered` once it is with the crew. */
+export type LogTask = { id: number; kind: string; field: StageField; summary: string | null; holder: string | null; delivered?: boolean };
+
+export type PlacementStep = { mark: "done" | "now" | "todo"; text: string };
 
 /** A fragment the editor placed in this stage. It is part of the layout and not yet (or no longer) public. */
 export type LogPlacement = {
   ideaId: number;
   field: StageField;
-  summary: string;
+  /** The idea's words. The backend's read does not carry them for a placed idea: null there. */
+  summary: string | null;
   state: PlacementState;
   placedBy: string;
   placedAt: string;
+  /** "task": an agent fetches it and the publisher may put it online. "commission": a draft that waits for the editor. */
+  route?: "task" | "commission";
+  mode?: "fill" | "replace";
   task?: { id: number | null; kind: string; holder: string | null } | null;
   plate?: LogPlate | null;
+  /** The file the idea named, passed to the agent as a hint. */
+  suggestedFile?: string | null;
+  withdrawnReason?: string | null;
+  /** The backend's own step lines. Where they are given, they are printed as they are. */
+  steps?: PlacementStep[];
+  /** Why a placement stands still: "needs_desk", "waiting_for_dispatcher" or "task_closed". */
+  detail?: string | null;
 };
 
-/** A proposal nobody has ruled on: a pencil note in the margin. */
-export type LogIdea = { id: number; field: StageField | null; by: string | null; at: string | null; proposal: string; note?: string | null };
+/** A proposal in the margin. `ruled` marks one already accepted that has no place yet. */
+export type LogIdea = {
+  id: number; field: StageField | null; by: string | null; at: string | null; proposal: string; note?: string | null;
+  title?: string | null;
+  /** Whether "Place it here" may be offered. Where it is not given, an idea that names a field can be placed. */
+  placeable?: boolean;
+  ruled?: boolean;
+  /** Its placement was taken back. A withdrawal is final, so it is shown and cannot be placed again. */
+  withdrawn?: boolean;
+  suggestedFile?: string | null;
+  /** Other ideas asking for the same thing, stacked under this one. */
+  duplicates?: { id: number; title: string | null }[];
+};
 
 export type LogStage = {
   seq: number;
   place: string;
   modern: string | null;
   date: string | null;
-  certainty: string;
-  online: { narration: string | null; quotation: LogQuotation | null; plate: LogPlate | null };
+  certainty?: string | null;
+  /** `narration.text` is null where the read only says that a narration is online. */
+  online: { narration: { text: string | null } | null; quotation: LogQuotation | null; plate: LogPlate | null };
   ready: LogReady[];
   tasks: LogTask[];
   placements: LogPlacement[];
@@ -64,7 +101,11 @@ export type VoyageLog = {
   witness: string | null;
   /** Ideas for the voyage as a whole, bound to no stage. */
   ideas: LogIdea[];
+  /** Drafts bound to no stage. */
+  ready?: LogReady[];
   stages: LogStage[];
+  /** What the read could not give, said to the editor in plain words. */
+  notices?: string[];
 };
 
 export type VoyageEntry = { slug: string; title: string };
@@ -75,8 +116,11 @@ export type LogShow = "everything" | "needs-you" | "under-way";
 /** A placement still on its way: it is in the layout and readers cannot see it. */
 export const placementActive = (p: LogPlacement) => p.state !== "online" && p.state !== "withdrawn" && p.state !== "slot_filled";
 
-/** Something here waits for the editor: an idea to rule on, or a draft that needs a decision. */
-export const stageNeedsYou = (s: LogStage) => s.ideas.length > 0 || s.ready.some((r) => r.waits === "you");
+/** A placement that stands still until the editor decides: sent back to the Desk, or its task closed. */
+export const placementStalled = (p: LogPlacement) => placementActive(p) && (p.detail === "needs_desk" || p.detail === "task_closed");
+
+/** Something here waits for the editor: an idea in the margin, a draft that needs a decision, a placement that stalled. */
+export const stageNeedsYou = (s: LogStage) => s.ideas.length > 0 || s.ready.some((r) => r.waits === "you") || s.placements.some(placementStalled);
 
 /** Something here is being worked: an open task, or a placed fragment being made real. */
 export const stageUnderWay = (s: LogStage) => s.tasks.length > 0 || s.placements.some(placementActive);
@@ -102,7 +146,9 @@ export function voyageLedger(log: VoyageLog) {
 
 /** Figures for the filter row: only the one that is a request. */
 export function voyageCounts(log: VoyageLog): Record<string, number> {
-  return { "needs-you": log.ideas.length + log.stages.reduce((n, s) => n + s.ideas.length + s.ready.filter((r) => r.waits === "you").length, 0) };
+  const waiting = (ready: LogReady[]) => ready.filter((r) => r.waits === "you").length;
+  return { "needs-you": log.ideas.length + waiting(log.ready ?? [])
+    + log.stages.reduce((n, s) => n + s.ideas.length + waiting(s.ready) + s.placements.filter(placementStalled).length, 0) };
 }
 
 export type LogRow = { kind: "stage"; stage: LogStage } | { kind: "fold"; stages: LogStage[]; range: string; places: string; reason: string };
@@ -159,8 +205,6 @@ export function stageGaps(s: LogStage): string | null {
   return `No ${names.slice(0, -1).join(", no ")} and no ${names[names.length - 1]} yet, and no task open for ${open.length === 2 ? "either" : "any of them"}.`;
 }
 
-export type PlacementStep = { mark: "done" | "now" | "todo"; text: string };
-
 const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 /** "17 Dec". A date that cannot be read is printed as it came. */
 export function logDay(iso: string | null | undefined): string {
@@ -169,10 +213,19 @@ export function logDay(iso: string | null | undefined): string {
   return Number.isNaN(t) ? iso : DAY.format(t);
 }
 
-/** The steps left before a placed fragment is online, from the state the backend gave. */
+/** The steps left before a placed fragment is online: the backend's own lines, or the same read from the state it gave. */
 export function placementSteps(p: LogPlacement): PlacementStep[] {
+  if (p.steps?.length) return p.steps;
   const order: PlacementState[] = ["placed", "task_open", "delivered", "accepted", "online"];
   const at = order.indexOf(p.state);
+  if (p.route === "commission") {
+    return [
+      { mark: "done", text: `placed by ${p.placedBy} · ${logDay(p.placedAt)}` },
+      { mark: at >= 2 ? "done" : "now", text: at >= 1 ? "draft commissioned · the newsroom is writing it" : "commission · waiting for the dispatcher" },
+      { mark: at >= 3 ? "done" : at === 2 ? "now" : "todo", text: "draft ready · waiting for you" },
+      { mark: at >= 4 ? "done" : at === 3 ? "now" : "todo", text: "online, only after your decision" },
+    ];
+  }
   const kind = p.task?.kind ?? (p.field === "plate" ? "find_image" : "find_source");
   const working = p.state === "placed" ? "task not opened yet"
     : p.state === "task_open" ? (p.task?.holder ? `${p.task.holder} is on it` : "open, no agent yet")
@@ -189,8 +242,17 @@ export function placementSteps(p: LogPlacement): PlacementStep[] {
 
 /** What a placement that left the layout says instead of its steps. */
 export function placementEnded(p: LogPlacement): string | null {
-  if (p.state === "withdrawn") return `Withdrawn. Placed by ${p.placedBy} on ${logDay(p.placedAt)}, then taken back.`;
-  if (p.state === "slot_filled") return `This stage already has a ${FIELD_NAME[p.field]}. Nothing was replaced.`;
+  if (p.state === "withdrawn") return `Withdrawn. Placed by ${p.placedBy} on ${logDay(p.placedAt)}, then taken back${p.withdrawnReason ? `: ${p.withdrawnReason}` : "."}`;
+  if (p.state === "slot_filled") return `The ${FIELD_NAME[p.field]} of this stage was filled by something else. Nothing was replaced.`;
+  return null;
+}
+
+/** Why a placement stands still, in plain words. */
+export function placementDetail(p: LogPlacement): string | null {
+  if (!placementActive(p)) return null;
+  if (p.detail === "needs_desk") return "The dispatcher sent this back to the Desk. It waits for your decision.";
+  if (p.detail === "task_closed") return "Its task was closed with nothing delivered. It waits for your decision.";
+  if (p.detail === "waiting_for_dispatcher") return "Waiting for the idea dispatcher's next run.";
   return null;
 }
 
@@ -199,12 +261,12 @@ export function voyageDates(log: Pick<VoyageLog, "start" | "end">): string {
   return [log.start, log.end].filter(Boolean).join(" – ");
 }
 
-/* -- placing: what the editor's two buttons do to the log --------------------
+/* -- placing: what the editor's buttons do to the log -------------------------
  *
- * These are the rules the page shows, written once so the fixture and, later,
- * the backend's answer are read the same way. The backend's "place" verdict
- * returns the placement and its first step, or says the slot is filled; here
- * the same outcome is worked out from the log in hand.
+ * The rules as docs/DESK_PLACEMENTS.md states them, worked out on a log in
+ * hand. The voyage pages do not use them: there the backend decides and the
+ * page reads its answer (lib/deskVoyageWrite). They serve the specimen page,
+ * which has no backend, so that it behaves as the real page does.
  */
 
 const mapStage = (log: VoyageLog, seq: number, change: (s: LogStage) => LogStage): VoyageLog =>
@@ -215,23 +277,30 @@ export function slotFilled(s: LogStage, field: StageField): boolean {
   return Boolean(s.online[field]) || s.placements.some((p) => p.field === field && placementActive(p));
 }
 
+/** Whether an idea may be offered a place: the backend's word where it gave one, else an idea that names its field. */
+export const ideaPlaceable = (idea: LogIdea) => !idea.withdrawn && (idea.placeable ?? Boolean(idea.field));
+
+/** What placing an idea starts. A plate or a quotation opens a task; anything else is a commissioned draft. */
+export const placeRoute = (field: StageField | null, mode: "fill" | "replace" = "fill"): "task" | "commission" =>
+  mode === "fill" && (field === "plate" || field === "quotation") ? "task" : "commission";
+
 export type PlaceOutcome = "placed" | "slot_filled" | "missing";
 
 /**
  * "Place it here". The idea leaves the margin and takes its slot in the stage,
  * with its task open as the first step. If the slot is taken nothing moves:
- * a replacement is not a gap fill and is a different decision. An idea that
- * names no field cannot be placed from here.
+ * a replacement is not a gap fill and is a different decision.
  */
 export function placeIdea(log: VoyageLog, seq: number, ideaId: number, by: string, at: string): { log: VoyageLog; outcome: PlaceOutcome } {
   const stage = log.stages.find((s) => s.seq === seq);
   const idea = stage?.ideas.find((i) => i.id === ideaId);
-  if (!stage || !idea || !idea.field) return { log, outcome: "missing" };
-  const field = idea.field;
-  if (slotFilled(stage, field)) return { log, outcome: "slot_filled" };
+  if (!stage || !idea || !ideaPlaceable(idea)) return { log, outcome: "missing" };
+  const field = idea.field ?? "narration";
+  const route = placeRoute(field);
+  if (route === "task" && slotFilled(stage, field)) return { log, outcome: "slot_filled" };
   const placement: LogPlacement = {
-    ideaId, field, summary: idea.proposal, state: "task_open", placedBy: by, placedAt: at,
-    task: { id: null, kind: field === "plate" ? "find_image" : "find_source", holder: null },
+    ideaId, field, summary: idea.proposal, state: route === "task" ? "task_open" : "placed", placedBy: by, placedAt: at, route, mode: "fill",
+    task: route === "task" ? { id: null, kind: field === "plate" ? "find_image" : "find_source", holder: null } : null,
   };
   return {
     outcome: "placed",
@@ -239,17 +308,18 @@ export function placeIdea(log: VoyageLog, seq: number, ideaId: number, by: strin
   };
 }
 
-/** "Replace it". The idea becomes a draft waiting for a decision; it never publishes on its own. */
-export function replaceWithIdea(log: VoyageLog, seq: number, ideaId: number): VoyageLog {
+/** "Replace it". The idea becomes a commission that waits for the editor; it never goes online on its own. */
+export function replaceWithIdea(log: VoyageLog, seq: number, ideaId: number, by: string, at: string): VoyageLog {
   return mapStage(log, seq, (s) => {
     const idea = s.ideas.find((i) => i.id === ideaId);
     if (!idea?.field) return s;
-    const draft: LogReady = { id: ideaId, field: idea.field, waits: "you", summary: `A replacement for what is here now, from idea #${ideaId}: ${idea.proposal}` };
-    return { ...s, ideas: s.ideas.filter((i) => i.id !== ideaId), ready: [...s.ready, draft] };
+    const placement: LogPlacement = { ideaId, field: idea.field, summary: idea.proposal, state: "placed", placedBy: by, placedAt: at, route: "commission", mode: "replace" };
+    return { ...s, ideas: s.ideas.filter((i) => i.id !== ideaId), placements: [...s.placements, placement] };
   });
 }
 
-/** "Not for this stage". The note leaves this margin; nothing else changes. */
-export function setIdeaAside(log: VoyageLog, seq: number, ideaId: number): VoyageLog {
-  return mapStage(log, seq, (s) => ({ ...s, ideas: s.ideas.filter((i) => i.id !== ideaId) }));
+/** "Withdraw placement". The fragment leaves its slot for good: the idea does not return to the margin. */
+export function withdrawPlaced(log: VoyageLog, seq: number, ideaId: number, reason: string): VoyageLog {
+  return mapStage(log, seq, (s) => ({ ...s, placements: s.placements.map((p) =>
+    (p.ideaId === ideaId && placementActive(p) ? { ...p, state: "withdrawn" as const, withdrawnReason: reason, steps: undefined } : p)) }));
 }
