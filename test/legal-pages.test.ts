@@ -23,6 +23,13 @@ test("public legal pages exist and expose canonical metadata", async () => {
   assert.match(cookies, /desk_refresh/);
 });
 
+test("llms.txt states the same publication rule as the Terms", async () => {
+  const llms = await read("../public/llms.txt");
+  assert.match(llms, /a human editor publishes, save the verified/);
+  assert.match(llms, /automatic publisher publishes under Carta §5\.1/);
+  assert.doesNotMatch(llms, /editor alone publishes/);
+});
+
 test("site footer links the legal surface", async () => {
   const footer = await read("../components/SiteFooter.tsx");
   assert.match(footer, /href="\/privacy"/);
