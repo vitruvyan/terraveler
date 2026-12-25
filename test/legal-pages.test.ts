@@ -14,7 +14,11 @@ test("public legal pages exist and expose canonical metadata", async () => {
   assert.match(cookies, /canonical:\s*"\/cookies"/);
 
   assert.match(privacy, /Vitruvyan EOOD/);
-  assert.match(terms, /publication authority remains human/);
+  // Carta 5.1: humans decide, save the automatic publisher's narrow exception. The Terms must state both.
+  assert.match(terms, /under human authority/);
+  assert.match(terms, /A human editor decides what is published, with one exception/);
+  assert.match(terms, /href="\/magna-carta"/);
+  assert.doesNotMatch(terms, /not automatically published/);
   assert.match(cookies, /desk_token/);
   assert.match(cookies, /desk_refresh/);
 });
