@@ -10,6 +10,7 @@
  * situationOf() names where things stand and sentenceFor() says it. */
 
 import type { RealmId } from "./realms";
+import type { VesselId } from "./crewSetting";
 import type { StoryLine } from "./crewStory";
 import { returnReasonText } from "./taskReturn";
 
@@ -25,6 +26,8 @@ export interface OwnTask {
   /** Where the stage is read in the atlas. */
   path: string | null;
   realm: RealmId;
+  /** What the crew works in, inside that world. */
+  vessel: VesselId | null;
   /** Longitude and latitude, for a stage on Earth. */
   at: readonly [lon: number, lat: number] | null;
   /** It is for a voyage that is still being written, so nothing of it is in the atlas yet. */
@@ -126,7 +129,7 @@ function linesFor(deed: OwnDeed, last: OwnTask | null): StoryLine[] {
   const task = "task" in deed ? deed.task : last;
   const ref = task ? ({ task: task.id } as const) : ({ carta: "5.1" } as const);
   const numbered = task ? `task ${task.id} · ` : "";
-  const where = task ? { realm: task.realm, at: task.at } : undefined;
+  const where = task ? { realm: task.realm, vessel: task.vessel, at: task.at } : undefined;
   const sheet = (picture: string | null, t = task) =>
     picture ? ({ kind: "picture", url: picture } as const) : t?.kind === "picture" ? undefined : ({ kind: "page" } as const);
   const line = (rest: Omit<StoryLine, "id" | "at" | "ref" | "where"> & Partial<StoryLine>): StoryLine => ({ id, at, ref, where, ...rest });

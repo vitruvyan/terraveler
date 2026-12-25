@@ -79,7 +79,7 @@ test("an agent's deeds become the dialogue, in order, each with its record and i
     assert.ok(line.record.trim());
     assert.ok(story.some((d) => d.at === line.at), `${line.id} states a moment that is not on the record`);
   }
-  assert.deepEqual(lines.at(-1)!.where, { realm: "earth", at: gaspe.at });
+  assert.deepEqual(lines.at(-1)!.where, { realm: "earth", vessel: "ship", at: gaspe.at });
 });
 
 test("every line fits its balloon, and no two have the same id", () => {

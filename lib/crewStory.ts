@@ -16,6 +16,7 @@
  *      improvises what a member of the crew says.
  */
 
+import type { VesselId } from "./crewSetting";
 import type { RealmId } from "./realms";
 
 /** Everyone who can speak. The guest is whoever's agent is visiting. */
@@ -49,14 +50,14 @@ export interface StoryLine {
   ref: RecordRef;
   /** The recorded moment, to the second, where the line states one. */
   at?: string;
-  /** Where the guest stands while this is said: at the table, or out on the world. */
+  /** Where the guest stands while this is said, if the crew has no vessel to say it in (lib/crewSetting.ts). */
   guestAt: "table" | "world";
   /** Who holds the picture, or "set" once it hangs in its place. */
   picture?: CastId | "set";
   /** What is being held, where it is not the one picture the story is about. */
   sheet?: { kind: "picture"; url: string } | { kind: "page" };
-  /** The world this happens on, and the place on Earth. Without it: the story's own place. */
-  where?: { realm: RealmId; at: readonly [lon: number, lat: number] | null };
+  /** The world this happens on, the vessel inside it, and the place on Earth. Without it: the story's own. */
+  where?: { realm: RealmId; vessel: VesselId | null; at: readonly [lon: number, lat: number] | null };
   /** Tells the same line apart from its neighbours when a story grows. */
   id?: string;
 }

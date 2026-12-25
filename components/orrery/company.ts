@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import type { CastId } from "@/lib/crewStory";
 import { Batch, TINT, type Tint } from "./carpentry";
-import { engraving } from "./press";
+import { engraving, type Surface } from "./press";
 
 const TAU = Math.PI * 2;
 const BOTH = [-1, 1] as const;
@@ -99,10 +99,10 @@ export class Figure {
   private readonly arms: { shoulder: THREE.Group; elbow: THREE.Group }[];
   private readonly key?: THREE.Group;
 
-  constructor(who: CastId, coat: Tint = TINT.none) {
+  constructor(who: CastId, coat: Tint = TINT.none, cutter: (surface?: Surface) => THREE.Material = engraving) {
     const human = who === "editor";
     const cut = { tint: coat };
-    const skin = engraving();
+    const skin = cutter();
     const part = (draw: (b: Batch) => void, material: THREE.Material = skin) => {
       const b = new Batch();
       draw(b);
@@ -166,7 +166,7 @@ export class Figure {
     this.head.add(part(HEADS[who]));
     if (who === "guest") {
       const flame = (b: Batch) => b.cylinder(0.145, 0.165, 0.36, { y: 0.26 }, { tint: TINT.flame, segments: 6 });
-      this.head.add(part(flame, engraving({ glow: true })));
+      this.head.add(part(flame, cutter({ glow: true })));
     }
     this.body.add(this.head);
 
