@@ -23,7 +23,10 @@ grep -v '^[[:space:]]*$' scripts/ci/suites.tsv | tr '\n' '\0' |
 if [ -s reports/failed-suites.txt ]; then
   while read -r name; do
     echo "===== $name"
-    tail -n 150 "reports/$name.log"
+    # In a long TAP log the failing test is far above the end: show it first.
+    grep -nE '^ *not ok ' -A 40 "reports/$name.log" | head -n 400
+    echo "----- end of the log"
+    tail -n 60 "reports/$name.log"
   done <reports/failed-suites.txt
   echo "Test suites failed: $(sort reports/failed-suites.txt | paste -sd ' ')"
   exit 1
