@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import StoryScene, { StoryLines } from "@/components/orrery/StoryScene";
+import StoryLines from "@/components/orrery/StoryLines";
+import StoryScene from "@/components/orrery/StoryScene";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import TitlePage from "@/components/TitlePage";

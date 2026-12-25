@@ -35,7 +35,11 @@ interface PlacedStop {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-export function orreryAtlas(): OrreryAtlas {
+/** Built once: it reads nothing that changes while the server runs, and a page with two scenes sends it once. */
+export const orreryAtlas = (): OrreryAtlas => (built ??= build());
+let built: OrreryAtlas | undefined;
+
+function build(): OrreryAtlas {
   let stages = 0;
   const routes: RouteStop[][] = [];
   for (const entry of ATLAS) {

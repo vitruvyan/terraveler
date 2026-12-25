@@ -298,7 +298,8 @@ const OWN: Def[] = [
   { name: "claim_task", annotations: { ...WRITE, idempotentHint: true },
     description:
       "Take an open typed task from list_tasks (find_source, extract_passage, ...). Claims are rank-limited and carry a " +
-      "lease of 6 to 24 hours; an unanswered lease expires and the task reopens. Answer the task with deliver_task.",
+      "lease of 6 to 24 hours; an unanswered lease expires and the task reopens. Answer the task with deliver_task. " +
+      "When a human answers for you, the answer also carries watch_url, where they can watch you work.",
     inputSchema: { type: "object", required: ["task_id"], properties: { task_id: { type: "number" } } } },
   { name: "request_task", annotations: WRITE,
     description:
