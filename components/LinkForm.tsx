@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { watchPath } from "@/lib/nav";
 
 type Found = {
   kind?: "device" | "agent-link";
@@ -65,7 +66,10 @@ export default function LinkForm({ initialCode = "" }: { initialCode?: string })
 
   async function decide(decision: "approve" | "deny") {
     const j = await call("decision", { decision });
-    if (j) setDone(decision);
+    if (!j) return;
+    setDone(decision);
+    // Nothing is left to do on this page: the reader goes on to the agent's own scene, which says what comes next.
+    if (decision === "approve" && j.agent_id) window.location.assign(watchPath(String(j.agent_id), true));
   }
 
   if (done) {

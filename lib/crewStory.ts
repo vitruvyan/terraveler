@@ -2,8 +2,8 @@
  *
  * A story is a list of things that happened, each said by whoever did it. The
  * scene that plays it (components/orrery) knows nothing about Rio: it reads a
- * CrewStory, so the same scene can one day read the events of a reader's own
- * agent as they arrive.
+ * CrewStory, and so the same scene also tells what a reader's own agent is
+ * doing, line by line as it happens (lib/ownCrew.ts).
  *
  * Two rules, and test/crew-story.test.ts holds both:
  *
@@ -15,6 +15,8 @@
  *   2. Lines are written in advance, one kind of event at a time. No model
  *      improvises what a member of the crew says.
  */
+
+import type { RealmId } from "./realms";
 
 /** Everyone who can speak. The guest is whoever's agent is visiting. */
 export type CastId = "list" | "gate" | "reviewer" | "chart" | "publisher" | "editor" | "guest";
@@ -51,18 +53,35 @@ export interface StoryLine {
   guestAt: "table" | "world";
   /** Who holds the picture, or "set" once it hangs in its place. */
   picture?: CastId | "set";
+  /** What is being held, where it is not the one picture the story is about. */
+  sheet?: { kind: "picture"; url: string } | { kind: "page" };
+  /** The world this happens on, and the place on Earth. Without it: the story's own place. */
+  where?: { realm: RealmId; at: readonly [lon: number, lat: number] | null };
+  /** Tells the same line apart from its neighbours when a story grows. */
+  id?: string;
 }
 
-export interface CrewStory {
+/** What the scene needs in order to play a story. */
+export interface Storyboard {
   id: string;
+  /** Said wherever the story is shown, so that nobody takes the words for a transcript. */
+  note: string;
+  lines: readonly StoryLine[];
+  /** Whose agent the guest is, when it is somebody's. */
+  guest?: string;
+}
+
+/** A closed case, about one picture on one stage. */
+export interface CrewStory extends Storyboard {
   voyage: string;
   stage: number;
   /** The receipt of the picture the story is about. A picture can be taken back, and then there is no story to tell. */
   receipt: string;
-  /** Said wherever the story is shown, so that nobody takes the words for a transcript. */
-  note: string;
-  lines: readonly StoryLine[];
 }
+
+/** What someone is called in this story. */
+export const nameIn = (story: Pick<Storyboard, "guest">, id: CastId): string =>
+  (id === "guest" && story.guest) || CAST[id].name;
 
 const TASK = { task: 37 } as const;
 const SUBMISSION = { submission: 116 } as const;

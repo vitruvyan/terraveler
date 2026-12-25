@@ -180,6 +180,51 @@
 }
 .orr-aloud { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* ---- the reader's own agent (OwnCrew.tsx) ------------------------------- */
+
+.own { display: flex; flex-direction: column; }
+.tp-page:has(.own) .ed-body { padding-top: 0; }
+/* Until the agent has something to do, the page is about what the reader has to
+   do: above the scene where there is room, and on a phone under a shorter scene,
+   still on the first screen. */
+.own-next.own-first { margin-top: 0; }
+[data-layout="phone"] .own[data-waiting] .orr-stage { height: 42svh; min-height: 17rem; }
+[data-layout="phone"] .own[data-waiting] .orr-note { display: none; }
+[data-layout="phone"] .own[data-waiting] > * { order: 1; }
+[data-layout="phone"] .own[data-waiting] > .orr { order: 0; }
+[data-layout="phone"] .own-next.own-first { margin-top: var(--space-4); }
+.own-next {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-5) 0;
+}
+.own-next:empty { display: none; }
+.own-next p { flex: 1 0 100%; margin: 0; text-align: center; text-wrap: balance; }
+.own-next .tp-action { min-height: var(--tap-min); cursor: pointer; }
+.own-next .tp-action:disabled { opacity: 0.6; cursor: default; }
+.own-choice {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  color: var(--ink-soft);
+}
+.own-choice select {
+  min-height: var(--tap-min);
+  max-width: 100%;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--rule-mid);
+  border-radius: var(--radius-1);
+  background: var(--parchment-raised);
+  color: var(--ink);
+  font: inherit;
+}
+
 /* ---- the story in writing ------------------------------------------------ */
 
 .story-credit {
