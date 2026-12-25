@@ -22,3 +22,6 @@ __pycache__/
 
 # World-events acquisition cache (regenerable; see scripts/build_world_events.py)
 .world-events-cache.json
+
+# Local output of scripts/ci
+/reports/
