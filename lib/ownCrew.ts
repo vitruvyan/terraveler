@@ -360,6 +360,22 @@ export function situationOf({ calledAt, holding, last }: OwnMoment, now: number)
   return calledAt ? "idle" : "silent";
 }
 
+/** Why a reader is shown the case that everyone sees, and not an agent of theirs. */
+export type Absence =
+  | "signed-out"
+  | "no-agent"
+  /** The record did not answer. */
+  | "unread"
+  /** It answered, and the page could not draw it. */
+  | "unshown";
+
+/** `null` stands for an answer that did not come. */
+export function absenceOf(answer: OwnCrewAnswer | null): Exclude<Absence, "unshown"> | null {
+  if (!answer) return "unread";
+  if (!answer.signed_in) return "signed-out";
+  return answer.agent ? null : "no-agent";
+}
+
 /** Where things stand, in a sentence. `clock` writes a moment in the reader's own time. */
 export function sentenceFor(moment: OwnMoment, now: number, clock: (at: Date) => string): string {
   const { calledAt, holding, last } = moment;

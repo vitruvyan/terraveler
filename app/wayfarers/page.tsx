@@ -20,7 +20,8 @@ import "./register.css";
  *
  * Whoever answers for an agent sees that agent at the table, live, and only they
  * do (components/orrery/OwnCrew.tsx). For everyone else what moves there is a
- * replay of a true case, and the page says so before it plays. Who is on watch
+ * replay of a true case, and the page says so before it plays, and why it is not
+ * an agent of theirs. Who is on watch
  * comes from the register and from nowhere else.
  *
  * ?agent= is the link an agent gives its own human, and where an approval leads. */
@@ -61,9 +62,8 @@ export default async function Wayfarers({ searchParams }: { searchParams: Promis
           <TitlePage
             eyebrow={CREW.descriptor!}
             title={CREW.label}
-            dek={<OwnNow>
+            dek={<OwnNow onTable={hanging && "On the table, a true case replayed: a picture for Rio, 15 to 16 December 2026."}>
               <CrewNow />
-              {hanging && " On the table, a true case replayed: a picture for Rio, 15 to 16 December 2026."}
             </OwnNow>}
           >
             <BalloonFace>

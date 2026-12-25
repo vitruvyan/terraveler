@@ -1,20 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { buildAgentOnboardingPrompt } from "@/lib/chartroom";
 import type { StoryLine } from "@/lib/crewStory";
-import { CONNECT_AGENT, watchPath } from "@/lib/nav";
+import { CONNECT_AGENT, CREW, watchPath } from "@/lib/nav";
 import type { OrreryAtlas } from "@/lib/orreryAtlas";
-import { sentenceFor, situationOf, type OwnCrewAnswer } from "@/lib/ownCrew";
+import { absenceOf, sentenceFor, situationOf, type Absence, type OwnCrewAnswer } from "@/lib/ownCrew";
 import { fetchCurrentPrompts } from "@/lib/promptRegistry";
 import CrewOrrery, { SceneHeld } from "./CrewOrrery";
 import StoryLines from "./StoryLines";
 
 /* The reader's own agent on The Wayfarers.
  *
- * Whoever answers for an agent sees that agent's scene on top of the page; for
- * everyone else the page is as it always was. The server cannot tell the two
+ * Whoever answers for an agent sees that agent's scene on top of the page.
+ * Everyone else sees Rio, and the sentence under the title says why it is not
+ * their own agent: an owner who is signed out must not take the guest for theirs. The server cannot tell the two
  * apart by itself: the session cookie is SameSite=Strict, so a link opened from
  * a chat arrives without it. The page therefore loads first and asks afterwards
  * (GET /api/crew/mine), and Rio's scene waits those moments behind its still. */
@@ -33,6 +34,8 @@ interface Own {
   asking: boolean;
   /** The reader's agent, once the ship has answered. */
   aboard: Aboard | null;
+  /** Why there is no agent of the reader's on the page, once that is known. */
+  absence: Absence | null;
   /** The reader came for an agent, and is not signed in. */
   signIn: string | null;
   /** The reader has just approved the agent, which does not know it yet. */
@@ -43,6 +46,8 @@ interface Own {
   elsewhere: boolean;
   setElsewhere(on: boolean): void;
   choose(agent: string): void;
+  /** The own scene broke while it was being drawn: it goes, and the page stays. */
+  drop(): void;
 }
 
 const Context = createContext<Own | null>(null);
@@ -59,8 +64,9 @@ export default function OwnCrew({ asked, expected, approved, children }: {
   const [agent, choose] = useState(asked);
   const [asking, setAsking] = useState(expected);
   const [aboard, setAboard] = useState<Aboard | null>(null);
-  const [signedOut, setSignedOut] = useState(false);
+  const [absence, setAbsence] = useState<Absence | null>(expected ? null : "signed-out");
   const [stale, setStale] = useState(false);
+  const [broken, setBroken] = useState(false);
   const [elsewhere, setElsewhere] = useState(false);
 
   useEffect(() => {
@@ -89,12 +95,13 @@ export default function OwnCrew({ asked, expected, approved, children }: {
       setAsking(false);
       if (!answer) {
         if (Date.now() - read > STALE_MS) setStale(true);
+        setAbsence((known) => known ?? "unread");
         again = setTimeout(ask, ASK_LATER_MS);
         return;
       }
       read = Date.now();
       setStale(false);
-      setSignedOut(!answer.signed_in);
+      setAbsence(absenceOf(answer));
       if (!answer.signed_in || !answer.agent) {
         setAboard(null);
         return;
@@ -121,10 +128,21 @@ export default function OwnCrew({ asked, expected, approved, children }: {
   }, [agent, asked]);
 
   const value = useMemo<Own>(() => ({
-    asking, aboard, approved, stale, elsewhere, setElsewhere, choose,
-    signIn: asked && signedOut ? `/login?next=${encodeURIComponent(watchPath(asked))}` : null,
-  }), [asking, aboard, approved, stale, elsewhere, asked, signedOut]);
+    asking, approved, stale, elsewhere, setElsewhere, choose,
+    aboard: broken ? null : aboard,
+    absence: broken ? "unshown" : absence,
+    drop: () => setBroken(true),
+    signIn: asked && absence === "signed-out" ? `/login?next=${encodeURIComponent(watchPath(asked))}` : null,
+  }), [asking, aboard, absence, approved, stale, broken, elsewhere, asked]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
+}
+
+/** Around everything that is drawn from the reader's own record: an error in there must cost neither Rio nor the register. */
+class Guard extends Component<{ onError(): void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { this.props.onError(); }
+  render() { return this.state.failed ? null : this.props.children; }
 }
 
 /** A moment in the reader's own time, with the day when it is not today's. */
@@ -145,12 +163,22 @@ function useNow(every = 10_000): number {
   return now;
 }
 
-/** The sentence under the title: the reader's own agent, or what everyone reads there. */
-export function OwnNow({ children }: { children: ReactNode }) {
-  const { aboard, signIn } = useOwn();
-  if (aboard) return <OwnSentence aboard={aboard} />;
+/** The sentence under the title: the reader's own agent, or who is on watch, what is on the table and why it is not theirs. */
+export function OwnNow({ onTable, children }: { onTable: string | null; children: ReactNode }) {
+  const { aboard, absence, signIn, drop } = useOwn();
+  if (aboard) return <Guard onError={drop}><OwnSentence aboard={aboard} /></Guard>;
   if (signIn) return "An agent’s own scene is for the person who answers for it. Sign in to watch yours.";
-  return children;
+  if (absence === "unread") return <>The ship’s record of your agents cannot be read just now. This page keeps trying. {onTable}</>;
+  if (absence === "unshown") {
+    return <>Your agent’s scene cannot be shown just now. Its record is <Link href="/account/agents">on your account</Link>. {onTable}</>;
+  }
+  if (absence === "no-agent") {
+    return <>No agent is linked to your account yet. <Link href={CONNECT_AGENT.href}>Connect yours</Link> to watch it here. {onTable}</>;
+  }
+  return (<>
+    {children} {onTable}
+    {absence && <> <Link href={`/login?next=${encodeURIComponent(CREW.href)}`}>Sign in</Link> to watch your own agent.</>}
+  </>);
 }
 
 function OwnSentence({ aboard }: { aboard: Aboard }) {
@@ -178,12 +206,16 @@ export function Meanwhile({ children }: { children: ReactNode }) {
 
 /** `meanwhile`: there is a closed case to watch while nothing happens here. */
 export function OwnScene({ atlas, credit, meanwhile }: { atlas: OrreryAtlas; credit: ReactNode; meanwhile: boolean }) {
-  const { aboard, signIn, elsewhere } = useOwn();
+  const { aboard, signIn, elsewhere, drop } = useOwn();
   if (signIn) {
     return <div className="own-next"><Link className="tp-action" href={signIn}>Sign in to watch your agent</Link></div>;
   }
   if (!aboard || !aboard.lines.length || elsewhere) return null;
-  return <OwnTable key={aboard.agent} aboard={aboard} atlas={atlas} credit={credit} meanwhile={meanwhile} />;
+  return (
+    <Guard key={aboard.agent} onError={drop}>
+      <OwnTable aboard={aboard} atlas={atlas} credit={credit} meanwhile={meanwhile} />
+    </Guard>
+  );
 }
 
 const seenKey = (agent: string) => `wayfarers-seen:${agent}`;

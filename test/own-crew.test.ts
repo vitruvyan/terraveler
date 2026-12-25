@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { CAST, secondsFor } from "../lib/crewStory";
 import { getVoyageLocalWaypoints } from "../lib/data";
 import {
-  momentOf, nextRound, placeName, ROUNDS, sentenceFor, situationOf, tell,
+  absenceOf, momentOf, nextRound, placeName, ROUNDS, sentenceFor, situationOf, tell,
   type OwnDeed, type OwnMoment, type OwnTask, type OwnTrail,
 } from "../lib/ownCrew";
 import { claimedTask, taskOf } from "../lib/ownCrewFeed";
@@ -187,4 +187,25 @@ test("a round is announced for the minute at which it is made", () => {
   assert.equal(nextRound("publisher", Date.parse("2026-12-24T23:50:00Z")).toISOString(), "2026-12-25T00:41:00.000Z");
   assert.match(read("ops/editorial/crew-review.sh"), new RegExp(`^#\\s+${ROUNDS.reviewer} \\* \\* \\* \\*`, "m"));
   assert.match(read("ops/editorial/enrichment-bridge.sh"), new RegExp(`^#\\s+${ROUNDS.publisher} \\* \\* \\* \\*`, "m"));
+});
+
+test("a reader who sees Rio is told why it is not their own agent", () => {
+  assert.equal(absenceOf(null), "unread");
+  assert.equal(absenceOf({ signed_in: false, renew: true }), "signed-out");
+  assert.equal(absenceOf({ signed_in: true, agent: null, agents: [] }), "no-agent");
+  const trail: OwnTrail = { linkedAt: at(0), calledAt: null, holding: null, deeds: [story[0]] };
+  const lines = tell(trail.deeds);
+  assert.equal(absenceOf({ signed_in: true, agent: "a", agents: [{ id: "a", name: "A" }], moment: momentOf(trail), lines }), null);
+  assert.ok(lines.length, "an agent that has done nothing but come aboard still has its own scene");
+
+  const page = read("components/orrery/OwnCrew.tsx");
+  for (const absence of ["unread", "unshown", "no-agent"]) assert.match(page, new RegExp(`absence === "${absence}"\\) (\\{\\s*)?return <>`), absence);
+  assert.match(page, /\{absence && <> <Link href=\{`\/login\?next=/);
+});
+
+test("an error in the reader's own scene costs neither Rio nor the register", () => {
+  const page = read("components/orrery/OwnCrew.tsx");
+  for (const drawn of ["OwnSentence", "OwnTable"]) {
+    assert.match(page, new RegExp(`<Guard [^>]*onError=\\{drop\\}>\\s*<${drawn} `), drawn);
+  }
 });
