@@ -72,17 +72,38 @@ port_is_free_or_ours() {
     [ "$(ps -o uid= -p "$pids" | tr -d ' ' | sort -u)" = "$(id -u ci-controller 2>/dev/null)" ]
 }
 port_is_free_or_ours || die "port $CI_PORT is in use: choose another one with CI_PORT"
-# The restart below kills running builds and forgets the waiting ones, and their pull requests stay without an answer.
-busy() {
-    [ -s $ROOT/controller/secrets/admin-password ] || return 1
-    local path
-    for path in 'computer/api/json?tree=busyExecutors' 'queue/api/json?tree=items[id]'; do
-        printf 'user = "admin:%s"\n' "$(cat $ROOT/controller/secrets/admin-password)" \
-            | curl -gfsS --noproxy '*' -K - "http://127.0.0.1:$CI_PORT/$path" 2>/dev/null | grep -qE '"busyExecutors":[1-9]|"id":' && return 0
-    done
-    return 1
+as() { # USER COMMAND...: with the account's own service manager and Docker, and without root's terminal
+    local u=$1 id; id=$(id -u "$1"); shift
+    (cd / && setsid --wait runuser -u "$u" -- env -i HOME="/home/$u" PATH=/usr/sbin:/usr/bin:/sbin:/bin \
+        XDG_RUNTIME_DIR="/run/user/$id" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$id/bus" DOCKER_HOST="unix:///run/user/$id/docker.sock" "$@")
 }
-if [ "${CI_FORCE:-}" != 1 ] && busy; then die "builds are running or waiting: nothing changed. Try later, or set CI_FORCE=1 to interrupt them"; fi
+
+# Replacing Jenkins kills running builds, and their pull requests stay without an answer. So the Jenkins that is here now,
+# whatever its port, first stops starting builds; if the install ends before the replacement, it goes back to work.
+ask_jenkins() { # quiet | resume
+    as ci-controller docker exec -i jenkins sh -s "$1" <<'S'
+set -eu
+J=$(mktemp); trap 'rm -f "$J"' EXIT
+api() { printf 'user = "admin:%s"\n' "$(cat /run/secrets/admin-password)" | curl -gfsS --noproxy '*' -m 20 -b "$J" -c "$J" -K - "$@"; }
+U=http://127.0.0.1:8080
+CRUMB=$(api "$U/crumbIssuer/api/json" | sed 's/.*"crumb":"\([^"]*\)".*/\1/')
+if [ "$1" = resume ]; then api -o /dev/null -X POST -H "Jenkins-Crumb: $CRUMB" "$U/cancelQuietDown"; exit; fi
+api -o /dev/null -X POST -H "Jenkins-Crumb: $CRUMB" "$U/quietDown"
+STATE=$(api "$U/computer/api/json?tree=busyExecutors"; api "$U/queue/api/json?tree=items[id]")
+case $STATE in *'"busyExecutors":0'*'"items":[]'*) echo idle ;; *) echo busy ;; esac
+S
+}
+AUTH='' QUIET=''
+cleanup() { rm -f "$AUTH"; if [ -n "$QUIET" ]; then ask_jenkins resume 2>/dev/null || echo "Jenkins may still be refusing new builds: restart it" >&2; fi; }
+trap cleanup EXIT
+if id ci-controller >/dev/null 2>&1 && [ -n "$(as ci-controller docker ps -q --filter name='^jenkins$' 2>/dev/null)" ]; then
+    QUIET=1
+    STATE=$(ask_jenkins quiet 2>/dev/null) || STATE=unknown
+    if [ "$STATE" != idle ] && [ "${CI_FORCE:-}" != 1 ]; then
+        if [ "$STATE" = busy ]; then die "builds are running or waiting: nothing changed. Try later, or set CI_FORCE=1 to interrupt them"; fi
+        die "Jenkins does not say whether builds are running: nothing changed. If it is broken, set CI_FORCE=1 to replace it"
+    fi
+fi
 printf 'CI_REPOS=%s\nCI_EXECUTORS=%s\nCI_RESERVED=%s\nCI_BUILD_CPUS=%s\nCI_BUILD_MEM=%s\nCI_PORT=%s\n' \
     "$CI_REPOS" "$CI_EXECUTORS" "$CI_RESERVED" "$CI_BUILD_CPUS" "$CI_BUILD_MEM" "$CI_PORT" > $SETTINGS
 
@@ -156,12 +177,6 @@ systemctl daemon-reload
 systemctl enable vitruvyan-ci-isolation.service >/dev/null 2>&1
 systemctl reload-or-restart vitruvyan-ci-isolation.service || die "network rules not loaded"
 
-as() { # USER COMMAND...: with the account's own service manager and Docker, and without root's terminal
-    local u=$1 id; id=$(id -u "$1"); shift
-    (cd / && setsid --wait runuser -u "$u" -- env -i HOME="/home/$u" PATH=/usr/sbin:/usr/bin:/sbin:/bin \
-        XDG_RUNTIME_DIR="/run/user/$id" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$id/bus" DOCKER_HOST="unix:///run/user/$id/docker.sock" "$@")
-}
-
 say "one rootless Docker for each account"
 modprobe nf_tables 2>/dev/null || true
 for u in ci-controller ci-build; do
@@ -194,6 +209,9 @@ if [ -s $SECRETS/github-app-key ]; then CASC=$CASC,/usr/share/jenkins/casc/jobs.
 rm -rf $ROOT/controller/image; cp -r image $ROOT/controller/image; chmod -R a+rX $ROOT/controller/image
 # --no-cache: the plugin list has no versions, so a cached layer would keep old plugins for ever.
 as ci-controller docker build --pull --no-cache -q -t vitruvyan-ci-controller $ROOT/controller/image >/dev/null || die "the Jenkins image was not built"
+# A clean stop saves the queue: what was asked for during the install is built afterwards.
+as ci-controller docker stop -t 60 jenkins >/dev/null 2>&1 || true
+QUIET=''
 as ci-controller docker rm -f jenkins >/dev/null 2>&1 || true
 as ci-controller docker run -d --name jenkins --restart unless-stopped --cap-drop ALL --security-opt no-new-privileges \
     -p 127.0.0.1:"$CI_PORT":8080 -v jenkins_home:/var/jenkins_home -v $SECRETS:/run/secrets:ro \
@@ -202,7 +220,7 @@ as ci-controller docker run -d --name jenkins --restart unless-stopped --cap-dro
 as ci-controller docker image prune -f >/dev/null 2>&1 || true
 
 # The password goes through a file, never on a command line that other accounts could list.
-AUTH=$(mktemp); trap 'rm -f "$AUTH"' EXIT
+AUTH=$(mktemp)
 printf 'user = "admin:%s"\n' "$(cat $SECRETS/admin-password)" > "$AUTH"
 jenkins() { curl -gfsS --noproxy '*' -K "$AUTH" "http://127.0.0.1:$CI_PORT/$1"; }
 for _ in $(seq 90); do if jenkins api/json >/dev/null 2>&1; then break; fi; sleep 2; done

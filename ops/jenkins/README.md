@@ -44,7 +44,7 @@ Run it from a fixed commit of this repository, never from a branch name. Setting
 - Disk space is not limited. Leftovers are removed every night, but a bad build can fill the disk. Before installing next to
   another product, give `/home/ci-build` its own volume or a quota.
 - Plugins are the current versions at the time of the install. Run `install.sh` again to update them, at least monthly.
-  It refuses to start while builds are running or waiting, unless `CI_FORCE=1` is given.
+  It first stops Jenkins from starting builds, and gives up if some are running or waiting, unless `CI_FORCE=1` is given.
 
 ## Repositories
 
