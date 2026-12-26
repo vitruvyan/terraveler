@@ -3,6 +3,7 @@
 #
 #   ./install.sh                         installs, without any GitHub access
 #   ./install.sh --github-key FILE.pem   adds the GitHub App key, deletes FILE.pem and creates the jobs
+#   ./install.sh --orbis-token           asks for the read-only token on vitruvyan/orbis that Mercator's builds need
 #
 # Settings are kept in /etc/vitruvyan-ci.env after the first run and can be given as variables:
 #   CI_REPOS       repositories to build           (default: terraveler)
@@ -26,11 +27,16 @@ say() { echo "== $*"; }
 case "$ID:$VERSION_ID" in ubuntu:22.04|ubuntu:24.04) ;; *) die "Ubuntu 22.04 or 24.04 expected, found $PRETTY_NAME" ;; esac
 [ "$(stat -fc %T /sys/fs/cgroup)" = cgroup2fs ] || die "cgroup v2 is needed for the CPU and memory limits"
 
-KEY_FILE=
+KEY_FILE='' ORBIS_TOKEN=''
 if [ "${1:-}" = --github-key ]; then
     [ -s "${2:-}" ] || die "key file not found: ${2:-none given}"
     KEY_FILE=$(realpath "$2")
     openssl rsa -in "$KEY_FILE" -check -noout >/dev/null 2>&1 || die "$KEY_FILE is not an RSA private key"
+elif [ "${1:-}" = --orbis-token ]; then
+    IFS= read -rsp "Token (it is not shown): " ORBIS_TOKEN; echo
+    [[ $ORBIS_TOKEN =~ ^github_pat_[A-Za-z0-9_]+$ ]] || die "not a fine-grained GitHub token: nothing changed"
+    printf 'header = "Authorization: Bearer %s"\n' "$ORBIS_TOKEN" | curl -fsS -K - https://api.github.com/repos/vitruvyan/orbis/commits/main >/dev/null \
+        || die "this token cannot read vitruvyan/orbis: nothing changed"
 elif [ $# -gt 0 ]; then die "unknown option: $1"; fi
 cd "$(dirname "$(realpath "$0")")"
 
@@ -166,6 +172,7 @@ if [ -n "$KEY_FILE" ]; then
     mv $SECRETS/github-app-key.new $SECRETS/github-app-key
     shred -u "$KEY_FILE"
 fi
+if [ -n "$ORBIS_TOKEN" ]; then printf %s "$ORBIS_TOKEN" > $SECRETS/orbis-read-token; ORBIS_TOKEN=''; fi
 chmod 0444 $SECRETS/*
 CASC=/usr/share/jenkins/casc/jenkins.yaml
 if [ -s $SECRETS/github-app-key ]; then CASC=$CASC,/usr/share/jenkins/casc/jobs.yaml; fi

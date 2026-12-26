@@ -71,6 +71,11 @@ if [ -s $SECRETS/github-app-key ]; then
 mine=[i for i in json.load(sys.stdin) if i["account"]["login"]=="vitruvyan"]
 sys.exit(0 if mine and not mine[0].get("suspended_at") else 1)' 2>/dev/null; ok $? "the App is active on GitHub (not suspended)"
     JOBS=" $(get 'api/json?tree=jobs[name]' | python3 -I -c 'import json,sys; print(" ".join(j["name"] for j in json.load(sys.stdin)["jobs"]))' 2>/dev/null) "
+    if [ -s $SECRETS/orbis-read-token ]; then
+        printf 'header = "Authorization: Bearer %s"\n' "$(cat $SECRETS/orbis-read-token)" > "$TMP/orbis"
+        curl -fsS -K "$TMP/orbis" https://api.github.com/repos/vitruvyan/orbis/commits/main >/dev/null 2>&1; ok $? "the Orbis token works"
+        get 'job/mercator/credentials/store/folder/domain/_/api/json?tree=credentials[id]' | grep -q orbis-read-token; ok $? "Mercator's job holds the Orbis token"
+    elif [[ " $CI_REPOS " = *" mercator "* ]]; then ok 1 "Mercator needs the Orbis token (install.sh --orbis-token)"; fi
     for r in $CI_REPOS; do case "$JOBS" in *" $r "*) ok 0 "job $r" ;; *) ok 1 "job $r" ;; esac; done
 else echo "note the GitHub App key is not installed yet, so there are no jobs"; fi
 echo "== END ($([ $bad = 0 ] && echo 'all good' || echo 'PROBLEMS'))"

@@ -6,6 +6,7 @@ the old build server was broken into in November 2026. Nothing from that server 
 ```
 ./install.sh                          # everything except GitHub access
 ./install.sh --github-key FILE.pem    # adds the GitHub App key, deletes FILE.pem, creates the jobs
+./install.sh --orbis-token            # asks for the read-only token that Mercator's builds need
 ./check.sh                            # read-only, prints no secret
 ```
 
@@ -16,7 +17,7 @@ Run it from a fixed commit of this repository, never from a branch name. Setting
 
 | Account | Runs | Holds |
 |---|---|---|
-| `ci-controller` | Jenkins, which schedules builds and runs none | the GitHub App key, the admin password |
+| `ci-controller` | Jenkins, which schedules builds and runs none | the GitHub App key, the Orbis token, the admin password |
 | `ci-build` | the agent and every build | nothing worth stealing |
 
 - Each account has its own **rootless Docker**. A Docker that the machine already has is not used, changed or restarted.
@@ -47,7 +48,8 @@ Run it from a fixed commit of this repository, never from a branch name. Setting
 ## Repositories
 
 - `terraveler`: works as it is.
-- `mercator`: its pipeline also needs a credential `orbis-read-token`, not provided here yet.
+- `mercator`: `CI_REPOS="terraveler mercator" ./install.sh --orbis-token`. The token is a fine-grained one, read-only on the
+  contents of `vitruvyan/orbis` alone. Only Mercator's job can use it, and any branch of Mercator can read it.
 - `orbis`: two stages start a container from inside a container, which needs the Docker socket. Its Jenkinsfile has to
   change before it can be built here. It also reads `vitruvyan/motus`, which the per-repository token does not allow.
 
