@@ -1,0 +1,32 @@
+# One multibranch job per repository in CI_REPOS. Builds main and pull requests opened from the repository itself.
+# There is no fork discovery on purpose: a pull request from a fork of the public repository is never built.
+jobs:
+  - script: |
+      "${CI_REPOS}".tokenize(' ').each { repo ->
+        multibranchPipelineJob(repo) {
+          branchSources {
+            branchSource {
+              source {
+                github {
+                  id('vitruvyan-' + repo)
+                  repoOwner('vitruvyan')
+                  repository(repo)
+                  repositoryUrl('https://github.com/vitruvyan/' + repo)
+                  configuredByUrl(false)
+                  credentialsId('github-vitruvyan-jenkins-app')
+                  traits {
+                    gitHubBranchDiscovery { strategyId(1) }
+                    // 2 = the head of the pull request, so the status is continuous-integration/jenkins/pr-head,
+                    // the check that main requires.
+                    gitHubPullRequestDiscovery { strategyId(2) }
+                    headWildcardFilter { includes('main PR-*'); excludes('') }
+                  }
+                }
+              }
+            }
+          }
+          // No webhook, so no public port: GitHub is asked for news every two minutes.
+          triggers { periodicFolderTrigger { interval('2m') } }
+          orphanedItemStrategy { discardOldItems { numToKeep(10) } }
+        }
+      }

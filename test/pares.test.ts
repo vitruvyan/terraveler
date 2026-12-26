@@ -166,7 +166,8 @@ test("TLS: an intermediate completes an incomplete chain — and only a chain th
   const read = (f: string) => readFileSync(join(dir, f), "utf8");
   // The server sends ONLY the leaf — the PARES misconfiguration.
   const server = https.createServer({ key: read("leaf.key"), cert: read("leaf.pem") }, (_req, res) => res.end("record"));
-  await new Promise<void>((r) => server.listen(0, "localhost", r));
+  // An address, not the name: where "localhost" also means ::1 the server could bind one and the client dial the other.
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const url = `https://localhost:${(server.address() as AddressInfo).port}/`;
 
   try {
