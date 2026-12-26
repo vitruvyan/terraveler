@@ -4,9 +4,6 @@ jenkins:
   numExecutors: 0
   mode: EXCLUSIVE
   slaveAgentPort: -1
-  crumbIssuer:
-    standard:
-      excludeClientIPFromCrumb: true
   securityRealm:
     local:
       allowsSignup: false

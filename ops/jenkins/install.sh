@@ -179,7 +179,9 @@ AUTH=$(mktemp); trap 'rm -f "$AUTH"' EXIT
 printf 'user = "admin:%s"\n' "$(cat $SECRETS/admin-password)" > "$AUTH"
 jenkins() { curl -gfsS --noproxy '*' -K "$AUTH" "http://127.0.0.1:$CI_PORT/$1"; }
 for _ in $(seq 90); do if jenkins api/json >/dev/null 2>&1; then break; fi; sleep 2; done
-jenkins api/json >/dev/null || { as ci-controller docker logs --tail 40 jenkins; die "Jenkins did not start"; }
+jenkins api/json >/dev/null || { # the cause is near the first SEVERE line; the end of the log only shows the shutdown
+    as ci-controller docker logs jenkins 2>&1 | grep -vE '^[[:space:]]+at ' | grep -m 3 -A 4 SEVERE | cut -c1-300 || true
+    die "Jenkins did not start"; }
 
 say "build agent"
 install -d -g ci-build -m 0750 $ROOT/agent
