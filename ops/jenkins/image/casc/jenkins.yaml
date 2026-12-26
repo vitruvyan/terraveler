@@ -1,0 +1,29 @@
+# No value here is secret: the admin password is read from a file mounted at /run/secrets.
+jenkins:
+  systemMessage: "Vitruvyan CI. Configured from terraveler/ops/jenkins; changes made in this interface are lost at the next install."
+  numExecutors: 0
+  mode: EXCLUSIVE
+  slaveAgentPort: -1
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "admin"
+          password: "${admin-password}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+  nodes:
+    - permanent:
+        name: "build"
+        # orbis-release-2 is the label Mercator's Jenkinsfile asks for.
+        labelString: "linux docker orbis-release-2"
+        mode: NORMAL
+        numExecutors: "${CI_EXECUTORS}"
+        remoteFS: "/home/ci-build/agent"
+        launcher:
+          inbound:
+            webSocket: true
+unclassified:
+  location:
+    url: "http://localhost:${CI_PORT}/"
