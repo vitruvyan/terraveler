@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Icon, { type IconName } from "@/components/Icon";
 import { GoogleMark } from "@/components/AuthBackdrop";
 import { useEscape } from "@/lib/escape";
+import { safeReturnPath } from "@/lib/returnPath";
 
 type Me = { signed_in: boolean; email?: string; is_editor?: boolean };
 
@@ -30,8 +31,8 @@ const EDITOR: Item[] = [
    fragment comes back without one — so the tab remembers it. Same key
    AccountAuth reads on the way in. */
 function remember() {
-  const here = window.location.pathname + window.location.search;
-  if (here.startsWith("/") && !here.startsWith("//")) {
+  const here = safeReturnPath(window.location.pathname + window.location.search);
+  if (here) {
     try { sessionStorage.setItem("tv:after-signin", here); } catch { /* private mode */ }
   }
 }

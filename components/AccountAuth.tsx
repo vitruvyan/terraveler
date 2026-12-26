@@ -4,24 +4,18 @@ import Link from "next/link";
 import Mark from "@/components/Mark";
 import { useEffect, useState } from "react";
 import AuthBackdrop, { GoogleMark } from "@/components/AuthBackdrop";
+import { safeReturnPath } from "@/lib/returnPath";
 
 type Mode = "login" | "signup";
 
-/**
- * Where to go once signed in.
+/* Where to go once signed in.
  *
  * The OAuth consent screen sends people here when they are not signed in, and
  * dropping them on the account page afterwards would lose the authorisation
- * request they were in the middle of. Only same-origin paths are honoured — an
- * open `next=` is an open redirect, and this one is reachable without a login.
- */
-function safePath(raw: string): string {
-  return raw.startsWith("/") && !raw.startsWith("//") ? raw : "";
-}
-
+ * request they were in the middle of. safeReturnPath keeps it on this site. */
 function nextPath(): string {
   if (typeof window === "undefined") return "";
-  return safePath(new URLSearchParams(window.location.search).get("next") ?? "");
+  return safeReturnPath(new URLSearchParams(window.location.search).get("next") ?? "");
 }
 
 /* Where to come back to after a social-login round trip.
@@ -33,7 +27,7 @@ function nextPath(): string {
 const RETURN_KEY = "tv:after-signin";
 
 function rememberDestination() {
-  const to = nextPath() || safePath(window.location.pathname + window.location.search);
+  const to = nextPath() || safeReturnPath(window.location.pathname + window.location.search);
   try { sessionStorage.setItem(RETURN_KEY, to); } catch { /* private mode */ }
 }
 
@@ -43,7 +37,7 @@ function takeDestination(): string {
   try {
     const stored = sessionStorage.getItem(RETURN_KEY) ?? "";
     sessionStorage.removeItem(RETURN_KEY);
-    return safePath(stored);
+    return safeReturnPath(stored);
   } catch { return ""; }
 }
 
