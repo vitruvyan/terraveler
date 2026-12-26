@@ -15,7 +15,7 @@ get() { curl -gfsS --noproxy '*' -K "$TMP/auth" "http://127.0.0.1:$CI_PORT/$1" 2
 echo "== CI CHECK: $(hostname), $(date -u +%FT%TZ)"
 get api/json >/dev/null; ok $? "Jenkins answers"
 [ "$(curl -s --noproxy '*' -o /dev/null -w '%{http_code}' "http://127.0.0.1:$CI_PORT/api/json")" = 403 ]; ok $? "Jenkins refuses visitors without a password"
-get 'computer/build/api/json?tree=offline' | grep -q '"offline":false'; ok $? "the build agent is connected"
+for node in build reserved; do get "computer/$node/api/json?tree=offline" | grep -q '"offline":false'; ok $? "the agent \"$node\" is connected"; done
 [ "$(ss -Htln "sport = :$CI_PORT" | awk '{print $4}')" = "127.0.0.1:$CI_PORT" ]; ok $? "Jenkins listens only on this machine"
 for u in ci-controller ci-build; do as $u docker info --format '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless; ok $? "the Docker of $u is rootless"; done
 

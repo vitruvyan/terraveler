@@ -10,7 +10,7 @@ the old build server was broken into in November 2026. Nothing from that server 
 ./check.sh                            # read-only, prints no secret
 ```
 
-Run it from a fixed commit of this repository, never from a branch name. Settings (`CI_REPOS`, `CI_EXECUTORS`,
+Run it from a fixed commit of this repository, never from a branch name. Settings (`CI_REPOS`, `CI_EXECUTORS`, `CI_RESERVED`,
 `CI_BUILD_CPUS`, `CI_BUILD_MEM`, `CI_PORT`) are described at the top of `install.sh` and saved in `/etc/vitruvyan-ci.env`.
 
 ## How it is built
@@ -27,6 +27,7 @@ Run it from a fixed commit of this repository, never from a branch name. Setting
 - **CPU and memory limits** apply to all builds together. Where another Docker runs, builds get half of the CPUs and a third
   of the memory unless told otherwise.
 - **The rules come first.** If the network rules cannot be loaded, neither Jenkins nor the builds start.
+- **One place is kept free of Mercator** (`CI_RESERVED`): its runs last over two hours and would hold up everything else.
 - **No public port.** Jenkins listens on 127.0.0.1 and asks GitHub for news every two minutes, so it needs no webhook and
   no domain name. Open it through SSH: `ssh -L 8080:127.0.0.1:8080 USER@SERVER`, then http://localhost:8080. The user is
   `admin`; the password is in `/opt/vitruvyan-ci/controller/secrets/admin-password`.
@@ -43,7 +44,7 @@ Run it from a fixed commit of this repository, never from a branch name. Setting
 - Disk space is not limited. Leftovers are removed every night, but a bad build can fill the disk. Before installing next to
   another product, give `/home/ci-build` its own volume or a quota.
 - Plugins are the current versions at the time of the install. Run `install.sh` again to update them, at least monthly.
-  It interrupts running builds.
+  It refuses to start while builds are running or waiting, unless `CI_FORCE=1` is given.
 
 ## Repositories
 

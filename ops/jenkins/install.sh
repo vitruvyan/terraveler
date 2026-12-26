@@ -8,9 +8,11 @@
 # Settings are kept in /etc/vitruvyan-ci.env after the first run and can be given as variables:
 #   CI_REPOS       repositories to build           (default: terraveler)
 #   CI_EXECUTORS   builds at the same time          (default: 2)
+#   CI_RESERVED    more builds at the same time, never of Mercator: its runs last over two hours (default: 1)
 #   CI_BUILD_CPUS  CPUs for all builds together     (default: all but one; half where another Docker runs)
 #   CI_BUILD_MEM   memory for all builds, in GB     (default: three quarters; one third where another Docker runs)
 #   CI_PORT        local port of Jenkins            (default: 8080)
+# CI_FORCE=1, never saved, installs even while builds are running and interrupts them.
 #
 # Two locked accounts, each with its own rootless Docker and nothing in common with a Docker the machine already has:
 #   ci-controller  runs Jenkins, which only schedules; it can read the GitHub App key
@@ -57,11 +59,12 @@ CPUS=$(nproc); MEM_GB=$(( $(awk '/^MemTotal/{print $2}' /proc/meminfo) / 1048576
 if [ -e $OUR_DOCKER ]; then CPUS=$((CPUS - 1)); MEM_GB=$((MEM_GB * 3 / 4)); else CPUS=$((CPUS / 2)); MEM_GB=$((MEM_GB / 3)); fi
 setting CI_REPOS terraveler
 setting CI_EXECUTORS 2
+setting CI_RESERVED 1
 setting CI_BUILD_CPUS $((CPUS > 0 ? CPUS : 1))
 setting CI_BUILD_MEM "$MEM_GB"
 setting CI_PORT 8080
 [[ $CI_REPOS =~ ^[a-z0-9._-]+(\ [a-z0-9._-]+)*$ ]] || die "CI_REPOS: names separated by one space"
-for n in "$CI_EXECUTORS" "$CI_BUILD_CPUS" "$CI_BUILD_MEM" "$CI_PORT"; do [[ $n =~ ^[1-9][0-9]*$ ]] || die "not a positive number: $n"; done
+for n in "$CI_EXECUTORS" "$CI_RESERVED" "$CI_BUILD_CPUS" "$CI_BUILD_MEM" "$CI_PORT"; do [[ $n =~ ^[1-9][0-9]*$ ]] || die "not a positive number: $n"; done
 # A Jenkins left by an earlier run, finished or not, may hold the port: it belongs to ci-controller and is replaced below.
 port_is_free_or_ours() {
     local pids; ss -Htln "sport = :$CI_PORT" | grep -q . || return 0
@@ -69,8 +72,19 @@ port_is_free_or_ours() {
     [ "$(ps -o uid= -p "$pids" | tr -d ' ' | sort -u)" = "$(id -u ci-controller 2>/dev/null)" ]
 }
 port_is_free_or_ours || die "port $CI_PORT is in use: choose another one with CI_PORT"
-printf 'CI_REPOS=%s\nCI_EXECUTORS=%s\nCI_BUILD_CPUS=%s\nCI_BUILD_MEM=%s\nCI_PORT=%s\n' \
-    "$CI_REPOS" "$CI_EXECUTORS" "$CI_BUILD_CPUS" "$CI_BUILD_MEM" "$CI_PORT" > $SETTINGS
+# The restart below kills running builds and forgets the waiting ones, and their pull requests stay without an answer.
+busy() {
+    [ -s $ROOT/controller/secrets/admin-password ] || return 1
+    local path
+    for path in 'computer/api/json?tree=busyExecutors' 'queue/api/json?tree=items[id]'; do
+        printf 'user = "admin:%s"\n' "$(cat $ROOT/controller/secrets/admin-password)" \
+            | curl -gfsS --noproxy '*' -K - "http://127.0.0.1:$CI_PORT/$path" 2>/dev/null | grep -qE '"busyExecutors":[1-9]|"id":' && return 0
+    done
+    return 1
+}
+if [ "${CI_FORCE:-}" != 1 ] && busy; then die "builds are running or waiting: nothing changed. Try later, or set CI_FORCE=1 to interrupt them"; fi
+printf 'CI_REPOS=%s\nCI_EXECUTORS=%s\nCI_RESERVED=%s\nCI_BUILD_CPUS=%s\nCI_BUILD_MEM=%s\nCI_PORT=%s\n' \
+    "$CI_REPOS" "$CI_EXECUTORS" "$CI_RESERVED" "$CI_BUILD_CPUS" "$CI_BUILD_MEM" "$CI_PORT" > $SETTINGS
 
 say "packages"
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
@@ -183,7 +197,7 @@ as ci-controller docker build --pull --no-cache -q -t vitruvyan-ci-controller $R
 as ci-controller docker rm -f jenkins >/dev/null 2>&1 || true
 as ci-controller docker run -d --name jenkins --restart unless-stopped --cap-drop ALL --security-opt no-new-privileges \
     -p 127.0.0.1:"$CI_PORT":8080 -v jenkins_home:/var/jenkins_home -v $SECRETS:/run/secrets:ro \
-    -e CASC_JENKINS_CONFIG=$CASC -e CI_REPOS="$CI_REPOS" -e CI_EXECUTORS="$CI_EXECUTORS" -e CI_PORT="$CI_PORT" \
+    -e CASC_JENKINS_CONFIG=$CASC -e CI_REPOS="$CI_REPOS" -e CI_EXECUTORS="$CI_EXECUTORS" -e CI_RESERVED="$CI_RESERVED" -e CI_PORT="$CI_PORT" \
     -e JAVA_OPTS="-Djenkins.install.runSetupWizard=false -Xmx2g" vitruvyan-ci-controller >/dev/null || die "the Jenkins container did not start"
 as ci-controller docker image prune -f >/dev/null 2>&1 || true
 
@@ -196,28 +210,38 @@ jenkins api/json >/dev/null || { # the cause is near the first SEVERE line; the 
     as ci-controller docker logs jenkins 2>&1 | grep -vE '^[[:space:]]+at ' | grep -m 3 -A 4 SEVERE | cut -c1-300 || true
     die "Jenkins did not start"; }
 
-say "build agent"
+say "build agents"
+NODES="build reserved"
 install -d -g ci-build -m 0750 $ROOT/agent
 jenkins jnlpJars/agent.jar > $ROOT/agent/agent.jar
-(umask 027; jenkins computer/build/jenkins-agent.jnlp | python3 -c 'import re,sys; print(re.search(r"<argument>([0-9a-f]{64})</argument>", sys.stdin.read()).group(1), end="")' > $ROOT/agent/secret)
-chgrp ci-build $ROOT/agent/secret; chmod 0440 $ROOT/agent/secret; chmod 0644 $ROOT/agent/agent.jar
-as ci-build mkdir -p -m 0700 /home/ci-build/agent
+chmod 0644 $ROOT/agent/agent.jar
 # rootlesskit makes the agent root inside the account's own user namespace and nowhere else: build containers then run as
 # their own root, as the Jenkinsfiles expect, and the agent can delete the files they leave behind.
-cat > /etc/systemd/user/vitruvyan-ci-agent.service <<U
+for node in $NODES; do
+    (umask 027; jenkins "computer/$node/jenkins-agent.jnlp" | python3 -c 'import re,sys; print(re.search(r"<argument>([0-9a-f]{64})</argument>", sys.stdin.read()).group(1), end="")' > "$ROOT/agent/secret-$node")
+    chgrp ci-build "$ROOT/agent/secret-$node"; chmod 0440 "$ROOT/agent/secret-$node"
+    as ci-build mkdir -p -m 0700 "/home/ci-build/agent-$node"
+    cat > "/etc/systemd/user/vitruvyan-ci-agent-$node.service" <<U
 [Unit]
-Description=Jenkins build agent
+Description=Jenkins build agent ($node)
 ConditionUser=ci-build
 Wants=docker.service
 After=docker.service
 [Service]
 Environment=DOCKER_HOST=unix:///run/user/$UB/docker.sock
-ExecStart=/usr/bin/rootlesskit --net=host /usr/bin/java -Xmx512m -jar $ROOT/agent/agent.jar -url http://127.0.0.1:$CI_PORT/ -name build -secret @$ROOT/agent/secret -webSocket -workDir /home/ci-build/agent
+ExecStart=/usr/bin/rootlesskit --net=host /usr/bin/java -Xmx512m -jar $ROOT/agent/agent.jar -url http://127.0.0.1:$CI_PORT/ -name $node -secret @$ROOT/agent/secret-$node -webSocket -workDir /home/ci-build/agent-$node
 Restart=always
 RestartSec=10
 [Install]
 WantedBy=default.target
 U
+done
+# The single agent of the first version.
+if [ -e /etc/systemd/user/vitruvyan-ci-agent.service ]; then
+    as ci-build systemctl --user disable --now vitruvyan-ci-agent.service >/dev/null 2>&1 || true
+    rm -f /etc/systemd/user/vitruvyan-ci-agent.service $ROOT/agent/secret
+    as ci-build rootlesskit rm -rf /home/ci-build/agent || true
+fi
 cat > /etc/systemd/user/vitruvyan-ci-prune.service <<U
 [Unit]
 Description=Remove what old builds left in Docker
@@ -238,9 +262,11 @@ OnCalendar=*-*-* 04:20
 WantedBy=timers.target
 U
 as ci-build systemctl --user daemon-reload || die "the services of ci-build cannot be loaded"
-as ci-build systemctl --user enable vitruvyan-ci-prune.timer vitruvyan-ci-agent.service >/dev/null 2>&1 || die "the build agent cannot be enabled"
-as ci-build systemctl --user restart vitruvyan-ci-prune.timer vitruvyan-ci-agent.service || die "the build agent does not start"
+as ci-build systemctl --user enable vitruvyan-ci-prune.timer vitruvyan-ci-agent-build.service vitruvyan-ci-agent-reserved.service >/dev/null 2>&1 || die "the build agents cannot be enabled"
+as ci-build systemctl --user restart vitruvyan-ci-prune.timer vitruvyan-ci-agent-build.service vitruvyan-ci-agent-reserved.service || die "the build agents do not start"
 
-for _ in $(seq 30); do if jenkins 'computer/build/api/json?tree=offline' 2>/dev/null | grep -q '"offline":false'; then break; fi; sleep 2; done
+for node in $NODES; do
+    for _ in $(seq 30); do if jenkins "computer/$node/api/json?tree=offline" 2>/dev/null | grep -q '"offline":false'; then break; fi; sleep 2; done
+done
 rm -f "$AUTH"
 ./check.sh

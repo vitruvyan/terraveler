@@ -20,7 +20,17 @@ jenkins:
         labelString: "linux docker orbis-release-2"
         mode: NORMAL
         numExecutors: "${CI_EXECUTORS}"
-        remoteFS: "/home/ci-build/agent"
+        remoteFS: "/home/ci-build/agent-build"
+        launcher:
+          inbound:
+            webSocket: true
+    - permanent:
+        # Without the label Mercator asks for: its long runs cannot take every place.
+        name: "reserved"
+        labelString: "linux docker"
+        mode: NORMAL
+        numExecutors: "${CI_RESERVED}"
+        remoteFS: "/home/ci-build/agent-reserved"
         launcher:
           inbound:
             webSocket: true
