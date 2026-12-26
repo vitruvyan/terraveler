@@ -27,9 +27,6 @@ jenkins:
         launcher:
           inbound:
             webSocket: true
-security:
-  globalJobDslSecurityConfiguration:
-    useScriptSecurity: false
 unclassified:
   location:
-    url: "http://localhost:8080/"
+    url: "http://localhost:${CI_PORT}/"
