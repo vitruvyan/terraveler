@@ -56,7 +56,13 @@ setting CI_BUILD_MEM "$MEM_GB"
 setting CI_PORT 8080
 [[ $CI_REPOS =~ ^[a-z0-9._-]+(\ [a-z0-9._-]+)*$ ]] || die "CI_REPOS: names separated by one space"
 for n in "$CI_EXECUTORS" "$CI_BUILD_CPUS" "$CI_BUILD_MEM" "$CI_PORT"; do [[ $n =~ ^[1-9][0-9]*$ ]] || die "not a positive number: $n"; done
-if [ ! -e $ROOT/installed ] && ss -Htln "sport = :$CI_PORT" | grep -q .; then die "port $CI_PORT is in use: choose another one with CI_PORT"; fi
+# A Jenkins left by an earlier run, finished or not, may hold the port: it belongs to ci-controller and is replaced below.
+port_is_free_or_ours() {
+    local pids; ss -Htln "sport = :$CI_PORT" | grep -q . || return 0
+    pids=$(ss -Htlnp "sport = :$CI_PORT" | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u | paste -sd,) || return 1
+    [ "$(ps -o uid= -p "$pids" | tr -d ' ' | sort -u)" = "$(id -u ci-controller 2>/dev/null)" ]
+}
+port_is_free_or_ours || die "port $CI_PORT is in use: choose another one with CI_PORT"
 printf 'CI_REPOS=%s\nCI_EXECUTORS=%s\nCI_BUILD_CPUS=%s\nCI_BUILD_MEM=%s\nCI_PORT=%s\n' \
     "$CI_REPOS" "$CI_EXECUTORS" "$CI_BUILD_CPUS" "$CI_BUILD_MEM" "$CI_PORT" > $SETTINGS
 
@@ -227,7 +233,6 @@ U
 as ci-build systemctl --user daemon-reload || die "the services of ci-build cannot be loaded"
 as ci-build systemctl --user enable vitruvyan-ci-prune.timer vitruvyan-ci-agent.service >/dev/null 2>&1 || die "the build agent cannot be enabled"
 as ci-build systemctl --user restart vitruvyan-ci-prune.timer vitruvyan-ci-agent.service || die "the build agent does not start"
-touch $ROOT/installed
 
 for _ in $(seq 30); do if jenkins 'computer/build/api/json?tree=offline' 2>/dev/null | grep -q '"offline":false'; then break; fi; sleep 2; done
 rm -f "$AUTH"
