@@ -14,21 +14,8 @@ test("Jenkins owns automatic Terraveler validation", () => {
   assert.match(pipeline, /Modern MCP smoke/);
 });
 
-test("GitHub-hosted checks run the same suites as Jenkins, without secrets", () => {
-  const block = read("Jenkinsfile").split("def suites = [")[1].split("def failed")[0];
-  const jenkins = [...block.matchAll(/'([\w-]+)': '([^']+)'/g)].map((m) => `${m[1]}\t${m[2]}`);
-  const shared = read("scripts/ci/suites.tsv").trim().split("\n");
-  assert.ok(jenkins.length > 30);
-  assert.deepEqual(shared, jenkins);
-
-  const checks = read(".github/workflows/checks.yml");
-  assert.match(checks, /^ {2}pull_request:$/m);
-  assert.doesNotMatch(checks, /pull_request_target|secrets\.|self-hosted/);
-  assert.match(checks, /permissions:\n {2}contents: read\n/);
-  assert.match(checks, /needs: \[tests, build\]\n {4}if: always\(\)/);
-});
-
-test("GitHub keeps editorial refresh and no OpenRouter review", () => {
+test("GitHub keeps editorial refresh but no automatic CI or OpenRouter review", () => {
+  assert.equal(existsSync(".github/workflows/ci.yml"), false);
   assert.equal(existsSync(".github/workflows/openrouter-review.yml"), false);
   assert.equal(existsSync(".github/scripts/openrouter_review.py"), false);
   assert.equal(existsSync(".github/workflows/world-events-refresh.yml"), true);
