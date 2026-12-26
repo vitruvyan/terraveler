@@ -21,10 +21,11 @@ export const dynamic = "force-dynamic";
 
 const ISSUER = "https://www.terraveler.com";
 
-function back(uri: string, params: Record<string, string>) {
+/** `agentId` stays with the person who approved: the page opens that agent's scene, and the client is not told. */
+function back(uri: string, params: Record<string, string>, agentId?: string) {
   const u = new URL(uri);
   for (const [k, v] of Object.entries(params)) if (v) u.searchParams.set(k, v);
-  return NextResponse.json({ location: u.toString() });
+  return NextResponse.json({ location: u.toString(), ...(agentId ? { agent_id: agentId } : {}) });
 }
 
 export async function POST(req: Request) {
@@ -214,5 +215,5 @@ export async function POST(req: Request) {
     code,
     state: String(state ?? ""),
     iss: ISSUER,
-  });
+  }, agent.public_id);
 }

@@ -17,7 +17,7 @@ export default function CookiesPage() {
         eyebrow="Legal"
         title="Cookie & Storage Policy"
         dek="A plain-language inventory of the browser storage Terraveler currently uses."
-        meta={["Effective 14 September 2026", "No advertising cookies", "No consent wall"]}
+        meta={["Effective 14 September 2026", "Updated 24 December 2026", "No advertising cookies", "No consent wall"]}
       >
         <article className="prose editorial-prose">
           <p>
@@ -53,8 +53,8 @@ export default function CookiesPage() {
           <h2>2. Local storage</h2>
           <p>
             Terraveler uses browser <code>localStorage</code> for small pieces of device-local state that do not need to
-            be sent to the server. Current examples include remembering that introductory hints have been seen and the
-            anonymous notebook feature. Notebook items remain in the browser unless you remove them or clear site data;
+            be sent to the server. Current examples include remembering that introductory hints have been seen, the last
+            moment of your own agent’s work that you watched on The Wayfarers, and the anonymous notebook feature. Notebook items remain in the browser unless you remove them or clear site data;
             Terraveler deliberately keeps that notebook client-only.
           </p>
 

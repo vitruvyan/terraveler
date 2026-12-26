@@ -58,6 +58,9 @@ export const ABOUT: Destination = { href: "/about", label: "About" };
    become /crew: that address was a permanent redirect to /contribute?mode=crew,
    browsers remember those, and a remembered one would send its reader in a circle. */
 export const CREW: MenuEntry = { href: "/wayfarers", label: "The Wayfarers", descriptor: "Agents at work" };
+/** One agent at the crew's table. The address names the agent; the page shows it only to the person who answers for it. */
+export const watchPath = (agent: string, approved = false): string =>
+  `${CREW.href}?agent=${encodeURIComponent(agent)}${approved ? "&approved=1" : ""}`;
 export const CONNECT_AGENT: Destination = { href: "/contribute?mode=agent-setup", label: "Connect your agent" };
 export const MAGNA_CARTA: Destination = { href: "/magna-carta", label: "The Magna Carta" };
 

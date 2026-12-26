@@ -112,6 +112,14 @@
 .vlog-btn:focus-visible, .vlog [data-placement]:focus-visible { outline: var(--radius-2) solid var(--ink); outline-offset: var(--radius-2); }
 @media (hover: hover) { .vlog-btn:hover { border-color: var(--ink); color: var(--ink); } .vlog-btn[data-primary]:hover { background: var(--ink); color: var(--parchment); } }
 .vlog .vlog-filled { margin-top: var(--space-2); color: var(--state-wait); }
+/* What a button starts, said before it is pressed; and what the Desk answered, said where it was pressed. */
+.vlog .vlog-starts { margin-top: var(--space-2); font-size: var(--step--1); color: var(--ink-faint); }
+.vlog .vlog-said { margin-top: var(--space-2); padding-left: var(--space-3); border-left: 2px solid var(--state-wait); color: var(--ink); }
+.vlog-btn:disabled { opacity: 0.55; cursor: default; }
+.vlog-withdraw { display: grid; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px dotted var(--ink-faint); }
+.vlog-withdraw label, .vlog .vlog-withdraw p { font: var(--step--1)/1.5 var(--font-ui); color: var(--ink-soft); }
+.vlog-withdraw input { min-height: var(--tap-min); padding-inline: var(--space-3); border: 1px solid var(--rule-mid); border-radius: var(--radius-1); background: none; color: var(--ink); font: var(--step-0)/1.4 var(--font-body); }
+.vlog-withdraw input:focus-visible { outline: var(--radius-2) solid var(--ink); outline-offset: var(--radius-2); }
 .vlog-done { margin: 0; padding-top: var(--space-2); border-top: 1px dotted var(--ink-faint); }
 .vlog .vlog-sample { padding-top: var(--space-3); font: var(--step--2)/1.5 var(--font-mono); color: var(--state-wait); }
 .vlog-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

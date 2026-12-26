@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { NEW_VOYAGES, deskVoyageHref } from "../lib/deskPlaces";
 import {
-  logRows, logShow, placeIdea, placementSteps, placementEnded, replaceWithIdea, setIdeaAside, slotFilled, stageGaps, voyageCounts, voyageLedger,
+  logRows, logShow, placeIdea, placementSteps, placementEnded, replaceWithIdea, slotFilled, stageGaps, voyageCounts, voyageLedger, withdrawPlaced,
   type LogPlacement, type LogStage, type VoyageLog,
 } from "../lib/deskVoyage";
-import { fixtureUnbound, fixtureVoyage, fixtureVoyages, voyageViewOn } from "../lib/deskVoyageFixture";
+import { fixtureUnbound, fixtureVoyage, fixtureVoyages } from "../lib/deskVoyageFixture";
+import { voyageViewOn } from "../lib/deskVoyageRead";
 
 const cortes = fixtureVoyage("cortes-1519")!;
 const stage = (log: VoyageLog, seq: number): LogStage => log.stages.find((s) => s.seq === seq)!;
@@ -56,7 +57,12 @@ test("a placement's steps come from the state it was given", () => {
   assert.deepEqual(placementSteps({ ...base, state: "accepted" }).map((s) => s.mark), ["done", "done", "done", "now"]);
   assert.deepEqual(placementSteps({ ...base, state: "delivered" }).map((s) => s.mark), ["done", "done", "now", "todo"]);
   assert.equal(placementEnded(base), null);
-  assert.match(placementEnded({ ...base, state: "slot_filled" })!, /already has a plate/);
+  assert.match(placementEnded({ ...base, state: "slot_filled" })!, /The plate of this stage was filled by something else/);
+  /* The backend's own lines are printed as they are. */
+  assert.deepEqual(placementSteps({ ...base, steps: [{ mark: "done", text: "placed by the Editor-in-chief · 2026-12-17" }] }).map((s) => s.text), ["placed by the Editor-in-chief · 2026-12-17"]);
+  /* A commission never names the automatic publisher. */
+  const commission = placementSteps({ ...base, route: "commission", state: "placed", task: null }).map((s) => `${s.mark}:${s.text}`);
+  assert.deepEqual(commission.slice(1), ["now:commission · waiting for the dispatcher", "todo:draft ready · waiting for you", "todo:online, only after your decision"]);
 });
 
 test("the fixture invents no placement and no ready draft", () => {
@@ -109,36 +115,58 @@ test("placing an idea moves it from the margin into its slot, with its task open
   assert.equal(slotFilled(after, "plate"), true);
 });
 
-test("a filled slot is not placed over: replacing is a draft for the editor, never a publication", () => {
+test("a filled slot is not placed over: replacing is a commission that waits for the editor, never a publication", () => {
   const plate = { url: null, caption: "c", credit: "i", license: "PD", source: "s", date: "1594" };
   const filled: VoyageLog = { ...cortes, stages: cortes.stages.map((s) => (s.seq === 11 ? { ...s, online: { ...s.online, plate } } : s)) };
   const tried = placeIdea(filled, 11, 115, "you", "2026-12-20");
   assert.equal(tried.outcome, "slot_filled");
   assert.equal(tried.log, filled);
-  const replaced = stage(replaceWithIdea(filled, 11, 115), 11);
+  const replaced = stage(replaceWithIdea(filled, 11, 115, "you", "2026-12-20"), 11);
   assert.deepEqual(replaced.ideas, []);
-  assert.deepEqual(replaced.placements, []);
-  assert.deepEqual(replaced.ready.map((r) => [r.id, r.field, r.waits]), [[115, "plate", "you"]]);
+  assert.deepEqual(replaced.ready, []);
+  assert.deepEqual(replaced.placements.map((p) => [p.ideaId, p.field, p.route, p.mode, p.state]), [[115, "plate", "commission", "replace", "placed"]]);
+  assert.ok(placementSteps(replaced.placements[0]).every((step) => !/automatic publisher/.test(step.text)));
   assert.equal(replaced.online.plate, plate);
 });
 
-test("an idea that names no field or no such stage cannot be placed, and one set aside only leaves its margin", () => {
+test("an idea with no such stage cannot be placed, and a withdrawn placement does not return to the margin", () => {
   assert.equal(placeIdea(cortes, 3, 115, "you", "2026-12-20").outcome, "missing");
   assert.equal(placeIdea(cortes, 11, 999, "you", "2026-12-20").outcome, "missing");
-  const aside = setIdeaAside(cortes, 11, 115);
-  assert.deepEqual(stage(aside, 11).ideas, []);
-  assert.deepEqual(stage(aside, 11).placements, []);
-  assert.deepEqual(aside.stages.filter((s) => s.seq !== 11), cortes.stages.filter((s) => s.seq !== 11));
+  const placed = placeIdea(cortes, 11, 115, "you", "2026-12-20").log;
+  const back = stage(withdrawPlaced(placed, 11, 115, "wrong portrait"), 11);
+  assert.deepEqual(back.ideas, []);
+  assert.deepEqual(back.placements.map((p) => [p.ideaId, p.state, p.withdrawnReason]), [[115, "withdrawn", "wrong portrait"]]);
+  assert.match(placementEnded(back.placements[0])!, /^Withdrawn\..*wrong portrait$/);
+  assert.equal(slotFilled(back, "plate"), false);
+  assert.deepEqual(voyageLedger(withdrawPlaced(placed, 11, 115, "x")).placed, 0);
 });
 
-test("the page says the fixture saves nothing, and the animation yields to reduced motion", () => {
+test("the page offers place, replace and withdraw, never a rejection, and the animation yields to reduced motion", () => {
   const view = readFileSync("components/desk/VoyageLog.tsx", "utf8");
   assert.match(view, /Sample data\. Placing a fragment here shows what will happen and saves nothing\./);
-  assert.match(view, />Place it here</);
-  assert.match(view, />Not for this stage</);
-  assert.match(view, />Replace it</);
+  assert.match(view, /"Place it here"\}</);
+  assert.match(view, /"Replace it"\}</);
+  assert.match(view, />Withdraw placement</);
+  assert.doesNotMatch(view, /Not for this stage/);
+  /* Replacing says what it starts before the button is pressed. */
+  assert.match(view, /Replacing it is a commission\. \{COMMISSION_NOTE\}/);
+  const write = readFileSync("lib/deskVoyageWrite.ts", "utf8");
+  assert.match(write, /COMMISSION_NOTE = "The newsroom writes a draft, the draft waits for your decision, and nothing goes online on its own\."/);
   const css = readFileSync("components/desk/VoyageLog.css", "utf8");
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.vlog \[data-landing\] \{ animation: none; \} \}/);
+  /* The room sends a decision only through the writer, and the specimen's rules never reach the network. */
   const room = readFileSync("components/desk/VoyageRoom.tsx", "utf8");
   assert.doesNotMatch(room, /fetch\(/);
+  assert.doesNotMatch(room, /verdict: "(reject|approve|changes)"/);
+  assert.doesNotMatch(write, /"(reject|approve|changes)"/);
+});
+
+test("the Desk's voyage pages read the backend, and only the specimen reads the fixture", () => {
+  for (const page of ["app/desk/voyages/[slug]/page.tsx", "app/desk/voyages/new/page.tsx", "app/desk/[place]/page.tsx"]) {
+    const source = readFileSync(page, "utf8");
+    assert.doesNotMatch(source, /deskVoyageFixture/, page);
+    assert.match(source, /from "@\/lib\/deskPlacements"/, page);
+  }
+  assert.match(readFileSync("app/specimen/desk-voyage/page.tsx", "utf8"), /placing="fixture"/);
+  assert.match(readFileSync("app/desk/voyages/[slug]/page.tsx", "utf8"), /placing=\{placementsInstalled\(detail\.voyage\.missing\) \? "live" : undefined\}/);
 });

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { isPhoneNow, useLayoutMode } from "@/lib/layout";
+import { CREW, watchPath } from "@/lib/nav";
 
 type AgentOption = {
   accountId: number;
@@ -9,6 +11,26 @@ type AgentOption = {
   handle: string;
   rank: string;
 };
+
+/**
+ * The scene of the agent being approved, in a second tab. This tab has to go back to the client with its code, so the
+ * scene cannot open here; and a browser lets a click open a tab only at once, before the answer that names the agent.
+ * Not on a phone: there the new tab covers this one, and a covered tab may be put to sleep before it has handed over
+ * the code. Not for an app with an address scheme of its own either: the browser asks "open the app?" on this tab,
+ * and nobody would see the question behind the other one. Null where the browser refuses, and the approval goes on.
+ */
+const isWebAddress = (uri: string) => /^https?:/i.test(uri);
+function openScene(redirectUri: string): Window | null {
+  if (isPhoneNow() || !isWebAddress(redirectUri)) return null;
+  const tab = window.open("", "_blank");
+  try {
+    if (tab) {
+      tab.document.title = CREW.label;
+      tab.document.body.textContent = `Opening ${CREW.label}…`;
+    }
+  } catch { /* the words are a courtesy */ }
+  return tab;
+}
 
 /**
  * Approve/refuse the runtime connection. The default is a NEW agent identity, named by the human (the suggestion comes
@@ -35,10 +57,12 @@ export default function ConsentForm({
   const [name, setName] = useState(suggestedName);
   // "new" is the default; an existing agent is chosen on purpose, from the secondary control.
   const [agentAccountId, setAgentAccountId] = useState<string>("new");
+  const phone = useLayoutMode() === "phone";
 
   async function decide(decision: "approve" | "deny") {
     setBusy(decision);
     setError("");
+    const scene = decision === "approve" ? openScene(redirectUri) : null;
     const r = await fetch("/api/oauth/approve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -55,8 +79,12 @@ export default function ConsentForm({
           : null,
         agent_name: agentAccountId === "new" ? name : undefined,
       }),
-    });
-    const j = await r.json().catch(() => ({}));
+    }).catch(() => null);
+    const j = await r?.json().catch(() => ({}));
+    try {
+      if (scene && j?.location && j.agent_id) scene.location.replace(new URL(watchPath(String(j.agent_id)), window.location.origin).href);
+      else scene?.close();
+    } catch { /* the scene is a courtesy: what follows is what connects the agent */ }
     if (j?.location) {
       window.location.href = j.location;
       return;
@@ -117,6 +145,7 @@ export default function ConsentForm({
       <p className="tv-consent-next">
         After you approve, go back to {clientLabel} and <strong>open a new conversation</strong>:
         the Terraveler tools appear only in sessions started after this sign-in.
+        {!phone && isWebAddress(redirectUri) && <> {CREW.label} opens in a second tab, where you can watch your agent at work.</>}
       </p>
 
       <div className="tv-consent-actions">

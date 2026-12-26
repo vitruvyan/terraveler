@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icon";
-import { CAST, type CrewStory } from "@/lib/crewStory";
+import { nameIn, type Storyboard, type StoryLine } from "@/lib/crewStory";
 import type { OrreryAtlas } from "@/lib/orreryAtlas";
 import type { Theatre, TheatreState } from "./theatre";
 
@@ -14,6 +14,25 @@ import type { Theatre, TheatreState } from "./theatre";
  * the whole dialogue is on the page as text, so nothing here is the only way to
  * read anything. */
 
+/** The still, until the scene is ready, and for good where it cannot be drawn. */
+const POSTER = "/orrery/rio-still.webp";
+/** What a reader who cannot see the scene is told it shows. */
+const LABEL =
+  "An engraved orrery: the crew stand round one lamp, and the sections of the atlas are worlds on brass arms. A visitor with a lantern for a head waits at the table.";
+
+/** True while the page is still finding out which scene to show: the still stays up and nothing is fetched. */
+export const SceneHeld = createContext(false);
+
+/** A story that is still going on. */
+export interface Live {
+  /** The agent is at work right now. */
+  busy: boolean;
+  /** The line to begin at, for a reader who has seen the ones before it. */
+  from: number;
+  /** Called with each line as it is shown. */
+  onLine(line: StoryLine): void;
+}
+
 const BEFORE: TheatreState = { line: -1, playing: false, finished: false };
 
 type Phase = "still" | "ready" | "failed";
@@ -23,20 +42,17 @@ export default function CrewOrrery({
   atlas,
   picture,
   place,
-  poster,
-  label,
+  live,
 }: {
-  story: CrewStory;
+  story: Storyboard;
   atlas: OrreryAtlas;
   /** The real picture the story is about. */
   picture?: string;
   /** Where on Earth it belongs: longitude, latitude. */
-  place: readonly [lon: number, lat: number];
-  /** Shown until the scene is ready, and for good where it cannot be drawn. */
-  poster: string;
-  /** What a reader who cannot see the scene is told it shows. */
-  label: string;
+  place?: readonly [lon: number, lat: number];
+  live?: Live;
 }) {
+  const held = useContext(SceneHeld);
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const theatre = useRef<Theatre | null>(null);
@@ -46,8 +62,16 @@ export default function CrewOrrery({
   const [state, setState] = useState(BEFORE);
   /** Said aloud only when the reader steps by hand: a running commentary would talk over them. */
   const [aloud, setAloud] = useState("");
+  /** What the scene is built from. It is raised once per story, and a live one then grows by itself. */
+  const latest = useRef({ story, live });
 
   useEffect(() => {
+    latest.current = { story, live };
+    if (live) theatre.current?.tell(story.lines, live.busy);
+  }, [story, live]);
+
+  useEffect(() => {
+    if (held) return;
     const host = stage.current!, sheet = canvas.current!;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let gone = false, asked = false;
@@ -61,7 +85,11 @@ export default function CrewOrrery({
         const labels = new Map(
           [...host.querySelectorAll<HTMLElement>("[data-world]")].map((el) => [el.dataset.world!, el]),
         );
-        theatre.current = new Theatre({ canvas: sheet, stage: host, labels, story, atlas, picture, place, still, onChange: setState });
+        const { story, live } = latest.current;
+        theatre.current = new Theatre({
+          canvas: sheet, stage: host, labels, story, atlas, picture, place, still, onChange: setState, live: !!live, from: live?.from,
+        });
+        if (live) theatre.current.tell(story.lines, live.busy);
         resized = new ResizeObserver(() => theatre.current?.resize());
         resized.observe(host);
         setPhase("ready");
@@ -81,11 +109,14 @@ export default function CrewOrrery({
       if (!t) return;
       if (e.isIntersecting) t.start();
       else t.stop();
-      if (e.intersectionRatio >= 0.5 && !begun.current && !still) {
+      // A replay waits to be looked at, and for a reader who asked for less motion it waits to be asked. A live scene
+      // has news to give: it starts sooner, and for that reader it cuts from line to line.
+      const { live } = latest.current;
+      if (!begun.current && (live ? e.intersectionRatio >= 0.25 : e.intersectionRatio >= 0.5 && !still)) {
         begun.current = true;
         t.play();
       }
-    }, { threshold: [0, 0.5] });
+    }, { threshold: [0, 0.25, 0.5] });
     const lost = () => {
       theatre.current?.dispose();
       theatre.current = null;
@@ -103,15 +134,23 @@ export default function CrewOrrery({
       theatre.current?.dispose();
       theatre.current = null;
     };
-  }, [story, atlas, picture, place]);
+  }, [story.id, atlas, picture, place, held]);
 
   const last = story.lines.length - 1;
   const line = story.lines[state.line];
+  const shown = line?.id;
+  // A live line is news, so it is also said aloud, once, when it comes up.
+  useEffect(() => {
+    const { story, live } = latest.current, now = story.lines.find((l) => l.id === shown);
+    if (!live || !now) return;
+    live.onLine(now);
+    setAloud(`${nameIn(story, now.speaker)}: ${now.words}`);
+  }, [shown]);
   const go = useCallback((to: number) => {
     const next = story.lines[Math.min(last, Math.max(0, to))];
     begun.current = true;
     theatre.current?.go(to);
-    setAloud(`${CAST[next.speaker].name}: ${next.words}`);
+    setAloud(`${nameIn(story, next.speaker)}: ${next.words}`);
   }, [story, last]);
   const toggle = () => {
     begun.current = true;
@@ -125,8 +164,8 @@ export default function CrewOrrery({
     <figure className="orr" data-phase={phase}>
       <div className="orr-stage" ref={stage}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="orr-poster" src={poster} alt={label} />
-        <canvas ref={canvas} className="orr-sheet" role="img" aria-label={label} />
+        <img className="orr-poster" src={POSTER} alt={LABEL} />
+        <canvas ref={canvas} className="orr-sheet" role="img" aria-label={LABEL} />
         {atlas.realms.map((realm) => (
           <a key={realm.id} className="orr-world" data-world={realm.id} href={realm.href}>
             {realm.label} <span className="orr-count">{realm.count === 1 ? "1 voyage" : `${realm.count} voyages`}</span>
@@ -144,7 +183,7 @@ export default function CrewOrrery({
             type="button"
             onClick={toggle}
             disabled={idle}
-            aria-label={state.playing ? "Pause" : state.finished ? "Play again" : "Play"}
+            aria-label={live ? (state.playing ? "Stop following" : "Follow your agent") : state.playing ? "Pause" : state.finished ? "Play again" : "Play"}
           >
             <Icon name={state.playing ? "pause" : "play"} size={22} />
           </button>
@@ -166,14 +205,14 @@ export default function CrewOrrery({
               disabled={idle}
               onChange={(e) => go(Number(e.target.value))}
               aria-label="Line of the dialogue"
-              aria-valuetext={line ? `Line ${state.line + 1} of ${last + 1}, ${CAST[line.speaker].name}` : `Before line 1 of ${last + 1}`}
+              aria-valuetext={line ? `Line ${state.line + 1} of ${last + 1}, ${nameIn(story, line.speaker)}` : `Before line 1 of ${last + 1}`}
             />
           </div>
         </>)}
         <p className="orr-record">
           {phase === "failed"
             ? "The scene cannot be drawn here. The whole dialogue is written out below."
-            : (line?.record ?? `${last + 1} lines, each with its record`)}
+            : (line?.record ?? (live ? "Your agent’s own record" : `${last + 1} lines, each with its record`))}
         </p>
       </div>
       <p className="orr-aloud" aria-live="polite">{aloud}</p>

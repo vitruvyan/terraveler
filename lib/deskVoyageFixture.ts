@@ -4,8 +4,9 @@ import drake from "@/data/drake-1577.json";
 import pizarro from "@/data/pizarro-1532.json";
 import type { LogIdea, LogStage, LogTask, VoyageEntry, VoyageLog } from "./deskVoyage";
 
-/* A typed stand-in for the backend's voyage read, used only behind
- * DESK_VOYAGE_VIEW until GET /api/desk/voyages/[slug] exists.
+/* Sample voyages for the specimen page (/specimen/desk-voyage), which has no
+ * backend. The voyage pages of the Desk do not read this: they read the
+ * backend through lib/deskVoyageRead.
  *
  * What is online comes from the voyage records in data/, which are a snapshot
  * of the atlas and may lag production. What is on top of them is the Desk as
@@ -13,13 +14,10 @@ import type { LogIdea, LogStage, LogTask, VoyageEntry, VoyageLog } from "./deskV
  * Who proposed an idea, and when, is given only where it was recorded; the
  * rest is null and printed as nothing.
  *
- * There are no placements and no ready drafts here: neither exists in the
- * backend yet, and a fixture that invented them would be read as real. The
- * specimen page shows those layers on records it labels illustrative.
+ * There are no placements and no ready drafts here: a fixture that invented
+ * them would be read as real. The specimen page shows those layers on records
+ * it labels illustrative.
  */
-
-/** Whether the voyage pages are switched on. Server-side only. */
-export const voyageViewOn = () => process.env.DESK_VOYAGE_VIEW === "1";
 
 type Waypoint = {
   seq: number;
@@ -47,7 +45,7 @@ function build(record: VoyageRecord, overlay: Overlay): VoyageLog {
     date: w.arrival_date,
     certainty: w.confidence ?? "unknown",
     online: {
-      narration: w.event,
+      narration: w.event ? { text: w.event } : null,
       quotation: w.diary_excerpt ? { text: w.diary_excerpt, citation: w.diary_source_citation ?? "" } : null,
       plate: null,
     },

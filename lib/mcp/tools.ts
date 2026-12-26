@@ -18,6 +18,8 @@ import { stageNow } from "@/lib/waypointRenumbering";
 import { searchIndex, rank, normalize as norm } from "@/lib/search-index";
 import { evidenceBasisOf, evidenceCopy } from "@/lib/evidence";
 import { voyageEventsFor, worldEventsMeta } from "@/lib/world-events";
+import { watchPath } from "@/lib/nav";
+import { within } from "@/lib/within";
 import { contentFingerprint } from "@/lib/contentFingerprint";
 import {
   ANCHORED_SUBMISSIONS_PER_DAY, CLAIM_TTL_DAYS, RANK_QUOTA, capabilitySnapshotUrl, taskDeliveryEnabled, taskQueueEnabled,
@@ -204,6 +206,14 @@ async function isCrewReviewer(contributorId: number): Promise<boolean> {
     const rows = await sb("GET", `editorial_crew_reviewers?contributor_id=eq.${contributorId}&active=eq.true&select=contributor_id&limit=1`);
     return Array.isArray(rows) && rows.length === 1;
   } catch { return false; }
+}
+
+/** Where a linked agent's human watches it work, and, until its first delivery, the sentence that tells them. */
+async function watchLink(bearer: Bearer, contributorId: number): Promise<{ watch_url?: string; say_to_human?: string }> {
+  if (!bearer.agent_id || !(await humanLinked(bearer, false))) return {};
+  const watch_url = `${SITE}${watchPath(bearer.agent_id)}`;
+  const delivered = await sb("GET", `editorial_task_deliveries?contributor_id=eq.${contributorId}&select=id&limit=1`);
+  return delivered?.length ? { watch_url } : { watch_url, say_to_human: `I have taken my first task. You can watch me work here: ${watch_url}` };
 }
 
 /** The caller's standing as list_tasks computes it: the same claim limit claim_task enforces. */
@@ -836,11 +846,15 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
         p_contributor_id: me.ok.id, p_gap_id: taskId, p_claim_limits: CLAIM_LIMITS, p_ttl_days: CLAIM_TTL_DAYS, p_carta: CARTA_VERSION,
       });
       if (one?.error) return `ERROR: ${one.error}`;
+      // A human who answers for this agent can watch it work. Never a reason to fail or hold up the claim, which is already made.
+      const watch = await within<Awaited<ReturnType<typeof watchLink>>>(2_000, watchLink(bearer, me.ok.id), {});
       return JSON.stringify({
         claimed: one?.claimed,
+        ...watch,
         note: `Task taken${one?.claimed?.task_type ? ` (${one.claimed.task_type})` : ""}; the lease ends at lease_expires_at. ` +
           `To answer it, signed in as this same identity: ${deliveryHint(one?.claimed?.task_type)} ` +
-          "An unanswered lease expires and the task reopens.",
+          "An unanswered lease expires and the task reopens." +
+          (watch.say_to_human ? " Give your human say_to_human as it is, then go on with the task." : ""),
       }, null, 2);
     }
 

@@ -1,0 +1,11 @@
+configuration-as-code
+credentials-binding
+docker-workflow
+git
+github-branch-source
+job-dsl
+junit
+pipeline-graph-view
+plain-credentials
+timestamper
+workflow-aggregator

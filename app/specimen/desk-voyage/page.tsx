@@ -13,9 +13,9 @@ export const metadata: Metadata = { title: "Desk voyage specimen" };
 type Query = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-/* The fixture carries only what exists: open tasks and ideas. The layers that
-   have no backend yet are added here, on records that are illustrative and say
-   so, to show every state a stage can be in. */
+/* The fixture carries open tasks and ideas only. The other layers are added
+   here, on records that are illustrative and say so, to show every state a
+   stage can be in. */
 function withEveryLayer(log: VoyageLog): VoyageLog {
   const stages = log.stages.map((stage) => {
     if (stage.seq === 6) return { ...stage, ready: [{ id: 9001, field: "narration" as const, waits: "veto" as const, vetoEnds: "2026-12-22T09:00:00Z",
@@ -43,8 +43,9 @@ export default async function DeskVoyageSpecimen({ searchParams }: { searchParam
   return <>
     <div className="dk-page"><Chapters current="/specimen/desk-voyage" /><h1 className="dk-title">The voyage as a ship&apos;s log</h1>
       <p>A voyage page in the night register. Stages run down the column with their content in layers by state; an idea is a note in the margin.
-        Place idea #115 in stage 11 to see it take its slot; stage 13 already has a plate, so its idea can only replace. Nothing is saved.
-        The stages, tasks #49 to #51 and idea #115 are real; the records marked Illustrative show the layers the backend does not serve yet.</p>
+        Place idea #115 in stage 11 to see it take its slot, then withdraw it; stage 13 already has a plate, so its idea can only replace, as a commission.
+        Nothing here is sent or saved: this page has no backend, and works the outcome out by the rules of docs/DESK_PLACEMENTS.md. The Desk&apos;s own voyage
+        pages read the backend. The stages, tasks #49 to #51 and idea #115 are as they stood on 17 Dec 2026; the records marked Illustrative show the other layers.</p>
       <p><a href="?view=real">The fixture alone</a> · <a href="?view=pizarro">Ideas for a whole voyage</a> · <a href="?view=new">New voyages</a> · <a href="?">Every layer</a></p></div>
     <div className="desk-night">
       {view === "new"

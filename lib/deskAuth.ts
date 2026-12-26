@@ -145,12 +145,17 @@ export async function getUserEmail(token: string): Promise<string | null> {
  * editor". Neither answers "which account", which is what OAuth consent needs:
  * the subject claim is the stable identifier a contributor's standing hangs
  * from, and an email address is neither stable nor unique enough to be one.
+ *
+ * `null` is a token that was not accepted. A provider that is down has not said
+ * that: a caller that acts on "signed out" by itself passes `orThrow`, and is
+ * told the difference.
  */
-export async function getUser(token: string): Promise<{ sub: string; email: string | null } | null> {
+export async function getUser(token: string, orThrow = false): Promise<{ sub: string; email: string | null } | null> {
   if (!SUPABASE_AUTH_URL || !SUPABASE_AUTH_KEY || !token) return null;
   const r = await fetch(`${SUPABASE_AUTH_URL}/auth/v1/user`, {
     headers: { apikey: SUPABASE_AUTH_KEY, Authorization: `Bearer ${token}` },
   });
+  if (orThrow && (r.status >= 500 || r.status === 429)) throw new Error("the identity provider is not answering");
   if (!r.ok) return null;
   const j = await r.json().catch(() => null);
   if (!j?.id) return null;
