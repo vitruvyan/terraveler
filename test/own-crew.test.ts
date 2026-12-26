@@ -38,6 +38,10 @@ const story: OwnDeed[] = [
 const every: OwnDeed[] = [
   ...story,
   { what: "oriented", id: "receipt:c", at: at(1) },
+  ...[null, 0, 1, 12].flatMap((found, i): OwnDeed[] => [
+    { what: "searched", id: `search:1${i}`, at: at(1), among: "pictures", words: "Gaspé cross 1534", found, libraries: [] },
+    { what: "searched", id: `search:2${i}`, at: at(1), among: "texts", words: "Gaspé", found, libraries: found ? ["Wikisource"] : [] },
+  ]),
   { what: "read-source", id: "receipt:d", at: at(1), receipt: "dddddddd-0", library: "the Internet Archive", find: null },
   { what: "read-source", id: "receipt:e", at: at(1), receipt: "eeeeeeee-0", library: "NASA’s report server", find: "x".repeat(80) },
   { what: "read-file", id: "receipt:f", at: at(1), receipt: "ffffffff-0", title: "A very long title of a file ".repeat(9), picture: null },
@@ -157,9 +161,11 @@ test("a live view says when nothing is happening, and why", () => {
     ["late", { holding: { ...holding, returned: true }, calledAt: at(9), deeds: then(returned) }, 13 * 60, /Editor-in-chief decides/],
     // The queue sends a correction that never came to the editor, and never back to the list (editorial_route_lapsed_returns).
     ["with-editor", { calledAt: at(9), deeds: waits("editor", then(returned)) }, 14 * 60, /Editor-in-chief/],
-    ["handed-in", { deeds: story.slice(0, 5) }, 14, /handed in\. The Reviewer’s next round is at 17:23/],
+    ["handed-in", { deeds: story.slice(0, 5) }, 12.5, /handed in\. The Reviewer’s next round is at 17:13/],
     ["handed-in", { deeds: story.slice(0, 5) }, 5 * 60, /handed in, and waits for the Reviewer\.$/],
     ["with-editor", { deeds: waits("editor", story.slice(0, 5)) }, 14, /Editor-in-chief/],
+    // It was promised the round at 17:13, which left it where it was: no other round is promised.
+    ["handed-in", { deeds: story.slice(0, 5) }, 13.5, /handed in, and waits for the Reviewer\.$/],
     ["accepted", { deeds: story.slice(0, 6) }, 24, /The Publisher’s next round is at 17:41/],
     ["accepted", { deeds: story.slice(0, 6) }, 5 * 60, /accepted, and waits for the Publisher\.$/],
     ["accepted", { deeds: [{ ...story[5], task: { ...gaspe, draft: true } } as OwnDeed] }, 24, /for a voyage that is still being written/],
@@ -185,10 +191,38 @@ test("a live view says when nothing is happening, and why", () => {
 
 test("a round is announced for the minute at which it is made", () => {
   assert.equal(nextRound("reviewer", T + 14 * 60_000).toISOString(), at(23));
-  assert.equal(nextRound("reviewer", T + 23 * 60_000).toISOString(), at(83));
+  assert.equal(nextRound("reviewer", T + 23 * 60_000).toISOString(), at(33));
+  assert.equal(nextRound("reviewer", Date.parse("2026-12-24T23:53:00Z")).toISOString(), "2026-12-25T00:03:00.000Z");
   assert.equal(nextRound("publisher", Date.parse("2026-12-24T23:50:00Z")).toISOString(), "2026-12-25T00:41:00.000Z");
-  assert.match(read("ops/editorial/crew-review.sh"), new RegExp(`^#\\s+${ROUNDS.reviewer} \\* \\* \\* \\*`, "m"));
-  assert.match(read("ops/editorial/enrichment-bridge.sh"), new RegExp(`^#\\s+${ROUNDS.publisher} \\* \\* \\* \\*`, "m"));
+  // The cron line in each script's own header, as minutes: "41", or "3-59/10".
+  const minutes = (script: string) => {
+    const field = /^#\s+(\S+) \* \* \* \* /m.exec(read(`ops/editorial/${script}`))![1];
+    const [, from, to, step] = /^(\d+)(?:-(\d+)\/(\d+))?$/.exec(field)!.map(Number);
+    return Array.from({ length: step ? Math.floor((to - from) / step) + 1 : 1 }, (_, i) => from + i * (step || 0));
+  };
+  assert.deepEqual(minutes("crew-review.sh"), [...ROUNDS.reviewer]);
+  assert.deepEqual(minutes("enrichment-bridge.sh"), [...ROUNDS.publisher]);
+});
+
+test("a search is told with what came of it, and a failed one is not told as an empty one", () => {
+  const search = (change: object) => tell([{ what: "searched", id: "search:1", at: at(6), among: "pictures", words: "Gaspé 1534", found: 7, libraries: [], ...change } as OwnDeed])[0];
+  assert.equal(search({}).words, "Let me see what Wikimedia Commons keeps on “Gaspé 1534”. Seven files to look at.");
+  assert.equal(search({ found: 1 }).words, "Let me see what Wikimedia Commons keeps on “Gaspé 1534”. One file to look at.");
+  assert.match(search({ found: 0 }).words, /Nothing there that we may use\.$/);
+  assert.match(search({ found: null }).words, /got no answer this time/);
+  assert.equal(search({ found: null }).record, "search · no answer");
+  assert.equal(search({ among: "texts", libraries: ["Wikisource", "the Internet Archive"] }).words,
+    "Let me ask the open libraries about “Gaspé 1534”. Wikisource and the Internet Archive have something.");
+  for (const among of ["pictures", "texts"]) for (const found of [null, 0, 1, 24]) {
+    const { words } = search({ among, found, words: "a very long and patient question ".repeat(6), libraries: found ? ["Project Gutenberg", "Wikisource", "the Internet Archive", "NASA’s report server"] : [] });
+    assert.ok(words.length <= 130, `${words.length} ${words}`);
+    assert.doesNotMatch(words, /undefined|null|NaN/);
+  }
+
+  // Many searches do not push out what was opened, nor say anything about where the task stands.
+  const many: OwnDeed[] = Array.from({ length: 12 }, (_, i) => ({ what: "searched", id: `search:${i}`, at: at(6), among: "pictures", words: `w${i}`, found: i, libraries: [] }));
+  assert.deepEqual(tell([story[1], ...many, story[2]]).map((l) => l.id), ["claim:1", "search:9", "search:10", "search:11", story[2].id]);
+  assert.equal(momentOf(trail({ deeds: [...story.slice(0, 5), ...many.map((d) => ({ ...d, at: at(15) }) as OwnDeed)] })).last?.is, "handed-in");
 });
 
 test("a reader who sees Rio is told why it is not their own agent", () => {

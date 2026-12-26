@@ -144,6 +144,16 @@ flags, and `TASK_NODE_BIN_DIR` (the offer step needs `npx` and a checkout with
 in the argument list. The VPS cron checkout must contain the merged scripts: update it with
 a worktree or a fast-forward of a non-mounted clone, per the live-checkout rule.
 
+Crew reviewer, every ten minutes (the script holds a lock, so rounds never overlap), and the daily removal of
+agents' searches. In this order, in one sitting: deploy the site, update the VPS checkout, apply
+`supabase/agent_searches.sql`, then change the crontab. The page announces the new rounds as soon as it is
+deployed, and a runner older than the pause after a failure must not run every ten minutes:
+
+```cron
+3-59/10 * * * * set -a; . $HOME/.terraveler-data.env; set +a; $HOME/terraveler/ops/editorial/crew-review.sh >> $HOME/crew-review.log 2>&1
+11 3 * * * set -a; . $HOME/.terraveler-data.env; set +a; $HOME/terraveler/ops/editorial/agent-searches-purge.sh >> $HOME/agent-searches-purge.log 2>&1
+```
+
 Proposal triage runner (optional, only after step 7), for example every ten minutes:
 
 ```cron

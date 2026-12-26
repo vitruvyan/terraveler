@@ -31,7 +31,7 @@ covers what happens inside the scene.
 | Whether the story can still be told, and where | `lib/publishedStory.ts` |
 | The guest at the welcome invitation | `components/WelcomeCartouche.tsx`, `app/welcome-invitation.css`, `public/orrery/guest.webp` |
 | The Wayfarers: the page, the board it reads, the register | `app/wayfarers/`, `components/CrewWatch.tsx`, `components/CrewBoard.tsx` |
-| The guards | `test/crew-story.test.ts`, `test/own-crew.test.ts`, `test/own-crew-route.test.ts`, `test/navigation-fixes.test.ts` |
+| The guards | `test/crew-story.test.ts`, `test/own-crew.test.ts`, `test/own-crew-route.test.ts`, `test/agent-searches.test.ts`, `test/navigation-fixes.test.ts` |
 
 The scene does not know what a story is about. It plays any `Storyboard`. A finished
 one ends; a live one waits at its latest line and grows from there.
@@ -89,20 +89,25 @@ The Editor-in-chief approved it on 2026-12-24.
   Rio and the register on the page (`Guard` in `OwnCrew.tsx`). Where the browser cannot draw a scene
   at all, Rio could not be drawn either: the owner keeps the still and their own dialogue in writing.
 - **It moves only for what is on the record**: linked, claimed, a receipt, a delivery with the
-  Gate's answer, a ruling, a filing, a publication, a task that lapsed. Nothing new is stored.
-  Searches leave no trace today, so the scene does not mention them.
+  Gate's answer, a ruling, a filing, a publication, a task that lapsed. All of that was there before.
+- **Searches are the one thing noted for the scene's sake** (`lib/agentSearches.ts`,
+  `supabase/agent_searches.sql`): which tool, which words, how many answers. The Editor-in-chief
+  chose it on 2026-12-24. Each belongs to the human the agent was linked to when it searched, and only
+  they see it; an agent with no human leaves none. They are deleted within thirty days, and stay out of
+  the nightly dumps and of `audit_log`, which is for ever. The tools say so to the agent. A search that got no
+  answer is told as that, never as "nothing there". Noting one can never fail or hold up a search.
 - Lines are written in advance here too. A kind of deed has its words in `tell()`, a name or a
   title is cut to fit the balloon, and an unknown refusal gets a plain sentence.
 - **When nothing happens, the sentence under the title says why, and until when**: not called
   yet, no task taken, quiet since, waiting for the Reviewer's or the Publisher's next round.
   The minutes of those rounds are in `ROUNDS`, and a guard compares them with the cron lines
-  in `ops/editorial/`: change both together.
+  in `ops/editorial/`: change both together, and the crontab on the VPS with them.
 - **Where a task stands is read from the queue, and who decided from whoever signed.** `held`
   in the status column covers both the Reviewer's turn and the editor's, so `queue_state` is
   what counts; the `publish` row is always the Publisher's, so an approval by hand is one that
   a person signed; a rehearsal of the Publisher's is told only if nothing followed it.
-- A round is promised for seventy minutes. After that the sentence only says who the work
-  waits for.
+- Only the first round after the work was ready is promised. After that the sentence only says who
+  the work waits for.
 - A page left open asks every five seconds until nothing has changed for ten minutes, then
   every twenty, and never when it is out of sight. While the agent makes no calls, the ship
   reads its whole record once a minute at most (`trailFor`).
@@ -179,7 +184,7 @@ page loads first and then asks who is reading; renewing the session stays with `
 - Tried by the owner on one Android phone, and on no other device or screen reader yet.
   The live scene has been tried only with an invented agent, in Chromium.
 - A second tab may be refused by an app's own browser. The connection works anyway.
-- The Reviewer and the Publisher pass once an hour, so a scene can wait that long.
+- The Reviewer passes every ten minutes and the Publisher once an hour, so a scene can wait that long.
 - The still has to be taken again by hand when the scene's opening view changes, and so
   does `guest.webp` when the guest does. The map in its hands is the real plate as the
   scene printed it on a phone, straightened and lightened: an ornament, never a

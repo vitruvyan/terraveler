@@ -37,7 +37,8 @@ docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null | grep -q true \
   || die "container $CONTAINER is not running — no dump taken"
 
 log "dumping $DB from $CONTAINER"
-docker exec "$CONTAINER" pg_dump -U "$DB_USER" -d "$DB" --no-owner --no-acl \
+# Agents' searches are deleted within thirty days (supabase/agent_searches.sql), so their rows stay out of the dumps.
+docker exec "$CONTAINER" pg_dump -U "$DB_USER" -d "$DB" --no-owner --no-acl --exclude-table-data='public.agent_searches' \
   | gzip -9 > "$tmp" || die "pg_dump returned non-zero"
 
 gzip -t "$tmp" || die "gzip integrity check failed"

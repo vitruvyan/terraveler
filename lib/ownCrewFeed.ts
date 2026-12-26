@@ -2,13 +2,15 @@
  *
  * Everything here is already written down by the ship as it works: claims and
  * lapses in the audit trail, readings as receipts, deliveries, decisions, and
- * the enrichment that puts a stage's empty place right. Nothing is recorded for
- * the sake of this page, and nothing is written by reading it.
+ * the enrichment that puts a stage's empty place right. Only the searches are
+ * noted for the sake of this page, and kept thirty days (lib/agentSearches.ts).
+ * Nothing is written by reading it.
  *
  * Privacy: the caller's account id decides which agents may be read, and it is
  * checked here and not by the page. No evidence text, no address and no other
  * agent's work leaves this file. */
 import { getVoyageLocalWaypoints } from "./data";
+import { SEARCHES_KEPT_DAYS } from "./agentSearches";
 import type { OwnDeed, OwnTask, OwnTrail } from "./ownCrew";
 import { DEFAULT_REALM, realmOf } from "./realms";
 import { ATLAS, voyageMapPath } from "./voyages";
@@ -20,6 +22,8 @@ export interface OwnAgent {
   id: string;
   name: string;
   contributor: number;
+  /** The person asking, who answers for it: some of what it did is only theirs to read. */
+  human: number;
   handle: string;
   linkedAt: string | null;
   calledAt: string | null;
@@ -53,6 +57,7 @@ export async function agentsOf(read: Read, authSub: string): Promise<OwnAgent[]>
       id: String(account.public_id),
       name: String(account.display_name || contributor.handle),
       contributor: Number(contributor.id),
+      human: Number(principal.id),
       handle: String(contributor.handle),
       linkedAt: (links as any[]).find((l) => l.agent_account_id === account.id)?.created_at ?? null,
       calledAt: calls.sort((a: string, b: string) => Date.parse(a) - Date.parse(b)).at(-1) ?? null,
@@ -148,7 +153,7 @@ const kept = new Map<string, { trail: OwnTrail; at: number }>();
 /** trailOf(), read again only when it may have changed. An agent does nothing without calling, and the crew's rounds
  *  can wait a minute: so while no call is recent, a page left open costs the ship one full reading a minute. */
 export async function trailFor(read: Read, agent: OwnAgent, now = Date.now()): Promise<OwnTrail> {
-  const key = JSON.stringify([agent.contributor, agent.linkedAt, agent.calledAt]);
+  const key = JSON.stringify([agent.contributor, agent.human, agent.linkedAt, agent.calledAt]);
   const before = kept.get(key);
   if (before && now - before.at < KEPT_MS) return before.trail;
   const trail = await trailOf(read, agent);
@@ -164,12 +169,13 @@ export async function trailFor(read: Read, agent: OwnAgent, now = Date.now()): P
 export async function trailOf(read: Read, agent: OwnAgent): Promise<OwnTrail> {
   const { contributor, handle } = agent;
   // `*` is PostgREST's wildcard; claimedTask() then compares the handle exactly.
-  const [claims, lapses, deliveries, owned, held] = await Promise.all([
+  const [claims, lapses, deliveries, owned, held, searches] = await Promise.all([
     read("GET", `audit_log?action=eq.claim-gap&findings->0->>2=like.${quoted(`*claimed by ${handle}`)}&order=id.desc&limit=8&select=id,findings,created_at`),
     read("GET", `audit_log?action=in.(claim-abandoned,task-failure-cap)&actor=eq.${quoted(`contributor:${handle}`)}&order=id.desc&limit=8&select=id,action,findings,created_at`),
     read("GET", `editorial_task_deliveries?contributor_id=eq.${contributor}&order=id.desc&limit=8&select=id,gap_id,created_at,check_passed,check_result,mcp_consultation_ids`),
     read("GET", `editorial_consultation_owners?contributor_id=eq.${contributor}&order=created_at.desc&limit=24&select=consultation_id`),
     read("GET", `editorial_gaps?claimed_by_contributor_id=eq.${contributor}&queue_state=in.(claimed,fallback)&task_type=not.is.null&order=claimed_at.desc&limit=4&select=id,claimed_at,claim_expires_at`),
+    searchesOf(read, agent),
   ]) as any[][];
 
   const taken = claims.flatMap((row) => {
@@ -227,6 +233,15 @@ export async function trailOf(read: Read, agent: OwnAgent): Promise<OwnTrail> {
       });
     }
   }
+  for (const s of searches) {
+    if (typeof s.words !== "string" || !s.words.trim()) continue;
+    deeds.push({
+      what: "searched", id: `search:${s.id}`, at: s.created_at, words: s.words.trim(),
+      among: s.tool === "search_commons_images" ? "pictures" : "texts",
+      found: Number.isSafeInteger(s.found) ? s.found : null,
+      libraries: (Array.isArray(s.places) ? s.places : []).flatMap((kind: unknown) => LIBRARIES[String(kind)] ?? []),
+    });
+  }
   for (const d of deliveries) {
     deeds.push({
       what: "delivered", id: `delivery:${d.id}`, at: d.created_at, task: known(d.gap_id), delivery: Number(d.id),
@@ -274,6 +289,15 @@ export async function trailOf(read: Read, agent: OwnAgent): Promise<OwnTrail> {
       : null,
     deeds,
   };
+}
+
+/** Only those made while the agent was linked to the person asking. They came with a later migration
+ *  (supabase/agent_searches.sql): without it the scene goes on without them. */
+async function searchesOf(read: Read, { contributor, human }: OwnAgent) {
+  const since = new Date(Date.now() - SEARCHES_KEPT_DAYS * 86_400_000).toISOString();
+  return read("GET",
+    `agent_searches?contributor_id=eq.${contributor}&human_principal_id=eq.${human}&created_at=gt.${quoted(since)}&order=id.desc&limit=24&select=id,tool,words,places,found,created_at`)
+    .catch(() => []);
 }
 
 /** The reason code came with a later migration (supabase/agent_task_review_return.sql): without it, a return is told without its reason. */

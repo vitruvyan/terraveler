@@ -150,7 +150,7 @@ export const RIO_STORY: CrewStory = {
     {
       speaker: "reviewer",
       to: "guest",
-      words: "I do my round once an hour, so you have waited fifty-three minutes. Now let me read that file’s record for myself.",
+      words: "You have waited fifty-three minutes for my round. Now let me read that file’s record for myself.",
       record: "15 Dec 13:23 UTC · review 10",
       ref: TASK,
       guestAt: "table",

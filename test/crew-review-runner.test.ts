@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import "./fixtures/backend-env";
-import { CLAIM_TTL_DAYS, RANK_QUOTA } from "../lib/agentCapabilities";
+import { CLAIM_TTL_DAYS, RANK_QUOTA, TASK_QUOTA } from "../lib/agentCapabilities";
 import { contextWindow, loadCrewReviewer, parseCrewNodeOutput, reviewRequestId, runCrewReview, type CrewPorts, type CrewReviewer } from "../lib/crewReviewRunner";
 import { DEFAULT_INTERNAL_HANDLES } from "../lib/internalAgents";
 
@@ -226,6 +226,54 @@ test("a malformed or human-routed model answer is the reviewer's failure: nothin
     assert.equal(w.record().length, 0); assert.equal(w.rpcs.some((r) => r.name === "mcp_claim_gap_oauth"), false);
     assert.deepEqual(w.rpcs.find((r) => r.name === "editorial_review_infra_failure")?.args, { p_review_task_id: 8, p_reason_code: "model_no_verdict", p_carta: CARTA });
   }
+});
+
+test("a reviewer that has used its deliveries of the day asks no model, and takes no more than it has left", async () => {
+  // editorial_record_review counts them the same way and refuses the one too many, after the model has been paid.
+  const quota = TASK_QUOTA.navigator.deliveries_per_day;
+  const after = async (made: number) => {
+    const w = world({ open: [8, 9, 10].map((id) => ({ id, contract: contract() })) }), sb = w.ports.sb, asked: string[] = [];
+    w.ports.now = () => new Date("2026-12-24T17:23:00Z");
+    w.ports.sb = async (method, path) => {
+      asked.push(decodeURIComponent(path));
+      return path.startsWith("editorial_task_deliveries?contributor_id=") ? Array.from({ length: made }, (_, id) => ({ id })) : sb(method, path);
+    };
+    await run(w);
+    return { judged: w.judged.length, asked, logs: w.logs };
+  };
+  const spent = await after(quota);
+  assert.equal(spent.judged, 0);
+  assert.match(spent.asked[0], /^editorial_task_deliveries\?contributor_id=eq\.70&created_at=gt\.2026-12-23T17:23:00\.000Z&limit=24&select=id$/);
+  assert.match(spent.logs.join(), /24 reviews of the last 24 hours/);
+  const one = await after(quota - 1);
+  for (const path of one.asked.filter((p) => p.startsWith("editorial_gaps?task_type="))) assert.match(path, /&limit=1&/);
+});
+
+test("a review that failed for reasons outside the delivery waits an hour, and does not keep the others waiting", async () => {
+  // Rounds are ten minutes apart, and five failures send the delivery to the Desk: without the pause an hour of outage would be enough.
+  assert.match(readFileSync(join(__dirname, "..", "supabase/agent_task_review_return.sql"), "utf8"),
+    /format\('review task #%s \(delivery #%s\): the crew reviewer could not complete it/, "the sentence that pausedReviews() reads");
+  const w = world(), sb = w.ports.sb, asked: string[] = [];
+  w.ports.now = () => new Date("2026-12-24T17:23:00Z");
+  w.ports.sb = async (method, path) => {
+    asked.push(decodeURIComponent(path));
+    if (path.startsWith("audit_log?")) return [
+      { findings: [["INFO", 0, "review task #8 (delivery #4): the crew reviewer could not complete it (model_call_failed; 1 of 5); nothing is charged to the delivery"]] },
+      { findings: [["INFO", 0, "review task #8 (delivery #4): the crew reviewer could not complete it (model_call_failed; 2 of 5); nothing is charged to the delivery"]] },
+      { findings: null },
+    ];
+    return sb(method, path);
+  };
+  await run(w);
+  assert.match(asked.find((p) => p.startsWith("audit_log?"))!, /actor=eq\.review-queue&action=eq\.review-infra-failure&created_at=gt\.2026-12-24T16:28:00\.000Z/);
+  const queues = asked.filter((p) => p.startsWith("editorial_gaps?task_type="));
+  assert.equal(queues.length, 2);
+  for (const path of queues) assert.match(path, /&id=not\.in\.\(8\)&/, "left out by the query, so that the limit is spent on the others");
+
+  // The failures cannot be read: the pass goes on as before.
+  const blind = world(), sb2 = blind.ports.sb;
+  blind.ports.sb = async (method, path) => { if (path.startsWith("audit_log?")) throw new Error("503"); return sb2(method, path); };
+  assert.equal((await run(blind))[0].action, "recorded");
 });
 
 test("infrastructure failures are never charged to the producer: a thrown fetch or a failed model call records no verdict, and is counted", async () => {
