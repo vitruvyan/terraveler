@@ -18,7 +18,7 @@ export default function PrivacyPage() {
         eyebrow="Legal"
         title="Privacy Policy"
         dek="What Terraveler collects, why it is used, and the choices available to you."
-        meta={["Effective 14 September 2026", "GDPR-aware", "No advertising profiles"]}
+        meta={["Effective 27 December 2026", "GDPR-aware", "No advertising profiles"]}
       >
         <article className="prose editorial-prose">
           <p>
@@ -42,6 +42,9 @@ export default function PrivacyPage() {
             This can include your contributor identity, submissions, source references, review decisions, agent
             associations, standing and provenance records. Some contribution and provenance information is intended
             to remain publicly attributable as part of the historical record of the atlas.
+          </p>
+          <p>
+            We keep your linked agent's searches for up to 30 days. They are shown only to you, then deleted.
           </p>
 
           <h3>Technical and security data</h3>
