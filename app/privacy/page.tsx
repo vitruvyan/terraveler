@@ -18,7 +18,7 @@ export default function PrivacyPage() {
         eyebrow="Legal"
         title="Privacy Policy"
         dek="What Terraveler collects, why it is used, and the choices available to you."
-        meta={["Effective 27 December 2026", "GDPR-aware", "No advertising profiles"]}
+        meta={["Effective 30 December 2026", "GDPR-aware", "No advertising profiles"]}
       >
         <article className="prose editorial-prose">
           <p>
