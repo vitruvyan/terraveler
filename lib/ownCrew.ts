@@ -40,6 +40,8 @@ export type OwnDeed =
   | Deed<"linked">
   | Deed<"claimed", { task: OwnTask }>
   | Deed<"oriented">
+  /** `found` is null when the search got no answer; `libraries` are the ones that had something. */
+  | Deed<"searched", { among: "pictures" | "texts"; words: string; found: number | null; libraries: string[] }>
   | Deed<"read-source", { receipt: string; library: string; find: string | null }>
   | Deed<"read-file", { receipt: string; title: string; picture: string | null }>
   | Deed<"delivered", { task: OwnTask; delivery: number; passed: boolean; finding: string | null; picture: string | null }>
@@ -90,6 +92,7 @@ export function placeName(task: OwnTask): string {
 }
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 const thing = (task: OwnTask) => (task.kind === "other" ? "work" : task.kind);
 
 /** The longest version that a balloon holds. */
@@ -153,6 +156,22 @@ function linesFor(deed: OwnDeed, last: OwnTask | null): StoryLine[] {
         words: "First, my bearings from Wikipedia. For orientation, never as a source.",
         record: `${numbered}outline read`,
       })];
+    case "searched": {
+      const { found, libraries } = deed, words = `“${short(deed.words, 48)}”`;
+      const [asked, lead] = deed.among === "pictures"
+        ? ["Wikimedia Commons", `Let me see what Wikimedia Commons keeps on ${words}.`]
+        : ["the open libraries", `Let me ask the open libraries about ${words}.`];
+      const answer = deed.among === "pictures"
+        ? `${capital(inWords(found ?? 0))} ${found === 1 ? "file" : "files"} to look at.`
+        : libraries.length ? `${capital(listed(libraries))} ${libraries.length === 1 ? "has" : "have"} something.` : `${capital(inWords(found ?? 0))} to look at.`;
+      return [line({
+        speaker: "guest", guestAt: "world",
+        words: found === null ? `I asked ${asked} about ${words}, and got no answer this time.`
+          : found === 0 ? `I asked ${asked} about ${words}. Nothing there that we may use.`
+          : fitting(`${lead} ${answer}`, lead),
+        record: `${numbered}search · ${found === null ? "no answer" : `${found} found`}`,
+      })];
+    }
     case "read-source":
       return [line({
         speaker: "guest", guestAt: "world", picture: "guest", sheet: { kind: "page" },
@@ -267,12 +286,14 @@ function linesFor(deed: OwnDeed, last: OwnTask | null): StoryLine[] {
 
 /** Deeds of the same instant, in the order they can only have happened. */
 const ORDER: OwnDeed["what"][] = [
-  "linked", "expired", "claimed", "oriented", "read-source", "read-file", "delivered", "spent", "returned", "rejected",
+  "linked", "expired", "claimed", "oriented", "searched", "read-source", "read-file", "delivered", "spent", "returned", "rejected",
   "accepted", "filed", "referred", "ruled", "published", "retracted",
 ];
 const READINGS = new Set<OwnDeed["what"]>(["oriented", "read-source", "read-file"]);
 /** Of a long search only the latest readings are told, or one stubborn place would fill the whole scene. */
 const READINGS_TOLD = 4;
+/** And of the searches fewer still: what was opened says more than what was asked. */
+const SEARCHES_TOLD = 3;
 /** About three tasks from end to end. */
 const LINES_TOLD = 26;
 
@@ -288,9 +309,12 @@ export function tell(deeds: readonly OwnDeed[]): StoryLine[] {
   let last: OwnTask | null = null;
   const told = chapters.map((chapter) => {
     let skip = chapter.filter((d) => READINGS.has(d.what)).length - READINGS_TOLD;
+    let unsaid = chapter.filter((d) => d.what === "searched").length - SEARCHES_TOLD;
     return chapter.flatMap((deed) => {
       if ("task" in deed) last = deed.task;
-      return READINGS.has(deed.what) && skip-- > 0 ? [] : linesFor(deed, last);
+      if (READINGS.has(deed.what) && skip-- > 0) return [];
+      if (deed.what === "searched" && unsaid-- > 0) return [];
+      return linesFor(deed, last);
     });
   });
   while (told.length > 1 && told.reduce((n, c) => n + c.length, 0) > LINES_TOLD) told.shift();
@@ -302,19 +326,17 @@ export function tell(deeds: readonly OwnDeed[]): StoryLine[] {
 /** After this long without a call an agent is quiet. The register uses the same half hour (components/CrewWatch.tsx). */
 export const QUIET_MS = 30 * 60_000;
 
-/** The minute of the hour at which each of them makes a round (ops/editorial/crew-review.sh, enrichment-bridge.sh). */
-export const ROUNDS = { reviewer: 23, publisher: 41 } as const;
+/** The minutes of the hour at which each of them makes a round (ops/editorial/crew-review.sh, enrichment-bridge.sh). */
+export const ROUNDS = { reviewer: [3, 13, 23, 33, 43, 53], publisher: [41] } as const;
+type Rounds = keyof typeof ROUNDS;
 
-export function nextRound(who: keyof typeof ROUNDS, now: number): Date {
+export function nextRound(who: Rounds, now: number): Date {
   const round = new Date(now);
-  round.setUTCMinutes(ROUNDS[who], 0, 0);
-  if (round.getTime() <= now) round.setUTCHours(round.getUTCHours() + 1);
+  const minute = ROUNDS[who].find((m) => round.setUTCMinutes(m, 0, 0) > now);
+  if (minute === undefined) round.setUTCHours(round.getUTCHours() + 1, ROUNDS[who][0], 0, 0);
   return round;
 }
 
-/** A round is promised to work that has waited no longer than this. Past it something else is the matter, and the
- *  sentence only says who it waits for. */
-const PROMISE_MS = 70 * 60_000;
 
 type Ending = "handed-in" | "with-editor" | "accepted" | "rejected" | "declined" | "changes" | "published" | "retracted" | "reopened";
 
@@ -327,7 +349,7 @@ export interface OwnMoment extends Pick<OwnTrail, "calledAt" | "holding"> {
 /** What a deed leaves behind it. A reading or the start of a story leaves nothing. `delivered`: the agent handed something in for that task. */
 function endingOf(deed: OwnDeed, delivered: boolean): Ending | null {
   switch (deed.what) {
-    case "linked": case "oriented": case "read-source": case "read-file": return null;
+    case "linked": case "oriented": case "searched": case "read-source": case "read-file": return null;
     // Where a task goes after these is for the queue to say: a correction that never came goes to the editor. From an
     // agent that handed nothing in there is nothing to decide on, and what the editor has is another agent's.
     case "claimed": case "returned": case "expired": case "spent":
@@ -385,7 +407,12 @@ export function sentenceFor(moment: OwnMoment, now: number, clock: (at: Date) =>
   const task = holding?.task ?? last?.task ?? null;
   const name = task ? placeName(task) : "";
   const Name = capital(name);
-  const fresh = last !== null && now - Date.parse(last.since) < PROMISE_MS;
+  // Only the first round after the work was ready is promised. If that one left it where it is, something else is the
+  // matter (a failed review is tried again after an hour, lib/crewReviewRunner.ts), and the sentence says who it waits for.
+  const due = (who: Rounds) => {
+    const round = last && nextRound(who, Date.parse(last.since));
+    return round && round.getTime() > now ? clock(round) : null;
+  };
   const until = holding?.until ? clock(new Date(holding.until)) : null;
   switch (situation) {
     case "silent":
@@ -407,15 +434,15 @@ export function sentenceFor(moment: OwnMoment, now: number, clock: (at: Date) =>
     case "reopened":
       return `${Name} went back on the list. Your agent may ask for ${task!.waits === "anyone" ? "it again, or for another place" : "another place"}.`;
     case "handed-in":
-      return fresh
-        ? `${Name} is handed in. The Reviewer’s next round is at ${clock(nextRound("reviewer", now))}.`
+      return due("reviewer")
+        ? `${Name} is handed in. The Reviewer’s next round is at ${due("reviewer")}.`
         : `${Name} is handed in, and waits for the Reviewer.`;
     case "with-editor":
       return `${Name} is with the Editor-in-chief, the one human aboard, who decides.`;
     case "accepted":
       if (task!.draft) return `${Name} is accepted, for a voyage that is still being written.`;
-      return fresh
-        ? `${Name} is accepted. The Publisher’s next round is at ${clock(nextRound("publisher", now))}.`
+      return due("publisher")
+        ? `${Name} is accepted. The Publisher’s next round is at ${due("publisher")}.`
         : `${Name} is accepted, and waits for the Publisher.`;
     case "rejected":
       return `${Name} was not accepted this time. The list is open for another place.`;

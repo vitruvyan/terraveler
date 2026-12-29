@@ -13,7 +13,7 @@
  * the task skipped. A malformed or failed model judgment records nothing: the task keeps its lease and is
  * resumed by the next run, or expires and goes back to the queue.
  */
-import { CLAIM_TTL_DAYS, RANK_QUOTA } from "./agentCapabilities";
+import { CLAIM_TTL_DAYS, RANK_QUOTA, TASK_QUOTA_BY_RANK } from "./agentCapabilities";
 import { checkDelivery, locateSpan, type RegistryEntry } from "./taskDelivery";
 import { IMAGE_CHECKS, normUrl, reviewDelivery, type ImageChecks } from "./taskReviewTool";
 import type { TextWindow } from "./sourceTextWindows";
@@ -79,16 +79,34 @@ export async function loadCrewReviewer(sb: Sb, handle: string): Promise<CrewRevi
   return { contributor_id: Number(who.id), handle: String(who.handle), rank: String(who.rank ?? "cabin-boy"), model, agent_account_id: agent };
 }
 
+/** After a pass that failed for reasons outside the delivery, the same review is not tried again before this. */
+const FAILED_PAUSE_MS = 55 * 60_000;
+
+/**
+ * Review tasks whose last pass failed less than an hour ago. Rounds are ten minutes apart and the failures are capped
+ * at five (editorial_review_infra_failure_cap): without a pause, an hour without the model or the source would send
+ * every waiting delivery to the Desk, and pay for a model call at each try. Best effort: unread, nothing is paused.
+ */
+export async function pausedReviews(sb: Sb, now: Date): Promise<number[]> {
+  const since = new Date(now.getTime() - FAILED_PAUSE_MS).toISOString();
+  const rows = await sb("GET",
+    `audit_log?actor=eq.review-queue&action=eq.review-infra-failure&created_at=gt.${encodeURIComponent(since)}&order=id.desc&limit=200&select=findings`).catch(() => []);
+  const ids = (Array.isArray(rows) ? rows : []).map((r) => Number(/^review task #(\d+) /.exec(String(r?.findings?.[0]?.[2] ?? ""))?.[1]));
+  return [...new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0))];
+}
+
 /** Tasks the reviewer already holds under a valid lease (resumed first), then open ones not reserved for another agent. */
 export async function reviewTasks(sb: Sb, who: CrewReviewer, limit: number, now: Date) {
+  const paused = await pausedReviews(sb, now);
+  const but = paused.length ? `&id=not.in.(${paused.join(",")})` : "";
   const held = await sb("GET",
-    `editorial_gaps?task_type=eq.review_evidence&queue_state=eq.claimed&claimed_by_contributor_id=eq.${who.contributor_id}` +
+    `editorial_gaps?task_type=eq.review_evidence&queue_state=eq.claimed&claimed_by_contributor_id=eq.${who.contributor_id}${but}` +
     `&claim_expires_at=gt.${encodeURIComponent(now.toISOString())}&order=id.asc&limit=${limit}&select=id,contract`);
   const reserved = who.agent_account_id != null
     ? `or=(requested_agent_account_id.is.null,requested_agent_account_id.eq.${who.agent_account_id})`
     : "requested_agent_account_id=is.null";
   const open = await sb("GET",
-    `editorial_gaps?task_type=eq.review_evidence&queue_state=eq.open&status=eq.open&${reserved}&order=id.asc&limit=${limit}&select=id,contract`);
+    `editorial_gaps?task_type=eq.review_evidence&queue_state=eq.open&status=eq.open&${reserved}${but}&order=id.asc&limit=${limit}&select=id,contract`);
   const out: Array<{ id: number; contract: any; resumed: boolean }> = [];
   for (const r of Array.isArray(held) ? held : []) out.push({ id: Number(r.id), contract: r.contract, resumed: true });
   for (const r of Array.isArray(open) ? open : []) if (out.length < limit && !out.some((o) => o.id === Number(r.id))) out.push({ id: Number(r.id), contract: r.contract, resumed: false });
@@ -156,6 +174,15 @@ export async function runCrewReview(
   const deps = { sb: ports.sb, rpc: ports.rpc, registry: ports.registry, carta: ports.carta };
   const mark = <T extends CrewItem>(i: T): T => (dry ? { ...i, dry_run: true } : i);
 
+  // Each review counts as one of the reviewer's deliveries of the day, and past the limit the database refuses to record
+  // it. Known beforehand, that costs nothing; found out afterwards, it costs a model call for every task at every round.
+  const quota = TASK_QUOTA_BY_RANK[reviewer.rank] ?? TASK_QUOTA_BY_RANK["cabin-boy"];
+  const now = (ports.now ?? (() => new Date()))();
+  const today = await ports.sb("GET",
+    `editorial_task_deliveries?contributor_id=eq.${reviewer.contributor_id}&created_at=gt.${encodeURIComponent(new Date(now.getTime() - 86_400_000).toISOString())}&limit=${quota}&select=id`).catch(() => []);
+  const left = quota - (Array.isArray(today) ? today.length : 0);
+  if (left <= 0) log(`the reviewer has made its ${quota} reviews of the last 24 hours; the rest wait`);
+
   // Before the pass: returned tasks whose lease lapsed, and review tasks nobody eligible can serve, go to the Desk;
   // orphaned review tasks close (supabase/agent_task_review_return.sql). Best effort: absent before the migration.
   if (!dry) {
@@ -170,7 +197,7 @@ export async function runCrewReview(
   // infrastructure failure leaves nothing behind (it is counted on the review task, never charged to the
   // producer: infraFailure). Anything about the delivery itself that prevents verification is recorded as
   // unverifiable with a reason code, and the task goes back to its producer to correct (twice at most; then the Desk).
-  for (const task of await reviewTasks(ports.sb, reviewer, limit, (ports.now ?? (() => new Date()))())) {
+  for (const task of left > 0 ? await reviewTasks(ports.sb, reviewer, Math.min(limit, left), now) : []) {
     const taskId = task.id;
     try {
       const c = task.contract ?? {};

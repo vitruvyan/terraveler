@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { SEARCHES_KEPT_DAYS } from "../lib/agentSearches";
 
 const read = (p: string) => readFile(new URL(p, import.meta.url), "utf8");
 
@@ -21,6 +22,14 @@ test("public legal pages exist and expose canonical metadata", async () => {
   assert.doesNotMatch(terms, /not automatically published/);
   assert.match(cookies, /desk_token/);
   assert.match(cookies, /desk_refresh/);
+});
+
+test("the privacy page says how long an agent's searches are kept, and it is what the code does", async () => {
+  // test/agent-searches.test.ts holds the reader and the daily purge to the same number.
+  const privacy = await read("../app/privacy/page.tsx");
+  assert.ok(privacy.includes(
+    `We keep your linked agent's searches for up to ${SEARCHES_KEPT_DAYS} days. They are shown only to you, then deleted.`,
+  ));
 });
 
 test("llms.txt states the same publication rule as the Terms", async () => {

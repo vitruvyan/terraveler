@@ -96,7 +96,7 @@ and deliver again.
    reaper runs this lapse step before it reopens anything and its typed step never reopens a
    current return (so a return the lapse step skipped as locked waits for the next pass), and the
    crew runner calls `editorial_review_queue_sweep` before each pass, so a lapsed return reaches
-   the Desk within the hour and never the open queue. `editorial_route_task_to_desk` locks the task
+   the Desk at the next round (every ten minutes) and never the open queue. `editorial_route_task_to_desk` locks the task
    and moves only one that is `in_review` or a current return, so a stale read never pulls a ruled
    or re-claimed task to the Desk.
 5. **No review hangs.** `editorial_open_review_task` routes the delivery to the Desk when no active
@@ -111,7 +111,10 @@ and deliver again.
    the runner records no verdict and returns nothing: the review task stays for the next pass and
    the failure is counted on it (`editorial_review_infra_failure`, a `review-infra-failure` audit
    row, `editorial_gaps.review_infra_failures`). At `editorial_review_infra_failure_cap()` = 5 the
-   review task closes and the delivery goes to the Desk. Only obstacles that lie in the delivery
+   review task closes and the delivery goes to the Desk. A failed review is not tried again for an hour
+   (`pausedReviews` in `lib/crewReviewRunner.ts`), although rounds are ten minutes apart: otherwise an
+   outage of fifty minutes would empty the queue onto the Desk. Nor does a pass begin once the reviewer
+   has used its deliveries of the day (`TASK_QUOTA`), since nothing it found could be recorded. Only obstacles that lie in the delivery
    itself (the source is not found, the URL redirects, the span is not in the reviewer's read, a
    failed image check, the model's own unverifiable verdict) return the task.
 6. **The Desk sees it.** The ledger (`desk_task_ledger`) adds the reason `review_needs_desk`: a

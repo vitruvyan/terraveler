@@ -141,7 +141,7 @@ async function told(world: { gap?: object; decisions?: object[]; trail?: [actor:
     if (table === "editorial_stage_enrichments") return world.filed ? [{ delivery_id: 11, submission_id: 120, created_at: minute(39) }] : [];
     throw new Error(path);
   };
-  const trail = await trailOf(read, { id: "agent_5", name: "Scout", contributor: 50, handle: "scout", linkedAt: minute(0), calledAt: minute(10) });
+  const trail = await trailOf(read, { id: "agent_5", name: "Scout", contributor: 50, human: 1, handle: "scout", linkedAt: minute(0), calledAt: minute(10) });
   const lines = tell(trail.deeds), moment = momentOf(trail);
   return { asked, lines, moment, situation: situationOf(moment, Date.parse(AFTER)), says: (id: string) => lines.find((l) => l.id === id) };
 }
@@ -208,7 +208,7 @@ test("a page left open costs one full reading a minute, and a call from the agen
   const { trailFor } = await import("../lib/ownCrewFeed");
   let full = 0;
   const read = async (_: "GET", path: string) => { if (path.startsWith("editorial_task_deliveries")) full += 1; return []; };
-  const agent = { id: "agent_8", name: "", contributor: 80, handle: "eight", linkedAt: null, calledAt: minute(0) };
+  const agent = { id: "agent_8", name: "", contributor: 80, human: 1, handle: "eight", linkedAt: null, calledAt: minute(0) };
   const at = Date.parse(minute(10));
   for (const later of [0, 20_000, 40_000]) await trailFor(read, agent, at + later);
   assert.equal(full, 1);

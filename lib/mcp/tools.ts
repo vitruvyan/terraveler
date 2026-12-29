@@ -26,6 +26,7 @@ import {
 } from "@/lib/agentCapabilities";
 import { sourceRegistryEntry } from "@/lib/sourceSearch";
 import { readSourceTool } from "@/lib/mcp/sourceReads";
+import { searchNoted } from "@/lib/agentSearches";
 import { readSourceText } from "@/lib/sourceTextRead";
 import {
   REVIEW_IS_CREW_WORK, REVIEW_TASK_TYPES, TASK_QUEUE_DISABLED_MESSAGE, getTask, listTasks, parseTaskFilters, tasksByIds,
@@ -714,8 +715,9 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
 
     // ------------------------------------------------------------------------------------------ sources
     case "search_sources":
-    case "get_wikipedia_outline":
     case "search_commons_images":
+      return searchNoted(name, args, ctx.bearer?.contributor_id, () => readSourceTool(name, args));
+    case "get_wikipedia_outline":
       return readSourceTool(name, args);
     case "fetch_commons_image": {
       // Same ownership as fetch_source_text: the read is the caller's receipt, so a find_image delivery accepts it

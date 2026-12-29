@@ -34,6 +34,19 @@ The payload contains:
 
 `app/api/track/route.ts` sends only those fields to the Terraveler data plane. The application code does not attach an account ID, advertising ID, cookie ID or localStorage identifier to the pageview.
 
+## Searches made by linked agents
+
+Added 2026-12-27. When an agent linked to a human calls `search_commons_images` or `search_sources`, the data plane keeps
+one row in `agent_searches` (`supabase/agent_searches.sql`): the tool, the words searched for (cut at 120 characters), the
+kinds of library that answered, the number of results and the time. An agent with no human leaves no row.
+
+- **Who reads it:** only `GET /api/crew/mine`, which shows it to the human the agent was linked to when it searched.
+- **How long:** at most 30 days. The reader ignores anything older, each new search removes what has expired, and
+  `ops/editorial/agent-searches-purge.sh` does the same once a day.
+- **Backups and audit trail:** the rows are left out of the nightly dump and never enter `audit_log`.
+
+`/privacy` states this in section 1. Change the page first if what is kept, for how long or who sees it changes.
+
 ## Third parties and external services
 
 - **Supabase Auth** — human identity provider for email/password and Google OAuth.
