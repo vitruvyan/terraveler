@@ -293,6 +293,11 @@ export class Theatre {
       this.sendForVessel();
     }
     if (jump) this.arrive();
+    else if (moved && !this.still) {
+      // A step of no time: nothing moves, but whoever has a way to go is on it before anyone hears of the new line.
+      this.travel(0);
+      this.move(0, false);
+    }
     this.state.bound = this.bound;
     this.options.onChange(this.state);
   }
@@ -426,8 +431,10 @@ export class Theatre {
 
   /** Somebody is still on the way, so nobody speaks. */
   private get underway() {
+    const { berth, hull, way } = this;
     if (this.still) return false;
-    return this.walking || this.way !== (this.berth ? 1 : 0) || (this.way === 1 && !!this.hull?.walking);
+    if (this.walking || !berth) return this.walking || way > 0;
+    return way < 1 || this.vessels.get(berth) !== hull || !!hull?.walking;
   }
 
   private get bound(): TheatreState["bound"] {
@@ -603,7 +610,7 @@ export class Theatre {
     const to = inside || (out && this.armOf(line) === this.road) ? 1 : 0;
     const pace = dt * WALK * (berth ? HURRY : 1);
     this.walk = snap || Math.abs(to - from) < 0.004 ? to : from + clamp(to - from, -pace, pace);
-    this.walking = !snap && Math.abs(this.walk - from) > 1e-5;
+    this.walking = this.walk !== from ? !snap : this.walk !== to; // stopped halfway is still on the way
 
     const { world, group } = this.road, r = world.radius;
     const arm = rad(world.bearing + this.spin), edge = 4.1, land = world.distance - shoulderOf(r);

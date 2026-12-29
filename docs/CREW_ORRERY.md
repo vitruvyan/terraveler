@@ -207,7 +207,9 @@ page loads first and then asks who is reading; renewing the session stays with `
   (`keepPace` in `theatre.ts`).
 - It stops drawing when it is out of sight.
 - When the reader steps by hand, the line is announced to a screen reader; while a replay
-  plays, it is not. A line of one's own agent is announced once, when it comes up.
+  plays, it is not. A line of one's own agent is announced, and counted as seen, once: when
+  whoever says it has arrived. So the theatre works out who has a way to go before it tells
+  anyone that the line has changed.
 
 ## Known limits
 
