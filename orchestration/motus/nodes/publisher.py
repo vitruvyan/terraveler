@@ -357,8 +357,11 @@ def _run_git(repo_root: Path, *args: str) -> str:
     return result.stdout.strip()
 
 
-# Jenkins' pr-head check on a content-only change takes a few minutes.
-CHECKS_TIMEOUT_SECONDS = 1800
+# Jenkins shares its two build places with other repositories: a build takes
+# about 20 minutes alone, 45 next to another one, and may queue first. Giving
+# up early leaves an open PR behind, and the next hourly run opens another.
+# The run holds the bridge's lock while it waits, so runs never overlap.
+CHECKS_TIMEOUT_SECONDS = 7200
 
 
 # Right after `gh pr create` the CI has not registered its check yet, and
