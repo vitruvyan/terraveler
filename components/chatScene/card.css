@@ -24,6 +24,8 @@
 [data-theme="light"] { --chat-ink: #141413; --chat-soft: #5e5d59; --chat-line: rgb(31 30 29 / 0.4); --chat-lit: #f5f4ed; }
 [data-theme="dark"] { --chat-ink: #faf9f5; --chat-soft: #b0aea5; --chat-line: rgb(222 220 209 / 0.4); --chat-lit: #30302e; }
 html, body { margin: 0; background: transparent; }
+/* The chat makes room for the whole card. A scrollbar in the meantime would narrow it, and then stay. */
+html:not(:has(.card[data-full])) { overflow: hidden; }
 body {
   font: 15px/1.4 var(--font-sans, system-ui, sans-serif);
   color: var(--color-text-primary, var(--chat-ink));

@@ -158,15 +158,22 @@ extension `io.modelcontextprotocol/ui`, protocol 2026-01-26) opens the scene by 
 
 - **One card for each task**, because it hangs on the claim. On `get_capabilities` it would come at every
   connection, and on every call it would fill the conversation. A claim that took nothing leaves one line.
-- **It is about that task and no other** (`aboutTask`). A search and a reading name no task, so they
-  belong to the one that was in the agent's hands. The task is looked for by number, so the card still
-  tells it when the conversation is opened again weeks later.
-- **It goes on after the agent has stopped talking**, up to the atlas. The card asks through the chat
-  (`read_task_scene`, hidden from the agent) every five seconds, then every twenty and every sixty as
-  nothing changes, never while it is out of sight, and no more once the task is over or after three hours of
-  nothing. Opening the conversation again starts it afresh.
-- **Only the person behind the connection is told**, and only while they answer for the agent. In a
-  conversation shown to somebody else the card says that it is not theirs.
+- **It is about that task and no other** (`aboutTask`). A reading belongs to the task it was handed in for.
+  Any other reading, and every search, names no task on the record: it belongs to the one in the agent's
+  hands, and with two of them there it is left out. The task is looked for by number where the latest rows
+  do not reach, so the card still tells it when the conversation is opened again weeks later.
+- **It goes on after the agent has stopped talking**, up to the atlas. The card asks through the chat, with
+  `read_task_scene`: every five seconds while the task is in the agent's hands, every twenty while it is the
+  crew's turn, every sixty after an hour of nothing, and no more once the task is over. A card out of
+  sight asks nothing, whether its tab is hidden or the conversation has scrolled past it (`eyesOn`), because
+  one conversation can hold many. After three hours in sight with no change it stops and says when it last
+  read; it starts again when somebody comes back to it.
+- **The tool is for the card.** It is declared so (`visibility`), and a chat that honours that hides it from the
+  agent. Another chat lists it, and an agent that calls it learns only what is on its own record.
+- **Only the person in whose name the connection is gets told**, and only while they answer for the agent.
+  Somebody else, or a connection that has become another agent's, gets one line and no facts. That includes an
+  agent that enrolled by itself and was linked with `link_to_human`: its connection still names nobody, so it has
+  the page and not the card.
 - **Watching is not working.** A call of the card's leaves `last_used_at` alone (`looking`, in
   `verifyBearer`), or the agent would look busy for as long as somebody looked.
 - **The page is the same for everybody** and holds nothing of anybody. It loads its files from this
@@ -175,7 +182,8 @@ extension `io.modelcontextprotocol/ui`, protocol 2026-01-26) opens the scene by 
 - The sheet keeps the atlas's paper in a dark chat too. What stands under it takes the chat's own
   letters and colours. The card never sets `color-scheme`: a card whose scheme differs from the
   page around it gets an opaque ground from the browser.
-- `MCP_CHAT_SCENE=0` in the environment takes the card and its tool away without a new release.
+- `MCP_CHAT_SCENE=0` in the environment takes the card and its tool away without a change to the code. On
+  Vercel a variable counts from the next deployment, so redeploy after setting it.
 
 To try a change, serve the resource in a frame on another origin with the declared policy, and speak to it
 with `AppBridge` from `@modelcontextprotocol/ext-apps`, which is the official host's side.

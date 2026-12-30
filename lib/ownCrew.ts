@@ -47,7 +47,8 @@ export type OwnDeed =
   | Deed<"searched", { among: "pictures" | "texts"; words: string; found: number | null; libraries: string[] }>
   | Deed<"read-source", { receipt: string; library: string; find: string | null }>
   | Deed<"read-file", { receipt: string; title: string; picture: string | null }>
-  | Deed<"delivered", { task: OwnTask; delivery: number; passed: boolean; finding: string | null; picture: string | null }>
+  /** `receipts`: what it was made from. */
+  | Deed<"delivered", { task: OwnTask; delivery: number; passed: boolean; finding: string | null; picture: string | null; receipts?: string[] }>
   | Deed<"accepted" | "rejected", { task: OwnTask; delivery: number; picture: string | null; byHand: boolean }>
   | Deed<"returned", { task: OwnTask; delivery: number; reason: string | null }>
   | Deed<"filed" | "retracted", { task: OwnTask; submission: number; picture: string | null }>
@@ -303,17 +304,24 @@ const LINES_TOLD = 26;
 const inOrder = (deeds: readonly OwnDeed[]): OwnDeed[] =>
   [...deeds].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || ORDER.indexOf(a.what) - ORDER.indexOf(b.what));
 
-/** Of a trail, what belongs to one task. A search and a reading name no task: they belong to the one in the agent's hands. */
+/** Of a trail, what belongs to one task. A search and a reading name no task. A reading belongs to the task it was
+ *  handed in for, and anything else to the one in the agent's hands: with two of them there nobody can say, and it is left out. */
 export function aboutTask(trail: OwnTrail, task: number): OwnTrail {
-  let inHand = false;
+  const inHand = new Set<number>();
+  const usedFor = new Map<string, number>();
+  for (const deed of trail.deeds) if (deed.what === "delivered") for (const receipt of deed.receipts ?? []) usedFor.set(receipt, deed.task.id);
   const deeds = inOrder(trail.deeds).filter((deed) => {
-    if (!("task" in deed)) return inHand && deed.what !== "linked";
-    const mine = deed.task.id === task;
-    if (deed.what === "claimed" || (mine && deed.what === "returned")) inHand = mine;
-    else if (mine && !(deed.what === "delivered" && !deed.passed)) inHand = false;
-    return mine;
+    if (deed.what === "linked") return false;
+    if (!("task" in deed)) {
+      const used = "receipt" in deed ? usedFor.get(deed.receipt) : undefined;
+      return used === undefined ? inHand.size === 1 && inHand.has(task) : used === task;
+    }
+    if (deed.what === "claimed" || deed.what === "returned") inHand.add(deed.task.id);
+    else if (!(deed.what === "delivered" && !deed.passed)) inHand.delete(deed.task.id);
+    return deed.task.id === task;
   });
-  return { ...trail, deeds, holding: trail.holding?.task.id === task ? trail.holding : null };
+  // When the agent last called says something about this task only while it has it in hand.
+  return trail.holding?.task.id === task ? { ...trail, deeds } : { ...trail, deeds, holding: null, calledAt: null };
 }
 
 /** The agent's deeds as lines, oldest first. The same deed always gives the same line ids. */
@@ -475,12 +483,13 @@ export function sentenceFor(moment: OwnMoment, now: number, clock: (at: Date) =>
   }
 }
 
-const OVER: ReadonlySet<Situation> = new Set(["published", "rejected", "declined", "retracted", "reopened"]);
+const OVER: ReadonlySet<Situation> = new Set(["published", "rejected", "declined", "retracted"]);
 
-/** Nothing more can come of this task: whoever follows it may stop asking. */
+/** Nothing more can come of this task: whoever follows it may stop asking. A task that is in nobody's hands is over only
+ *  when the list says so too: the record is read in several goes, and between two of them a task can change hands. */
 export const isOver = (moment: OwnMoment, now: number): boolean => {
-  const situation = situationOf(moment, now);
-  return OVER.has(situation) || (situation === "accepted" && !!moment.last?.task.draft);
+  const situation = situationOf(moment, now), task = moment.last?.task;
+  return OVER.has(situation) || (situation === "accepted" && !!task?.draft) || (situation === "reopened" && task?.waits === "anyone");
 };
 
 /** The lines as a story about somebody's agent, each with its moment in the reader's own time. */
@@ -493,8 +502,11 @@ export const ownStory = (id: string, lines: readonly StoryLine[], clock: (at: Da
 
 /* ------------------------------------------------------------- what travels */
 
-/** What the scene in a chat is told about one task (lib/mcp/chatScene.ts). No agent: this connection's person does not answer for it. */
-export type TaskSceneAnswer = { agent: null } | { agent: string; moment: OwnMoment; lines: StoryLine[] };
+/** What the scene in a chat is told about one task (lib/mcp/chatScene.ts). */
+export type TaskSceneAnswer =
+  /** `person`: the connection is not in the name of somebody who answers for its agent. `task`: that agent never had this task. */
+  | { agent: null; not: "person" | "task" }
+  | { agent: string; moment: OwnMoment; lines: StoryLine[] };
 
 /** The answer of GET /api/crew/mine. */
 export type OwnCrewAnswer =

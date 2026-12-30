@@ -6,7 +6,7 @@
  * chat, so it asks this server for news through SCENE_TOOL, over the same connection as the agent. A chat that cannot
  * show cards ignores all of this, and the agent hands over watch_url as before.
  *
- * MCP_CHAT_SCENE=0 takes the card away without a new release.
+ * MCP_CHAT_SCENE=0 takes the card away without a change to the code; like any variable, it counts from the next deployment.
  */
 import type { Bearer } from "@/lib/oauth";
 import { orreryAtlas } from "@/lib/orreryAtlas";
@@ -65,7 +65,9 @@ export function readResource(uri: unknown) {
 export async function taskScene(read: Read, bearer: Bearer, task: number): Promise<TaskSceneAnswer> {
   const agents = bearer.human_principal_id === null ? [] : await agentsOfPrincipal(read, bearer.human_principal_id);
   const agent = agents.find((a) => a.id === bearer.agent_id);
-  if (!agent) return { agent: null };
+  if (!agent) return { agent: null, not: "person" };
   const trail = aboutTask(await trailFor(read, agent, Date.now(), task), task);
+  // The conversation may be an old one, or somebody else's, and the agent connected to it now another one.
+  if (!trail.deeds.length && !trail.holding) return { agent: null, not: "task" };
   return { agent: agent.id, moment: momentOf(trail), lines: tell(trail.deeds) };
 }

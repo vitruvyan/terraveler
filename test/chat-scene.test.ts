@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BEARER, callTool, mcp } from "./helpers/mcp";
-import { follow, nextAsk, taken } from "../components/chatScene/follow";
+import { follow, nextAsk, taken, type News } from "../components/chatScene/follow";
 import { SCENE_TOOL, SCENE_URI } from "../lib/mcp/chatScene";
 import { aboutTask, isOver, momentOf, type OwnDeed, type OwnTrail } from "../lib/ownCrew";
 import { taskOf, trailOf } from "../lib/ownCrewFeed";
@@ -95,11 +95,13 @@ function rowsOf(table: string, path: string, linked: boolean): object[] {
   if (table === "human_agent_links") return linked && path.includes("human_principal_id=eq.1&") && path.includes("revoked_at=is.null") ? [{ agent_account_id: 5, created_at: at(-60) }] : [];
   if (table === "agent_accounts") return [{ id: 5, public_id: "agent_test_5", display_name: "Scout", contributor_id: 50, status: "active" }];
   if (table === "contributors") return [{ id: 50, handle: "scout", status: "active" }];
-  if (path.includes("action=eq.claim-gap")) return [
-    ...(path.includes("gap #87 ") ? [{ id: 1, findings: [["INFO", 0, "gap #87 'An image' claimed by scout"]], created_at: at(0) }] : []),
-    ...(path.includes("gap #") ? [] : [{ id: 2, findings: [["INFO", 0, "gap #90 'An image' claimed by scout"]], created_at: at(500) }]),
-  ];
-  if (table === "editorial_task_deliveries") return [{ id: 11, gap_id: 87, created_at: at(10), check_passed: true, check_result: {}, mcp_consultation_ids: [] }];
+  // Eight later claims and eight later deliveries stand between the latest rows and task 87.
+  if (path.includes("action=eq.claim-gap")) return path.includes("gap #87 ")
+    ? [{ id: 1, findings: [["INFO", 0, "gap #87 'An image' claimed by scout"]], created_at: at(0) }]
+    : Array.from({ length: 8 }, (_, i) => ({ id: 20 - i, findings: [["INFO", 0, `gap #${90 + i} 'An image' claimed by scout`]], created_at: at(500 + i) }));
+  if (table === "editorial_task_deliveries") return path.includes("gap_id=eq.87")
+    ? [{ id: 11, gap_id: 87, created_at: at(10), check_passed: true, check_result: {}, mcp_consultation_ids: [] }]
+    : Array.from({ length: 8 }, (_, i) => ({ id: 40 - i, gap_id: 90 + i, created_at: at(510 + i), check_passed: true, check_result: {}, mcp_consultation_ids: [] }));
   if (path.includes("claimed_by_contributor_id")) return path.includes("id=eq.87") ? [] : [{ id: 90, claimed_at: at(500), claim_expires_at: at(900) }];
   if (table === "editorial_gaps") return [87, 90].map((id) => ({ id, task_type: "find_image", origin: "published-gap", queue_state: "in_review", context_voyage: "cartier-1534", context_waypoint_seq: 5 }));
   return [];
@@ -118,7 +120,8 @@ test("the person who answers for the agent is told about this task and no other,
   const { structuredContent: told } = await sceneOf(87, { human_principal_id: 1 });
   assert.equal(told.agent, "agent_test_5");
   assert.deepEqual(told.lines.map((l: any) => l.id.split(":")[0]).slice(0, 1), ["claim"]);
-  assert.ok(told.lines.every((l: any) => !/90/.test(l.record)), "nothing of the later task");
+  assert.ok(told.lines.every((l: any) => !/task 9/.test(l.record)), "nothing of the later tasks");
+  assert.equal(told.moment.calledAt, null, "nor that the agent is busy with something else");
   assert.equal(told.moment.last.task.id, 87);
   assert.equal(told.moment.holding, null);
   assert.ok(asked.every((a) => a.startsWith("GET ")), "it only reads");
@@ -126,14 +129,19 @@ test("the person who answers for the agent is told about this task and no other,
 
 test("nobody else is told anything: no person, another person, or one whose link was taken back", async (t) => {
   const asked = online(t);
-  assert.deepEqual((await sceneOf(87, { human_principal_id: null })).structuredContent, { agent: null });
+  assert.deepEqual((await sceneOf(87, { human_principal_id: null })).structuredContent, { agent: null, not: "person" });
   assert.equal(asked.length, 0);
-  assert.deepEqual((await sceneOf(87, { human_principal_id: 2 })).structuredContent, { agent: null });
-  assert.deepEqual((await sceneOf(87, { human_principal_id: 1, agent_id: "agent_other" })).structuredContent, { agent: null });
+  assert.deepEqual((await sceneOf(87, { human_principal_id: 2 })).structuredContent, { agent: null, not: "person" });
+  assert.deepEqual((await sceneOf(87, { human_principal_id: 1, agent_id: "agent_other" })).structuredContent, { agent: null, not: "person" });
   globalThis.fetch = world(asked, false);
-  assert.deepEqual((await sceneOf(87, { human_principal_id: 1 })).structuredContent, { agent: null });
+  assert.deepEqual((await sceneOf(87, { human_principal_id: 1 })).structuredContent, { agent: null, not: "person" });
   assert.ok(!asked.some((a) => /audit_log|editorial_|agent_searches/.test(a)), "the record is not even opened");
   assert.equal((await sceneOf("x", { human_principal_id: 1 })).isError, true);
+});
+
+test("somebody else's task, met by an agent of one's own, is said to be that and tells nothing", async (t) => {
+  online(t);
+  assert.deepEqual((await sceneOf(4242, { human_principal_id: 1 })).structuredContent, { agent: null, not: "task" });
 });
 
 test("the person watching is not the agent working: only the agent's own calls mark it as busy", async (t) => {
@@ -152,12 +160,20 @@ test("the person watching is not the agent working: only the agent's own calls m
   assert.equal(await marks("tools/list", {}), true);
 });
 
-test("a task is looked for by its number, past the latest eight", async () => {
-  const asked: string[] = [];
+test("a task is looked for by its number only where the latest rows do not reach", async () => {
   const agent = { id: "agent_test_5", name: "Scout", contributor: 50, human: 1, handle: "scout", linkedAt: at(-60), calledAt: at(1) };
-  const trail = await trailOf(async (_, path) => { const p = decodeURIComponent(path); asked.push(p); return rowsOf(p.split("?")[0], p, true); }, agent, 87);
-  assert.deepEqual(trail.deeds.filter((d) => d.what === "claimed").map((d) => "task" in d && d.task.id).sort(), [87, 90]);
-  assert.ok(asked.some((p) => p.startsWith("editorial_task_deliveries") && p.includes("gap_id=eq.87")));
+  const asked: string[] = [];
+  const full = async (_: "GET", path: string) => { const p = decodeURIComponent(path); asked.push(p); return rowsOf(p.split("?")[0], p, true); };
+  const trail = await trailOf(full, agent, 87);
+  assert.ok(trail.deeds.some((d) => d.what === "claimed" && d.task.id === 87) && trail.deeds.some((d) => d.what === "claimed" && d.task.id === 90));
+  assert.ok(trail.deeds.some((d) => d.what === "delivered" && d.task.id === 87));
+
+  asked.length = 0;
+  const few = async (_: "GET", path: string) => (await full("GET", path)).slice(0, 2);
+  await trailOf(few, agent, 87);
+  assert.ok(!asked.some((p) => /gap #87|gap_id=eq/.test(p)), "a short list is a whole one");
+  await trailOf(full, agent);
+  assert.ok(!asked.some((p) => /gap #87|gap_id=eq/.test(p)), "and the page of the agent asks for no task");
 });
 
 /* ---------------------------------------------------- what belongs to a task */
@@ -166,15 +182,26 @@ const one = taskOf({ id: 87, origin: "published-gap", task_type: "find_image", c
 const two = taskOf({ id: 90, origin: "published-gap", task_type: "find_image", context_voyage: "cartier-1534", context_waypoint_seq: 1 });
 const search = (id: string, minutes: number): OwnDeed => ({ what: "searched", id, at: at(minutes), among: "pictures", words: id, found: 1, libraries: [] }) as OwnDeed;
 const trail = (deeds: OwnDeed[], change: Partial<OwnTrail> = {}): OwnTrail => ({ linkedAt: null, calledAt: at(1), holding: null, deeds, ...change }) as OwnTrail;
-const about = (deeds: OwnDeed[]) => aboutTask(trail(deeds), 87).deeds.map((d) => d.id);
+const about = (deeds: OwnDeed[], task = 87) => aboutTask(trail(deeds), task).deeds.map((d) => d.id);
 
 test("a search belongs to the task in the agent's hands", () => {
   const claim = (id: string, task: typeof one, m: number): OwnDeed => ({ what: "claimed", id, at: at(m), task });
-  const hand = (id: string, m: number, passed: boolean): OwnDeed => ({ what: "delivered", id, at: at(m), task: one, delivery: 1, passed, finding: null, picture: null }) as OwnDeed;
+  const hand = (id: string, m: number, passed: boolean, receipts: string[] = [], task = one): OwnDeed =>
+    ({ what: "delivered", id, at: at(m), task, delivery: 1, passed, finding: null, picture: null, receipts }) as OwnDeed;
+  const reading = (receipt: string, m: number): OwnDeed => ({ what: "read-file", id: receipt, at: at(m), receipt, title: receipt, picture: null }) as OwnDeed;
   const back = { what: "returned", id: "back", at: at(12), task: one, delivery: 1, reason: null } as unknown as OwnDeed;
   assert.deepEqual(about([search("before", 0), claim("c1", one, 1), search("mine", 2), claim("c2", two, 3), search("theirs", 4)]), ["c1", "mine"]);
   assert.deepEqual(about([claim("c1", one, 1), hand("failed", 2, false), search("again", 3), hand("good", 4, true), search("idle", 5)]), ["c1", "failed", "again", "good"]);
   assert.deepEqual(about([claim("c1", one, 1), hand("good", 4, true), search("idle", 5), back, search("better", 13)]), ["c1", "good", "back", "better"]);
+  // It has another task in hand when the first one comes back: nobody can say what the next search is for.
+  const both = [claim("c1", one, 1), hand("good", 2, true), claim("c2", two, 3), back, search("either", 14), hand("other", 15, true, [], two), search("sure", 16)];
+  assert.deepEqual(about(both), ["c1", "good", "back", "sure"]);
+  assert.deepEqual(about(both, 90), ["c2", "other"]);
+  // What was handed in says itself what it was read for.
+  const cited = [claim("c1", one, 1), claim("c2", two, 2), reading("r1", 3), reading("r2", 4), reading("r3", 5), hand("d1", 6, true, ["r1"]), hand("d2", 7, true, ["r2"], two)];
+  assert.deepEqual(about(cited), ["c1", "r1", "d1"]);
+  assert.deepEqual(about(cited, 90), ["c2", "r2", "d2"]);
+
   const held = { task: two, since: at(1), until: null, returned: false };
   assert.equal(aboutTask(trail([], { holding: held }), 87).holding, null);
   assert.equal(aboutTask(trail([], { holding: { ...held, task: one } }), 87).holding?.task.id, 87);
@@ -186,13 +213,18 @@ test("a task is over when nothing more can come of it, and not before", () => {
   assert.equal(ends(delivered), false);
   assert.equal(ends(delivered, { what: "accepted" }), false, "the atlas is still to come");
   assert.equal(ends(delivered, { what: "accepted" }, { what: "published" }), true);
+  // Read while it changed hands, a task can look like nobody's. Only the list can say that it is.
+  assert.equal(ends({ what: "claimed" }), false);
+  assert.equal(ends({ what: "claimed", task: { ...one, waits: "anyone" } }), true);
 });
 
 /* ------------------------------------------------------------ how it asks */
 
 test("the card asks often while things happen, then less, and in the end no more", () => {
   const minute = 60_000;
-  assert.deepEqual([0, 9 * minute, 11 * minute, 61 * minute, 181 * minute].map(nextAsk), [5_000, 5_000, 20_000, minute, null]);
+  const ages = [0, 9 * minute, 11 * minute, 61 * minute, 181 * minute];
+  assert.deepEqual(ages.map((age) => nextAsk(age, true)), [5_000, 5_000, 20_000, minute, null]);
+  assert.deepEqual(ages.map((age) => nextAsk(age, false)), [20_000, 20_000, 20_000, minute, null], "the crew's rounds are minutes apart");
 });
 
 test("only a claim that took a task opens the scene", () => {
@@ -205,40 +237,79 @@ test("only a claim that took a task opens the scene", () => {
   assert.equal(taken({}, {}), null);
 });
 
-test("following stops when the task is over, keeps the last answer through a silence, and rests while hidden", async (t) => {
-  const before = (globalThis as any).document;
-  const page = Object.assign(new EventTarget(), { hidden: false });
-  (globalThis as any).document = page;
-  t.after(() => { (globalThis as any).document = before; });
+/** A chat that answers what it is told to, and a reader who looks or does not. */
+function table(t: any) {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: T });
   const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
-  const pass = async (ms: number) => { t.mock.timers.tick(ms); await settle(); };
+  let look = () => {}, open = true;
+  const it = {
+    answer: null as any, calls: 0, news: [] as News[],
+    async pass(ms: number) { t.mock.timers.tick(ms); await settle(); },
+    async eyes(on: boolean) { open = on; look(); await settle(); },
+    async start() {
+      const chat = { callTool: async () => { it.calls++; if (!it.answer) throw new Error("no answer"); return { structuredContent: it.answer }; } } as any;
+      const stop = follow(chat, 87, { on: () => open, whenChanged(tell) { look = tell; return () => { look = () => {}; }; } }, (n) => it.news.push(n));
+      await settle();
+      return stop;
+    },
+  };
+  return it;
+}
+const inHand = { agent: "a", moment: { calledAt: at(0), holding: { task: one, since: at(0), until: null, returned: false }, last: null }, lines: [] };
+const ended = (is: string) => ({ agent: "a", moment: { calledAt: null, holding: null, last: { task: one, is, since: at(0) } }, lines: [] });
 
-  const open = { agent: "a", moment: { calledAt: at(0), holding: { task: one, since: at(0), until: null, returned: false }, last: null }, lines: [] };
-  const done = { ...open, moment: { calledAt: at(0), holding: null, last: { task: one, is: "published", since: at(0) } } };
-  let answer: any = open, calls = 0;
-  const told: [unknown, boolean][] = [];
-  const chat = { callTool: async () => { calls++; if (!answer) throw new Error("no answer"); return { structuredContent: answer }; } } as any;
-  const stop = follow(chat, 87, (known, stale) => told.push([known, stale]));
-  await settle();
-  assert.deepEqual([calls, told.length], [1, 1]);
-  await pass(5_000);
-  assert.equal(calls, 2);
-  page.hidden = true;
-  await pass(60_000);
-  assert.equal(calls, 2, "nobody is looking");
-  page.hidden = false;
-  page.dispatchEvent(new Event("visibilitychange"));
-  await settle();
-  assert.equal(calls, 3, "and somebody is again");
-  answer = null;
-  await pass(5_000); await pass(10_000); await pass(20_000);
-  assert.deepEqual(told.at(-1), [open, true], "the last answer stays, and is said to be old");
-  answer = done;
-  await pass(60_000);
-  assert.deepEqual(told.at(-1), [done, false]);
-  const last = calls;
-  await pass(600_000);
-  assert.equal(calls, last, "the task is over");
+test("following stops when the task is over, keeps the last answer through a silence, and rests while nobody looks", async (t) => {
+  const it = table(t);
+  it.answer = inHand;
+  await it.start();
+  assert.deepEqual([it.calls, it.news.length], [1, 1]);
+  await it.pass(5_000);
+  assert.equal(it.calls, 2);
+  await it.eyes(false);
+  await it.pass(60_000);
+  assert.equal(it.calls, 2, "nobody is looking");
+  await it.eyes(true);
+  assert.equal(it.calls, 3, "and somebody is again");
+  await it.eyes(true);
+  assert.equal(it.calls, 3, "still looking is no news");
+  const read = it.news.at(-1)!.at;
+  it.answer = null;
+  await it.pass(5_000); await it.pass(10_000); await it.pass(20_000);
+  assert.deepEqual(it.news.at(-1), { answer: inHand, at: read, is: "stale" }, "the last answer stays, and is said to be old");
+  it.answer = ended("published");
+  await it.pass(60_000);
+  assert.equal(it.news.at(-1)!.is, "fresh");
+  const last = it.calls;
+  await it.pass(600_000); await it.eyes(false); await it.eyes(true);
+  assert.equal(it.calls, last, "the task is over");
+});
+
+test("after hours of nothing the card says that it stopped, and starts again for whoever comes back", async (t) => {
+  const it = table(t);
+  it.answer = ended("with-editor");
+  await it.start();
+  for (let i = 0; i < 400; i++) await it.pass(60_000);
+  assert.equal(it.news.at(-1)!.is, "resting");
+  assert.ok(it.calls < 350, `${it.calls} questions in three hours`);
+  const before = it.calls;
+  await it.pass(3_600_000);
+  assert.equal(it.calls, before);
+  await it.eyes(false); await it.eyes(true);
+  assert.equal(it.calls, before + 1);
+  assert.equal(it.news.at(-1)!.is, "fresh");
+  await it.pass(20_000);
+  assert.equal(it.calls, before + 2, "and it follows as before");
+});
+
+test("a card that is told nothing asks once, and one taken away asks no more", async (t) => {
+  const it = table(t);
+  it.answer = { agent: null, not: "task" };
+  await it.start();
+  await it.pass(600_000);
+  assert.equal(it.calls, 1);
+  it.answer = inHand;
+  const stop = await it.start();
   stop();
+  await it.pass(600_000);
+  assert.equal(it.calls, 2);
 });

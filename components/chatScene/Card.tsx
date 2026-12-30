@@ -5,7 +5,7 @@ import { nameIn } from "@/lib/crewStory";
 import type { OrreryAtlas } from "@/lib/orreryAtlas";
 import { isOver, ownStory, sentenceFor, situationOf, type TaskSceneAnswer } from "@/lib/ownCrew";
 import { joinChat, type Chat, type ChatContext } from "./chat";
-import { follow, taken, type Seen } from "./follow";
+import { eyesOn, follow, taken, type Seen } from "./follow";
 
 /* The crew's table inside a chat, under the call with which an agent took a task.
  *
@@ -43,8 +43,8 @@ export default function Card({ atlas }: { atlas: OrreryAtlas }) {
         stop();
         const got = taken(args, result);
         if (!got) return see({ is: "refused" });
-        see({ is: "taken", ...got, answer: null, stale: false });
-        stop = follow(joined, got.task, (answer, stale) => see({ is: "taken", ...got, answer, stale }));
+        see({ is: "taken", ...got, news: null });
+        stop = follow(joined, got.task, eyesOn(card.current!), (news) => see({ is: "taken", ...got, news }));
       },
       cancelled: () => see({ is: "refused" }),
       leaving: () => stop(),
@@ -94,7 +94,8 @@ const NO_LINES: Extract<TaskSceneAnswer, { agent: string }>["lines"] = [];
 
 function Table({ seen, atlas, grow }: { seen: Exclude<Seen, { is: "refused" }>; atlas: OrreryAtlas; grow: (() => void) | null }) {
   const now = useNow();
-  const answer = seen.is === "taken" ? seen.answer : null;
+  const news = seen.is === "taken" ? seen.news : null;
+  const answer = news?.answer ?? null;
   const own = answer?.agent ? answer : null;
   const lines = own?.lines ?? NO_LINES;
   const story = useMemo(() => ownStory("chat", lines, clock), [lines]);
@@ -106,12 +107,10 @@ function Table({ seen, atlas, grow }: { seen: Exclude<Seen, { is: "refused" }>; 
 
   const set = own && situationOf(own.moment, now) === "published" ? own.moment.last!.task.path : null;
   const sentence = seen.is === "taking" ? "Your agent is asking for a task."
-    : seen.stale && !answer ? "The ship’s record cannot be read from here just now."
-    : !answer ? "The crew is coming to the table."
-    : !own ? "This scene is for the person who answers for the agent."
-    : !lines.length ? "This task has left your agent’s recent record."
-    : seen.stale ? "The ship’s record cannot be read just now. What you see is the last that was."
-    : sentenceFor(own.moment, now, clock);
+    : !answer ? (news?.is === "stale" ? "The ship’s record cannot be read from here just now." : "The crew is coming to the table.")
+    : answer.agent === null ? (answer.not === "task" ? "The agent connected here never had this task." : "This connection is not in the name of somebody who answers for the agent.")
+    : news!.is === "stale" ? `The ship’s record cannot be read just now. This is how it stood at ${clock(new Date(news!.at))}.`
+    : sentenceFor(answer.moment, now, clock) + (news!.is === "resting" ? ` Last read at ${clock(new Date(news!.at))}.` : "");
 
   return (<>
     <SceneHeld.Provider value={!lines.length}>
