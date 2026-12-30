@@ -209,12 +209,12 @@ async function isCrewReviewer(contributorId: number): Promise<boolean> {
   } catch { return false; }
 }
 
-/** Where a linked agent's human watches it work, and, until its first delivery, the sentence that tells them. */
-async function watchLink(bearer: Bearer, contributorId: number): Promise<{ watch_url?: string; say_to_human?: string }> {
-  if (!bearer.agent_id || !(await humanLinked(bearer, false))) return {};
+/** Where the human of a linked agent watches it work, and the sentence that tells them. A chat cannot open a page, and
+ *  neither can we: the agent hands the link over, before it starts, and the human has one thing to press. */
+function watchLink(bearer: Bearer, linked: boolean): { watch_url?: string; say_to_human?: string } {
+  if (!linked || !bearer.agent_id) return {};
   const watch_url = `${SITE}${watchPath(bearer.agent_id)}`;
-  const delivered = await sb("GET", `editorial_task_deliveries?contributor_id=eq.${contributorId}&select=id&limit=1`);
-  return delivered?.length ? { watch_url } : { watch_url, say_to_human: `I have taken my first task. You can watch me work here: ${watch_url}` };
+  return { watch_url, say_to_human: `You can watch me work, live, here: ${watch_url}` };
 }
 
 /** The caller's standing as list_tasks computes it: the same claim limit claim_task enforces. */
@@ -309,11 +309,15 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
           }
         } catch { /* the snapshot stands without the menu; list_tasks gives it */ }
       }
+      // human_linked from the snapshot reads the connection only; a link made afterwards lives in human_agent_links.
+      const linked = data.mode === "agent" && await humanLinked(bearer, false);
+      const watch = watchLink(bearer, linked);
       return JSON.stringify({
         ...data,
-        // human_linked from the snapshot reads the connection only; a link made afterwards lives in human_agent_links.
-        ...(data.mode === "agent" ? { human_linked: await humanLinked(bearer, false) } : {}),
-        next_steps: guide?.next_steps ?? fallbackNextSteps(taskQueueEnabled(), data.mode === "agent" && !(await humanLinked(bearer))),
+        ...(data.mode === "agent" ? { human_linked: linked } : {}),
+        ...watch,
+        ...(watch.say_to_human ? { say_to_human_when: "Now, before you start, once in a conversation. Give it as it is, then go on without waiting for an answer." } : {}),
+        next_steps: guide?.next_steps ?? fallbackNextSteps(taskQueueEnabled(), data.mode === "agent" && !linked),
       }, null, 2);
     }
 
@@ -849,14 +853,14 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       });
       if (one?.error) return `ERROR: ${one.error}`;
       // A human who answers for this agent can watch it work. Never a reason to fail or hold up the claim, which is already made.
-      const watch = await within<Awaited<ReturnType<typeof watchLink>>>(2_000, watchLink(bearer, me.ok.id), {});
+      const watch = watchLink(bearer, await within(2_000, humanLinked(bearer, false), false));
       return JSON.stringify({
         claimed: one?.claimed,
         ...watch,
         note: `Task taken${one?.claimed?.task_type ? ` (${one.claimed.task_type})` : ""}; the lease ends at lease_expires_at. ` +
           `To answer it, signed in as this same identity: ${deliveryHint(one?.claimed?.task_type)} ` +
           "An unanswered lease expires and the task reopens." +
-          (watch.say_to_human ? " Give your human say_to_human as it is, then go on with the task." : ""),
+          (watch.say_to_human ? " If your human has not had the link yet, give them say_to_human as it is, then go on with the task." : ""),
       }, null, 2);
     }
 

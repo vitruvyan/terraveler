@@ -120,7 +120,7 @@ The Editor-in-chief approved it on 2026-12-24.
   browser (`wayfarers-seen:<agent>`) and is listed on `/cookies`.
 - At rest the crew stands still and the scene draws about eight times a second.
 
-Three ways in:
+Four ways in:
 
 - **Approving in the browser** (`ConsentForm`). The approval has to return to the agent's app
   with its code, so the scene opens in a second tab, in the same click or browsers refuse it.
@@ -128,11 +128,32 @@ Three ways in:
   not for an app with an address scheme of its own, whose "open the app?" would be covered too.
 - **Approving the agent's own link** (`LinkForm`, `/link`). Nothing has to go back, so that
   page becomes the scene.
-- **From the agent.** `claim_task` answers with `watch_url`, and until the first delivery with a
-  sentence to pass on. Whether an agent passes it on is up to the agent.
+- **Copying the first task**, on the page that connects an agent or in the own scene. One click copies
+  the words and opens the scene, which says where to paste them and goes on by itself when the agent
+  takes a task. That they were copied is kept in the tab (`lib/handed.ts`, listed on `/cookies`) and never
+  in the address, where another site could claim it for a clipboard it had filled itself. Neither a site nor an agent can open a page unasked, so one
+  click is the least there can be.
+- **From the agent.** For an agent somebody answers for, `get_capabilities`, its first call, answers with
+  `watch_url` and a sentence to pass on, every time, and `claim_task` repeats it. Whether an agent
+  passes it on is up to the agent.
+
+**The page that connects an agent** (`/contribute?mode=agent-setup`, which `/connect` leads to) is the
+scene's front door: the same figures, in one engraving with three moments, over the three steps. The
+drawings in `public/connect/` are ours, rendered from the scene's own models and engraving, with no map
+or picture of anybody else's in them.
+`lib/agentHosts.ts` holds what to do in each program, which goes stale without breaking anything:
+check it against the programs' own guides. `lib/connectAgent.ts` says how far the reader is, from two
+facts only: that they copied the address, and which agents the ship knows as theirs.
 
 The session cookie is `SameSite=Strict`, so a page opened from a chat does not carry it. The
 page loads first and then asks who is reading; renewing the session stays with `/api/desk/me`.
+
+## The whole screen
+
+The last button under the scene. Where the browser can give an element the screen, it does; where it
+cannot (Safari on an iPhone), the scene takes the whole window, in the top layer, because the page's own
+stacking order would leave the header lying across it (`fullScreen.ts`). A scene that fails leaves the
+full screen by itself, because its controls go with it.
 
 ## Two axes
 

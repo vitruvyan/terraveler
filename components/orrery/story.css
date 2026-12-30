@@ -170,7 +170,9 @@
   color: var(--ink-soft);
   text-align: right;
 }
-[data-layout="phone"] .orr-record { flex: 1 0 100%; padding: 0 var(--space-2) var(--space-3); text-align: left; }
+[data-layout="phone"] .orr-record { flex: 1 0 100%; order: 1; padding: 0 var(--space-2) var(--space-3); text-align: left; }
+.orr-bar .orr-full { order: 1; margin-inline-start: var(--space-2); }
+[data-layout="phone"] .orr-bar .orr-full { order: 0; margin: 0; }
 .orr[data-phase="failed"] .orr-record { margin: 0; padding: var(--space-3) var(--space-2); text-align: left; }
 .orr-note {
   padding: var(--space-2) var(--space-4) var(--space-3);
@@ -178,6 +180,26 @@
   font-style: italic;
   color: var(--ink-soft);
 }
+
+/* The scene over the whole screen (fullScreen.ts): the sheet gives up its
+   measure and the stage takes all that the controls leave. */
+.orr:fullscreen,
+.orr[data-full] {
+  --orr-width: 100%;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  margin: 0;
+  padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+  border: 0;
+  color: inherit;
+  overflow: hidden;
+}
+.orr[data-full="window"] { position: fixed; inset: 0; height: 100dvh; }
+html:has(.orr[data-full="window"]) { overflow: hidden; }
+.orr:is(:fullscreen, [data-full]) .orr-stage { flex: 1 1 0; aspect-ratio: auto; height: auto; min-height: 0; max-height: none; }
+[data-layout="phone"] .orr:is(:fullscreen, [data-full]) .orr-note { display: none; }
+
 .orr-aloud { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---- the reader's own agent (OwnCrew.tsx) ------------------------------- */
@@ -188,7 +210,7 @@
    do: above the scene where there is room, and on a phone under a shorter scene,
    still on the first screen. */
 .own-next.own-first { margin-top: 0; }
-[data-layout="phone"] .own[data-waiting] .orr-stage { height: 42svh; min-height: 17rem; }
+[data-layout="phone"] .own[data-waiting] .orr:not(:fullscreen, [data-full]) .orr-stage { height: 42svh; min-height: 17rem; }
 [data-layout="phone"] .own[data-waiting] .orr-note { display: none; }
 [data-layout="phone"] .own[data-waiting] > * { order: 1; }
 [data-layout="phone"] .own[data-waiting] > .orr { order: 0; }

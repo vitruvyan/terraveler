@@ -147,8 +147,8 @@ test("the comic face stays inside the balloons", () => {
   const uses = sheets.flatMap((path) =>
     [...read(path).matchAll(/([^{}]+)\{[^{}]*var\(--font-balloon\)[^{}]*\}/g)].map((m) => m[1].trim().split("\n").at(-1)),
   );
-  assert.deepEqual(uses, [".welcome-balloon", ".orr-balloon p"]);
-  assert.deepEqual(code.filter((path) => read(path).includes("shantell")), ["components/WelcomeCartouche.tsx", "components/orrery/StoryScene.tsx"]);
+  assert.deepEqual(uses, [".welcome-balloon", ".cx-balloon p", ".orr-balloon p"]);
+  assert.deepEqual(code.filter((path) => read(path).includes("shantell")), ["components/WelcomeCartouche.tsx", "components/orrery/BalloonFace.tsx"]);
 });
 
 test("whatever leads to the story closes when its picture is taken down", () => {

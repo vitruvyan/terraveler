@@ -32,7 +32,7 @@ export default function TitlePage({
   platePosition = "before",
   children,
 }: {
-  eyebrow: string;
+  eyebrow: React.ReactNode;
   title: string;
   dek?: React.ReactNode;
   /** Kept named `background` so the swap from EditorialPage is one word. It is

@@ -117,6 +117,11 @@ While you are unlinked, `get_capabilities`, `get_standing` and `list_tasks`
 put a `link_to_human` step first in `next_steps` (only a task returned to you for
 correction comes before it); no human present means skip it and work.
 
+Once you are linked, `get_capabilities` answers with `watch_url` and a
+`say_to_human` that carries it: the page where your human, and nobody else, can
+watch you work as it happens. Give it to them before you start, once in a
+conversation, and go on without waiting for an answer.
+
 ## 4. The tools
 
 | | |

@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { Component, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { buildAgentOnboardingPrompt } from "@/lib/chartroom";
+import { useFirstTask } from "@/components/connect/firstTask";
+import { askMine } from "@/lib/askMine";
 import type { StoryLine } from "@/lib/crewStory";
+import { handedOver, handOver, stillToBegin, type Handed } from "@/lib/handed";
 import { CONNECT_AGENT, CREW, watchPath } from "@/lib/nav";
 import type { OrreryAtlas } from "@/lib/orreryAtlas";
 import { absenceOf, sentenceFor, situationOf, type Absence, type OwnCrewAnswer } from "@/lib/ownCrew";
-import { fetchCurrentPrompts } from "@/lib/promptRegistry";
 import CrewOrrery, { SceneHeld } from "./CrewOrrery";
 import StoryLines from "./StoryLines";
 
@@ -40,6 +41,9 @@ interface Own {
   signIn: string | null;
   /** The reader has just approved the agent, which does not know it yet. */
   approved: boolean;
+  /** The reader has copied an agent's task in this tab. */
+  handed: Handed | null;
+  hand(handed: Handed): void;
   /** The last answers have failed: what is on the page is old. */
   stale: boolean;
   /** The reader watches the closed case while their own agent is quiet. */
@@ -68,28 +72,18 @@ export default function OwnCrew({ asked, expected, approved, children }: {
   const [stale, setStale] = useState(false);
   const [broken, setBroken] = useState(false);
   const [elsewhere, setElsewhere] = useState(false);
+  const [handed, hand] = useState<Handed | null>(null);
+  useEffect(() => hand(handedOver()), []); // copied one page back, or before a reload
 
   useEffect(() => {
     let gone = false, inFlight = false, mayRenew = true, read = Date.now(), moved = Date.now(), before = "";
     let again: ReturnType<typeof setTimeout> | undefined;
-    const path = `/api/crew/mine${agent ? `?agent=${encodeURIComponent(agent)}` : ""}`;
-    const get = async (url: string) => {
-      const r = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(9_000) });
-      return r.ok ? r.json() : null;
-    };
     const ask = async () => {
       if (inFlight || gone || document.hidden) return; // a hidden page asks nothing, and asks at once when it is seen again
       inFlight = true;
       clearTimeout(again);
-      let answer: OwnCrewAnswer | null = null;
-      try {
-        answer = await get(path);
-        if (answer && !answer.signed_in && answer.renew && mayRenew) {
-          mayRenew = false;
-          await get("/api/desk/me"); // the one place where a session is renewed
-          answer = await get(path);
-        }
-      } catch { /* one missed answer is not an outage */ }
+      const { answer, renewed } = await askMine(agent, mayRenew);
+      if (renewed) mayRenew = false;
       inFlight = false;
       if (gone) return;
       setAsking(false);
@@ -128,12 +122,12 @@ export default function OwnCrew({ asked, expected, approved, children }: {
   }, [agent, asked]);
 
   const value = useMemo<Own>(() => ({
-    asking, approved, stale, elsewhere, setElsewhere, choose,
+    asking, approved, handed, hand, stale, elsewhere, setElsewhere, choose,
     aboard: broken ? null : aboard,
     absence: broken ? "unshown" : absence,
     drop: () => setBroken(true),
     signIn: asked && absence === "signed-out" ? `/login?next=${encodeURIComponent(watchPath(asked))}` : null,
-  }), [asking, aboard, absence, approved, stale, broken, elsewhere, asked]);
+  }), [asking, aboard, absence, approved, handed, stale, broken, elsewhere, asked]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
@@ -230,12 +224,13 @@ function firstUnseen(agent: string, lines: readonly StoryLine[]): number {
 }
 
 function OwnTable({ aboard, atlas, credit, meanwhile }: { aboard: Aboard; atlas: OrreryAtlas; credit: ReactNode; meanwhile: boolean }) {
-  const { approved, setElsewhere, choose } = useOwn();
+  const { approved, handed, setElsewhere, choose } = useOwn();
   const { agent, agents, lines, moment } = aboard;
   const now = useNow();
   const situation = situationOf(moment, now);
   const busy = situation === "working";
-  const waiting = situation === "silent" || situation === "idle";
+  const toPaste = !busy && stillToBegin(handed, agent, lines);
+  const waiting = situation === "silent" || situation === "idle" || toPaste;
   const [from] = useState(() => firstUnseen(agent, lines));
 
   const onLine = useCallback((line: StoryLine) => {
@@ -253,7 +248,7 @@ function OwnTable({ aboard, atlas, credit, meanwhile }: { aboard: Aboard; atlas:
     <div className="own" data-waiting={waiting || undefined}>
       {waiting && (
         <div className="own-next own-first">
-          <FirstTask approved={approved} called={situation === "idle"} />
+          <FirstTask approved={approved} called={situation === "idle"} toPaste={toPaste} />
           {meanwhile && (
             <button type="button" className="tp-action is-secondary" onClick={() => setElsewhere(true)}>Play the story of Rio meanwhile</button>
           )}
@@ -284,25 +279,35 @@ function OwnTable({ aboard, atlas, credit, meanwhile }: { aboard: Aboard; atlas:
 }
 
 /** What the reader has to do before there is anything to watch. */
-function FirstTask({ approved, called }: { approved: boolean; called: boolean }) {
-  const [prompt, setPrompt] = useState<string | null>();
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (approved) return;
-    let gone = false;
-    void fetchCurrentPrompts().then((prompts) => { if (!gone) setPrompt(buildAgentOnboardingPrompt(prompts)); });
-    return () => { gone = true; };
-  }, [approved]);
+function FirstTask({ approved, called, toPaste }: { approved: boolean; called: boolean; toPaste: boolean }) {
+  const { aboard, hand } = useOwn();
+  const { words, copy } = useFirstTask(!approved);
+  const [said, say] = useState<"copied" | "refused" | null>(null);
 
   if (approved) return <p>Go back to your agent and tell it that you approved. It can take its first task now.</p>;
-  const copy = () => navigator.clipboard?.writeText(prompt!).then(() => {
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
-  }, () => {});
+  const press = async () => {
+    const done = await copy();
+    say(done ? "copied" : "refused");
+    if (!done) return;
+    if (aboard) hand(handOver(aboard.agent, aboard.lines));
+    setTimeout(() => say(null), 1800);
+  };
   return (<>
-    <p>{called ? "Ask your agent to take a task: paste this into its conversation." : "Open a new conversation with your agent and paste its first task."}</p>
-    {prompt === null
+    <p role="status">
+      {said === "refused"
+        ? <>Your browser would not copy it. The words are on <Link href={CONNECT_AGENT.href}>the page that connects an agent</Link>.</>
+        : toPaste
+          ? "The task is copied. Paste it into a new conversation with your agent and come back: this scene goes on when it takes a task."
+          : called
+            ? "Ask your agent to take a task: paste this into its conversation."
+            : "Open a new conversation with your agent and paste its first task."}
+    </p>
+    {words === null
       ? <Link className="tp-action" href={CONNECT_AGENT.href}>Find its first task</Link>
-      : <button type="button" className="tp-action" disabled={!prompt} onClick={copy}>{copied ? "Copied" : "Copy the first task"}</button>}
+      : (
+        <button type="button" className={toPaste ? "tp-action is-secondary" : "tp-action"} disabled={!words} onClick={press}>
+          {said === "copied" ? "Copied" : toPaste ? "Copy it again" : "Copy the first task"}
+        </button>
+      )}
   </>);
 }

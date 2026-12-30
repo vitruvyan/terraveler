@@ -60,10 +60,11 @@ multiplied.
 the orrery, because the owner asked for a comic hand there and a comic hand
 nowhere else (December 2026). It is not a sixth voice: outside a balloon it does
 not exist, the speaker's name above it stays in the institution's italic, and the
-same words on the page are set in the narrator's face. Two balloons use it, the
-scene's (`.orr-balloon p`) and the one the guest speaks from the welcome
-invitation (`.welcome-balloon`), and a page without a balloon never downloads it.
-`test/crew-story.test.ts` fails on a third use. The scene's own rules are in
+same words on the page are set in the narrator's face. Three balloons use it: the
+scene's (`.orr-balloon p`), the one the guest speaks from the welcome
+invitation (`.welcome-balloon`) and those of the engraving on the page that
+connects an agent (`.cx-balloon p`). A page without a balloon never downloads it.
+`test/crew-story.test.ts` fails on any other use. The scene's own rules are in
 `docs/CREW_ORRERY.md`.
 
 Voice 3 is not "the tech font". It is the typewriter and the telegraph — the
@@ -535,10 +536,10 @@ are editing is already migrated; check it. As of the typography commit:
   The **crew tabs remain off the system**: inline styles and raw px.
 - Other surfaces still off the system: `/account/agents` (its copy and
   sections were redone in December 2026; the cards are still inline styles and
-  raw px) and the contribute panel. `/connect` is one page now, opens with the
-  Chartroom frontispiece and its three steps (`.tv-onboard`) are on the tokens;
-  the consent form (`.tv-consent*`) is too. The host tabs and code blocks under
-  them still carry literal px.
+  raw px) and the contribute panel. `/connect` is
+  on the tokens (`components/connect/`, December 2026), and so is the consent
+  form (`.tv-consent*`). `.tv-wizard*` in `globals.css` has no page left that
+  uses it.
 - **Colour set on a canvas escapes the cascade entirely.** MapLibre paints the
   route in JS, so no theme could reach it and the Moon ran an Age-of-Sail
   oxide line. It reads `--route` off the container now, and the crew's orrery
