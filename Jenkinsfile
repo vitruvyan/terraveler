@@ -10,7 +10,8 @@ pipeline {
         skipDefaultCheckout(true)
         disableConcurrentBuilds(abortPrevious: true)
         buildDiscarder(logRotator(numToKeepStr: '20'))
-        timeout(time: 45, unit: 'MINUTES')
+        // About 20 minutes alone, 45 when another product's build shares the machine.
+        timeout(time: 90, unit: 'MINUTES')
         timestamps()
     }
     environment {
