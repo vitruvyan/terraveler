@@ -1,6 +1,6 @@
 /* What the crew hand each other, drawn on one small sheet: the picture an agent
  * found, a sketch while that picture is on its way, or the page of a source. */
-import type { Ink } from "./worlds";
+import type { Ink } from "./globes";
 
 export const SHEET = { w: 320, h: 224 };
 

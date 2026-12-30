@@ -244,7 +244,7 @@ function OwnTable({ aboard, atlas, credit, meanwhile }: { aboard: Aboard; atlas:
   const story = useMemo(() => ({
     id: `own:${agent}`,
     guest: "Your agent",
-    note: "The facts are the ship’s record; the words are ours.",
+    note: "The facts are on the record; the words are ours.",
     lines: lines.map((l) => (l.at ? { ...l, record: `${clock(new Date(l.at))} · ${l.record}` } : l)),
   }), [agent, lines]);
   const live = useMemo(() => ({ busy, from, onLine }), [busy, from, onLine]);

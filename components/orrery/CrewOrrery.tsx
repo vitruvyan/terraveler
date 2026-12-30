@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icon";
+import { VESSEL_NAME, vesselNote, vesselOf, type VesselId } from "@/lib/crewSetting";
 import { nameIn, type Storyboard, type StoryLine } from "@/lib/crewStory";
 import type { OrreryAtlas } from "@/lib/orreryAtlas";
 import type { Theatre, TheatreState } from "./theatre";
@@ -18,7 +19,7 @@ import type { Theatre, TheatreState } from "./theatre";
 const POSTER = "/orrery/rio-still.webp";
 /** What a reader who cannot see the scene is told it shows. */
 const LABEL =
-  "An engraved orrery: the crew stand round one lamp, and the sections of the atlas are worlds on brass arms. A visitor with a lantern for a head waits at the table.";
+  "An engraved orrery: the crew stand round one lamp, and the sections of the atlas are worlds on brass arms. A visitor with a lantern for a head waits at the table. For its work the crew goes inside one of the worlds, aboard a vessel shown cut open.";
 
 /** True while the page is still finding out which scene to show: the still stays up and nothing is fetched. */
 export const SceneHeld = createContext(false);
@@ -33,7 +34,7 @@ export interface Live {
   onLine(line: StoryLine): void;
 }
 
-const BEFORE: TheatreState = { line: -1, playing: false, finished: false };
+const BEFORE: TheatreState = { line: -1, playing: false, finished: false, bound: null };
 
 type Phase = "still" | "ready" | "failed";
 
@@ -42,6 +43,7 @@ export default function CrewOrrery({
   atlas,
   picture,
   place,
+  vessel = null,
   live,
 }: {
   story: Storyboard;
@@ -50,6 +52,8 @@ export default function CrewOrrery({
   picture?: string;
   /** Where on Earth it belongs: longitude, latitude. */
   place?: readonly [lon: number, lat: number];
+  /** What the crew works in while it tells this story, unless a line says otherwise. */
+  vessel?: VesselId | null;
   live?: Live;
 }) {
   const held = useContext(SceneHeld);
@@ -87,7 +91,7 @@ export default function CrewOrrery({
         );
         const { story, live } = latest.current;
         theatre.current = new Theatre({
-          canvas: sheet, stage: host, labels, story, atlas, picture, place, still, onChange: setState, live: !!live, from: live?.from,
+          canvas: sheet, stage: host, labels, story, atlas, picture, place, vessel, still, onChange: setState, live: !!live, from: live?.from,
         });
         if (live) theatre.current.tell(story.lines, live.busy);
         resized = new ResizeObserver(() => theatre.current?.resize());
@@ -134,24 +138,31 @@ export default function CrewOrrery({
       theatre.current?.dispose();
       theatre.current = null;
     };
-  }, [story.id, atlas, picture, place, held]);
+  }, [story.id, atlas, picture, place, vessel, held]);
 
   const last = story.lines.length - 1;
   const line = story.lines[state.line];
   const shown = line?.id;
-  // A live line is news, so it is also said aloud, once, when it comes up.
+  // A live line is news, so it is also said aloud, once, when it comes up. Until the crew has got there, nobody has heard it.
+  const travelling = !!state.bound;
   useEffect(() => {
     const { story, live } = latest.current, now = story.lines.find((l) => l.id === shown);
-    if (!live || !now) return;
+    if (!live || !now || travelling) return;
     live.onLine(now);
     setAloud(`${nameIn(story, now.speaker)}: ${now.words}`);
-  }, [shown]);
+  }, [shown, travelling]);
   const go = useCallback((to: number) => {
     const next = story.lines[Math.min(last, Math.max(0, to))];
     begun.current = true;
     theatre.current?.go(to);
     setAloud(`${nameIn(story, next.speaker)}: ${next.words}`);
   }, [story, last]);
+  /** While the crew is on its way, "next" means "get there": the line it is going to has not been heard yet. */
+  const next = () => {
+    if (!line || !theatre.current?.skip()) return go(state.line + 1);
+    const words = `${nameIn(story, line.speaker)}: ${line.words}`;
+    setAloud((before) => (before === words ? `${words}\u00a0` : words)); // the same words again are no news to a screen reader
+  };
   const toggle = () => {
     begun.current = true;
     setAloud("");
@@ -159,6 +170,8 @@ export default function CrewOrrery({
     else theatre.current?.play();
   };
   const idle = phase !== "ready";
+  const aboard = line && vesselOf(line, vessel);
+  const going = state.bound === "out" ? "Back out to the orrery" : state.bound === "in" && aboard ? `Going aboard the ${VESSEL_NAME[aboard]}` : null;
 
   return (
     <figure className="orr" data-phase={phase}>
@@ -187,7 +200,7 @@ export default function CrewOrrery({
           >
             <Icon name={state.playing ? "pause" : "play"} size={22} />
           </button>
-          <button type="button" onClick={() => go(state.line + 1)} disabled={idle || state.line >= last} aria-label="Next line">
+          <button type="button" onClick={next} disabled={idle || (state.line >= last && !state.bound)} aria-label="Next line">
             <Icon name="stage-next" size={22} />
           </button>
           <div className="orr-lines">
@@ -212,11 +225,11 @@ export default function CrewOrrery({
         <p className="orr-record">
           {phase === "failed"
             ? "The scene cannot be drawn here. The whole dialogue is written out below."
-            : (line?.record ?? (live ? "Your agent’s own record" : `${last + 1} lines, each with its record`))}
+            : (going ?? line?.record ?? (live ? "Your agent’s own record" : `${last + 1} lines, each with its record`))}
         </p>
       </div>
       <p className="orr-aloud" aria-live="polite">{aloud}</p>
-      <figcaption className="orr-note">{story.note}</figcaption>
+      <figcaption className="orr-note">{story.note} {vesselNote(story.lines, vessel)}</figcaption>
     </figure>
   );
 }

@@ -11,6 +11,7 @@
  * agent's work leaves this file. */
 import { getVoyageLocalWaypoints } from "./data";
 import { SEARCHES_KEPT_DAYS } from "./agentSearches";
+import { vesselFor } from "./crewSetting";
 import type { OwnDeed, OwnTask, OwnTrail } from "./ownCrew";
 import { DEFAULT_REALM, realmOf } from "./realms";
 import { ATLAS, voyageMapPath } from "./voyages";
@@ -122,6 +123,7 @@ export function taskOf(gap: any): OwnTask {
     stop: entry ? seq : null,
     path: entry ? voyageMapPath(entry.slug) : null,
     realm,
+    vessel: entry ? vesselFor(entry) : null,
     at: placed ? [stage.longitude, stage.latitude] : null,
     draft: !published,
     waits: gap.queue_state === "open" || gap.queue_state === "expired" ? "anyone"

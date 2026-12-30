@@ -6,8 +6,9 @@ section of the atlas is a world on its own brass arm. Two pages show it:
 whole case of one picture.
 
 The direction was approved by the Editor-in-chief on 2026-12-23: the orrery as
-the overall view, a ship in section as the later interior of Earth. The
-site-wide visual law stays `.claude/skills/terraveler-design/SKILL.md`; this file
+the overall view, a ship in section as the interior of Earth. On 2026-12-25 they
+added a rotating station for Space and a rocket for Worlds, and approved the
+sketch of all three. The site-wide visual law stays `.claude/skills/terraveler-design/SKILL.md`; this file
 covers what happens inside the scene.
 
 ## Where things are
@@ -22,7 +23,11 @@ covers what happens inside the scene.
 | The same, on the page: asking, waiting, resuming, what to do next | `components/orrery/OwnCrew.tsx` |
 | The component: still, controls, loading, fallbacks | `components/orrery/CrewOrrery.tsx` |
 | Staging: who stands where, who turns to whom, the camera, the clock | `components/orrery/theatre.ts` |
-| The worlds and their crafts | `components/orrery/worlds.ts` |
+| The worlds and their crafts, and the globes that open | `components/orrery/worlds.ts`, `globes.ts` |
+| Where a line is acted out: at the table, aboard, or on the world | `lib/crewSetting.ts` (pure) |
+| The passage from the orrery into a vessel and back | `components/orrery/passage.ts` (pure) |
+| Working aboard: rooms, walks, the sheet, the camera inside | `components/orrery/aboard.ts` |
+| The vessels, each fetched only when a story needs it | `components/orrery/vessels/` |
 | The crew | `components/orrery/company.ts` |
 | Solids that know which way their strokes run | `components/orrery/carpentry.ts` |
 | The engraving: tone as line, outlines, ground | `components/orrery/press.ts` |
@@ -31,7 +36,7 @@ covers what happens inside the scene.
 | Whether the story can still be told, and where | `lib/publishedStory.ts` |
 | The guest at the welcome invitation | `components/WelcomeCartouche.tsx`, `app/welcome-invitation.css`, `public/orrery/guest.webp` |
 | The Wayfarers: the page, the board it reads, the register | `app/wayfarers/`, `components/CrewWatch.tsx`, `components/CrewBoard.tsx` |
-| The guards | `test/crew-story.test.ts`, `test/own-crew.test.ts`, `test/own-crew-route.test.ts`, `test/agent-searches.test.ts`, `test/navigation-fixes.test.ts` |
+| The guards | `test/crew-story.test.ts`, `test/crew-setting.test.ts`, `test/own-crew.test.ts`, `test/own-crew-route.test.ts`, `test/agent-searches.test.ts`, `test/navigation-fixes.test.ts` |
 
 The scene does not know what a story is about. It plays any `Storyboard`. A finished
 one ends; a live one waits at its latest line and grows from there.
@@ -138,6 +143,32 @@ page loads first and then asks who is reading; renewing the session stays with `
   Only the first is built, because it is the only one the Magna Carta admits today.
 - There is always one free arm.
 
+## Aboard
+
+- **A story starts at the table, where the list is; the work is done aboard; what comes of it
+  hangs outside**, over the place it belongs to. `settingOf()` decides it line by line.
+- Earth has the ship, and only for voyages by sea. Overland and mixed voyages stay at the table
+  until they have a set of their own: a ship under Xuanzang would tell the reader something false.
+  Worlds has the rocket, Space the wheel. A realm without a vessel is told in the orrery.
+- **The vessels are the crew's own**, not the ones in the voyages, and the note under the scene
+  says so. No ship is drawn as Bougainville's, and nobody flew aboard Voyager.
+- Everyone in the crew has one room, in every vessel. The guest goes to whoever it has to do with
+  and waits there while the others talk (`hostOf()`).
+- **The passage is one number**, `way`, from 0 (the orrery) to 1 (aboard). Everything that moves on
+  the way is worked out from it, so it can be taken either way, skipped or left out. The first one
+  takes eleven seconds, later ones less, and "next" always means "get there now".
+- Each world opens as it is made: the Earth by its printed gores, the Moon like a pocket globe in
+  its case, the rings of Space by falling into one plane, which becomes the rim of the wheel. The
+  rest of the orrery then goes down through the floor, because a station stands in front of nothing.
+- Whoever reads sees a vessel cut open, and one or two rooms of her at a time. Dragging steps back
+  to show her whole.
+- **A vessel that is late or cannot be fetched never holds up a story**: it is waited for once, for
+  four seconds, and until it is there the story goes on in the orrery, as before there were vessels.
+- "Pause" stops the crew wherever it is on its way.
+- Asked for less motion: no passage. The scene cuts from the table to the room.
+- A new vessel is one file that returns a `Vessel` (`vessels/vessel.ts`), one entry in
+  `SHIPWRIGHTS` (`aboard.ts`) and one in `VESSEL_OF` (`lib/crewSetting.ts`).
+
 ## Drawing
 
 - One great light, the lamp, so worlds have phases, and a small one that the guest
@@ -176,11 +207,16 @@ page loads first and then asks who is reading; renewing the session stays with `
   (`keepPace` in `theatre.ts`).
 - It stops drawing when it is out of sight.
 - When the reader steps by hand, the line is announced to a screen reader; while a replay
-  plays, it is not. A line of one's own agent is announced once, when it comes up.
+  plays, it is not. A line of one's own agent is announced, and counted as seen, once: when
+  whoever says it has arrived. So the theatre works out who has a way to go before it tells
+  anyone that the line has changed.
 
 ## Known limits
 
-- Figures walk where we make them walk. Nothing on the record says who stood where.
+- Figures walk where we make them walk. Nothing on the record says who stood where, or in what room.
+- A line without a `where` happens on Earth. A finished story about another world has to name it.
+- The interiors have been seen only in Chromium without a graphics card: no phone and no real
+  frame rate yet.
 - Tried by the owner on one Android phone, and on no other device or screen reader yet.
   The live scene has been tried only with an invented agent, in Chromium.
 - A second tab may be refused by an app's own browser. The connection works anyway.
@@ -195,4 +231,7 @@ page loads first and then asks who is reading; renewing the session stays with `
 - *A Philosopher Lecturing on the Orrery*, W. Pether after J. Wright, 1768:
   <https://www.rmg.co.uk/collections/objects/rmgc-object-248535>
 - *Grand Orrery*, G. Adams, c. 1750: <https://www.whipplemuseum.cam.ac.uk/node/57>
+- Wheel: H. Noordung's *Wohnrad*, 1929, and W. von Braun's station, 1952. Rocket: the Apollo
+  Saturn V in section, with its lunar module adapter opening like petals.
+- Pocket globes that open on the sky inside their case (Royal Museums Greenwich), for the Moon.
 - Larmessin's trades (1695) and Jaquet-Droz's Writer (1774), for the crew.

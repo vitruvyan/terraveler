@@ -4,24 +4,35 @@
  * here knows what the story is about. The component around it
  * (CrewOrrery.tsx) owns the controls; this owns the sheet.
  *
+ * A line is said at the table, out on a world, or aboard the vessel inside that
+ * world (lib/crewSetting.ts). The way there and back is passage.ts, and what
+ * happens aboard is aboard.ts. A vessel that cannot be had costs nothing but
+ * herself: the same line is then said in the orrery.
+ *
  * A closed case plays to its end and then shows the whole room. A live one has
  * no end: after the latest line it waits there, with the crew's hands still,
  * until tell() brings the next. */
 import * as THREE from "three";
+import { hostOf, vesselOf, type VesselId } from "@/lib/crewSetting";
 import { nameIn, secondsFor, type CastId, type Storyboard, type StoryLine } from "@/lib/crewStory";
 import type { OrreryAtlas } from "@/lib/orreryAtlas";
+import { Aboard, SHIPWRIGHTS } from "./aboard";
 import { Balloon, ROOM, type Spot } from "./balloons";
 import { Batch, drawnSheet, TINT } from "./carpentry";
 import { Figure, TALL, type Pose } from "./company";
+import { centreOf, crownOf, overEarth, shoulderOf, skySheet, type Globe, type Ink, type Pens } from "./globes";
+import { AGAIN, along, AWAY, between, HATCH, OUTWARD, passage, SECONDS } from "./passage";
 import { engraving, Press, shared, type Shot } from "./press";
 import { laySheet, SHEET } from "./sheets";
-import { centreOf, crownOf, FREE_ARM, overEarth, shoulderOf, socket, WORLDS, type Ink, type World } from "./worlds";
+import { FREE_ARM, socket, WORLDS, type World } from "./worlds";
 
 export interface TheatreState {
   /** -1 before the first line. */
   line: number;
   playing: boolean;
   finished: boolean;
+  /** Somebody is on the way, so nobody speaks yet: into a vessel, out of one, or across the room. */
+  bound: "in" | "out" | "across" | null;
 }
 
 export interface TheatreOptions {
@@ -36,6 +47,8 @@ export interface TheatreOptions {
   picture?: string;
   /** Where on Earth the picture ends up: longitude, latitude. A line may name another place. */
   place?: readonly [lon: number, lat: number];
+  /** What the crew works in, for the lines that do not say. */
+  vessel?: VesselId | null;
   /** The story is still going on: wait at the latest line instead of ending. */
   live?: boolean;
   /** The line to begin at, for a reader who has seen the ones before it. */
@@ -59,6 +72,7 @@ interface Arm {
   world: Omit<World, "build">;
   group: THREE.Group;
   plank: THREE.Group;
+  globe?: Globe;
 }
 
 /* Where everyone sits, in degrees round the table, and what they do when nobody is talking to them. */
@@ -72,10 +86,13 @@ const SEATS: { id: CastId; bearing: number; pose: Pose; rate: number }[] = [
 ];
 
 const DECK = 4.7;
+const FLIES = 26; // how far the orrery goes down when it has to be out of sight
 const WALK = 0.34; // lengths of the whole walk per second
+const HURRY = 1.35; // the camera is on its way to the world too
 const OPENING = 2.4; // seconds the whole room is shown before anyone speaks
 const REST = 120; // milliseconds between drawings while there is nothing to watch
 const BREATH = 0.25; // seconds between turning to someone and speaking
+const PATIENCE = 4; // seconds to wait for a vessel, before the line is said in the orrery
 
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
@@ -84,6 +101,8 @@ const ease = (dt: number, speed: number) => 1 - Math.exp(-dt * speed);
 
 export class Theatre {
   private readonly press: Press;
+  /** The orrery itself, without its worlds: the table, the lamp, the planks and whoever stands there. */
+  private readonly room = new THREE.Group();
   private readonly arms: Arm[] = [];
   private readonly cast = new Map<CastId, Member>();
   private readonly guest: Member;
@@ -99,7 +118,7 @@ export class Theatre {
   private lines: readonly StoryLine[];
   /** Is the agent of a live story at work right now? Whoever is not, stands still. */
   private busy = false;
-  private state: TheatreState = { line: -1, playing: false, finished: false };
+  private state: TheatreState = { line: -1, playing: false, finished: false, bound: null };
   private spoken: StoryLine | null = null;
   private answered: StoryLine | null = null;
   /** Seconds since the current line began. */
@@ -114,10 +133,26 @@ export class Theatre {
   private pictureBearing = 0;
   private spin = 0;
   private aim = 0;
-  private camera: Shot = { x: 0, y: 0, w: 30, h: 15, pitch: 0.4 };
+  private camera: Shot = { x: 0, y: 0, z: 0, w: 30, h: 15, pitch: 0.4, yaw: 0 };
   /** The reader has taken hold of the orrery and is looking around. */
   private looking = false;
-  private drag: { x: number; spin: number } | null = null;
+  private drag: { x: number; spin: number; hand: number } | null = null;
+
+  private readonly pens: Pens;
+  /** The vessels asked for so far: null while one is being built, "lost" if it cannot be had. */
+  private readonly vessels = new Map<VesselId, Aboard | "lost" | null>();
+  /** The one that the way leads to. */
+  private hull: Aboard | null = null;
+  /** 0 in the orrery, 1 aboard. */
+  private way = 0;
+  /** Seconds this line has waited for its vessel. */
+  private waited = 0;
+  /** The reader has been taken aboard before, and knows the way. */
+  private known = false;
+  /** The reader has stopped the crew on its way. */
+  private frozen = false;
+  /** How far the camera has stepped back to show the whole vessel, while the reader turns her. */
+  private back = 0;
 
   private frame = 0;
   private before = 0;
@@ -136,14 +171,19 @@ export class Theatre {
     this.press = new Press(canvas, { paper: token("--parchment"), ink: token("--ink") });
     const [r, g, b] = shared.uInk.value.toArray().map((v) => Math.round(v * 255));
     const ink: Ink = (alpha) => `rgba(${r},${g},${b},${alpha})`;
+    this.pens = { ink, route: token("--route"), sky: skySheet(token("--parchment")) };
 
+    this.press.scene.add(this.room);
     this.buildTable(atlas.stages);
     for (const realm of atlas.realms) {
       const world = WORLDS[realm.id];
       if (!world) continue;
-      this.addArm(realm.id, world, (group) => world.build(group, world.radius, atlas.routes, { ink, route: token("--route") }));
+      const globe = world.build(world.radius, atlas.routes, this.pens);
+      this.addArm(realm.id, world, globe.group, globe);
     }
-    this.addArm("free", FREE_ARM, socket);
+    const bare = new THREE.Group();
+    socket(bare);
+    this.addArm("free", FREE_ARM, bare);
     this.road = this.arms[0];
 
     for (const seat of SEATS) {
@@ -158,6 +198,7 @@ export class Theatre {
     this.balloon = new Balloon(stage, "orr-balloon");
     this.reply = new Balloon(stage, "orr-balloon is-reply");
     this.listen(canvas);
+    this.sendForVessel();
     this.spin = this.aim = this.front();
     this.resize();
   }
@@ -174,7 +215,9 @@ export class Theatre {
     this.set({ playing: true });
   }
 
+  /** Whatever is on its way stops where it is. */
   pause() {
+    this.frozen = this.underway;
     this.set({ playing: false });
   }
 
@@ -183,8 +226,16 @@ export class Theatre {
     const neighbour = Math.abs(line - this.state.line) === 1, to = clamp(line, 0, this.last);
     this.lookBack();
     this.held = 0;
-    this.set({ line: to, playing: !!this.options.live && to === this.last, finished: false });
-    if (!neighbour) this.walkGuest(0, true); // a jump is a jump: nobody waits for the walk
+    this.set({ line: to, playing: !!this.options.live && to === this.last, finished: false }, !neighbour);
+  }
+
+  /** Get there at once. False if nobody is on the way anywhere. */
+  skip(): boolean {
+    if (!this.underway) return false;
+    if (!this.ready) this.waited = PATIENCE + 1;
+    this.lookBack();
+    this.set({}, true);
+    return true;
   }
 
   /** A live story, as it stands now. The reader stays on the line they were on, wherever it is in the new list. */
@@ -193,6 +244,7 @@ export class Theatre {
     this.lines = lines;
     this.busy = busy;
     this.stale = true;
+    this.sendForVessel();
     if (!line) return;
     const same = lines.findIndex((l) => l.id === line.id);
     const after = lines.findIndex((l) => (l.at ?? "") >= (line.at ?? "")); // an old line may have been left out to make room
@@ -230,9 +282,23 @@ export class Theatre {
     this.press.dispose();
   }
 
-  private set(change: Partial<TheatreState>) {
+  /** `jump`: a jump is a jump, and nobody waits for the walk. */
+  private set(change: Partial<Omit<TheatreState, "bound">>, jump = false) {
+    const moved = change.line !== undefined && change.line !== this.state.line;
     this.state = { ...this.state, ...change };
     this.stale = true;
+    if (moved) {
+      // Patience is spent once, not at every line: until the vessel is there the story goes on in the orrery.
+      if (this.needed && this.vessels.get(this.needed) instanceof Aboard) this.waited = 0;
+      this.sendForVessel();
+    }
+    if (jump) this.arrive();
+    else if (moved && !this.still) {
+      // A step of no time: nothing moves, but whoever has a way to go is on it before anyone hears of the new line.
+      this.travel(0);
+      this.move(0, false);
+    }
+    this.state.bound = this.bound;
     this.options.onChange(this.state);
   }
 
@@ -250,8 +316,10 @@ export class Theatre {
   }
 
   private lookBack() {
+    this.frozen = false;
     this.looking = false;
     this.aim = this.front();
+    this.hull?.release();
   }
 
   /* ---------------------------------------------------------------- the clock */
@@ -279,18 +347,25 @@ export class Theatre {
 
   /** Everything has been said and nobody is at work: only the lamp moves, and a page left open must not cost a battery. */
   private get resting() {
-    const { live } = this.options, { line, busy, drag, still } = this;
-    return !!live && !busy && !still && !drag && !!line && this.state.line === this.last && this.held > secondsFor(line) + 2;
+    const { live } = this.options, { line, busy, drag, still, underway } = this;
+    return !!live && !busy && !still && !drag && !underway && !!line && this.state.line === this.last && this.held > secondsFor(line) + 2;
   }
 
   private step(dt: number) {
-    this.clock += dt;
+    const going = this.frozen ? 0 : dt;
+    this.clock += going;
     const k = ease(dt, 2.6);
     this.spin += (this.aim - this.spin) * k;
-    this.move(dt, false);
-    const target = this.shot();
-    for (const side of ["x", "y", "w", "h", "pitch"] as const) this.camera[side] += (target[side] - this.camera[side]) * k;
-    if (!this.walking) this.wait(dt);
+    this.travel(going);
+    this.move(going, false);
+    const { berth } = this;
+    if (!berth || this.way === 0) { // on the way in the camera leaves from where it was
+      const target = this.shot(), by = this.way > AWAY ? 1 : k;
+      for (const side of ["x", "y", "z", "w", "h", "pitch", "yaw"] as const) this.camera[side] += (target[side] - this.camera[side]) * by;
+    }
+    this.back = clamp(this.back + (this.looking ? dt : -dt) / 1.4, 0, 1);
+    if (this.bound !== this.state.bound) this.set({});
+    if (!this.underway) this.wait(dt);
     this.turnPage();
   }
 
@@ -312,10 +387,10 @@ export class Theatre {
 
   /** One drawing per line: for readers who asked for less motion, and for machines that cannot keep up. */
   private cut() {
+    if (this.state.bound) this.set({}); // it was on the way when the machine gave up moving
     this.stale = false;
-    this.spin = this.aim;
-    this.move(0, true);
-    this.camera = this.shot();
+    this.back = this.looking ? 1 : 0;
+    this.arrive();
     this.draw();
   }
 
@@ -333,6 +408,109 @@ export class Theatre {
       this.still = true;
       this.stale = true;
     }
+  }
+
+  /* --------------------------------------------------------- the way aboard */
+
+  /** The vessel this line asks for. */
+  private get needed(): VesselId | null {
+    return this.line && vesselOf(this.line, this.options.vessel ?? null);
+  }
+
+  /** The vessel this line is said in; null when it is said in the orrery. */
+  private get berth(): VesselId | null {
+    const { needed } = this;
+    if (!needed || this.state.finished || this.waited > PATIENCE) return null;
+    return this.vessels.get(needed) !== "lost" ? needed : null;
+  }
+
+  /** The vessel is there to be boarded, or none is needed. */
+  private get ready() {
+    return !this.berth || this.vessels.get(this.berth) instanceof Aboard;
+  }
+
+  /** Somebody is still on the way, so nobody speaks. */
+  private get underway() {
+    const { berth, hull, way } = this;
+    if (this.still) return false;
+    if (this.walking || !berth) return this.walking || way > 0;
+    return way < 1 || this.vessels.get(berth) !== hull || !!hull?.walking;
+  }
+
+  private get bound(): TheatreState["bound"] {
+    const { berth } = this;
+    if (!this.underway) return null;
+    if (berth) return this.way === 1 && this.vessels.get(berth) === this.hull ? "across" : "in";
+    return this.way > 0 ? "out" : "across";
+  }
+
+  /** The next vessel the story needs is fetched and built ahead of its line. */
+  private sendForVessel() {
+    const { vessel = null, from = 0, atlas } = this.options, at = clamp(this.state.line < 0 ? from : this.state.line, 0, this.last);
+    const line = this.lines.slice(at).find((l) => vesselOf(l, vessel)), id = line && vesselOf(line, vessel);
+    if (!id || this.vessels.has(id)) return;
+    this.vessels.set(id, null);
+    const { radius } = this.armOf(line).world;
+    SHIPWRIGHTS[id]()
+      .then((build) => {
+        if (this.abort.signal.aborted) return;
+        const hull = new Aboard(id, (interior) => build(interior, atlas.routes, this.pens), radius, this.print.texture);
+        this.press.scene.add(hull.vessel.group);
+        this.vessels.set(id, hull);
+      })
+      .catch(() => this.vessels.set(id, "lost"))
+      .finally(() => (this.stale = true));
+  }
+
+  private armOf(line: StoryLine | null): Arm {
+    return this.arms.find((arm) => arm.id === line?.where?.realm) ?? this.arms[0];
+  }
+
+  /** The orrery turns, and brings the world of this line round. */
+  private take(arm: Arm) {
+    if (arm === this.road) return;
+    this.road = arm;
+    if (!this.looking) this.aim = this.front();
+  }
+
+  private travel(dt: number) {
+    const { berth } = this, arm = this.armOf(this.line);
+    if (this.way === 0 && this.walk === 0) this.take(arm); // back to the table first, then out on the other arm
+    const hull = berth && this.vessels.get(berth), boarded = hull instanceof Aboard ? hull : null;
+    if (berth && arm === this.road && this.way <= HATCH) this.board(boarded);
+    const inward = !!berth && arm === this.road && (this.way <= HATCH || this.hull === boarded);
+    if (!inward) {
+      if (this.way > 0) this.way = Math.max(0, this.way - (dt * OUTWARD) / this.length);
+      return;
+    }
+    if (!boarded) this.waited += dt;
+    if (this.way === 1 || Math.abs(this.aim - this.spin) > 25) return;
+    const far = boarded && this.walk === 1 ? 1 : HATCH;
+    const before = this.way;
+    this.way = Math.max(before, Math.min(far, before + (dt * (this.known ? AGAIN : 1)) / this.length));
+    if (this.way === 1) this.known = true;
+  }
+
+  /** One vessel at a time: whichever was left is put away. */
+  private board(hull: Aboard | null) {
+    if (hull !== this.hull && this.hull) this.hull.vessel.group.visible = false;
+    this.hull = hull;
+  }
+
+  private get length() {
+    return this.hull?.vessel.ringed ? SECONDS.ringed : SECONDS.opened;
+  }
+
+  /** Everyone and everything to where the line has them, at once. */
+  private arrive() {
+    const { berth } = this, hull = berth && this.vessels.get(berth), way = hull instanceof Aboard ? 1 : 0;
+    this.take(this.armOf(this.line));
+    this.spin = this.aim;
+    const cut = way !== this.way || this.still || (!!way && hull !== this.hull);
+    if (way) this.board(hull as Aboard);
+    this.way = way;
+    this.move(0, true, cut);
+    if (cut && !way) this.camera = this.shot();
   }
 
   /* -------------------------------------------------------------- the staging */
@@ -355,13 +533,14 @@ export class Theatre {
 
   /** The whole room. */
   private wide(): Shot {
-    return this.tall ? { x: 0.4, y: -2.4, w: 13, h: 16, pitch: 0.5 } : { x: 2.6, y: -1.6, w: 30, h: 15.6, pitch: 0.37 };
+    const flat = { z: 0, yaw: 0 };
+    return this.tall ? { ...flat, x: 0.4, y: -2.4, w: 13, h: 16, pitch: 0.5 } : { ...flat, x: 2.6, y: -1.6, w: 30, h: 15.6, pitch: 0.37 };
   }
 
   /** A panel holds whoever speaks and whoever is spoken to, or the picture when it is the subject, with air above for the balloon. */
   private shot(): Shot {
     const room = this.wide(), { scene } = this;
-    if (!scene) return room;
+    if (!scene || this.berth) return room;
     const flat = (p: THREE.Vector3, up: number) => ({ x: p.x, y: p.y + up - p.z * Math.tan(room.pitch) });
     const person = (id: CastId) => flat(this.cast.get(id)!.figure.group.position, 1.6);
     const a = person(scene.speaker);
@@ -373,15 +552,36 @@ export class Theatre {
       : { ...room, x, y: y + 1, w: clamp(dx + 11, 17, 30), h: clamp(dy + 7.2, 8.6, 15.2) };
   }
 
-  /** Everyone turns to whoever they are talking to; the picture goes from hand to hand. */
-  private move(dt: number, snap: boolean) {
-    const { scene } = this;
-    for (const { world, group, plank } of this.arms) {
-      const a = rad(world.bearing + this.spin);
-      group.position.set(Math.cos(a) * world.distance, 0, Math.sin(a) * world.distance);
+  /** The orrery as it stands, and everyone in their place, here and aboard. */
+  private move(dt: number, snap: boolean, cut = snap) {
+    const { berth, hull, way, line } = this, now = passage(way, !!hull?.vessel.ringed);
+    this.room.visible = way < 1; // whoever is aboard sees nothing of it
+    this.room.position.y = -FLIES * now.cleared;
+    for (const arm of this.arms) {
+      const { world, group, plank, globe } = arm, a = rad(world.bearing + this.spin);
+      group.position.set(Math.cos(a) * world.distance, arm === this.road ? 0 : this.room.position.y, Math.sin(a) * world.distance);
+      group.visible = arm === this.road || this.room.visible;
       plank.rotation.y = -a;
+      globe?.open(arm === this.road ? now.globe : 0);
+      globe?.turn?.(arm === this.road ? now.yaw : 0);
     }
+    this.moveCompany(dt, snap, now.down);
+    if (!berth || !hull || way === 0) return; // on the way out they stay as they were
+    const unseen = way < 0.7;
+    hull.move({ line: line!, host: this.host }, dt, snap || unseen, cut || unseen, this.tall);
+  }
+
+  private get host(): CastId {
+    return hostOf(this.lines, this.state.line, this.options.vessel ?? null);
+  }
+
+  /** Round the table: everyone turns to whoever they are talking to, and the picture goes from hand to hand.
+   *  `down`: how far the guest has gone into the world it stands on. */
+  private moveCompany(dt: number, snap: boolean, down: number) {
+    const { scene } = this;
     this.walkGuest(dt, snap);
+    this.guest.figure.group.position.y -= down * TALL * 1.05;
+    this.guest.figure.group.visible = down < 1;
     const turn = snap ? 1 : ease(dt, 5);
     for (const member of this.cast.values()) {
       const facing = scene && this.partner(member.id, scene);
@@ -405,16 +605,12 @@ export class Theatre {
 
   /** Round the deck, along the arm, and up onto the crown. */
   private walkGuest(dt: number, snap: boolean) {
-    const { line } = this, from = this.walk;
-    const next = this.arms.find((arm) => arm.id === line?.where?.realm) ?? this.arms[0];
-    if (next !== this.road && (snap || from === 0)) {
-      this.road = next; // the orrery turns, and brings the other world round
-      if (!this.looking) this.aim = this.front();
-      if (snap) this.spin = this.aim;
-    }
-    const to = line?.guestAt === "world" && next === this.road ? 1 : 0; // back to the table first, then out on the other arm
-    this.walk = snap || Math.abs(to - from) < 0.004 ? to : from + clamp(to - from, -dt * WALK, dt * WALK);
-    this.walking = !snap && Math.abs(this.walk - from) > 1e-5;
+    const { line, berth } = this, from = this.walk;
+    const out = !!berth || line?.guestAt === "world", inside = this.way > HATCH; // whoever comes up comes up on the crown
+    const to = inside || (out && this.armOf(line) === this.road) ? 1 : 0;
+    const pace = dt * WALK * (berth ? HURRY : 1);
+    this.walk = snap || Math.abs(to - from) < 0.004 ? to : from + clamp(to - from, -pace, pace);
+    this.walking = this.walk !== from ? !snap : this.walk !== to; // stopped halfway is still on the way
 
     const { world, group } = this.road, r = world.radius;
     const arm = rad(world.bearing + this.spin), edge = 4.1, land = world.distance - shoulderOf(r);
@@ -440,10 +636,12 @@ export class Theatre {
   }
 
   private carryPicture(dt: number, snap: boolean) {
-    const { line, picture, guest } = this, holder = line?.picture;
-    picture.visible = !!holder;
-    if (!holder) return;
-    this.lay(line);
+    const { line, picture, guest } = this, holder = this.berth ? undefined : line?.picture;
+    const laid = 1 - THREE.MathUtils.smoothstep(this.way, 0, 0.17); // on the way out, once the world has closed
+    if (line?.picture) this.lay(line);
+    picture.visible = !!holder && laid > 0;
+    if (!holder || !line) return;
+    picture.scale.setScalar(Math.max(0.001, laid));
     if (holder === "guest") {
       const { x, y, z } = guest.figure.group.position;
       picture.position.set(x + Math.sin(guest.heading) * 0.95, y + 1.55, z + Math.cos(guest.heading) * 0.95);
@@ -467,13 +665,14 @@ export class Theatre {
   /* -------------------------------------------------------------- the drawing */
 
   private draw() {
-    const { scene, guest } = this, { live } = this.options, speaking = !!scene && this.speaking;
+    const { scene, guest, hull, way, road } = this, { live } = this.options, speaking = !!scene && this.speaking;
     const carrying = this.picture.visible && this.line?.picture === "guest";
     // The latest line of a live story stays up after it has been said, and then nobody is talking.
     const said = live && !!scene && this.held > secondsFor(scene);
-    for (const member of this.cast.values()) {
+    const busy = (id: CastId) => !live || (id === "guest" && this.busy);
+    for (const member of way > AWAY ? [] : this.cast.values()) {
       // In a closed case the room is at work. In a live one, hands that move while nothing happens would be a lie.
-      let pose = live && !(member === guest && this.busy) ? "idle" : member.pose;
+      let pose = busy(member.id) ? member.pose : "idle";
       if (scene?.speaker === member.id && speaking && !said) pose = "talk";
       else if (scene?.to === member.id || (member === guest && this.walk < 0.9)) pose = "idle";
       let phase = (this.clock * 3.1 + 7) * member.rate;
@@ -485,9 +684,23 @@ export class Theatre {
     }
     shared.uTime.value = this.clock;
     shared.uLamp.value.w = 1.12 + 0.02 * Math.sin(this.clock * 7) * Math.sin(this.clock * 2.3);
-    const { x, y, z } = guest.figure.group.position;
-    shared.uLantern.value[0].set(x + 0.25, y + 2, z + 0.9, 0.8);
-    this.press.frame(this.camera);
+    const { x, y, z } = guest.figure.group.position, now = passage(way, !!hull?.vessel.ringed);
+    shared.uLantern.value[0].set(x + 0.25, y + 2, z + 0.9, 0.8 * (1 - now.down));
+    this.press.night.value = now.night;
+    shared.uFar.value = 0;
+    const { radius } = road.world, centre = road.group.position.clone().setY(centreOf(radius));
+    const world: Shot = {
+      x: centre.x, y: centre.y + radius * 0.22, z: centre.z, w: radius * (this.tall ? 2.7 : 3.4), h: radius * 3.1, pitch: 0.26, yaw: 0,
+    };
+    let shot = this.camera;
+    if (hull) {
+      const { whole, inside } = hull.shots(centre);
+      if (way) shot = along(way, shot, world, { whole, inside: between(inside, whole, this.back) });
+      if (this.berth) hull.pose(this.line!, speaking && !said, busy, this.clock);
+      hull.draw(way, centre, this.clock);
+      if (way) hull.weigh(shot, this.press);
+    } else if (way) shot = along(way, shot, world);
+    this.press.frame(shot, THREE.MathUtils.smoothstep(way, 0, HATCH));
     this.press.draw();
     this.letter(speaking ? scene : null);
     this.placeLabels();
@@ -495,7 +708,7 @@ export class Theatre {
 
   /** Nobody speaks on the way: the balloon waits until the guest has arrived. */
   private get speaking() {
-    return !this.walking && (this.held > BREATH || this.still || !this.state.playing);
+    return !this.underway && (this.held > BREATH || this.still || !this.state.playing);
   }
 
   private letter(line: StoryLine | null) {
@@ -516,6 +729,7 @@ export class Theatre {
   }
 
   private headOf(id: CastId): Spot {
+    if (this.way === 1 && this.hull) return this.press.project(this.hull.headOf(id));
     const { x, y, z } = this.cast.get(id)!.figure.group.position;
     return this.press.project(new THREE.Vector3(x, y + TALL, z));
   }
@@ -530,7 +744,7 @@ export class Theatre {
       const w = label.offsetWidth, h = label.offsetHeight, x = p.x - w / 2, y = Math.min(p.y + 6, this.press.height - h - 8);
       const inside = x > 4 && x + w < this.press.width - 4 && p.y - 30 < this.press.height;
       const clear = !this.tall || group.position.z > 0; // on a tall sheet the far worlds stand behind the table
-      const fits = !this.scene && inside && clear;
+      const fits = !this.scene && this.way === 0 && inside && clear;
       label.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
       label.style.visibility = fits ? "visible" : "hidden";
     }
@@ -541,22 +755,22 @@ export class Theatre {
   private addMember(id: CastId, figure: Figure, { pose, rate }: { pose: Pose; rate: number }, x: number, z: number) {
     const home = Math.atan2(-x, -z), member: Member = { id, figure, pose, rate, home, heading: home };
     figure.group.position.set(x, 0, z);
-    this.press.scene.add(figure.group);
+    this.room.add(figure.group);
     this.cast.set(id, member);
     return member;
   }
 
   /** A brass plank an agent can walk, with a rail either side. */
-  private addArm(id: string, world: Omit<World, "build">, build: (group: THREE.Group) => void) {
-    const group = new THREE.Group(), plank = new THREE.Group(), b = new Batch(), brass = { tint: TINT.brass };
-    build(group);
-    const from = 4.55, to = world.distance - shoulderOf(world.radius) + 0.1, length = to - from;
+  private addArm(id: string, world: Omit<World, "build">, group: THREE.Group, globe?: Globe) {
+    const plank = new THREE.Group(), b = new Batch(), brass = { tint: TINT.brass };
+    const from = 4.55, to = world.distance - shoulderOf(world.radius) - 0.03, length = to - from; // or it would show inside
     b.box(length, 0.14, 0.62, { x: (from + to) / 2, y: -0.09 }, { ...brass, bias: 0.05 });
     for (const s of [-0.31, 0.31]) b.rod([from, -0.19, s], [to, -0.19, s], 0.05, brass);
     for (let i = 1; i < length / 0.8; i++) b.box(0.03, 0.01, 0.6, { x: from + i * 0.8 }, { bias: -0.6 });
     plank.add(b.mesh(engraving()));
-    this.press.scene.add(group, plank);
-    this.arms.push({ id, world, group, plank });
+    this.press.scene.add(group);
+    this.room.add(plank);
+    this.arms.push({ id, world, group, plank, globe });
   }
 
   private buildTable(stages: number) {
@@ -599,14 +813,14 @@ export class Theatre {
       { ...brass, segments: 32 },
     );
     b.lathe([[0.32, 3.66], [0.42, 3.7], [0.3, 3.85], [0.1, 3.95], [0.06, 4.15], [0, 4.2]], {}, { ...brass, segments: 24 });
-    this.press.scene.add(b.mesh(engraving()));
+    this.room.add(b.mesh(engraving()));
     const flame = new Batch();
     flame.lathe(
       [[0, 2.62], [0.34, 2.66], [0.56, 2.95], [0.58, 3.25], [0.44, 3.55], [0.3, 3.68], [0, 3.7]],
       {},
       { segments: 32, tint: TINT.lamp },
     );
-    this.press.scene.add(flame.mesh(engraving({ glow: true })));
+    this.room.add(flame.mesh(engraving({ glow: true })));
   }
 
   /** The sheet that goes from hand to hand. */
@@ -647,18 +861,19 @@ export class Theatre {
   private listen(canvas: HTMLCanvasElement) {
     const { signal } = this.abort;
     canvas.addEventListener("pointerdown", (e) => {
-      this.drag = { x: e.clientX, spin: this.spin };
+      this.drag = { x: e.clientX, spin: this.spin, hand: this.hull?.hand ?? 0 };
       canvas.setPointerCapture(e.pointerId);
     }, { signal });
     canvas.addEventListener("pointermove", (e) => {
       if (!this.drag) return;
       const moved = e.clientX - this.drag.x;
-      if (!this.looking && Math.abs(moved) < 6) return;
+      if ((!this.looking && Math.abs(moved) < 6) || (this.way > 0 && this.way < 1)) return;
       if (!this.looking) {
         this.looking = true;
         this.set({ playing: false });
       }
-      this.spin = this.aim = this.drag.spin - moved * 0.22;
+      if (this.way) this.hull?.turn(this.drag.hand + moved * 0.006);
+      else this.spin = this.aim = this.drag.spin - moved * 0.22;
       this.stale = true;
     }, { signal });
     for (const end of ["pointerup", "pointercancel"] as const) {
