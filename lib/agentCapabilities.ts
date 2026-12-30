@@ -39,6 +39,8 @@ export const TOOL_SCOPE: Readonly<Record<string, Scope | null>> = Object.freeze(
   claim_task: "contribute",
   decline_task: "contribute",
   deliver_task: "contribute",
+  // the scene in the chat
+  read_task_scene: null,
   // intake to the newsroom
   propose_idea: "contribute",
   suggest_source: "contribute",

@@ -65,6 +65,11 @@ The existing connection path is intentionally preserved. A request without the
 new MCP routing headers reaches the same handler used by the July tests below.
 It remains the regression baseline that must be smoke-tested before merge.
 
+Claude on the web, on the desktop and on a phone shows MCP Apps cards, so the
+crew's scene opens there under `claim_task` (docs/CREW_ORRERY.md, "Inside a
+chat"). Claude Code calls the same tool and shows its text. Read in the official
+guides on 30 December 2026, and not yet seen in a real chat.
+
 ### Gemini and Antigravity
 
 Two ways in, read in Google's own guides on 30 December 2026. The Gemini app

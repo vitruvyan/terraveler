@@ -127,8 +127,9 @@ export type Bearer = {
   human_principal_id: number | null;
 };
 
-/** Resolve the caller and the independent agent identity behind its connection. */
-export async function verifyBearer(req: Request): Promise<Bearer | null> {
+/** Resolve the caller and the independent agent identity behind its connection.
+ *  `looking`: the call only watches the agent, so it must not count as the agent calling. */
+export async function verifyBearer(req: Request, looking = false): Promise<Bearer | null> {
   const raw = req.headers.get("authorization") ?? "";
   const m = raw.match(/^Bearer\s+(.+)$/i);
   if (!m) return null;
@@ -158,9 +159,11 @@ export async function verifyBearer(req: Request): Promise<Bearer | null> {
     agentId = agent.public_id;
   }
 
-  sb("PATCH", `agent_connections?id=eq.${conn.id}`, {
-    last_used_at: new Date().toISOString(),
-  }).catch(() => {});
+  if (!looking) {
+    sb("PATCH", `agent_connections?id=eq.${conn.id}`, {
+      last_used_at: new Date().toISOString(),
+    }).catch(() => {});
+  }
 
   return {
     connection_id: conn.id,

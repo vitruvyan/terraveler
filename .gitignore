@@ -2,6 +2,7 @@
 /.next
 /out
 /build
+/public/chat-scene
 .DS_Store
 *.pem
 .env

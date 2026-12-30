@@ -8,7 +8,8 @@ import type { StoryLine } from "@/lib/crewStory";
 import { handedOver, handOver, stillToBegin, type Handed } from "@/lib/handed";
 import { CONNECT_AGENT, CREW, watchPath } from "@/lib/nav";
 import type { OrreryAtlas } from "@/lib/orreryAtlas";
-import { absenceOf, sentenceFor, situationOf, type Absence, type OwnCrewAnswer } from "@/lib/ownCrew";
+import { absenceOf, ownStory, sentenceFor, situationOf, type Absence, type OwnCrewAnswer } from "@/lib/ownCrew";
+import { clock, useNow } from "./clock";
 import CrewOrrery, { SceneHeld } from "./CrewOrrery";
 import StoryLines from "./StoryLines";
 
@@ -139,24 +140,6 @@ class Guard extends Component<{ onError(): void; children: ReactNode }, { failed
   render() { return this.state.failed ? null : this.props.children; }
 }
 
-/** A moment in the reader's own time, with the day when it is not today's. */
-function clock(at: Date): string {
-  const time = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return at.toDateString() === new Date().toDateString()
-    ? time
-    : `${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, ${time}`;
-}
-
-/** Where things stand moves with the clock as well as with the record. */
-function useNow(every = 10_000): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const beat = setInterval(() => setNow(Date.now()), every);
-    return () => clearInterval(beat);
-  }, [every]);
-  return now;
-}
-
 /** The sentence under the title: the reader's own agent, or who is on watch, what is on the table and why it is not theirs. */
 export function OwnNow({ onTable, children }: { onTable: string | null; children: ReactNode }) {
   const { aboard, absence, signIn, drop } = useOwn();
@@ -236,12 +219,7 @@ function OwnTable({ aboard, atlas, credit, meanwhile }: { aboard: Aboard; atlas:
   const onLine = useCallback((line: StoryLine) => {
     try { localStorage.setItem(seenKey(agent), line.id!); } catch { /* as above */ }
   }, [agent]);
-  const story = useMemo(() => ({
-    id: `own:${agent}`,
-    guest: "Your agent",
-    note: "The facts are on the record; the words are ours.",
-    lines: lines.map((l) => (l.at ? { ...l, record: `${clock(new Date(l.at))} · ${l.record}` } : l)),
-  }), [agent, lines]);
+  const story = useMemo(() => ownStory(`own:${agent}`, lines, clock), [agent, lines]);
   const live = useMemo(() => ({ busy, from, onLine }), [busy, from, onLine]);
 
   return (

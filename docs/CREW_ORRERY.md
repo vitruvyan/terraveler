@@ -21,6 +21,8 @@ covers what happens inside the scene.
 | A reader's own agent: what each of its deeds becomes, and the sentence that says how it stands | `lib/ownCrew.ts` (pure) |
 | The same, read from the record, for the owner only | `lib/ownCrewFeed.ts`, `app/api/crew/mine/route.ts` |
 | The same, on the page: asking, waiting, resuming, what to do next | `components/orrery/OwnCrew.tsx` |
+| The same, as a card inside a chat: the tool, the page and who may ask | `lib/mcp/chatScene.ts` |
+| The card itself: talking to the chat, following one task, its look | `components/chatScene/`, built by `scripts/build_chat_scene.mjs` |
 | The component: still, controls, loading, fallbacks | `components/orrery/CrewOrrery.tsx` |
 | Staging: who stands where, who turns to whom, the camera, the clock | `components/orrery/theatre.ts` |
 | The worlds and their crafts, and the globes that open | `components/orrery/worlds.ts`, `globes.ts` |
@@ -36,7 +38,7 @@ covers what happens inside the scene.
 | Whether the story can still be told, and where | `lib/publishedStory.ts` |
 | The guest at the welcome invitation | `components/WelcomeCartouche.tsx`, `app/welcome-invitation.css`, `public/orrery/guest.webp` |
 | The Wayfarers: the page, the board it reads, the register | `app/wayfarers/`, `components/CrewWatch.tsx`, `components/CrewBoard.tsx` |
-| The guards | `test/crew-story.test.ts`, `test/crew-setting.test.ts`, `test/own-crew.test.ts`, `test/own-crew-route.test.ts`, `test/agent-searches.test.ts`, `test/navigation-fixes.test.ts` |
+| The guards | `test/crew-story.test.ts`, `test/crew-setting.test.ts`, `test/own-crew.test.ts`, `test/own-crew-route.test.ts`, `test/agent-searches.test.ts`, `test/chat-scene.test.ts`, `test/navigation-fixes.test.ts` |
 
 The scene does not know what a story is about. It plays any `Storyboard`. A finished
 one ends; a live one waits at its latest line and grows from there.
@@ -148,6 +150,36 @@ facts only: that they copied the address, and which agents the ship knows as the
 The session cookie is `SameSite=Strict`, so a page opened from a chat does not carry it. The
 page loads first and then asks who is reading; renewing the session stays with `/api/desk/me`.
 
+## Inside a chat
+
+The Editor-in-chief approved it on 2026-12-30: no click at all. A chat that can show cards (MCP Apps, the
+extension `io.modelcontextprotocol/ui`, protocol 2026-01-26) opens the scene by itself under the agent's
+`claim_task`. A chat that cannot, a terminal above all, ignores it, and the agent's `watch_url` does the work.
+
+- **One card for each task**, because it hangs on the claim. On `get_capabilities` it would come at every
+  connection, and on every call it would fill the conversation. A claim that took nothing leaves one line.
+- **It is about that task and no other** (`aboutTask`). A search and a reading name no task, so they
+  belong to the one that was in the agent's hands. The task is looked for by number, so the card still
+  tells it when the conversation is opened again weeks later.
+- **It goes on after the agent has stopped talking**, up to the atlas. The card asks through the chat
+  (`read_task_scene`, hidden from the agent) every five seconds, then every twenty and every sixty as
+  nothing changes, never while it is out of sight, and no more once the task is over or after three hours of
+  nothing. Opening the conversation again starts it afresh.
+- **Only the person behind the connection is told**, and only while they answer for the agent. In a
+  conversation shown to somebody else the card says that it is not theirs.
+- **Watching is not working.** A call of the card's leaves `last_used_at` alone (`looking`, in
+  `verifyBearer`), or the agent would look busy for as long as somebody looked.
+- **The page is the same for everybody** and holds nothing of anybody. It loads its files from this
+  site and pictures from Wikimedia, and may call no address: the chat's sandbox enforces what `csp` declares.
+  Those files need `Access-Control-Allow-Origin`, because the sandbox is another origin.
+- The sheet keeps the atlas's paper in a dark chat too. What stands under it takes the chat's own
+  letters and colours. The card never sets `color-scheme`: a card whose scheme differs from the
+  page around it gets an opaque ground from the browser.
+- `MCP_CHAT_SCENE=0` in the environment takes the card and its tool away without a new release.
+
+To try a change, serve the resource in a frame on another origin with the declared policy, and speak to it
+with `AppBridge` from `@modelcontextprotocol/ext-apps`, which is the official host's side.
+
 ## The whole screen
 
 The last button under the scene. Where the browser can give an element the screen, it does; where it
@@ -240,6 +272,8 @@ full screen by itself, because its controls go with it.
   frame rate yet.
 - Tried by the owner on one Android phone, and on no other device or screen reader yet.
   The live scene has been tried only with an invented agent, in Chromium.
+- The card in a chat has been tried with the official host code in Chromium, desktop and phone size, light and
+  dark, and not yet inside Claude or any other real chat.
 - A second tab may be refused by an app's own browser. The connection works anyway.
 - The Reviewer passes every ten minutes and the Publisher once an hour, so a scene can wait that long.
 - The still has to be taken again by hand when the scene's opening view changes, and so

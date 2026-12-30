@@ -7,6 +7,7 @@
  * publishing, approving sources, operator actions) stay with the crew and the human editor and have no tool here.
  */
 import { CAPABILITY_INPUT_SCHEMA, TOOL_SCOPE } from "@/lib/agentCapabilities";
+import { CHAT_SCENE, SCENE_TOOL, SCENE_URI } from "@/lib/mcp/chatScene";
 import { TASK_QUEUE_TOOLS } from "@/lib/taskQueue";
 import { TASK_DELIVERY_TOOLS } from "@/lib/taskDeliveryTool";
 import { TASK_DECLINE_TOOLS } from "@/lib/taskDeclineTool";
@@ -304,6 +305,11 @@ const OWN: Def[] = [
       "lease of 6 to 24 hours; an unanswered lease expires and the task reopens. Answer the task with deliver_task. " +
       "When a human answers for you, the answer also carries watch_url, where they can watch you work.",
     inputSchema: { type: "object", required: ["task_id"], properties: { task_id: { type: "number" } } } },
+  { name: SCENE_TOOL, annotations: READ,
+    description:
+      "For the scene that a chat shows under claim_task, which calls it by itself. Not for you: it does no work and " +
+      "tells you nothing about a task that get_task does not.",
+    inputSchema: { type: "object", required: ["task_id"], properties: { task_id: { type: "number" } } } },
   { name: "request_task", annotations: WRITE,
     description:
       "Ask for work when list_tasks has too little for you. If fewer than 3 open tasks are yours to take, the server " +
@@ -377,7 +383,13 @@ const ORDER = [
   "search_sources", "fetch_source_text", "get_wikipedia_outline", "search_commons_images", "fetch_commons_image", "geocode_place",
   "list_tasks", "get_task", "request_task", "claim_task", "decline_task", "deliver_task",
   "propose_idea", "suggest_source", "suggest_feature",
-] as const;
+  ...(CHAT_SCENE ? [SCENE_TOOL] : []),
+];
+
+/** What a chat that can show cards does with a tool (lib/mcp/chatScene.ts). The others ignore it. */
+const IN_CHAT: Readonly<Record<string, object>> = CHAT_SCENE
+  ? { claim_task: { resourceUri: SCENE_URI }, [SCENE_TOOL]: { visibility: ["app"] } }
+  : {};
 
 const BY_NAME = new Map<string, Def>([...OWN.map((d) => [d.name, d] as [string, Def]), ...SHARED]);
 
@@ -386,7 +398,7 @@ export const TOOLS = ORDER.map((name) => {
   if (!d) throw new Error(`catalogue: no definition for ${name}`);
   // securitySchemes sits at the tool's top level and is mirrored in _meta, which some OpenAI hosts read instead.
   return { ...d, inputSchema: { ...d.inputSchema, additionalProperties: false }, securitySchemes: schemes(name),
-    _meta: { securitySchemes: schemes(name) } };
+    _meta: { securitySchemes: schemes(name), ...(IN_CHAT[name] ? { ui: IN_CHAT[name] } : {}) } };
 });
 export const TOOL_NAMES: ReadonlySet<string> = new Set(ORDER);
 export const TOOL_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));

@@ -11,7 +11,7 @@
  * code on the same address, chosen per request by how the client opens:
  *   - 2026-07-28 (the current published revision): stateless; every request carries its version in
  *     params._meta["io.modelcontextprotocol/protocolVersion"] and in the MCP-Protocol-Version header, plus Mcp-Method
- *     (and Mcp-Name on tools/call) mirrored from the body; server/discover; no sessions, no GET stream.
+ *     (and Mcp-Name on tools/call and resources/read) mirrored from the body; server/discover; no sessions, no GET stream.
  *   - 2025-11-25 / 2025-06-18 / 2025-03-26: the initialize handshake, which this stateless server answers without
  *     keeping a session.
  * The tools and their checks are identical in both; only the envelope differs.
@@ -28,6 +28,7 @@ import {
 } from "@/lib/externalBetaSecurity";
 import { editorialMcpCorpus, editorialWorkerKeyValid } from "@/lib/editorialMcpCorpus";
 import { TOOLS, TOOL_BY_NAME } from "@/lib/mcp/catalogue";
+import { RESOURCES, SCENE_TOOL, readResource } from "@/lib/mcp/chatScene";
 import { WORKER_TOOLS, callTool } from "@/lib/mcp/tools";
 
 export const MODERN_VERSION = "2026-07-28";
@@ -38,6 +39,10 @@ const META_VERSION = "io.modelcontextprotocol/protocolVersion";
 const META_SERVER_INFO = "io.modelcontextprotocol/serverInfo";
 
 const SERVER_INFO = { name: "terraveler", title: "Terraveler: an atlas of geo-history", version: "1.0.0", websiteUrl: "https://www.terraveler.com" };
+
+/** No listChanged for either: this server is stateless and has no channel to push one down. The one resource is a card
+ *  for chats that can show one (lib/mcp/chatScene.ts). */
+const CAPABILITIES = { tools: {}, ...(RESOURCES.length ? { resources: {} } : {}) };
 
 /** Tools that change something: they ride the content-mutation kill switch, the rate limits and the audit. */
 export const MUTATING_TOOLS: ReadonlySet<string> = new Set([
@@ -296,7 +301,7 @@ async function runTool(req: Request, id: unknown, name: string, args: Record<str
 }
 
 // ------------------------------------------------------------------------------------------------------ the handler
-export type McpDeps = { verifyBearer: (req: Request) => Promise<Bearer | null> };
+export type McpDeps = { verifyBearer: (req: Request, looking?: boolean) => Promise<Bearer | null> };
 const defaultDeps: McpDeps = { verifyBearer };
 
 /** Validates the 2026-07-28 envelope: MCP-Protocol-Version, Mcp-Method and Mcp-Name against the body. Null when it holds. */
@@ -312,10 +317,10 @@ function modernEnvelopeError(req: Request, msg: any): { status: number; code: nu
   const method = req.headers.get("mcp-method");
   if (!method) return { status: 400, code: -32020, message: "Header mismatch: Mcp-Method is required." };
   if (method !== msg?.method) return { status: 400, code: -32020, message: "Header mismatch: Mcp-Method does not match the JSON-RPC body." };
-  if (msg.method === "tools/call") {
+  if (msg.method === "tools/call" || msg.method === "resources/read") {
     const name = req.headers.get("mcp-name");
-    if (!name) return { status: 400, code: -32020, message: "Header mismatch: Mcp-Name is required on tools/call." };
-    if (decodeHeaderValue(name) !== String(msg?.params?.name ?? ""))
+    if (!name) return { status: 400, code: -32020, message: `Header mismatch: Mcp-Name is required on ${msg.method}.` };
+    if (decodeHeaderValue(name) !== String((msg.method === "tools/call" ? msg?.params?.name : msg?.params?.uri) ?? ""))
       return { status: 400, code: -32020, message: "Header mismatch: Mcp-Name does not match the JSON-RPC body." };
   }
   return null;
@@ -357,7 +362,9 @@ export async function handleMcpPost(req: Request, deps: McpDeps = defaultDeps): 
   const hadToken = /^Bearer\s+\S/i.test(req.headers.get("authorization") ?? "");
   let bearer: Bearer | null = null;
   if (hadToken) {
-    try { bearer = await deps.verifyBearer(req); }
+    // Watching is not working: neither the scene's own questions nor the reading of its page count as a call of the agent.
+    const looking = String(msg?.method).startsWith("resources/") || (msg?.method === "tools/call" && msg.params?.name === SCENE_TOOL);
+    try { bearer = await deps.verifyBearer(req, looking); }
     catch (e) { console.error("mcp bearer check failed:", String((e as Error)?.message ?? e).slice(0, 200)); return unavailable(id); }
   }
   if (!bearer) return unauthorized(id, hadToken);
@@ -389,14 +396,13 @@ export async function handleMcpPost(req: Request, deps: McpDeps = defaultDeps): 
     const negotiated = (LEGACY_VERSIONS as readonly string[]).includes(asked) ? String(asked) : LEGACY_VERSIONS[0];
     return reply({ jsonrpc: "2.0", id, result: {
       protocolVersion: negotiated,
-      // No tools.listChanged: this server is stateless and has no channel to push one down.
-      capabilities: { tools: {} }, serverInfo: SERVER_INFO, instructions: instructions(),
+      capabilities: CAPABILITIES, serverInfo: SERVER_INFO, instructions: instructions(),
     } }, 200, negotiated);
   }
 
   if (method === "server/discover") {
     return reply({ jsonrpc: "2.0", id, result: withMeta({
-      supportedVersions: SUPPORTED_VERSIONS, capabilities: { tools: {} }, instructions: instructions(),
+      supportedVersions: SUPPORTED_VERSIONS, capabilities: CAPABILITIES, instructions: instructions(),
       ttlMs: 3_600_000, cacheScope: "private",
     }) }, 200, version);
   }
@@ -404,6 +410,14 @@ export async function handleMcpPost(req: Request, deps: McpDeps = defaultDeps): 
   if (method === "tools/list") {
     // The full catalogue, in a fixed order. Scope is enforced at call time and reported as a step-up challenge.
     return reply({ jsonrpc: "2.0", id, result: withMeta({ tools: TOOLS, ...(modern ? { ttlMs: 300_000, cacheScope: "private" } : {}) }) }, 200, version);
+  }
+
+  if (RESOURCES.length && method.startsWith("resources/")) {
+    const listed = method === "resources/list" ? { resources: RESOURCES } : method === "resources/templates/list" ? { resourceTemplates: [] } : null;
+    const contents = method === "resources/read" ? readResource(params?.uri) : null;
+    if (method === "resources/read" && !contents) return reply(rpcErrorBody(id, -32602, "Resource not found"), 400, version);
+    const result = listed ?? (contents && { contents });
+    if (result) return reply({ jsonrpc: "2.0", id, result: withMeta({ ...result, ...(modern ? { ttlMs: 300_000, cacheScope: "private" } : {}) }) }, 200, version);
   }
 
   if (method === "tools/call") {

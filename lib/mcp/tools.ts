@@ -18,6 +18,7 @@ import { stageNow } from "@/lib/waypointRenumbering";
 import { searchIndex, rank, normalize as norm } from "@/lib/search-index";
 import { evidenceBasisOf, evidenceCopy } from "@/lib/evidence";
 import { voyageEventsFor, worldEventsMeta } from "@/lib/world-events";
+import { SCENE_TOOL, taskScene } from "@/lib/mcp/chatScene";
 import { watchPath } from "@/lib/nav";
 import { within } from "@/lib/within";
 import { contentFingerprint } from "@/lib/contentFingerprint";
@@ -862,6 +863,11 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
           "An unanswered lease expires and the task reopens." +
           (watch.say_to_human ? " If your human has not had the link yet, give them say_to_human as it is, then go on with the task." : ""),
       }, null, 2);
+    }
+
+    case SCENE_TOOL: {
+      const taskId = positiveInteger(args?.task_id);
+      return taskId == null ? "ERROR: task_id must be a positive integer." : JSON.stringify(await taskScene(sb, bearer, taskId));
     }
 
     case "decline_task": {

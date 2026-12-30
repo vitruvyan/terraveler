@@ -1,0 +1,96 @@
+/* The scene as a card in somebody else's chat. The sheet is Terraveler's own, in
+   the paper's colours whatever the chat's; what stands under it belongs to the
+   conversation, so it takes the chat's letters and colours (its style variables).
+   The tokens are the site's, read from app/globals.css by the build and declared
+   on .orr: on the root the chat's own --font-mono would replace ours. */
+@import "terraveler:tokens";
+@import "../orrery/story.css";
+
+@font-face { font-family: Text; src: url("../../app/fonts/ebgaramond-var.woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: Text; src: url("../../app/fonts/ebgaramond-italic-var.woff2"); font-weight: 400 700; font-style: italic; font-display: swap; }
+@font-face { font-family: Machine; src: url("../../app/fonts/plexmono-400.woff2"); font-display: swap; }
+@font-face { font-family: Balloon; src: url("../../app/fonts/shantell-balloon.woff2"); font-weight: 480; font-display: swap; }
+
+*, ::before, ::after { box-sizing: border-box; }
+/* Before the chat has said which it is, the reader's own setting decides. The colour scheme itself is never set: where
+   it differs from the page around it, the browser lays an opaque ground under the card. */
+:root {
+  --chat-ink: light-dark(#141413, #faf9f5);
+  --chat-soft: light-dark(#5e5d59, #b0aea5);
+  --chat-line: light-dark(rgb(31 30 29 / 0.4), rgb(222 220 209 / 0.4));
+  --chat-lit: light-dark(#f5f4ed, #30302e);
+  -webkit-text-size-adjust: 100%;
+}
+[data-theme="light"] { --chat-ink: #141413; --chat-soft: #5e5d59; --chat-line: rgb(31 30 29 / 0.4); --chat-lit: #f5f4ed; }
+[data-theme="dark"] { --chat-ink: #faf9f5; --chat-soft: #b0aea5; --chat-line: rgb(222 220 209 / 0.4); --chat-lit: #30302e; }
+html, body { margin: 0; background: transparent; }
+body {
+  font: 15px/1.4 var(--font-sans, system-ui, sans-serif);
+  color: var(--color-text-primary, var(--chat-ink));
+}
+.card p { margin: 0; text-wrap: pretty; }
+.card-none { padding: 4px 0; }
+.card a:not(.orr-world) { color: inherit; }
+
+.card .orr {
+  --font-text: Text;
+  --font-machine: Machine;
+  --font-balloon: Balloon;
+  --font-cartouche: Text;
+  --orr-width: 100%;
+  margin: 0;
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  font-family: var(--font-body);
+}
+.card .orr-stage { height: auto; min-height: 0; max-height: none; aspect-ratio: 16 / 9; }
+[data-layout="phone"] .card .orr-stage { aspect-ratio: 1 / 1.08; }
+.card .orr-balloon { max-width: min(19rem, 100% - 1.25rem); }
+/* Under the scene there is room for two doors and no more: the controls come with the full screen. */
+.card .orr :is(.orr-note, .orr-full) { display: none; }
+.card:not([data-full]) .orr-bar { display: none; }
+
+.card-said { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.orr[data-phase="failed"] ~ .card-said { position: static; width: auto; height: auto; padding: 12px 0 0; clip-path: none; list-style: none; }
+.orr[data-phase="failed"] ~ .card-said li { margin-bottom: 8px; }
+/* The last of it: a card may not scroll inside the conversation. */
+.orr[data-phase="failed"] ~ .card-said li:nth-last-child(n + 5),
+.orr[data-phase="failed"] ~ footer button { display: none; }
+
+.card footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-top: 10px; }
+.card footer > div { flex: 1 1 17rem; }
+.card .card-small { margin-top: 2px; font-size: 12px; color: var(--color-text-secondary, var(--chat-soft)); }
+.card footer button,
+.card .card-door {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border-primary, var(--chat-line));
+  border-radius: var(--border-radius-md, 8px);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .card footer button:hover, .card .card-door:hover { background: var(--color-background-secondary, var(--chat-lit)); }
+}
+.card :is(footer button, a):focus-visible { outline: 2px solid var(--color-ring-primary, currentColor); outline-offset: 2px; }
+[data-layout="phone"] .card footer > div { flex-basis: 100%; }
+[data-layout="phone"] .card :is(footer button, .card-door) { flex: 1; }
+
+/* Over the whole chat. The way back, and the line to write in, are the chat's own. */
+.card[data-full] {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding: var(--safe-t, 0px) var(--safe-r, 0px) var(--safe-b, 0px) var(--safe-l, 0px);
+}
+.card[data-full] .orr { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; border-inline: 0; }
+.card[data-full] .orr-stage, [data-layout="phone"] .card[data-full] .orr-stage { flex: 1 1 0; aspect-ratio: auto; }
+.card[data-full] .orr-balloon { max-width: min(21.5rem, 100% - 1.25rem); }
+.card[data-full] footer { padding: 8px 16px; }
+.card[data-full] :is(.card-door, .card-said) { display: none; }

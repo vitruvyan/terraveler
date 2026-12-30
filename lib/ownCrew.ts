@@ -11,7 +11,7 @@
 
 import type { RealmId } from "./realms";
 import type { VesselId } from "./crewSetting";
-import type { StoryLine } from "./crewStory";
+import type { Storyboard, StoryLine } from "./crewStory";
 import { returnReasonText } from "./taskReturn";
 
 /** What the ship asked for, as far as a line needs to know it. */
@@ -300,12 +300,27 @@ const SEARCHES_TOLD = 3;
 /** About three tasks from end to end. */
 const LINES_TOLD = 26;
 
+const inOrder = (deeds: readonly OwnDeed[]): OwnDeed[] =>
+  [...deeds].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || ORDER.indexOf(a.what) - ORDER.indexOf(b.what));
+
+/** Of a trail, what belongs to one task. A search and a reading name no task: they belong to the one in the agent's hands. */
+export function aboutTask(trail: OwnTrail, task: number): OwnTrail {
+  let inHand = false;
+  const deeds = inOrder(trail.deeds).filter((deed) => {
+    if (!("task" in deed)) return inHand && deed.what !== "linked";
+    const mine = deed.task.id === task;
+    if (deed.what === "claimed" || (mine && deed.what === "returned")) inHand = mine;
+    else if (mine && !(deed.what === "delivered" && !deed.passed)) inHand = false;
+    return mine;
+  });
+  return { ...trail, deeds, holding: trail.holding?.task.id === task ? trail.holding : null };
+}
+
 /** The agent's deeds as lines, oldest first. The same deed always gives the same line ids. */
 export function tell(deeds: readonly OwnDeed[]): StoryLine[] {
-  const inOrder = [...deeds].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || ORDER.indexOf(a.what) - ORDER.indexOf(b.what));
   // One chapter per task: from the moment it is taken to the moment the next one is.
   const chapters: OwnDeed[][] = [[]];
-  for (const deed of inOrder) {
+  for (const deed of inOrder(deeds)) {
     if (deed.what === "claimed") chapters.push([]);
     chapters.at(-1)!.push(deed);
   }
@@ -367,9 +382,9 @@ function endingOf(deed: OwnDeed, delivered: boolean): Ending | null {
 
 export function momentOf(trail: OwnTrail): OwnMoment {
   const { calledAt, holding } = trail;
-  const inOrder = [...trail.deeds].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || ORDER.indexOf(a.what) - ORDER.indexOf(b.what));
-  for (const deed of inOrder.toReversed()) {
-    const is = "task" in deed ? endingOf(deed, inOrder.some((d) => d.what === "delivered" && d.task.id === deed.task.id)) : null;
+  const deeds = inOrder(trail.deeds);
+  for (const deed of deeds.toReversed()) {
+    const is = "task" in deed ? endingOf(deed, deeds.some((d) => d.what === "delivered" && d.task.id === deed.task.id)) : null;
     if (is && "task" in deed) return { calledAt, holding, last: { task: deed.task, is, since: deed.at } };
   }
   return { calledAt, holding, last: null };
@@ -460,7 +475,26 @@ export function sentenceFor(moment: OwnMoment, now: number, clock: (at: Date) =>
   }
 }
 
+const OVER: ReadonlySet<Situation> = new Set(["published", "rejected", "declined", "retracted", "reopened"]);
+
+/** Nothing more can come of this task: whoever follows it may stop asking. */
+export const isOver = (moment: OwnMoment, now: number): boolean => {
+  const situation = situationOf(moment, now);
+  return OVER.has(situation) || (situation === "accepted" && !!moment.last?.task.draft);
+};
+
+/** The lines as a story about somebody's agent, each with its moment in the reader's own time. */
+export const ownStory = (id: string, lines: readonly StoryLine[], clock: (at: Date) => string): Storyboard => ({
+  id,
+  guest: "Your agent",
+  note: "The facts are on the record; the words are ours.",
+  lines: lines.map((l) => (l.at ? { ...l, record: `${clock(new Date(l.at))} · ${l.record}` } : l)),
+});
+
 /* ------------------------------------------------------------- what travels */
+
+/** What the scene in a chat is told about one task (lib/mcp/chatScene.ts). No agent: this connection's person does not answer for it. */
+export type TaskSceneAnswer = { agent: null } | { agent: string; moment: OwnMoment; lines: StoryLine[] };
 
 /** The answer of GET /api/crew/mine. */
 export type OwnCrewAnswer =

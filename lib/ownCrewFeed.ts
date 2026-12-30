@@ -37,9 +37,13 @@ const uuid = /^[0-9a-f-]{36}$/i;
 /** The live agents a person answers for, the one that called last first. */
 export async function agentsOf(read: Read, authSub: string): Promise<OwnAgent[]> {
   const principal = (await read("GET", `human_principals?auth_sub=eq.${quoted(authSub)}&select=id`))?.[0];
-  if (!principal) return [];
+  return principal ? agentsOfPrincipal(read, Number(principal.id)) : [];
+}
+
+/** The same, for a person already known by the id the ship gave them. */
+export async function agentsOfPrincipal(read: Read, human: number): Promise<OwnAgent[]> {
   const links = await read("GET",
-    `human_agent_links?human_principal_id=eq.${principal.id}&relation=eq.associated&revoked_at=is.null&select=agent_account_id,created_at`);
+    `human_agent_links?human_principal_id=eq.${human}&relation=eq.associated&revoked_at=is.null&select=agent_account_id,created_at`);
   const accountIds = ids((links ?? []).map((l: any) => l.agent_account_id));
   if (!accountIds.length) return [];
   const accounts = ((await read("GET",
@@ -58,7 +62,7 @@ export async function agentsOf(read: Read, authSub: string): Promise<OwnAgent[]>
       id: String(account.public_id),
       name: String(account.display_name || contributor.handle),
       contributor: Number(contributor.id),
-      human: Number(principal.id),
+      human,
       handle: String(contributor.handle),
       linkedAt: (links as any[]).find((l) => l.agent_account_id === account.id)?.created_at ?? null,
       calledAt: calls.sort((a: string, b: string) => Date.parse(a) - Date.parse(b)).at(-1) ?? null,
@@ -154,11 +158,11 @@ const kept = new Map<string, { trail: OwnTrail; at: number }>();
 
 /** trailOf(), read again only when it may have changed. An agent does nothing without calling, and the crew's rounds
  *  can wait a minute: so while no call is recent, a page left open costs the ship one full reading a minute. */
-export async function trailFor(read: Read, agent: OwnAgent, now = Date.now()): Promise<OwnTrail> {
-  const key = JSON.stringify([agent.contributor, agent.human, agent.linkedAt, agent.calledAt]);
+export async function trailFor(read: Read, agent: OwnAgent, now = Date.now(), task: number | null = null): Promise<OwnTrail> {
+  const key = JSON.stringify([agent.contributor, agent.human, agent.linkedAt, agent.calledAt, task]);
   const before = kept.get(key);
   if (before && now - before.at < KEPT_MS) return before.trail;
-  const trail = await trailOf(read, agent);
+  const trail = await trailOf(read, agent, task);
   // A call that has just begun may still be writing what it did.
   if (now - (Date.parse(agent.calledAt ?? "") || 0) > RESTING_MS) {
     if (kept.size > 200) kept.clear();
@@ -167,19 +171,26 @@ export async function trailFor(read: Read, agent: OwnAgent, now = Date.now()): P
   return trail;
 }
 
-/** Everything the scene tells about one agent. Give it only an agent that agentsOf() returned to this caller. */
-export async function trailOf(read: Read, agent: OwnAgent): Promise<OwnTrail> {
+/** Everything the scene tells about one agent. Give it only an agent that agentsOf() returned to this caller.
+ *  With a `task`, that task is found however long ago it was; whatever else comes along is for aboutTask() to drop. */
+export async function trailOf(read: Read, agent: OwnAgent, task: number | null = null): Promise<OwnTrail> {
   const { contributor, handle } = agent;
+  const only = (column: string) => (task === null ? "" : `&${column}=eq.${task}`);
   // `*` is PostgREST's wildcard; claimedTask() then compares the handle exactly.
-  const [claims, lapses, deliveries, owned, held, searches] = await Promise.all([
-    read("GET", `audit_log?action=eq.claim-gap&findings->0->>2=like.${quoted(`*claimed by ${handle}`)}&order=id.desc&limit=8&select=id,findings,created_at`),
-    read("GET", `audit_log?action=in.(claim-abandoned,task-failure-cap)&actor=eq.${quoted(`contributor:${handle}`)}&order=id.desc&limit=8&select=id,action,findings,created_at`),
-    read("GET", `editorial_task_deliveries?contributor_id=eq.${contributor}&order=id.desc&limit=8&select=id,gap_id,created_at,check_passed,check_result,mcp_consultation_ids`),
+  const claimsLike = (words: string) =>
+    read("GET", `audit_log?action=eq.claim-gap&findings->0->>2=like.${quoted(words)}&order=id.desc&limit=8&select=id,findings,created_at`);
+  const [latest, older, lapses, deliveries, owned, held, searches] = await Promise.all([
+    claimsLike(`*claimed by ${handle}`),
+    task === null ? [] : claimsLike(`gap #${task} '*claimed by ${handle}`),
+    read("GET", `audit_log?action=in.(claim-abandoned,task-failure-cap)&actor=eq.${quoted(`contributor:${handle}`)}` +
+      `${task === null ? "" : `&findings->0->>2=like.${quoted(`*#${task} *`)}`}&order=id.desc&limit=8&select=id,action,findings,created_at`),
+    read("GET", `editorial_task_deliveries?contributor_id=eq.${contributor}${only("gap_id")}&order=id.desc&limit=8&select=id,gap_id,created_at,check_passed,check_result,mcp_consultation_ids`),
     read("GET", `editorial_consultation_owners?contributor_id=eq.${contributor}&order=created_at.desc&limit=24&select=consultation_id`),
-    read("GET", `editorial_gaps?claimed_by_contributor_id=eq.${contributor}&queue_state=in.(claimed,fallback)&task_type=not.is.null&order=claimed_at.desc&limit=4&select=id,claimed_at,claim_expires_at`),
+    read("GET", `editorial_gaps?claimed_by_contributor_id=eq.${contributor}&queue_state=in.(claimed,fallback)&task_type=not.is.null${only("id")}&order=claimed_at.desc&limit=4&select=id,claimed_at,claim_expires_at`),
     searchesOf(read, agent),
   ]) as any[][];
 
+  const claims = [...latest, ...older.filter((row) => !latest.some((l) => l.id === row.id))];
   const taken = claims.flatMap((row) => {
     const task = claimedTask(row.findings?.[0]?.[2], handle);
     return task ? [{ id: row.id, task, at: row.created_at }] : [];
