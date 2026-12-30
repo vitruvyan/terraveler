@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { AGENT_HOSTS, MCP_URL } from "../lib/agentHosts";
-import { aboardOf, copiedAt, progressOf, stageOf, type Copied } from "../lib/connectAgent";
+import { aboardOf, copiedAt, nextAsk, progressOf, stageOf, type Copied } from "../lib/connectAgent";
 import type { StoryLine } from "../lib/crewStory";
 import { lastClaim, stillToBegin } from "../lib/handed";
 import { CONNECT_AGENT } from "../lib/nav";
@@ -63,6 +63,22 @@ test("an agent already at work is not taken for the one that is coming", () => {
   assert.equal(copiedAt(at, working(60)).active, null, "a quiet one that calls again is the program just connected");
   assert.deepEqual(copiedAt(at, out), { at, known: null, active: null });
   assert.deepEqual(copiedAt(at, none), { at, known: [], active: null });
+});
+
+test("a question nobody answered is asked again, before the address is copied and long after", () => {
+  assert.deepEqual(nextAsk(null, null, null, NOW), { about: null, wait: 20_000 });
+  assert.deepEqual(nextAsk(null, copied([]), "new", NOW), { about: "new", wait: 5_000 });
+  assert.deepEqual(nextAsk(null, copied([], NOW - 60 * 60_000), "new", NOW), { about: "new", wait: 20_000 });
+  assert.equal(nextAsk(out, null, null, NOW).wait, null, "signed out is an answer: nothing will change until the reader does something");
+});
+
+test("an agent that is no longer the reader's is let go, and never asked for in a loop", () => {
+  const c = copied(["old"]);
+  assert.deepEqual(nextAsk(has(["old", "new"]), c, null, NOW), { about: "new", wait: 0 }, "it has come: ask about it at once");
+  assert.deepEqual(nextAsk(has(["old", "new"], moment(), "new"), c, "new", NOW), { about: "new", wait: 5_000 });
+  assert.deepEqual(nextAsk(has(["old"]), c, "new", NOW), { about: null, wait: 5_000 }, "unlinked elsewhere, while the page was open");
+  assert.deepEqual(nextAsk(none, c, "new", NOW), { about: null, wait: 5_000 }, "and it was the only one");
+  assert.notEqual(nextAsk(has(["old", "new"]), c, "new", NOW).wait, 0, "an answer about another agent does not put the same question again at once");
 });
 
 test("each stage has its sentence", () => {

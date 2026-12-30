@@ -54,6 +54,26 @@ export function aboardOf(answer: OwnCrewAnswer | null, copied: Copied | null): A
   return (called === null ? !known : called >= at - SLACK_MS) ? the(agent) : null;
 }
 
+const ASK_SOON_MS = 5_000; // after the address is copied, while the reader is in the other program
+const ASK_LATER_MS = 20_000; // for a reader whose agent is aboard, where things stand moves on; and after a question nobody answered
+const SOON_FOR_MS = 10 * 60_000;
+
+/**
+ * What to ask the ship next, and in how long: null is not at all, until the reader comes back to the page.
+ * `asked` is the agent the last question was about. The ship answers about the last one to call when
+ * asked about none, or about one that is no longer the reader's: that one is let go here, never asked for again.
+ */
+export function nextAsk(heard: OwnCrewAnswer | null, copied: Copied | null, asked: string | null, now: number): { about: string | null; wait: number | null } {
+  const soon = copied !== null && now - copied.at < SOON_FOR_MS;
+  if (!heard) return { about: asked, wait: soon ? ASK_SOON_MS : ASK_LATER_MS };
+  if (!heard.signed_in) return { about: asked, wait: soon ? ASK_SOON_MS : null };
+  const pinned = (copied && aboardOf(heard, copied)?.id) ?? asked;
+  const about = heard.agents.some((a) => a.id === pinned) ? pinned : null;
+  // Someone new: at once, but once. An answer about another agent is never a reason to put the same question again.
+  if (about && about !== asked && about !== heard.agent) return { about, wait: 0 };
+  return { about, wait: soon ? ASK_SOON_MS : heard.agent ? ASK_LATER_MS : null };
+}
+
 /** 0 ashore, 1 the address is copied, 2 aboard and waiting for its first task, 3 it has had one. */
 export type Stage = 0 | 1 | 2 | 3;
 

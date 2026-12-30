@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { outline } from "@/components/orrery/balloons";
 import { AGENT_HOSTS, MCP_URL } from "@/lib/agentHosts";
 import { askMine } from "@/lib/askMine";
-import { aboardOf, copiedAt, progressOf, stageOf, type Copied } from "@/lib/connectAgent";
+import { aboardOf, copiedAt, nextAsk, progressOf, stageOf, type Copied } from "@/lib/connectAgent";
 import { handOver } from "@/lib/handed";
 import { CONNECT_AGENT, watchPath } from "@/lib/nav";
 import type { OwnCrewAnswer } from "@/lib/ownCrew";
@@ -19,10 +19,6 @@ import "./connect.css";
  * moments are the three steps written under it.
  *
  * What the page knows of the reader's progress is in lib/connectAgent.ts. */
-
-const ASK_SOON_MS = 5_000; // after the address is copied, while the reader is in the other program
-const ASK_LATER_MS = 20_000; // for a reader whose agent is aboard: where things stand moves on
-const SOON_FOR_MS = 10 * 60_000;
 
 export default function ConnectAgent({ story }: {
   /** A finished case to look at meanwhile, if one is on show. */
@@ -42,7 +38,7 @@ export default function ConnectAgent({ story }: {
 
   useEffect(() => {
     let gone = false, inFlight = false;
-    let about: string | null = null; // the agent that has just come: the ship answers about the last one to call, unless asked
+    let about: string | null = null; // the agent that has just come, once it has
     let again: ReturnType<typeof setTimeout> | undefined;
     const ask = async () => {
       if (inFlight || gone || document.hidden) return; // a hidden page asks nothing, and asks at once when it is seen again
@@ -56,10 +52,9 @@ export default function ConnectAgent({ story }: {
       const at = Date.now();
       setNow(at);
       if (heard) setAnswer(heard); // one missed answer changes nothing
-      about = (copied && aboardOf(heard, copied)?.id) ?? about;
-      if (about && heard?.signed_in && heard.agent !== about) again = setTimeout(ask, 0);
-      else if (copied && at - copied.at < SOON_FOR_MS) again = setTimeout(ask, ASK_SOON_MS);
-      else if (heard?.signed_in && heard.agent) again = setTimeout(ask, ASK_LATER_MS);
+      const next = nextAsk(heard, copied, about, at);
+      about = next.about;
+      if (next.wait !== null) again = setTimeout(ask, next.wait);
     };
     const wake = () => void ask();
     void ask();
