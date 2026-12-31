@@ -62,8 +62,9 @@ nowhere else (December 2026). It is not a sixth voice: outside a balloon it does
 not exist, the speaker's name above it stays in the institution's italic, and the
 same words on the page are set in the narrator's face. Three balloons use it: the
 scene's (`.orr-balloon p`), the one the guest speaks from the welcome
-invitation (`.welcome-balloon`) and those of the engraving on the page that
-connects an agent (`.cx-balloon p`). A page without a balloon never downloads it.
+invitation (`.welcome-balloon`) and those of the crew's engravings, on the page
+that connects an agent and in the Chartroom (`.cx-balloon p`,
+`components/engraving/`). A page without a balloon never downloads it.
 `test/crew-story.test.ts` fails on any other use. The scene's own rules are in
 `docs/CREW_ORRERY.md`.
 
@@ -536,8 +537,9 @@ are editing is already migrated; check it. As of the typography commit:
   The **crew tabs remain off the system**: inline styles and raw px.
 - Other surfaces still off the system: `/account/agents` (its copy and
   sections were redone in December 2026; the cards are still inline styles and
-  raw px) and the contribute panel. `/connect` is
-  on the tokens (`components/connect/`, December 2026), and so is the consent
+  raw px), the contribute panel and `ChartroomBoard`. `/connect` is
+  on the tokens (`components/connect/`, December 2026), so is the Chartroom's
+  front page (`components/chartroom/`; its Propose and Sources rooms are not), and so is the consent
   form (`.tv-consent*`). `.tv-wizard*` in `globals.css` has no page left that
   uses it.
 - **Colour set on a canvas escapes the cascade entirely.** MapLibre paints the
