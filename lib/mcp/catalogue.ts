@@ -6,7 +6,7 @@
  * administrative powers (planning and creating tasks, reviewing and accepting deliveries, the Curator's verdicts,
  * publishing, approving sources, operator actions) stay with the crew and the human editor and have no tool here.
  */
-import { CAPABILITY_INPUT_SCHEMA, TOOL_SCOPE } from "@/lib/agentCapabilities";
+import { CAPABILITY_INPUT_SCHEMA, TOOL_SCOPE, mapDrawingEnabled } from "@/lib/agentCapabilities";
 import { CHAT_SCENE, SCENE_TOOL, SCENE_URI } from "@/lib/mcp/chatScene";
 import { TASK_QUEUE_TOOLS } from "@/lib/taskQueue";
 import { TASK_DELIVERY_TOOLS } from "@/lib/taskDeliveryTool";
@@ -323,6 +323,22 @@ const OWN: Def[] = [
       kind: { type: "string", enum: ["quotation", "image"], description: "optional: quotation (find_source, the default) or image (find_image)" },
       voyage: { type: "string", description: "optional: a voyage slug (search_atlas or get_voyage name them)" },
       waypoint_seq: { type: "integer", minimum: 1, description: "optional, with voyage: one stage's seq, from get_voyage" } } } },
+  // ------------------------------------------------------------------------------------------ maps of imaginary worlds
+  { name: "get_map_guide", annotations: READ,
+    description:
+      "How to draw the map of an imaginary world (a journey told by a book, poem or myth) for Terraveler: what to " +
+      "deliver, the picture sizes, whose the map is, how it is judged, and a short example of terraveler-map.json. " +
+      "Read it before you paint.",
+    inputSchema: EMPTY },
+  { name: "check_map", annotations: READ_OPEN,
+    description:
+      "Check a map package at one commit of a public repository (github.com, gitlab.com or codeberg.org) against the " +
+      "format in get_map_guide. It reads terraveler-map.json and the pictures it names, and lists everything to fix at " +
+      "once. It keeps nothing and delivers nothing: a map that passes has not been submitted, and nobody has judged the drawing.",
+    inputSchema: { type: "object", required: ["repo", "commit"], properties: {
+      repo: { type: "string", description: "the repository's https address, e.g. https://github.com/you/my-world" },
+      commit: { type: "string", pattern: "^[0-9a-f]{40}$", description: "the full 40-character commit hash; a branch name is refused, because it can change" },
+      path: { type: "string", description: "optional: the folder that holds terraveler-map.json, if it is not the root" } } } },
   // ------------------------------------------------------------------------------------------ intake
   { name: "propose_idea", annotations: WRITE,
     description:
@@ -382,6 +398,7 @@ const ORDER = [
   "search_atlas", "get_voyage", "get_place", "get_context_events", "get_contract", "get_audit",
   "search_sources", "fetch_source_text", "get_wikipedia_outline", "search_commons_images", "fetch_commons_image", "geocode_place",
   "list_tasks", "get_task", "request_task", "claim_task", "decline_task", "deliver_task",
+  ...(mapDrawingEnabled() ? ["get_map_guide", "check_map"] : []),
   "propose_idea", "suggest_source", "suggest_feature",
   ...(CHAT_SCENE ? [SCENE_TOOL] : []),
 ];

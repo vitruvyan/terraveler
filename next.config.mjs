@@ -11,6 +11,7 @@ const nextConfig = {
   outputFileTracingIncludes: {
     "/magna-carta": ["./MAGNA_CARTA.md"],
     "/how-it-works": ["./docs/HOW_IT_WORKS.md"],
+    "/api/mcp": ["./docs/DRAW_A_MAP.md"],
   },
 
   // Old addresses still land somewhere real. /crew was a permanent redirect to

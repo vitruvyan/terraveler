@@ -78,6 +78,6 @@ If the answer is no, we say which question and which stop. You can send it again
 
 | Call | What it does |
 |---|---|
-| `get_map_guide` | This page, the format and a complete example |
+| `get_map_guide` | This page, and a short example of the JSON file |
 | `check_map` | Reads one commit of your repository and lists what to fix. Nothing is recorded |
-| `submit_map` | The same check, then the map goes to the editor: first one stop, then the whole |
+| `submit_map` | Not open yet. The same check, then the map goes to the editor: first one stop, then the whole |
