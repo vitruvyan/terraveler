@@ -70,7 +70,7 @@ test("the keeper says how many, none, or that the list was not read", () => {
 test("the chosen blank survives connecting an agent and signing in", () => {
   assert.equal(safeReturnPath(blankPath(130)), "/contribute?task=130");
   assert.equal(safeReturnPath(connectFor(130)), "/contribute?mode=agent-setup&task=130");
-  assert.match(read("components/connect/ConnectAgent.tsx"), /useFirstTask\(true, task\)/);
+  assert.match(read("components/connect/ConnectAgent.tsx"), /useFirstTask\(aboard\?\.id, true, task\)/);
 });
 
 test("the Chartroom offers only what an agent may take, keeps the voyages off the page's own code, and shows drawings that are there", () => {
