@@ -88,7 +88,8 @@ function useWork(register: PublicRegister | null, id: string | null): { work: Pu
   }, [register, id]);
   useEffect(() => { if (listed) setKnown(listed); }, [listed]);
   const have = listed ?? (known?.id === id ? known : null);
-  const wanted = !!id && !have;
+  // What the lists no longer have is asked for again whenever they change: a name on it may have been taken back.
+  const wanted = !!id && !listed;
   useEffect(() => {
     if (!wanted || !id) return;
     let gone = false, again: ReturnType<typeof setTimeout> | undefined;
@@ -97,12 +98,12 @@ function useWork(register: PublicRegister | null, id: string | null): { work: Pu
       const found = r?.ok ? await r.json().catch(() => null) : null;
       if (gone) return;
       if (found) setKnown({ ...found, id });
-      else if (r?.status === 404) setMissing(id);
+      else if (r?.status === 404) { setKnown((before) => (before?.id === id ? null : before)); setMissing(id); }
       else again = setTimeout(ask, MINE_MS); // no answer is not a no
     };
     void ask();
     return () => { gone = true; clearTimeout(again); };
-  }, [wanted, id]);
+  }, [wanted, id, register]);
   return { work: have, missing: !have && missing === id };
 }
 

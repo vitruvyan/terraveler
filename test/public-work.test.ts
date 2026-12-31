@@ -92,6 +92,8 @@ test("no search, reading, receipt, reason, typed name or address leaves the feed
   assert.deepEqual([...new Set(record.works.flatMap((x) => Object.keys(x)))].sort(), ["agent", "by", "deeds", "id", "inHand", "picture", "shelf", "task"]);
 });
 
+const readsLatestFirst = (asked: string[]) => asked.some((p) => /enrichment-gate/.test(p) && /order=id\.desc/.test(p));
+
 test("a picture is shown only while it hangs in the atlas", async () => {
   const hung = await register();
   assert.deepEqual(hung.record.works.filter((w) => w.picture).map((w) => [w.task.id, w.picture]), [[87, `${PLATE}1.jpg`]]);
@@ -108,6 +110,7 @@ test("a picture is shown only while it hangs in the atlas", async () => {
   const forged = world();
   forged.outcomes.push({ id: 91, submission_id: 120, actor: "contributor:x", action: "retract", verdict: null, created_at: at(10) });
   assert.equal((await register(forged)).contributors.length, 1);
+  assert.ok(readsLatestFirst(hung.w.asked), "with more words than fit, the latest are read");
   // The record says published, but the voyage no longer has it.
   const gone = world();
   gone.deliveries[2].mcp_consultation_ids = [receipt(7)];

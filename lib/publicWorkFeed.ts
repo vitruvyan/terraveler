@@ -103,7 +103,9 @@ export async function readRecord(read: Read, now = Date.now()): Promise<PublicRe
       `editorial_gaps?id=in.(${list})&select=id,task_type,origin,queue_state,context_voyage,context_waypoint_seq,context_place`),
     decisionsOnAll(read, deliveryIds),
     inParts(read, ids(filed.map((e) => e.submission_id)), (list) =>
-      `audit_log?submission_id=in.(${list})&action=in.(${OUTCOMES})&order=id.asc&limit=${ALL}&select=id,submission_id,actor,action,verdict,created_at`),
+      `audit_log?submission_id=in.(${list})&action=in.(${OUTCOMES})&order=id.desc&limit=${ALL}&select=id,submission_id,actor,action,verdict,created_at`)
+      // Should there ever be more than fit, the latest words are the ones that count: a picture taken back stays back.
+      .then((rows) => rows.sort((a, b) => Number(a.id) - Number(b.id))),
     inParts(read, ids(standingPrints.map((p) => p.submission_id)).filter((id) => !filed.some((e) => Number(e.submission_id) === id)), (list) =>
       `submissions?id=in.(${list})&select=id,contributor_id,type,target_voyage`),
   ]);
