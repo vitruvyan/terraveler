@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import "./fixtures/backend-env";
 import { DISPATCHER, SYSTEM, decide, ideaText, ideaTitle, sanitise, userBlock, type DispatchInput } from "../lib/ideaDispatch";
-import { answeredReferrals, loadStages, renderReport, runDispatch } from "../lib/ideaDispatchRunner";
+import { answeredReferrals, loadStages, parseTrialTopics, renderReport, runDispatch } from "../lib/ideaDispatchRunner";
 
 const ATLAS = [{ slug: "boudeuse-1766", title: "The First French Circumnavigation of the Globe", navigator: "Bougainville", years: "1766–1769" }];
 const STAGES = [
@@ -294,6 +294,24 @@ test("commission: prepared, independently reviewed and dispatched as a plan; the
   assert.deepEqual(w.calls[1], ["editorial_dispatch_record_start", { p_topic_id: 3, p_batch: GATE.batch, p_outcome: "dispatched",
     p_plan_id: 5, p_graph_run_id: 9, p_detail: null, p_carta: "0.9" }]);
   assert.ok(!w.calls.some(([n]) => /start_pipeline/.test(n)));
+});
+
+test("commission: a trial starts only the listed projects; the others open no batch", async () => {
+  const ok = async () => ({ plan_id: 5, review: { verdict: "adequate-for-next-stage", issues: [] } });
+  const go = (w: any, onlyTopics: number[] | null) => runDispatch({ read: w.read, rpc: w.rpc, model: w.model, prepare: w.prepare, dispatchPlan: w.dispatchPlan },
+    { apply: true, commission: true, dailyDrafts: 2, carta: "0.9", onlyTopics });
+  const outside = commissionWorld(GATE, ok); await go(outside, [20]);
+  assert.deepEqual(outside.calls, []); assert.deepEqual(outside.prepared, []);
+  const none = commissionWorld(GATE, ok); await go(none, []); assert.deepEqual(none.calls, []);
+  const inside = commissionWorld(GATE, ok); await go(inside, [20, 3]); assert.equal(inside.dispatched.length, 1);
+  const all = commissionWorld(GATE, ok); await go(all, null); assert.equal(all.dispatched.length, 1);
+});
+
+test("the trial list is project ids or an explicit all: unset, blank or mistyped starts no draft", () => {
+  assert.equal(parseTrialTopics("all"), null);
+  for (const blank of [undefined, "", "  "]) assert.deepEqual(parseTrialTopics(blank), []);
+  assert.deepEqual(parseTrialTopics("20"), [20]); assert.deepEqual(parseTrialTopics(" 20, 6,20 "), [20, 6]);
+  for (const bad of ["dias", "20;6", "20,", "-1", "0", "2.5"]) assert.deepEqual(parseTrialTopics(bad), [], bad);
 });
 
 test("commission: a gate refusal or a service down records nothing; a weak plan or a hopeless preparation goes to the Desk once", async () => {

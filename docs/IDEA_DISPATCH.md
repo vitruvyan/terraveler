@@ -107,6 +107,10 @@ rather than closed for want of pre-1930 sources. No NASA host is on the source w
      voyage, is asked again with that voyage's stages.
    - **changes-requested** ideas are read once their author has been silent for 14 days.
    - Flags: `IDEA_DISPATCH_ENABLED=1` for `--apply`; `IDEA_DISPATCH_COMMISSION_ENABLED=1` to start drafts.
+     `IDEA_DISPATCH_COMMISSION_TOPICS=20` limits the start to the listed projects, for a trial: the others are
+     reported as `outside_trial` and keep waiting, with no batch opened. `all` opens every project. Anything else, unset
+     and blank included, starts nothing. Write the list without spaces: the env file is read by the shell.
+     It limits projects, not drafts: for a single draft, turn the commission flag off once it has started.
    - The editorial worker's compose service now restarts unless stopped on purpose.
 3. **Publication.** Not in force. Today Carta v0.9 reserves publication to the Editor-in-chief (§5, §10.4).
    Gap fills publish under Carta v0.10 (#227, signed on 2026-12-15). For new voyages and new stages the owner chose
