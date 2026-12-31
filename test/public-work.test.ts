@@ -184,6 +184,12 @@ test("a task taken twice is two pieces of work, and one that lapsed is past", as
   assert.deepEqual(stepsOf(twice[1]).map((s) => s.name), ["Task taken", "Handed in", "Not accepted"]);
 });
 
+test("an agent still at work is not pushed out by whoever came after it", async () => {
+  const w = world();
+  w.claims.unshift(...Array.from({ length: 130 }, (_, i) => ({ id: 500 - i, findings: [["INFO", 0, "gap #202 'x' claimed by scribe-bbbbbbbbbbbb"]], created_at: at(i / 100) })));
+  assert.deepEqual((await register(w)).working.map((x) => x.id), ["201-c2"]);
+});
+
 test("the Reviewer's own reviews are not the work of an agent", async () => {
   const w = world();
   w.claims.unshift({ id: 8, findings: [["INFO", 0, "gap #204 'x' claimed by scribe-bbbbbbbbbbbb"]], created_at: at(50) });

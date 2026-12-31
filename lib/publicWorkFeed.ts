@@ -111,6 +111,11 @@ export async function readRecord(read: Read, now = Date.now()): Promise<PublicRe
   ]);
   const taskFor = new Map(gaps.filter((g) => RESEARCH.has(g.task_type)).map((g) => [Number(g.id), taskOf(g)]));
   for (const a of attempts.filter((a) => taskFor.has(a.task)).slice(0, LATEST)) a.told = true;
+  // Whoever has a task in hand is at work, however many others have taken one since.
+  for (const g of held) {
+    const a = attemptAt(Number(g.id), Number(g.claimed_by_contributor_id), new Date(now).toISOString());
+    if (a) a.told = true;
+  }
 
   for (const a of attempts) {
     const task = taskFor.get(a.task);
