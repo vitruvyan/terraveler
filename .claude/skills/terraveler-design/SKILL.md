@@ -548,7 +548,12 @@ are editing is already migrated; check it. As of the typography commit:
   Space orrery (`SolarSystem3D`) reads `--route` and `--brass` the same way and
   its labels are CSS (`.orrery3d-label`); what stays literal there is the light
   and the bodies themselves (`components/solar/bodies.ts`), which are subject
-  and not chrome. Anything else handed to a canvas or a WebGL layer —
+  and not chrome. **In that scene, what was photographed is realistic and what
+  is computed is drawn**: planets carry real maps, while orbits, route and the
+  graduated circle (`components/solar/degree-circle.ts`) are brass and line.
+  Do not draw a planet and do not light a line. Its view controls
+  (`components/map/OrreryControls.tsx`) stand at the right edge and a panel
+  opens beside them, at `--aim-clear`. Anything else handed to a canvas or a WebGL layer —
   `SolarSystemMap`, the empire fills, the border lines — is still literal and
   has the same problem.
 

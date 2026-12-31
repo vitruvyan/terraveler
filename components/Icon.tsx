@@ -59,7 +59,20 @@ export type IconName =
   | "chevron-down"
   | "chevron-up"
   | "chevron-left"
-  | "chevron-right";
+  | "chevron-right"
+  | "plus"
+  | "minus"
+  | "system"
+  | "voyager"
+  | "sun"
+  | "mercury"
+  | "venus"
+  | "earth"
+  | "mars"
+  | "jupiter"
+  | "saturn"
+  | "uranus"
+  | "neptune";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   /* The atlas itself: a sphere reduced to its graticule, the way a globe is
@@ -328,6 +341,90 @@ const PATHS: Record<IconName, React.ReactNode> = {
   "chevron-up": <path d="M6.6 14.6 12 9.2l5.4 5.4" />,
   "chevron-left": <path d="M14.6 6.6 9.2 12l5.4 5.4" />,
   "chevron-right": <path d="M9.4 6.6 14.8 12l-5.4 5.4" />,
+
+  plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
+
+  /* The whole system: orbits seen level and evenly, where the orrery mark
+     tilts them against each other as a machine would. */
+  system: (
+    <>
+      <ellipse cx="12" cy="12" rx="9.4" ry="5" />
+      <ellipse cx="12" cy="12" rx="5" ry="2.4" />
+      <circle cx="12" cy="12" r="0.8" />
+      <circle cx="19" cy="8.7" r="1.4" />
+    </>
+  ),
+
+  /* The probe: its dish, the feed, and the long boom behind. */
+  voyager: (
+    <>
+      <path d="M4 9.6C7.4 14.8 13 15 17.4 10.6" />
+      <path d="M4 9.6 17.4 10.6" />
+      <path d="M10.8 10.1 11.2 5.4" />
+      <path d="M9.8 13.6 8.8 17h4.4l-.8-3.2" />
+      <path d="M13 16.2 20.4 20.4" />
+    </>
+  ),
+
+  /* The astronomers' signs, drawn here rather than typed: the characters
+     exist, and half the platforms answer them with a coloured emoji. */
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="7.4" />
+      <circle cx="12" cy="12" r="1" />
+    </>
+  ),
+  mercury: (
+    <>
+      <circle cx="12" cy="10.4" r="3.9" />
+      <path d="M8.2 2.8a3.8 3.8 0 0 0 7.6 0" />
+      <path d="M12 14.3v7M8.9 18h6.2" />
+    </>
+  ),
+  venus: (
+    <>
+      <circle cx="12" cy="8.2" r="4.9" />
+      <path d="M12 13.1v8.1M8.4 17.4h7.2" />
+    </>
+  ),
+  earth: (
+    <>
+      <circle cx="12" cy="12" r="7.6" />
+      <path d="M12 4.4v15.2M4.4 12h15.2" />
+    </>
+  ),
+  mars: (
+    <>
+      <circle cx="10" cy="14" r="5.6" />
+      <path d="M14 10 19.8 4.2M15 4.2h4.8V9" />
+    </>
+  ),
+  jupiter: (
+    <>
+      <path d="M5.8 7.6C6 5 7.6 3.6 9.6 3.6c2.6 0 3.9 2.4 3 5.4-.9 3-3.500 5.600-7 6.800H19" />
+      <path d="M15.6 5.400v15" />
+    </>
+  ),
+  saturn: (
+    <>
+      <path d="M9 3v14.400M5.900 6.200h6.400" />
+      <path d="M9 11.400c1.200-2 3.100-3 4.900-2.500 2.500.7 3 3.300 1.700 5.700-1 1.900-2.300 2.800-1.900 4.600.300 1.400 1.700 1.800 3 .9" />
+    </>
+  ),
+  uranus: (
+    <>
+      <path d="M6.400 3.400v9.200M17.600 3.400v9.200M6.400 8h11.200M12 3.400v11.200" />
+      <circle cx="12" cy="17.400" r="2.800" />
+    </>
+  ),
+  neptune: (
+    <>
+      <path d="M12 3v18M8.800 17.400h6.400" />
+      <path d="M5.400 5.200c0 5.600 2.400 8.200 6.600 8.200s6.600-2.600 6.600-8.200" />
+      <path d="M3.900 7 5.400 5 6.900 7M17.100 7l1.500-2 1.500 2M10.500 5 12 3l1.500 2" />
+    </>
+  ),
 };
 
 /* Everything here is stroked except the morion, which arrives as a filled

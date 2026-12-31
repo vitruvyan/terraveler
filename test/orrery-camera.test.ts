@@ -6,14 +6,21 @@ import {
   bodyScale,
   cameraPosition,
   CAMERA_FOV,
+  flightShot,
   flybyCloseness,
   followShot,
   nearestLook,
   overviewShot,
+  planetShot,
   PLANET_RADII,
+  PLANET_REACH,
   routeLift,
+  shortestTurn,
   sunRadius,
+  sunShot,
+  zoomShot,
   type Encounter,
+  type Shot,
 } from "@/lib/orrery-camera";
 import { ALL_PLANETS, planetPositionAu } from "@/lib/planet-ephemeris";
 import { buildLegs, shipStateAt } from "@/lib/voyage-motion";
@@ -105,15 +112,66 @@ test("the drawn route passes through the probe", () => {
   assert.ok(Math.min(...route.map((p) => Math.hypot(p.x - at.x, p.z - at.z))) < 1);
 });
 
+const planetShots = (t: number, scale: ScaleMode) => {
+  const launch = world(legs[0].x, legs[0].y, scale);
+  const bodies = ALL_PLANETS.map((key) => {
+    const au = planetPositionAu(key, t);
+    const at = world(au.x, au.y, scale);
+    const near = { ...at, radius: PLANET_RADII[key] * bodyScale(scale), arrival: 0 };
+    return { key, near, shot: planetShot(near, PLANET_REACH[key] ?? 1, 16 / 9, 0) };
+  });
+  const shots: Record<string, Shot> = {
+    system: overviewShot(launch, 16 / 9, 0),
+    sun: sunShot(launch, scale, 16 / 9, 0),
+    ...Object.fromEntries(bodies.map((b) => [b.key, b.shot])),
+  };
+  return { bodies, shots };
+};
+
 test("taking the camera by hand never throws it back from a close-up", () => {
   for (const scale of SCALES)
-    for (const key of ALL_PLANETS) {
-      const at = { x: 60, z: 0, radius: PLANET_RADII[key] * bodyScale(scale), arrival: 0 };
-      const { distance } = followShot({ x: 60, y: 0, z: 0 }, { amount: 1, at }, 16 / 9, 0);
-      const limit = nearestLook(scale, distance);
-      assert.ok(limit <= distance, `${scale} ${key}`);
-      assert.ok(limit > at.radius, `${scale} ${key}: inside the planet`);
+    for (const { key, near, shot } of planetShots(legs[0].arrival, scale).bodies) {
+      const limit = nearestLook(near.radius, shot.distance);
+      assert.ok(limit <= shot.distance, `${scale} ${key}`);
+      assert.ok(limit > near.radius, `${scale} ${key}: inside the planet`);
+      assert.ok(limit < shot.distance * 0.75, `${scale} ${key}: nothing left to zoom`);
     }
-  // With no shot to preserve, the limit alone keeps the camera out of the Sun.
-  for (const scale of SCALES) assert.ok(nearestLook(scale) > sunRadius(scale));
+});
+
+test("flying from any body to any other never goes through the Sun or a planet", () => {
+  const start = legs[0].arrival;
+  const end = legs[legs.length - 1].departure;
+  for (const scale of SCALES)
+    for (let i = 0; i <= 12; i++) {
+      const { bodies, shots } = planetShots(start + ((end - start) * i) / 12, scale);
+      for (const a of Object.keys(shots))
+        for (const b of Object.keys(shots))
+          for (let s = 0; s <= 40; s++) {
+            const cam = cameraPosition(flightShot(shots[a], shots[b], s / 40));
+            assert.ok(Math.hypot(cam.x, cam.y, cam.z) > sunRadius(scale) * 1.4, `${scale} ${a} to ${b}: Sun`);
+            for (const { key, near } of bodies)
+              assert.ok(
+                Math.hypot(cam.x - near.x, cam.y, cam.z - near.z) > near.radius * 1.15,
+                `${scale} ${a} to ${b}: ${key}`
+              );
+          }
+    }
+});
+
+test("a flight begins and ends exactly on its two shots", () => {
+  const { shots } = planetShots(legs[0].arrival, "log");
+  for (const [k, shot] of [[0, shots.earth], [1, shots.neptune]] as const) {
+    const at = cameraPosition(flightShot(shots.earth, shots.neptune, k));
+    const wanted = cameraPosition(shot);
+    assert.ok(Math.hypot(at.x - wanted.x, at.y - wanted.y, at.z - wanted.z) < 1e-6);
+  }
+  assert.ok(Math.abs(shortestTurn(3, -3)) < 0.3);
+});
+
+test("zooming closes on the subject and stops at its limit", () => {
+  const shot = followShot({ x: 200, y: 0, z: 0 }, { amount: 0, at: null }, 16 / 9, 0);
+  const near = zoomShot(shot, 0.01, { x: 200, y: 0, z: 0 }, 8);
+  assert.equal(near.distance, 8);
+  assert.ok(Math.abs(near.target.x - 200) < 1);
+  assert.deepEqual(zoomShot(shot, 1, { x: 200, y: 0, z: 0 }, 8), shot);
 });

@@ -29,7 +29,7 @@ const AIR: Partial<Record<PlanetName, number>> = {
   venus: 0xf0d9a4,
   earth: 0x7fb8ff,
   uranus: 0xb4ecf2,
-  neptune: 0x7f9bff,
+  neptune: 0xa9d0f5,
 };
 
 // --- Sun ----------------------------------------------------------------------
@@ -197,6 +197,15 @@ export interface PlanetModel {
   mesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshLambertMaterial>;
   /** Saturn only. */
   ring: THREE.Mesh<THREE.RingGeometry, THREE.ShaderMaterial> | null;
+  /** Earth only. */
+  earth: EarthExtras | null;
+}
+
+export interface EarthExtras {
+  /** Hidden until its map arrives. */
+  clouds: THREE.Mesh<THREE.SphereGeometry, THREE.MeshLambertMaterial>;
+  setNight(tex: THREE.Texture): void;
+  night: { value: THREE.Texture };
 }
 
 export function buildPlanet(key: PlanetName, radius: number, color: string): PlanetModel {
@@ -206,7 +215,7 @@ export function buildPlanet(key: PlanetName, radius: number, color: string): Pla
   pivot.add(axis);
 
   const mesh = new THREE.Mesh(
-    new THREE.SphereGeometry(radius, 64, 48),
+    new THREE.SphereGeometry(radius, 96, 64),
     new THREE.MeshLambertMaterial({ color: new THREE.Color(color) })
   );
   axis.add(mesh);
@@ -219,7 +228,51 @@ export function buildPlanet(key: PlanetName, radius: number, color: string): Pla
     ring = buildSaturnRing(radius);
     axis.add(ring);
   }
-  return { pivot, mesh, ring };
+  let earth: EarthExtras | null = null;
+  if (key === "earth") {
+    earth = buildEarthExtras(radius, mesh.material);
+    axis.add(earth.clouds);
+  }
+  return { pivot, mesh, ring, earth };
+}
+
+/** Clouds on their own shell, and city lights that show only where it is night. */
+function buildEarthExtras(radius: number, ground: THREE.MeshLambertMaterial): EarthExtras {
+  const dark = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+  dark.needsUpdate = true;
+  const night = { value: dark as THREE.Texture };
+  ground.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = night;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vGlobeUv;\nvarying float vSunlit;")
+      .replace(
+        "#include <fog_vertex>",
+        `#include <fog_vertex>
+        vGlobeUv = uv;
+        // The Sun is at the world's origin.
+        vSunlit = dot(normalize(mat3(modelMatrix) * normal), normalize(-(modelMatrix * vec4(position, 1.0)).xyz));`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform sampler2D uNight;\nvarying vec2 vGlobeUv;\nvarying float vSunlit;")
+      .replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+        totalEmissiveRadiance += texture2D(uNight, vGlobeUv).rgb * 1.6 * (1.0 - smoothstep(-0.18, 0.06, vSunlit));`
+      );
+  };
+  const clouds = new THREE.Mesh(
+    new THREE.SphereGeometry(radius * 1.012, 96, 64),
+    new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, depthWrite: false })
+  );
+  clouds.visible = false;
+  return {
+    clouds,
+    night,
+    setNight(tex) {
+      night.value.dispose();
+      night.value = tex;
+    },
+  };
 }
 
 /** A thin bright rim on the day side. The Sun is at the world's origin. */
@@ -314,7 +367,7 @@ export interface Orbit {
 
 const TURN = Math.PI * 2;
 
-export function buildOrbit(radius: number, color: string): Orbit {
+export function buildOrbit(radius: number, color: string, rest: THREE.Color): Orbit {
   const SEG = 256;
   const pos = new Float32Array((SEG + 1) * 3);
   const angle = new Float32Array(SEG + 1);
@@ -332,7 +385,7 @@ export function buildOrbit(radius: number, color: string): Orbit {
     uniforms: {
       uHead: { value: 0 },
       uGap: { value: 0 },
-      uRest: { value: new THREE.Color(0x8fa3d6) },
+      uRest: { value: rest },
       uTrail: { value: new THREE.Color(color) },
     },
     vertexShader: /* glsl */ `

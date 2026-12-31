@@ -56,7 +56,8 @@
 }
 
 /* Left lens rail: treat it like a slim ivory instrument case. */
-.lens-rail {
+.lens-rail,
+.aim-rail {
   border: 1px solid rgba(124, 87, 35, .38);
   background: rgba(var(--paper-rgb), .90);
   box-shadow:

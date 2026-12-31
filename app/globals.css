@@ -3690,7 +3690,7 @@ main.prose {
 /* --- The 3D orrery's labels, laid over the canvas ---
    Planets are where they are today; an encounter is where one once was. The
    colour tells them apart, because the same name often stands in both places. */
-.orrery3d-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.orrery3d-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; user-select: none; }
 .orrery3d-label {
   position: absolute;
   left: 0;
@@ -3707,6 +3707,119 @@ main.prose {
 }
 .orrery3d-label.is-encounter { color: var(--brass-text); }
 .orrery3d-label.is-probe { color: var(--route); }
+.orrery3d-label-note { display: block; font-size: var(--step--3); color: var(--ink-soft); }
+.orrery3d-label-note:empty { display: none; }
+
+/* --- Where to look, on the orrery ---
+   Faces the lens rail across the map and is made of the same case. Each mark
+   prints its name under it: a column this narrow leaves a panel room beside
+   it, and --aim-clear is where that room begins, so the two never meet. */
+.space { --aim-w: 84px; --aim-clear: calc(var(--aim-w) + 20px + var(--safe-r)); }
+.aim-rail {
+  position: absolute;
+  right: calc(10px + var(--safe-r));
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 13; /* its list opens over a panel (12) standing beside it */
+  width: var(--aim-w);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  background: rgba(var(--paper-rgb), 0.96);
+  border: 1px solid var(--parchment-deep);
+  border-radius: var(--radius-2);
+}
+.aim-btn,
+.aim-bodies button {
+  border: 0;
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: var(--step--2);
+  line-height: 1.15;
+  cursor: pointer;
+}
+.aim-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 7px 4px;
+  text-align: center;
+}
+.aim-zoom {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--parchment-deep);
+}
+.aim-zoom .aim-btn { min-height: 34px; color: var(--ink); }
+.aim-btn[aria-pressed="true"],
+.aim-btn[data-chosen],
+.aim-btn[aria-expanded="true"],
+.aim-bodies button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--brass) 14%, transparent);
+  color: var(--brass-text);
+}
+@media (hover: hover) {
+  .aim-btn:hover,
+  .aim-bodies button:hover { color: var(--ink); background: color-mix(in srgb, var(--brass) 10%, transparent); }
+}
+.aim-btn:focus-visible,
+.aim-bodies button:focus-visible,
+.aim-one:focus-visible { outline: 2px solid var(--brass); outline-offset: 1px; }
+/* A table of the bodies, in order from the Sun, set like an almanac's. */
+.aim-bodies {
+  position: absolute;
+  right: calc(100% + 6px);
+  bottom: 0;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: rgb(var(--paper-rgb));
+  border: 1px solid var(--parchment-deep);
+  border-radius: var(--radius-2);
+}
+.aim-bodies button {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px 0 8px;
+  font-size: var(--step--1);
+  text-align: left;
+  white-space: nowrap;
+}
+.aim-au {
+  font-family: var(--font-mono);
+  font-size: var(--step--3);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+/* The phone's one button stands on the note's line, at the other end of it. */
+.aim-one {
+  position: absolute;
+  right: calc(12px + var(--safe-r));
+  bottom: calc(var(--edge) + var(--tv-bar-h, 96px) + var(--band));
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap-min);
+  padding: 0 14px 0 10px;
+  background: rgba(var(--paper-rgb), 0.94);
+  border: 1px solid var(--parchment-deep);
+  border-radius: var(--radius-2);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--step--1);
+  cursor: pointer;
+}
 .orrery-path-full {
   fill: none;
   stroke: var(--route);
@@ -3747,7 +3860,9 @@ main.prose {
 .orbit-note {
   position: absolute;
   left: 16px;
-  bottom: 14px;
+  /* On the transport bar, not beside it: the bar is 880 wide and centred, so
+     below ~1540px the two shared the corner and the bar covered the text. */
+  bottom: calc(22px + var(--tv-bar-h, 64px));
   z-index: 4;
   max-width: 300px;
   font-size: var(--step--3);
@@ -3815,6 +3930,7 @@ main.prose {
 .space .map-wordmark,
 .space .tr-btn,
 .space .lens-rail,
+.space .aim-rail,
 .space .tr-menu,
 .space .world-strip,
 .space .transport-bar { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); }
