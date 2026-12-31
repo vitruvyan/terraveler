@@ -7,6 +7,7 @@ import { nameIn, type Storyboard, type StoryLine } from "@/lib/crewStory";
 import type { OrreryAtlas } from "@/lib/orreryAtlas";
 import type { Theatre, TheatreState } from "./theatre";
 import { useFullScreen } from "./fullScreen";
+import RouteStrip from "./RouteStrip";
 
 /* The orrery, and the controls under it.
  *
@@ -200,6 +201,8 @@ export default function CrewOrrery({
         ))}
         <span className="orr-world is-free" data-world="free">The free arm</span>
       </div>
+
+      {phase !== "failed" && <RouteStrip lines={story.lines} at={state.bound === "in" ? state.line - 1 : state.line} go={go} />}
 
       <div className="orr-bar" role="group" aria-label="Play the dialogue">
         {phase !== "failed" && (<>

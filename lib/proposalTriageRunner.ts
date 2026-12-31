@@ -8,6 +8,7 @@
  * outcome through editorial_record_proposal_triage; apply the effects. A malformed or failed model
  * judgment records nothing: the proposal stays in front of the Desk.
  */
+import { withRoute } from "./voyageItinerary";
 import { triageProposal, triageRpcArgs, type TriageResult } from "./proposalTriage";
 import { ATLAS } from "./voyages";
 import { applyTriageEffects, type DraftClaim, modelTriageRpcArgs, parseNodeOutput, type EffectPorts, type EffectsResult, type NodeSummary } from "./proposalTriageEffects";
@@ -84,7 +85,7 @@ export async function runTriage(ports: RunnerPorts, opts: { limit?: number; dryR
 
   for (const row of await pendingProposals(ports.read, limit)) {
     const id = Number(row.id);
-    const idea = { title: row.payload?.title, description: row.payload?.description, kind: row.payload?.kind ?? null };
+    const idea = { title: row.payload?.title, description: withRoute(row.payload?.description, row.payload?.itinerary), kind: row.payload?.kind ?? null };
     try {
       const det: TriageResult = triageProposal(idea);
       if (det.outcome !== "needs_model_judgment") {

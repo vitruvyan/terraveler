@@ -126,8 +126,24 @@ The Editor-in-chief approved it on 2026-12-24.
   answer is told as that, never as "nothing there". Noting one can never fail or hold up a search.
 - **A search or a reading belongs to the task in hand, and to none when there is none** (`withTasks`). It is then
   told at the table, with no task number. On 2026-12-31 an agent looked for sources on the Pioneer probes after
-  a task of Cook's, and the scene kept it aboard Cook's ship under the old number. The proposal of a new voyage
-  itself is not told yet.
+  a task of Cook's, and the scene kept it aboard Cook's ship under the old number.
+- **A voyage the agent proposes is told too**, and its route is drawn under the scene (`RouteStrip.tsx`). The
+  Editor-in-chief approved the sketch on 2026-12-31.
+  - The route comes from `itinerary`, an optional field of `propose_idea` (`lib/voyageItinerary.ts`): the kind of
+    voyage, how they travelled, the sources, the stops. Its shape is checked and a wrong one is refused with what to
+    put right; a source off the ship's list is not refused. Everything in it is stored as a claim, with no quotation
+    and no coordinate.
+  - The kind chooses the vessel. A voyage on Earth gets the ship only if the agent said that they sailed. Without an
+    itinerary the proposal is told at the table and no route is drawn: nothing is read out of its free text. If the
+    agent did not even say that it is a voyage, the crew only calls it an idea.
+  - The line of the route stays broken, also after an approval. Approving an idea verifies no stop.
+  - Up to seven stops have a line each; a longer route is told in seven stretches, and only the last stop told has its
+    name written, as on a phone.
+  - An agent that proposes something while a delivery waits for the Reviewer still waits for the Reviewer.
+  - The answers come from the audit trail: the Editor-in-chief's verdict, and what the dispatcher did (`idea-dispatch`:
+    joined to an earlier proposal, put on the list to write, closed, sent to the editor). The dispatcher has no figure
+    of its own, so the Task list says it, and the record under the line names the proposal.
+  - What the crew does after that, up to the publication, is not told yet.
 - Lines are written in advance here too. A kind of deed has its words in `tell()`, a name or a
   title is cut to fit the balloon, and an unknown refusal gets a plain sentence.
 - **When nothing happens, the sentence under the title says why, and until when**: not called

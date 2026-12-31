@@ -60,6 +60,20 @@ export interface StoryLine {
   where?: { realm: RealmId; vessel: VesselId | null; at: readonly [lon: number, lat: number] | null };
   /** Tells the same line apart from its neighbours when a story grows. */
   id?: string;
+  /** The line is about a voyage somebody proposed: its route is drawn under the scene as the lines go by. */
+  route?: RouteMark;
+}
+
+/** Where a proposal stands with the crew. */
+export type ProposalStanding = "proposed" | "approved" | "changes" | "declined" | "joined" | "listed" | "asked";
+
+export interface RouteMark {
+  proposal: number;
+  /** How many of its stops have been told once this line is said. */
+  told: number;
+  standing: ProposalStanding;
+  /** The route itself, on the first line of each thing that happened to it. */
+  plan?: { title: string; kind: RealmId | null; stops: readonly { place: string; date: string | null }[] };
 }
 
 /** What the scene needs in order to play a story. */

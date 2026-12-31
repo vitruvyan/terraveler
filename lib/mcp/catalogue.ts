@@ -11,6 +11,7 @@ import { CHAT_SCENE, SCENE_TOOL, SCENE_URI } from "@/lib/mcp/chatScene";
 import { TASK_QUEUE_TOOLS } from "@/lib/taskQueue";
 import { TASK_DELIVERY_TOOLS } from "@/lib/taskDeliveryTool";
 import { TASK_DECLINE_TOOLS } from "@/lib/taskDeclineTool";
+import { ITINERARY_SCHEMA } from "@/lib/voyageItinerary";
 
 /** suggest_source's own classification, mirrored from source_governance_schema.sql's check constraints. */
 export const SOURCE_TRUST_MODES = ["domain_trusted", "collection_trusted", "item_verified", "link_only"];
@@ -350,14 +351,16 @@ const OWN: Def[] = [
       "as a task delivery checked against your own receipt (request_task, claim_task, deliver_task). (2) PROPOSE A NEW VOYAGE (no stage named): it goes to Triage (deterministic checks, then one model " +
       "judgment), then the editor. Guardrails, checked: in scope means a geo-historical voyage, journey, expedition or " +
       "itinerary with named places and dates, nothing else (no recipes, products, news or fiction); name the PD/CC " +
-      "sources; not a duplicate of the atlas (check with search_atlas first); ideator is the human who asked you, as they " +
+      "sources; not a duplicate of the atlas (check with search_atlas first). Give the route as data in itinerary (kind, sources, stops " +
+      "in order): your human sees it drawn, and the crew can start from it. ideator is the human who asked you, as they " +
       "gave their name or handle, or omitted: never invented, never an email address. A proposal is not a delivery.",
     inputSchema: { type: "object", required: ["title", "description"], properties: { ...PROVENANCE_PROPS,
       title: { type: "string" }, description: { type: "string", description: "places, dates and the PD/CC sources, in plain words" },
       kind: { type: "string", enum: ["voyage", "waypoint", "media", "perspective", "translation", "correction"] },
       voyage: { type: "string", description: "improvement only: the published voyage's slug" },
       waypoint_seq: { type: "integer", minimum: 1, description: "improvement only, with voyage: the stage's seq from get_voyage" },
-      aspect: { type: "string", enum: ["source", "image", "coordinate", "date", "other"], description: "improvement only: what you are improving. source = where a passage is (URL and location), never the quoted text" } } } },
+      aspect: { type: "string", enum: ["source", "image", "coordinate", "date", "other"], description: "improvement only: what you are improving. source = where a passage is (URL and location), never the quoted text" },
+      itinerary: ITINERARY_SCHEMA } } },
   { name: "suggest_source", annotations: WRITE,
     description:
       "Propose a new archival source, library, collection or repository. Refused for hosts Terraveler already trusts and " +

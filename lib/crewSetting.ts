@@ -22,6 +22,11 @@ export function vesselFor(voyage: { kind?: string | null; mode?: string | null }
   return VESSEL_OF[realm] ?? null;
 }
 
+/** The same for a voyage that is only proposed. How they travelled on Earth may not have been said, and then no ship is assumed. */
+export function vesselForProposal({ kind, travel }: { kind: RealmId | null; travel?: string | null }): VesselId | null {
+  return !kind || (kind === "earth" && travel !== "sea") ? null : vesselFor({ kind, mode: travel });
+}
+
 export const VESSEL_NAME: Record<VesselId, string> = { ship: "ship", rocket: "rocket", wheel: "space station" };
 
 export type Setting = "table" | "world" | "aboard";

@@ -9,9 +9,9 @@
  * A third rule belongs to a live view: it says so when nothing is happening.
  * situationOf() names where things stand and sentenceFor() says it. */
 
-import type { RealmId } from "./realms";
+import { REALMS, type RealmId } from "./realms";
 import type { VesselId } from "./crewSetting";
-import type { Storyboard, StoryLine } from "./crewStory";
+import type { ProposalStanding, Storyboard, StoryLine } from "./crewStory";
 import { returnReasonText } from "./taskReturn";
 
 /** What the ship asked for, as far as a line needs to know it. */
@@ -36,6 +36,21 @@ export interface OwnTask {
   waits: "anyone" | "editor" | null;
 }
 
+/** What the agent would add to the atlas. All of it is the agent's claim. */
+export interface OwnProposal {
+  submission: number;
+  title: string;
+  /** The agent said that it is a voyage. An idea can also leave that open, and then the crew does not say it either. */
+  voyage: boolean;
+  /** It named sources next to its stops. */
+  sourced: boolean;
+  /** Null when the agent did not say, and then there is no world to tell it on. */
+  kind: RealmId | null;
+  vessel: VesselId | null;
+  /** Dates in words. Empty when the agent gave its stops only in its own text. */
+  stops: { place: string; date: string | null }[];
+}
+
 type Deed<What extends string, Facts = unknown> = { what: What; id: string; at: string } & Facts;
 
 /** One thing that happened, with the moment the ship wrote down. */
@@ -56,7 +71,10 @@ export type OwnDeed =
   | Deed<"referred", { task: OwnTask; submission: number; picture: string | null; clean: boolean }>
   | Deed<"ruled", { task: OwnTask; submission: number; picture: string | null; ruling: "approve" | "reject" | "changes-requested" }>
   | Deed<"published", { task: OwnTask; submission: number; picture: string | null; byHand: boolean }>
-  | Deed<"expired" | "spent", { task: OwnTask }>;
+  | Deed<"expired" | "spent", { task: OwnTask }>
+  | Deed<"proposed", { proposal: OwnProposal }>
+  /** `into`: the earlier proposal it was joined to. `byCrew`: no person signed it. */
+  | Deed<"considered", { proposal: OwnProposal; standing: Exclude<ProposalStanding, "proposed">; into: number | null; byCrew: boolean }>;
 
 /** The task in the agent's hands. */
 export interface OwnHolding {
@@ -123,6 +141,35 @@ const REFUSALS: Readonly<Record<string, string>> = {
 
 const inFirstPerson = (reason: string) =>
   reason.replace(/^the (crew )?reviewer could not/, "I could not").replace("its own read", "my own read");
+
+/** So many stops get a line each. A longer route is told in as many stretches, or it would fill the whole scene. */
+const STOPS_TOLD = 7;
+
+/** The stops as they are told: each with the number of stops told by then. */
+function stretches({ stops }: OwnProposal): { words: string; told: number }[] {
+  const all = stops.length;
+  const name = (stop: OwnProposal["stops"][number]) => short(stop.place.replace(/^The (?=[a-z])/, "the "), 40);
+  const dated = (stop: OwnProposal["stops"][number]) => (stop.date ? `${name(stop)}, ${stop.date}` : name(stop));
+  if (all <= STOPS_TOLD) {
+    return stops.map((stop, i) => ({
+      told: i + 1,
+      words: all === 1 ? `One stop: ${dated(stop)}.`
+        : i === 0 ? `First stop: ${dated(stop)}.`
+        : i === all - 1 ? `And last, ${dated(stop)}. That makes ${inWords(all)}.`
+        : `Then ${dated(stop)}.`,
+    }));
+  }
+  return Array.from({ length: STOPS_TOLD }, (_, i) => {
+    const from = Math.round((i * all) / STOPS_TOLD), told = Math.round(((i + 1) * all) / STOPS_TOLD);
+    const first = stops[from], last = stops[told - 1], lead = i === 0 ? "First" : told === all ? "And last" : "Then";
+    const end = told === all ? ` That makes ${inWords(all)}.` : "";
+    return {
+      told,
+      words: told - from === 1 ? `${lead}, ${dated(first)}.${end}`
+        : fitting(`${lead}, from ${dated(first)}, to ${dated(last)}.${end}`, `${lead}, from ${name(first)} to ${name(last)}.${end}`),
+    };
+  });
+}
 
 /** What the crew says about one deed. Usually one line; a delivery is two, and a publication ends with the guest. */
 function linesFor(deed: OwnDeed, task: OwnTask | null): StoryLine[] {
@@ -286,13 +333,67 @@ function linesFor(deed: OwnDeed, task: OwnTask | null): StoryLine[] {
         words: `The tries for ${placeName(deed.task)} are used up, so it goes back on the list.`,
         record: `task ${deed.task.id} · back on the list`,
       })];
+    case "proposed": {
+      const { proposal } = deed, all = proposal.stops.length;
+      const opens = proposal.voyage ? "Here is a voyage I would add" : "Here is an idea for the atlas";
+      const say = (rest: Pick<StoryLine, "words" | "record"> & Partial<StoryLine>, told: number) =>
+        aboutProposal(deed, { speaker: "guest", picture: "guest", sheet: { kind: "page" }, ...rest }, told, "proposed");
+      const world = REALMS.find((realm) => realm.id === proposal.kind)?.label;
+      const opening = say({ words: `${opens}: “${short(proposal.title, 70)}”.`, record: `${proposal.voyage ? "a new voyage" : "an idea"}${world ? `, for ${world}` : ""}` }, 0);
+      return [
+        opening,
+        ...stretches(proposal).map(({ words, told }, i, { length }) => say({
+          id: `${id}:${i + 1}`, words,
+          record: length === all ? `stop ${told} of ${all} · proposed` : `${told} of ${all} stops · proposed`,
+        }, told)),
+        say({
+          id: `${id}:sent`, to: "editor",
+          words: `${!all ? "The rest is in my text" : proposal.sourced ? "That is the whole route, and the sources I read" : "That is the whole route"}. It is yours to judge.`,
+          record: "handed in",
+        }, all),
+      ];
+    }
+    case "considered": {
+      const { proposal, standing, into } = deed;
+      const by = (speaker: StoryLine["speaker"], words: string, record: string, to: StoryLine["to"] = "guest") =>
+        // The list stays where it is, at the table, and whoever it talks to comes to it.
+        [aboutProposal(deed, { speaker, to, words, record, ...(speaker === "list" && { guestAt: "table" as const }) }, proposal.stops.length, standing)];
+      switch (standing) {
+        case "approved": return by("editor", proposal.voyage
+          ? "Approved, as an idea. Now every stop needs its source before this voyage can sail."
+          : "Approved, as an idea. Now it needs its sources.", "approved as an idea");
+        case "changes": return by("editor", "Not as it stands. It needs changes before I can say yes.", "changes requested");
+        case "declined": return deed.byCrew
+          ? by("list", "The crew has closed this one. The reason is on its record.", "closed")
+          : by("editor", "Not this one. The atlas will not take it as proposed.", "not approved");
+        case "joined": return by("list", `${proposal.voyage ? "This voyage" : "This"} was proposed before. Yours goes on with ${into ? `number ${into}` : "the earlier one"}, and you stay credited.`, `joined to ${into ? `proposal ${into}` : "an earlier proposal"}`);
+        case "listed": return by("list", proposal.voyage
+          ? "It is on the list of voyages to write. Nothing of it is in the atlas yet."
+          : "The crew has taken it on. Nothing has changed in the atlas yet.", "to be written");
+        case "asked": return by("list", "The crew is not sure about this one. It needs your word.", "for the editor", "editor");
+      }
+    }
   }
+}
+
+/** A line about a proposal: in the world it is for, or at the table when nobody said which that is. */
+function aboutProposal(
+  { id, at, proposal }: { id: string; at: string; proposal: OwnProposal },
+  { record, ...line }: Pick<StoryLine, "speaker" | "words" | "record"> & Partial<StoryLine>, told: number, standing: ProposalStanding,
+): StoryLine {
+  const { submission, kind, vessel, title, stops } = proposal;
+  return {
+    id, at, ref: { submission }, guestAt: kind ? "world" : "table", where: kind ? { realm: kind, vessel, at: null } : undefined,
+    record: `proposal ${submission} · ${record}`, ...line,
+    // The first line of each deed brings the whole route: an answer can come so late that the proposal itself is not told any more.
+    route: proposal.voyage ? { proposal: submission, told, standing, ...(!line.id && { plan: { title, kind, stops } }) } : undefined,
+  };
 }
 
 /** Deeds of the same instant, in the order they can only have happened. */
 const ORDER: OwnDeed["what"][] = [
   "linked", "expired", "claimed", "oriented", "searched", "read-source", "read-file", "delivered", "spent", "returned", "rejected",
-  "accepted", "filed", "referred", "ruled", "published", "retracted",
+  "accepted", "filed", "referred", "ruled", "published", "retracted", "proposed", "considered",
 ];
 const READINGS = new Set<OwnDeed["what"]>(["oriented", "read-source", "read-file"]);
 /** Of a long search only the latest readings are told, or one stubborn place would fill the whole scene. */
@@ -315,7 +416,8 @@ function withTasks(deeds: readonly OwnDeed[]): { deed: OwnDeed; task: OwnTask | 
   return inOrder(deeds).map((deed) => {
     if (!("task" in deed)) {
       const used = "receipt" in deed ? usedFor.get(deed.receipt) : undefined;
-      return { deed, task: used ?? (deed.what !== "linked" && inHand.size === 1 ? [...inHand.values()][0] : null) };
+      const ownIdea = deed.what === "linked" || deed.what === "proposed" || deed.what === "considered";
+      return { deed, task: used ?? (!ownIdea && inHand.size === 1 ? [...inHand.values()][0] : null) };
     }
     if (deed.what === "claimed" || deed.what === "returned") inHand.set(deed.task.id, deed.task);
     else if (!(deed.what === "delivered" && !deed.passed)) inHand.delete(deed.task.id);
@@ -376,12 +478,14 @@ export type Ending = "handed-in" | "with-editor" | "accepted" | "rejected" | "de
 export interface OwnMoment extends Pick<OwnTrail, "calledAt" | "holding"> {
   /** How the last task ended or where it is waiting, and since when, if none is in hand. */
   last: { task: OwnTask; is: Ending; since: string } | null;
+  /** What it proposed, when that is the latest news and nothing waits for the Reviewer. `last` is null then. */
+  idea?: { title: string; standing: ProposalStanding };
 }
 
 /** What a deed leaves behind it. A reading or the start of a story leaves nothing. `delivered`: the agent handed something in for that task. */
 export function endingOf(deed: OwnDeed, delivered: boolean): Ending | null {
   switch (deed.what) {
-    case "linked": case "oriented": case "searched": case "read-source": case "read-file": return null;
+    case "linked": case "oriented": case "searched": case "read-source": case "read-file": case "proposed": case "considered": return null;
     // Where a task goes after these is for the queue to say: a correction that never came goes to the editor. From an
     // agent that handed nothing in there is nothing to decide on, and what the editor has is another agent's.
     case "claimed": case "returned": case "expired": case "spent":
@@ -397,28 +501,49 @@ export function endingOf(deed: OwnDeed, delivered: boolean): Ending | null {
 export function momentOf(trail: OwnTrail): OwnMoment {
   const { calledAt, holding } = trail;
   const deeds = inOrder(trail.deeds);
+  let idea: OwnMoment["idea"];
+  const settled = new Set<number>();
   for (const deed of deeds.toReversed()) {
+    if (deed.what === "proposed" || deed.what === "considered") {
+      idea ??= { title: deed.proposal.title, standing: deed.what === "proposed" ? "proposed" : deed.standing };
+      continue;
+    }
     const is = "task" in deed ? endingOf(deed, deeds.some((d) => d.what === "delivered" && d.task.id === deed.task.id)) : null;
-    if (is && "task" in deed) return { calledAt, holding, last: { task: deed.task, is, since: deed.at } };
+    if (!is || !("task" in deed)) continue;
+    // A proposal is the latest news, unless work of the agent's still waits for the Reviewer: it stays for that answer.
+    if (!idea || (is === "handed-in" && !settled.has(deed.task.id))) return { calledAt, holding, last: { task: deed.task, is, since: deed.at } };
+    settled.add(deed.task.id);
   }
-  return { calledAt, holding, last: null };
+  return { calledAt, holding, last: null, ...(idea && { idea }) };
 }
 
-export type Situation = "silent" | "idle" | "working" | "quiet" | "returned" | "late" | Ending;
+export type Situation = "silent" | "idle" | "working" | "quiet" | "returned" | "late" | "proposal" | Ending;
 
-export function situationOf({ calledAt, holding, last }: OwnMoment, now: number): Situation {
+export function situationOf({ calledAt, holding, last, idea }: OwnMoment, now: number): Situation {
   if (holding) {
     if (holding.until && Date.parse(holding.until) <= now) return "late";
     if (calledAt && now - Date.parse(calledAt) < QUIET_MS) return "working";
     return holding.returned ? "returned" : "quiet";
   }
+  if (idea) return "proposal";
   if (last) return last.is;
   return calledAt ? "idle" : "silent";
 }
 
 const FREE: ReadonlySet<Situation> = new Set([
-  "with-editor", "accepted", "rejected", "declined", "changes", "published", "retracted", "reopened",
+  "with-editor", "accepted", "rejected", "declined", "changes", "published", "retracted", "reopened", "proposal",
 ]);
+
+/** What became of a voyage it proposed. */
+const IDEA_STANDS: Readonly<Record<ProposalStanding, string>> = {
+  proposed: "is proposed. The crew and the Editor-in-chief decide on it.",
+  approved: "is approved as an idea. Its sources still have to be checked.",
+  changes: "needs changes before the Editor-in-chief can say yes.",
+  declined: "was not taken on. Your agent may propose something else, or take a place from the list.",
+  joined: "goes on together with an earlier proposal.",
+  listed: "is taken on by the crew. Nothing of it is in the atlas yet.",
+  asked: "is with the Editor-in-chief, the one human aboard, who decides.",
+};
 
 /** Nothing in its hands, and the crew is done with what it handed in or has passed it on. Work that waits for the
  *  Reviewer is not there yet: that wait is part of the story, and the agent stays for the answer. */
@@ -455,6 +580,8 @@ export function sentenceFor(moment: OwnMoment, now: number, clock: (at: Date) =>
   };
   const until = holding?.until ? clock(new Date(holding.until)) : null;
   switch (situation) {
+    case "proposal":
+      return `“${short(moment.idea!.title, 70)}” ${IDEA_STANDS[moment.idea!.standing]}`;
     case "silent":
       return "Your agent is aboard, and has not spoken yet. It starts when you give it a first task.";
     case "idle":

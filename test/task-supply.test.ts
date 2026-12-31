@@ -256,6 +256,22 @@ test("propose_idea: an improvement to a published stage is recorded as the websi
   assert.match(await run("propose_idea", { title: "x y z", description: "d", voyage: "atlantis-1", waypoint_seq: 1 }, {}), /unknown voyage/);
 });
 
+test("propose_idea: a new voyage keeps its route as data, and a wrong one is refused before anything is recorded", async () => {
+  const idea = { title: "Pioneer", description: "Sources: NASA." }, itinerary = { kind: "space", stops: [{ place: "Jupiter", date: "1973-12" }] };
+  const w: World = {};
+  assert.equal(JSON.parse(await run("propose_idea", { ...idea, itinerary }, w)).stops_recorded, 1);
+  assert.equal(w.recorded![0].p_type, "idea");
+  assert.deepEqual(w.recorded![0].p_payload.itinerary, { ...itinerary, sources: [] });
+  const plain: World = {};
+  assert.match(await run("propose_idea", idea, plain), /has no itinerary/);
+  assert.ok(!("itinerary" in plain.recorded![0].p_payload));
+  const wrong: World = {};
+  assert.match(await run("propose_idea", { ...idea, itinerary: { kind: "space", stops: [] } }, wrong), /^ERROR: itinerary.stops needs/);
+  assert.match(await run("propose_idea", { ...idea, voyage: "boussole-1785", waypoint_seq: 1, itinerary }, wrong), /^ERROR: itinerary is for a new voyage/);
+  assert.match(await run("propose_idea", { ...idea, itinerary: { ...itinerary, sources: [{ url: "https://a.example/", title: "Log", covers: "He wrote \"we anchored at dawn\"" }] } }, wrong), /takes no quotations/);
+  assert.equal(wrong.recorded!.length, 0);
+});
+
 test("propose_idea: an improvement is an observation; a quotation is refused before anything is recorded", async () => {
   const w: World = {};
   const text = await run("propose_idea", {

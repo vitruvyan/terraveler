@@ -117,6 +117,79 @@
 .orr-balloon.is-reply p { padding: var(--space-2) var(--space-4) var(--space-3); font-size: var(--step--1); }
 .orr-balloon.is-reply path { fill: var(--parchment); }
 
+/* ---- the route of a proposed voyage (RouteStrip.tsx) --------------------- */
+
+.orr .orr-route { flex: none; margin: 0; min-height: 11.5rem; padding: var(--space-4); border-top: 1px solid var(--ink); }
+.orr-route header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-5); }
+.orr-route h2 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: var(--step-3); line-height: 1.15; }
+.orr-route p { margin: 0; font-style: italic; color: var(--ink-soft); }
+.orr-route .orr-route-text { padding-top: var(--space-4); }
+.orr-route ol { position: relative; display: flex; margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+/* Broken all along: what is told is inked, and none of it is verified. */
+.orr-route ol::before,
+.orr-route ol::after {
+  content: "";
+  position: absolute;
+  top: 27px;
+  left: calc(50% / var(--stops));
+  border-top: 2px dashed var(--ink-faint);
+}
+.orr-route ol::before { right: calc(50% / var(--stops)); opacity: 0.45; }
+.orr-route ol::after { width: calc(var(--told) * 100% / var(--stops)); border-color: var(--accent); transition: width 1.1s ease-in-out; }
+.orr-route ol:empty { visibility: hidden; }
+.orr-route li { flex: 1 1 0; min-width: 0; position: relative; z-index: 1; }
+.orr-route :is(button, li > span) {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.25;
+}
+.orr-route button { cursor: pointer; }
+.orr-route button:disabled { cursor: default; }
+.orr-route button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.orr-route svg { width: 54px; height: 54px; overflow: visible; fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-linecap: round; }
+.orr-route .fine { stroke-width: 0.9; }
+.orr-route .broad { stroke-width: 2.4; }
+.orr-route .ground { fill: var(--parchment); }
+.orr-route .bare { stroke: none; }
+.orr-route .ink { fill: var(--ink); stroke: none; }
+.orr-route .spot { fill: var(--accent); stroke: none; }
+.orr-route b { font-weight: 500; font-size: var(--step-0); text-align: center; overflow-wrap: anywhere; }
+.orr-route time {
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--ink-soft);
+  text-align: center;
+}
+.orr-route li > * > * { transition: opacity 0.6s 0.7s; }
+.orr-route li:not([data-told]) > * > * { opacity: 0; transition: none; }
+.orr-route [aria-current] b { color: var(--accent); }
+[data-layout="phone"] .orr-route { min-height: 10.5rem; padding: var(--space-3); }
+[data-layout="phone"] .orr-route h2 { font-size: var(--step-2); }
+[data-layout="phone"] .orr-route p { font-size: var(--step--1); }
+/* Where the names have no room side by side, only the stop that was told last has its name written. */
+:is([data-layout="phone"] .orr-route, .orr-route[data-many]) ol { padding-bottom: 2.9rem; }
+:is([data-layout="phone"] .orr-route, .orr-route[data-many]) li { position: static; }
+:is([data-layout="phone"] .orr-route, .orr-route[data-many]) :is(b, time) { position: absolute; left: 0; right: 0; opacity: 0; transition: none; }
+:is([data-layout="phone"] .orr-route, .orr-route[data-many]) b { bottom: 1.4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is([data-layout="phone"] .orr-route, .orr-route[data-many]) time { bottom: 0; }
+:is([data-layout="phone"] .orr-route, .orr-route[data-many]) li[data-last] :is(b, time) { opacity: 1; }
+.orr-route[data-many] li > span { justify-items: stretch; }
+.orr-route[data-many] svg { width: 100%; }
+@media (prefers-reduced-motion: reduce) {
+  .orr-route ol::after, .orr-route li > * > * { transition: none; }
+}
+/* A phone on its side has room for the scene or for the route, and the lines say the stops as well. */
+@media (max-height: 30rem) {
+  .orr:is(:fullscreen, [data-full]) .orr-route { display: none; }
+}
+
 /* ---- the controls ------------------------------------------------------- */
 
 .orr-bar {

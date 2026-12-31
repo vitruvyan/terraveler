@@ -131,6 +131,7 @@ async function told(world: { gap?: object; decisions?: object[]; trail?: [actor:
     if (path.includes("action=eq.claim-gap")) return [{ id: 1, findings: [["INFO", 0, "gap #87 'An image' claimed by scout"]], created_at: minute(1) }];
     if (path.includes("claim-abandoned")) return [];
     if (table === "audit_log") return (world.trail ?? []).map(([actor, action, verdict], i) => ({ id: 100 + i, submission_id: 120, actor, action, verdict, created_at: minute(40 + i) }));
+    if (table === "submissions") return [];
     if (table === "editorial_task_deliveries") return [{ id: 11, gap_id: 87, created_at: minute(10), check_passed: true, check_result: {}, mcp_consultation_ids: [RECEIPT] }];
     if (table === "editorial_consultation_owners") return [{ consultation_id: RECEIPT }];
     if (path.includes("claimed_by_contributor_id")) return world.held ?? [];

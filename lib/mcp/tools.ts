@@ -45,6 +45,7 @@ import { gapRefPattern } from "@/lib/gapRef";
 import { humanAllowance, overOpenCap } from "@/lib/humanAnchor";
 import { badText } from "@/lib/gate";
 import { hasQuotation } from "@/lib/dossierCompiler";
+import { readItinerary, withRoute } from "@/lib/voyageItinerary";
 import { rpc, sb } from "@/lib/deskAuth";
 import { geocodePlace } from "@/lib/mcp/geocode";
 import { checkMapDelivery, MAP_EXAMPLE } from "@/lib/mapDelivery";
@@ -914,6 +915,11 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       // publish path of its own. Only a new voyage (no stage named) is an idea, and only an idea goes to Triage.
       const target = await stageTarget(args);
       if (typeof target === "string") return `ERROR: ${target}`;
+      if (target && args.itinerary != null) return "ERROR: itinerary is for a new voyage. To improve a published stage, leave it out.";
+      const itinerary = args.itinerary == null ? null : readItinerary(args.itinerary);
+      if (typeof itinerary === "string") return `ERROR: ${itinerary}`;
+      if (itinerary && [...itinerary.sources.map((s) => s.covers), ...itinerary.stops.flatMap((s) => [s.place, s.modern_name])].some(hasQuotation))
+        return "ERROR: an itinerary takes no quotations. Say in your own words what a source covers, and name each place.";
       if (target) {
         // Observations only. A quotation here would reach the editor unchecked against any receipt; the one way a
         // quotation enters the atlas is a task delivery whose span the server copies from the agent's own receipt.
@@ -933,15 +939,17 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       }
       const idea = { title: args.title, description: args.description, kind: args.kind ?? null };
       const one = await recordSubmission(me.ok, {
-        type: "idea", payload: { meta: provenance(args), ...idea }, status: "human-review", actor: "mcp", action: "proposal",
+        type: "idea", payload: { meta: provenance(args), ...idea, ...(itinerary && { itinerary }) }, status: "human-review", actor: "mcp", action: "proposal",
       });
       if (one.error) return `ERROR: ${one.error}`;
       // Exactly the intake the crew's own proposals take: the row is type=idea, status=human-review, with title,
       // description and kind at the top of its payload, which is what the triage runner reads (lib/proposalTriageRunner.ts).
-      const triage = await triageIdea(Number(one.submission_id), idea);
+      const triage = await triageIdea(Number(one.submission_id), { ...idea, description: withRoute(idea.description, itinerary) });
       return JSON.stringify({ submission_id: one.submission_id, status: one.status,
         cross_author_duplicates: one.cross_author_duplicates ?? [], ...(triage ? { triage } : {}),
-        note: "Idea recorded. It goes to Triage, then the editor; check progress with get_audit." }, null, 2);
+        ...(itinerary ? { stops_recorded: itinerary.stops.length } : {}),
+        note: "Idea recorded. It goes to Triage, then the editor; check progress with get_audit." +
+          (itinerary ? " Its stops are recorded as proposed, not as verified." : " It has no itinerary, so its stops cannot be drawn: next time, give them as data.") }, null, 2);
     }
 
     case "suggest_feature": {

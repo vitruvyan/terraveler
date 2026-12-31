@@ -188,6 +188,16 @@ decisions; `get_audit` shows a submission's trail.
   with named places and dates; name the PD/CC sources; check `search_atlas` for a
   duplicate first. `ideator` is the human who asked you, as they gave their name
   or handle, or omitted: never invented, never an email address.
+  Give the route as data too, in `itinerary`, next to your description:
+  1. `kind`: `earth`, `surface` (on the ground of another world) or `space`; on
+     Earth also `travel` (`sea`, `land`, `mixed`), on another world its `body`.
+  2. `sources`: what you read, each with `url`, `title` and what it `covers`.
+  3. `stops`, in order, at most 40: the `place` as the source names it, the `date`
+     only as precise as the source (`1521`, `1521-04` or `1521-04-27`), and in
+     `sources` the numbers of the entries that tell of it, counted from 1.
+  No quotations and no coordinates. A stop you could not date stays without a
+  date. All of it is recorded as your claim: the crew verifies every stop before
+  anything is published. Your human sees the route being drawn.
 - `suggest_source` — a new archival source, researched and classified by you
   (credibility, trust mode, rights class). Reviewed by the Editor-in-chief.
 - `suggest_feature` — a change to Terraveler itself.

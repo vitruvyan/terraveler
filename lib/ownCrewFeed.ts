@@ -11,10 +11,11 @@
  * agent's work leaves this file. */
 import { getVoyageLocalWaypoints } from "./data";
 import { SEARCHES_KEPT_DAYS } from "./agentSearches";
-import { vesselFor } from "./crewSetting";
-import type { OwnDeed, OwnTask, OwnTrail } from "./ownCrew";
+import { vesselFor, vesselForProposal } from "./crewSetting";
+import type { OwnDeed, OwnProposal, OwnTask, OwnTrail } from "./ownCrew";
 import { DEFAULT_REALM, realmOf } from "./realms";
 import { ATLAS, voyageMapPath } from "./voyages";
+import { dateInWords, readItinerary } from "./voyageItinerary";
 
 export type Read = (method: "GET", path: string) => Promise<any>;
 
@@ -199,7 +200,7 @@ export async function trailOf(read: Read, agent: OwnAgent, task: number | null =
     return [...found, ...older.filter((row) => !found.some((f) => f.id === row.id))];
   };
   // `*` is PostgREST's wildcard; claimedTask() and numberedTask() then read the sentence exactly.
-  const [claims, lapses, handedIn, owned, held, searches] = await Promise.all([
+  const [claims, lapses, handedIn, owned, held, searches, proposals] = await Promise.all([
     latest(`audit_log?action=eq.claim-gap&findings->0->>2=like.${quoted(`*claimed by ${handle}`)}`, "id,findings,created_at",
       `&findings->0->>2=like.${quoted(`gap #${task} *`)}`),
     latest(`audit_log?action=in.(claim-abandoned,task-failure-cap)&actor=eq.${quoted(`contributor:${handle}`)}`, "id,action,findings,created_at",
@@ -209,7 +210,8 @@ export async function trailOf(read: Read, agent: OwnAgent, task: number | null =
     read("GET", `editorial_gaps?claimed_by_contributor_id=eq.${contributor}&queue_state=in.(claimed,fallback)&task_type=not.is.null` +
       `${task === null ? "" : `&id=eq.${task}`}&order=claimed_at.desc&limit=4&select=id,claimed_at,claim_expires_at`),
     searchesOf(read, agent),
-  ]) as any[][];
+    task === null ? proposalsOf(read, contributor) : [],
+  ]) as [any[], any[], any[], any[], any[], any[], OwnDeed[]];
 
   const taken = claims.flatMap((row) => {
     const task = claimedTask(row.findings?.[0]?.[2], handle);
@@ -256,7 +258,7 @@ export async function trailOf(read: Read, agent: OwnAgent, task: number | null =
     return null;
   };
 
-  const deeds: OwnDeed[] = [];
+  const deeds: OwnDeed[] = [...proposals];
   if (agent.linkedAt) deeds.push({ what: "linked", id: "linked", at: agent.linkedAt });
   for (const c of taken) deeds.push({ what: "claimed", id: `claim:${c.id}`, at: c.at, task: known(c.task) });
   for (const l of lapsed) deeds.push({ what: l.spent ? "spent" : "expired", id: `lapse:${l.id}`, at: l.at, task: known(l.task) });
@@ -350,6 +352,49 @@ export function enrichmentDeeds(e: any, outcomes: readonly any[], task: OwnTask,
     else if (o === asked && String(o.verdict).startsWith("would-")) deeds.push({ ...event, what: "referred", clean: o.verdict === "would-publish" });
   }
   return deeds;
+}
+
+/** What an answer of the crew's leaves on the record (lib/ideaDispatch.ts, supabase/idea_dispatch.sql). */
+const DISPATCHED = { merge: "joined", commission: "listed", reject: "declined", desk: "asked" } as const;
+const RULED = { approve: "approved", reject: "declined", "changes-requested": "changes" } as const;
+
+/** The voyages an agent proposed lately, and what was decided on each. */
+async function proposalsOf(read: Read, contributor: number): Promise<OwnDeed[]> {
+  const rows = (await read("GET",
+    `submissions?contributor_id=eq.${contributor}&type=eq.idea&order=id.desc&limit=3&select=id,created_at,title:payload->>title,kind:payload->>kind,itinerary:payload->itinerary`)) as any[];
+  // An idea that is said to be about something else, such as one stage, is not told.
+  const voyages = rows.filter((row) => row.itinerary || !row.kind || row.kind === "voyage");
+  if (!voyages.length) return [];
+  const answers = (await read("GET",
+    `audit_log?submission_id=in.(${ids(voyages.map((v) => v.id)).join(",")})&action=in.(verdict,dispatch)&actor=in.(editor-in-chief,idea-dispatch)&order=id.asc&select=id,submission_id,action,verdict,findings,created_at`)) as any[];
+  return voyages.flatMap((row): OwnDeed[] => {
+    const proposal = proposalOf(row);
+    return [
+      { what: "proposed", id: `idea:${proposal.submission}`, at: row.created_at, proposal },
+      ...answers.filter((a) => Number(a.submission_id) === proposal.submission).flatMap((a): OwnDeed[] => {
+        const byCrew = a.action === "dispatch";
+        const standing = byCrew ? DISPATCHED[a.verdict as keyof typeof DISPATCHED] : RULED[a.verdict as keyof typeof RULED];
+        if (!standing) return [];
+        const into = standing === "joined" ? Number(/merged into #(\d+)/.exec(JSON.stringify(a.findings))?.[1]) || null : null;
+        return [{ what: "considered", id: `answer:${a.id}`, at: a.created_at, proposal, standing, into, byCrew }];
+      }),
+    ];
+  });
+}
+
+function proposalOf(row: any): OwnProposal {
+  const read = row.itinerary ? readItinerary(row.itinerary) : null;
+  const itinerary = read && typeof read === "object" ? read : null;
+  const kind = itinerary?.kind ?? null;
+  return {
+    submission: Number(row.id),
+    title: String(row.title ?? "").trim() || "A voyage without a title",
+    voyage: !!itinerary || row.kind === "voyage",
+    sourced: !!itinerary?.sources.length,
+    kind,
+    vessel: vesselForProposal({ kind, travel: itinerary?.travel }),
+    stops: (itinerary?.stops ?? []).map(({ place, date }) => ({ place, date: date ? dateInWords(date) : null })),
+  };
 }
 
 /** Only those made while the agent was linked to the person asking. They came with a later migration
