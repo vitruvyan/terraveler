@@ -56,14 +56,13 @@ export default function MapDoors({ contextLink }: { contextLink?: { href: string
             />
             <div className="tr-menu" onClick={() => setMenuOpen(false)}>
             {contextLink && <a href={contextLink.href}>{contextLink.label}</a>}
-            {/* The same four entries as the header, in the same order, with
+            {/* The same entries as the header, in the same order, with
                 the pages behind each group set beneath it — the map menu has
                 the room the header bar does not. */}
             {MENU.map((entry) => (
               <div key={entry.href} className="tr-menu-group">
                 <a href={entry.href}>
                   {entry.label}
-                  {entry.descriptor && <span className="nav-desc">{entry.descriptor}</span>}
                 </a>
                 {entry.items
                   ?.filter((d) => d.href !== entry.href)
