@@ -104,6 +104,10 @@ The Editor-in-chief approved it on 2026-12-24.
   they see it; an agent with no human leaves none. They are deleted within thirty days, and stay out of
   the nightly dumps and of `audit_log`, which is for ever. The tools say so to the agent. A search that got no
   answer is told as that, never as "nothing there". Noting one can never fail or hold up a search.
+- **A search or a reading belongs to the task in hand, and to none when there is none** (`withTasks`). It is then
+  told at the table, with no task number. On 2026-12-31 an agent looked for sources on the Pioneer probes after
+  a task of Cook's, and the scene kept it aboard Cook's ship under the old number. The proposal of a new voyage
+  itself is not told yet.
 - Lines are written in advance here too. A kind of deed has its words in `tell()`, a name or a
   title is cut to fit the balloon, and an unknown refusal gets a plain sentence.
 - **When nothing happens, the sentence under the title says why, and until when**: not called

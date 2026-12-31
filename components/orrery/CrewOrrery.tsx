@@ -184,7 +184,7 @@ export default function CrewOrrery({
   };
   const idle = phase !== "ready";
   const aboard = line && vesselOf(line, vessel);
-  const home = live && state.finished ? (state.bound ? "On the way back to its place" : "Back in its place, free for the next task") : null;
+  const home = live && state.finished ? (state.bound ? "On the way back to its place" : "Back in its place at the table") : null;
   const going = state.bound === "out" ? "Back out to the orrery" : state.bound === "in" && aboard ? `Going aboard the ${VESSEL_NAME[aboard]}` : null;
 
   return (

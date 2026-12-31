@@ -202,6 +202,22 @@ test("the agent goes back to its place once the crew has ruled, and not before",
   for (const upTo of [6, 7, 8]) assert.equal(free(upTo), true, story[upTo - 1].what);
 });
 
+test("what an agent looks for after a task is done is not told as part of that task", () => {
+  const own: OwnDeed[] = [
+    { what: "searched", id: "search:9", at: at(50), among: "texts", words: "Pioneer 10 Jupiter", found: 3, libraries: [] },
+    { what: "read-source", id: "receipt:z", at: at(51), receipt: "zzzzzzzz-0", library: "NASA’s report server", find: "Jupiter" },
+  ];
+  const lines = tell([...story, ...own]);
+  assert.equal(lines.length, tell(story).length + 2);
+  for (const line of lines.slice(-2)) {
+    assert.equal(line.where, undefined, "no ship");
+    assert.equal(line.guestAt, "table");
+    assert.doesNotMatch(line.record, /task/);
+  }
+  const working = tell(story.slice(0, 4)).slice(-2);
+  for (const line of working) assert.match(line.record, /^task 87 /);
+});
+
 test("a round is announced for the minute at which it is made", () => {
   assert.equal(nextRound("reviewer", T + 14 * 60_000).toISOString(), at(23));
   assert.equal(nextRound("reviewer", T + 23 * 60_000).toISOString(), at(33));

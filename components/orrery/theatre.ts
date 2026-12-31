@@ -252,13 +252,15 @@ export class Theatre {
     this.busy = busy;
     this.free = free;
     this.stale = true;
-    if (!free && this.home) this.set({ finished: false }); // it had been read as free, and is not
     this.sendForVessel();
     if (!line) return;
     const same = lines.findIndex((l) => l.id === line.id);
     const after = lines.findIndex((l) => (l.at ?? "") >= (line.at ?? "")); // an old line may have been left out to make room
     const at = same >= 0 ? same : after >= 0 ? after : this.last;
-    if (at !== this.state.line) this.set({ line: at });
+    if (same < 0) this.held = 0; // other words stand there now, and nobody has read them
+    // It had been read as free and is not, or there is news in the place of what it had heard.
+    const finished = this.state.finished && !(this.home && (!free || same < 0));
+    if (at !== this.state.line || finished !== this.state.finished) this.set({ line: at, finished });
   }
 
   /** Draw only while someone can see it. */
@@ -303,7 +305,7 @@ export class Theatre {
       this.sendForVessel();
     }
     if (jump) this.arrive();
-    else if (moved && !this.still) {
+    else if ((moved || (change.finished && this.home)) && !this.still) {
       // A step of no time: nothing moves, but whoever has a way to go is on it before anyone hears of the new line.
       this.travel(0);
       this.move(0, false);
@@ -763,7 +765,7 @@ export class Theatre {
       const w = label.offsetWidth, h = label.offsetHeight, x = p.x - w / 2, y = Math.min(p.y + 6, this.press.height - h - 8);
       const inside = x > 4 && x + w < this.press.width - 4 && p.y - 30 < this.press.height;
       const clear = !this.tall || group.position.z > 0; // on a tall sheet the far worlds stand behind the table
-      const fits = !this.scene && !this.underway && inside && clear;
+      const fits = !this.scene && this.way === 0 && !this.walking && inside && clear;
       label.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
       label.style.visibility = fits ? "visible" : "hidden";
     }

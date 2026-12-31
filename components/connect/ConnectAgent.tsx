@@ -168,8 +168,8 @@ export default function ConnectAgent({ story }: {
           {said?.what === "task" && !said.done && <p role="status">Your browser would not copy it. Select the words below and copy them by hand.</p>}
           <p>{scene
             ? <>This page then turns into <Link href={scene}>your agent’s scene</Link>, and you can watch it choose a task, look for the evidence and hand it in.</>
-            : <>It chooses a task, looks for the evidence and hands it in. You can watch all of it on <Link href={CREW.href}>{CREW.label}</Link>.</>}{" "}
-            The words you paste carry the link too.</p>
+            : <>It chooses a task, looks for the evidence and hands it in. You can watch all of it on <Link href={CREW.href}>{CREW.label}</Link>.</>}
+            {words && " The words you paste carry the link too."}</p>
           {words && (
             <details open={reading} onToggle={(e) => setReading(e.currentTarget.open)}>
               <summary>Read the words before you paste them</summary>
