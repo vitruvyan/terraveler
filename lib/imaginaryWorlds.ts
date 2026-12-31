@@ -5,20 +5,20 @@
 export interface StripStop { picture: string; name: string; where: string; locus: string; lines: string[] }
 
 export const INFERNO_STOPS: readonly StripStop[] = [
-  {"picture":"s01_selva.webp","name":"La selva","where":"Before hell","locus":"I 1–3","lines":["Nel mezzo del cammin di nostra vita","mi ritrovai per una selva oscura,","ché la diritta via era smarrita."]},
-  {"picture":"s02_porta.webp","name":"La porta","where":"The threshold","locus":"III 7–9","lines":["Dinanzi a me non fur cose create","se non eterne, e io eterna duro:","lasciate ogni speranza, voi ch’entrate."]},
-  {"picture":"s03_acheronte.webp","name":"Acheronte","where":"The river","locus":"III 82–84","lines":["Ed ecco verso noi venir per nave","un vecchio, bianco per antico pelo,","gridando: «Guai a voi, anime prave!"]},
-  {"picture":"s04_limbo.webp","name":"Il Limbo","where":"First circle","locus":"IV 100–102","lines":["e piú d’onore ancor assai mi fenno,","ch’e’ sí mi fecer de la loro schiera,","sí ch’io fui sesto tra cotanto senno."]},
-  {"picture":"s05_minos.webp","name":"Minosse","where":"Second circle","locus":"V 11–12","lines":["cignesi con la coda tante volte","quantunque gradi vuol che giú sia messa."]},
-  {"picture":"s06_francesca.webp","name":"Francesca","where":"Second circle","locus":"V 73–75","lines":["I’ cominciai: «Poeta, volentieri","parlerei a quei due che ’nsieme vanno,","e paion sí al vento esser leggieri»."]},
-  {"picture":"s07_cerbero.webp","name":"Cerbero","where":"Third circle","locus":"VI 13–15","lines":["Cerbero, fiera crudele e diversa,","con tre gole caninamente latra","sopra la gente che quivi è sommersa."]},
-  {"picture":"s08_dite.webp","name":"La città di Dite","where":"Fifth and sixth circles","locus":"X 35–36","lines":["ed el s’ergea col petto e con la fronte","com’avesse l’inferno in gran dispitto."]},
-  {"picture":"s09_suicidi.webp","name":"La selva dei suicidi","where":"Seventh circle","locus":"XIII 37–39","lines":["Uomini fummo, e or siam fatti sterpi:","ben dovrebb’esser la tua man piú pia,","se state fossimo anime di serpi."]},
-  {"picture":"s10_volo.webp","name":"Gerione","where":"From the seventh to the eighth","locus":"XVII 115–117","lines":["Ella sen va notando lenta lenta,","rota e discende, ma non me n’accorgo","se non ch’al viso e di sotto mi venta."]},
-  {"picture":"s11_malebolge.webp","name":"Malebolge","where":"Eighth circle","locus":"XVIII 1–3","lines":["Luogo è in inferno detto Malebolge,","tutto di pietra di color ferrigno,","come la cerchia che dintorno il volge."]},
-  {"picture":"s12_cocito.webp","name":"Cocito","where":"Ninth circle","locus":"XXXII 22–24","lines":["Per ch’io mi volsi, e vidimi davante","e sotto i piedi un lago, che per gelo","avea di vetro e non d’acqua sembiante."]},
-  {"picture":"s13_lucifero.webp","name":"Lucifero","where":"The centre of the Earth","locus":"XXXIV 28–29","lines":["Lo ’mperador del doloroso regno","da mezzo il petto uscía fuor de la ghiaccia;"]},
-  {"picture":"s14_ascesa.webp","name":"Le stelle","where":"The shore of Purgatory","locus":"XXXIV 139","lines":["e quindi uscimmo a riveder le stelle."]},
+  {"picture":"01-selva.webp","name":"La selva","where":"Before hell","locus":"I 1–3","lines":["Nel mezzo del cammin di nostra vita","mi ritrovai per una selva oscura,","ché la diritta via era smarrita."]},
+  {"picture":"02-porta.webp","name":"La porta","where":"The threshold","locus":"III 7–9","lines":["Dinanzi a me non fur cose create","se non eterne, e io eterna duro:","lasciate ogni speranza, voi ch’entrate."]},
+  {"picture":"03-acheronte.webp","name":"Acheronte","where":"The river","locus":"III 82–84","lines":["Ed ecco verso noi venir per nave","un vecchio, bianco per antico pelo,","gridando: «Guai a voi, anime prave!"]},
+  {"picture":"04-limbo.webp","name":"Il Limbo","where":"First circle","locus":"IV 100–102","lines":["e piú d’onore ancor assai mi fenno,","ch’e’ sí mi fecer de la loro schiera,","sí ch’io fui sesto tra cotanto senno."]},
+  {"picture":"05-minosse.webp","name":"Minosse","where":"Second circle","locus":"V 11–12","lines":["cignesi con la coda tante volte","quantunque gradi vuol che giú sia messa."]},
+  {"picture":"06-francesca.webp","name":"Francesca","where":"Second circle","locus":"V 73–75","lines":["I’ cominciai: «Poeta, volentieri","parlerei a quei due che ’nsieme vanno,","e paion sí al vento esser leggieri»."]},
+  {"picture":"07-cerbero.webp","name":"Cerbero","where":"Third circle","locus":"VI 13–15","lines":["Cerbero, fiera crudele e diversa,","con tre gole caninamente latra","sopra la gente che quivi è sommersa."]},
+  {"picture":"08-dite.webp","name":"La città di Dite","where":"Fifth and sixth circles","locus":"X 35–36","lines":["ed el s’ergea col petto e con la fronte","com’avesse l’inferno in gran dispitto."]},
+  {"picture":"09-suicidi.webp","name":"La selva dei suicidi","where":"Seventh circle","locus":"XIII 37–39","lines":["Uomini fummo, e or siam fatti sterpi:","ben dovrebb’esser la tua man piú pia,","se state fossimo anime di serpi."]},
+  {"picture":"10-gerione.webp","name":"Gerione","where":"From the seventh to the eighth","locus":"XVII 115–117","lines":["Ella sen va notando lenta lenta,","rota e discende, ma non me n’accorgo","se non ch’al viso e di sotto mi venta."]},
+  {"picture":"11-malebolge.webp","name":"Malebolge","where":"Eighth circle","locus":"XVIII 1–3","lines":["Luogo è in inferno detto Malebolge,","tutto di pietra di color ferrigno,","come la cerchia che dintorno il volge."]},
+  {"picture":"12-cocito.webp","name":"Cocito","where":"Ninth circle","locus":"XXXII 22–24","lines":["Per ch’io mi volsi, e vidimi davante","e sotto i piedi un lago, che per gelo","avea di vetro e non d’acqua sembiante."]},
+  {"picture":"13-lucifero.webp","name":"Lucifero","where":"The centre of the Earth","locus":"XXXIV 28–29","lines":["Lo ’mperador del doloroso regno","da mezzo il petto uscía fuor de la ghiaccia;"]},
+  {"picture":"14-stelle.webp","name":"Le stelle","where":"The shore of Purgatory","locus":"XXXIV 139","lines":["e quindi uscimmo a riveder le stelle."]},
 ];
 
 /** Works out of copyright that tell a journey through a world nobody has drawn here yet. */

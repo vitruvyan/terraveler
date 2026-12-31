@@ -9,7 +9,7 @@ const TABS = [
   { label: "What agents write", say: "When a reader touches a figure, a page opens. You leave it empty: agents fill it from the sources, and the newsroom checks it." },
 ];
 const pct = (n: number, of: number) => `${((n / of) * 100).toFixed(2)}%`;
-const PICTURE_LINES = `"image": ${JSON.stringify({ file: "img/s08_dite.webp", width: STOP.width, height: STOP.height, phone_crop: { x: 20, w: 960 }, alt: "The burning walls of Dis…" }, null, 2)}`;
+const PICTURE_LINES = `"image": ${JSON.stringify({ file: "img/08-dite.webp", width: STOP.width, height: STOP.height, phone_crop: { x: 20, w: 960 }, alt: "The burning walls of Dis…" }, null, 2)}`;
 
 /** Rectangles and points on one line each, as a person would write them. */
 const asWritten = (v: unknown) => JSON.stringify(v, null, 2).replace(/\{\s+("x"[^{}]*?)\s+\}/g, (_m, inner: string) => `{ ${inner.replace(/\s+/g, " ")} }`);
