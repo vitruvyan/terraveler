@@ -307,8 +307,9 @@ test("commission: a trial starts only the listed projects; the others open no ba
   const all = commissionWorld(GATE, ok); await go(all, null); assert.equal(all.dispatched.length, 1);
 });
 
-test("the trial list is project ids or nothing: a mistyped value starts no draft", () => {
-  for (const blank of [undefined, "", "  "]) assert.equal(parseTrialTopics(blank), null);
+test("the trial list is project ids or an explicit all: unset, blank or mistyped starts no draft", () => {
+  assert.equal(parseTrialTopics("all"), null);
+  for (const blank of [undefined, "", "  "]) assert.deepEqual(parseTrialTopics(blank), []);
   assert.deepEqual(parseTrialTopics("20"), [20]); assert.deepEqual(parseTrialTopics(" 20, 6,20 "), [20, 6]);
   for (const bad of ["dias", "20;6", "20,", "-1", "0", "2.5"]) assert.deepEqual(parseTrialTopics(bad), [], bad);
 });

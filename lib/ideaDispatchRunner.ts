@@ -363,12 +363,13 @@ export function answeredReferrals(
 }
 
 /**
- * IDEA_DISPATCH_COMMISSION_TOPICS: a comma-separated list of project ids. Unset or blank means every project (null).
- * A value with anything else in it starts nothing: a mistyped trial must not open every waiting draft.
+ * IDEA_DISPATCH_COMMISSION_TOPICS: "all" (null, every project) or a comma-separated list of project ids.
+ * Anything else, unset and blank included, starts nothing: an env line the shell dropped or a mistyped trial
+ * must not open every waiting draft.
  */
 export function parseTrialTopics(raw: string | undefined): number[] | null {
   const text = (raw ?? "").trim();
-  if (!text) return null;
+  if (text === "all") return null;
   const ids = text.split(",").map((s) => s.trim());
   return ids.every((s) => /^[1-9][0-9]{0,14}$/.test(s)) ? [...new Set(ids.map(Number))] : [];
 }
@@ -478,7 +479,9 @@ export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = 
   }
   if (apply && run.commission) {
     const starts = await startCommissions(ports as DispatchPorts & { rpc: Rpc }, run);
-    if (starts.length) log(`commissions: ${JSON.stringify(starts).slice(0, 600)}`);
+    const waiting = starts.filter((s: any) => s.reason === "outside_trial"), tried = starts.filter((s: any) => s.reason !== "outside_trial");
+    if (tried.length) log(`commissions: ${JSON.stringify(tried).slice(0, 600)}`);
+    if (waiting.length) log(`commissions waiting outside the trial: projects ${waiting.map((s: any) => s.topic_id).join(", ")}`);
   }
   return out;
 }

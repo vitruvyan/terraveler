@@ -11,7 +11,7 @@
  *
  * Without --apply it WRITES NOTHING (shadow). With --apply, and IDEA_DISPATCH_ENABLED=1, each decision is
  * recorded and executed through supabase/idea_dispatch.sql. Drafts are started only with
- * IDEA_DISPATCH_COMMISSION_ENABLED=1 (and only on the projects in IDEA_DISPATCH_COMMISSION_TOPICS, when set), at most IDEA_DISPATCH_DAILY_DRAFTS (default 2) per 24 hours, and only
+ * IDEA_DISPATCH_COMMISSION_ENABLED=1 (and only on the projects in IDEA_DISPATCH_COMMISSION_TOPICS), at most IDEA_DISPATCH_DAILY_DRAFTS (default 2) per 24 hours, and only
  * while the editorial worker is alive. Nothing is ever published by this script.
  * A draft starts only through the mandatory editorial preparation and plan-pinned dispatch, so it also needs
  * the preparation settings (EDITORIAL_PREPARATION_ENABLED=1, EDITORIAL_MCP_URL, Limen; docs/EDITORIAL_MCP_PLANNING.md).
@@ -58,7 +58,8 @@ async function main() {
   if (apply && on("IDEA_DISPATCH_COMMISSION_ENABLED") && process.env.EDITORIAL_PREPARATION_ENABLED !== "1")
     console.error("idea dispatch: commissions are on but EDITORIAL_PREPARATION_ENABLED is not 1; drafts will wait (preparation-disabled)");
   const onlyTopics = parseTrialTopics(process.env.IDEA_DISPATCH_COMMISSION_TOPICS);
-  if (onlyTopics && !onlyTopics.length) console.error("idea dispatch: IDEA_DISPATCH_COMMISSION_TOPICS is not a list of project ids; no draft will start");
+  if (apply && on("IDEA_DISPATCH_COMMISSION_ENABLED"))
+    console.error(`idea dispatch: drafts may start on ${!onlyTopics ? "every project" : onlyTopics.length ? `projects ${onlyTopics.join(", ")} only` : "no project (IDEA_DISPATCH_COMMISSION_TOPICS must be \"all\" or a list of project ids)"}`);
   const items = await runDispatch({ read: dataApi, rpc: dataRpc, model: openai, log: (l) => console.error(l),
     prepare: (req, commissions) => prepareEditorialPlan(req, { commissions, observe: (e) => console.error(JSON.stringify(e)) }),
     dispatchPlan: (req) => dispatchPlan(req) }, {
