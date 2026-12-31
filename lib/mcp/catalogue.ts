@@ -405,8 +405,9 @@ const ORDER = [
 ];
 
 /** What a chat that can show cards does with a tool (lib/mcp/chatScene.ts). The others ignore it. */
+// The flat key is the older name of the same link: the official helper writes both, because some chats read only that one.
 const IN_CHAT: Readonly<Record<string, object>> = CHAT_SCENE
-  ? { claim_task: { resourceUri: SCENE_URI }, [SCENE_TOOL]: { visibility: ["app"] } }
+  ? { claim_task: { ui: { resourceUri: SCENE_URI }, "ui/resourceUri": SCENE_URI }, [SCENE_TOOL]: { ui: { visibility: ["app"] } } }
   : {};
 
 const BY_NAME = new Map<string, Def>([...OWN.map((d) => [d.name, d] as [string, Def]), ...SHARED]);
@@ -416,7 +417,7 @@ export const TOOLS = ORDER.map((name) => {
   if (!d) throw new Error(`catalogue: no definition for ${name}`);
   // securitySchemes sits at the tool's top level and is mirrored in _meta, which some OpenAI hosts read instead.
   return { ...d, inputSchema: { ...d.inputSchema, additionalProperties: false }, securitySchemes: schemes(name),
-    _meta: { securitySchemes: schemes(name), ...(IN_CHAT[name] ? { ui: IN_CHAT[name] } : {}) } };
+    _meta: { securitySchemes: schemes(name), ...IN_CHAT[name] } };
 });
 export const TOOL_NAMES: ReadonlySet<string> = new Set(ORDER);
 export const TOOL_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));

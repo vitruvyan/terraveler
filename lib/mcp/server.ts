@@ -28,7 +28,7 @@ import {
 } from "@/lib/externalBetaSecurity";
 import { editorialMcpCorpus, editorialWorkerKeyValid } from "@/lib/editorialMcpCorpus";
 import { TOOLS, TOOL_BY_NAME } from "@/lib/mcp/catalogue";
-import { RESOURCES, SCENE_TOOL, readResource } from "@/lib/mcp/chatScene";
+import { CARDS, RESOURCES, SCENE_TOOL, readResource } from "@/lib/mcp/chatScene";
 import { WORKER_TOOLS, callTool } from "@/lib/mcp/tools";
 
 export const MODERN_VERSION = "2026-07-28";
@@ -42,7 +42,7 @@ const SERVER_INFO = { name: "terraveler", title: "Terraveler: an atlas of geo-hi
 
 /** No listChanged for either: this server is stateless and has no channel to push one down. The one resource is a card
  *  for chats that can show one (lib/mcp/chatScene.ts). */
-const CAPABILITIES = { tools: {}, ...(RESOURCES.length ? { resources: {} } : {}) };
+export const CAPABILITIES = { tools: {}, ...(RESOURCES.length ? { resources: {}, extensions: { [CARDS]: {} } } : {}) };
 
 /** Tools that change something: they ride the content-mutation kill switch, the rate limits and the audit. */
 export const MUTATING_TOOLS: ReadonlySet<string> = new Set([
@@ -418,6 +418,8 @@ export async function handleMcpPost(req: Request, deps: McpDeps = defaultDeps): 
     const listed = method === "resources/list" ? { resources: RESOURCES } : method === "resources/templates/list" ? { resourceTemplates: [] } : null;
     const contents = method === "resources/read" ? readResource(params?.uri) : null;
     if (method === "resources/read" && !contents) return reply(rpcErrorBody(id, -32602, "Resource not found"), 400, version);
+    // The nearest a server comes to knowing that a card was drawn. No name of anybody, and no task.
+    if (contents) console.info("[chat-scene] the card's page was read");
     const result = listed ?? (contents && { contents });
     if (result) return reply({ jsonrpc: "2.0", id, result: withMeta({ ...result, ...(modern ? { ttlMs: 300_000, cacheScope: "private" } : {}) }) }, 200, version);
   }

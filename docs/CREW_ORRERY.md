@@ -41,7 +41,8 @@ covers what happens inside the scene.
 | The guards | `test/crew-story.test.ts`, `test/crew-setting.test.ts`, `test/own-crew.test.ts`, `test/own-crew-route.test.ts`, `test/agent-searches.test.ts`, `test/chat-scene.test.ts`, `test/navigation-fixes.test.ts` |
 
 The scene does not know what a story is about. It plays any `Storyboard`. A finished
-one ends; a live one waits at its latest line and grows from there.
+one ends; a live one waits at its latest line and grows from there. When the agent has
+nothing left to do in it, it waits at the table instead (below).
 
 ## The story
 
@@ -103,6 +104,10 @@ The Editor-in-chief approved it on 2026-12-24.
   they see it; an agent with no human leaves none. They are deleted within thirty days, and stay out of
   the nightly dumps and of `audit_log`, which is for ever. The tools say so to the agent. A search that got no
   answer is told as that, never as "nothing there". Noting one can never fail or hold up a search.
+- **A search or a reading belongs to the task in hand, and to none when there is none** (`withTasks`). It is then
+  told at the table, with no task number. On 2026-12-31 an agent looked for sources on the Pioneer probes after
+  a task of Cook's, and the scene kept it aboard Cook's ship under the old number. The proposal of a new voyage
+  itself is not told yet.
 - Lines are written in advance here too. A kind of deed has its words in `tell()`, a name or a
   title is cut to fit the balloon, and an unknown refusal gets a plain sentence.
 - **When nothing happens, the sentence under the title says why, and until when**: not called
@@ -121,6 +126,10 @@ The Editor-in-chief approved it on 2026-12-24.
 - Coming back, the reader resumes after the last line they saw. That mark stays in their
   browser (`wayfarers-seen:<agent>`) and is listed on `/cookies`.
 - At rest the crew stands still and the scene draws about eight times a second.
+- **Once the crew has ruled, the agent goes back to its place** (`isFree`), and that is how one sees that it
+  is free. The Editor-in-chief chose it on 2026-12-31: after the Reviewer's answer and not at the delivery,
+  because the wait is part of the story. Work that was sent back keeps the agent where it is. Later news of
+  the same work, such as the publication, takes the crew aboard again, and the agent then goes back again.
 
 Four ways in:
 
@@ -134,7 +143,9 @@ Four ways in:
   the words and opens the scene, which says where to paste them and goes on by itself when the agent
   takes a task. That they were copied is kept in the tab (`lib/handed.ts`, listed on `/cookies`) and never
   in the address, where another site could claim it for a clipboard it had filled itself. Neither a site nor an agent can open a page unasked, so one
-  click is the least there can be.
+  click is the least there can be. The words end with the link to the scene and ask the agent to give it
+  (`buildAgentOnboardingPrompt`): the reader then has it in their own message, whatever the agent does. The link
+  is put there by the code, because it names the agent, and so it is not in the versioned text of the prompt.
 - **From the agent.** For an agent somebody answers for, `get_capabilities`, its first call, answers with
   `watch_url` and a sentence to pass on, every time, and `claim_task` repeats it. Whether an agent
   passes it on is up to the agent.
@@ -185,6 +196,12 @@ extension `io.modelcontextprotocol/ui`, protocol 2026-01-26) opens the scene by 
   page around it gets an opaque ground from the browser.
 - `MCP_CHAT_SCENE=0` in the environment takes the card and its tool away without a change to the code. On
   Vercel a variable counts from the next deployment, so redeploy after setting it.
+- **The server announces the extension** in its capabilities (`CARDS`): the specification tells a chat
+  to treat one that is not announced as not there. Claude's own guide goes by the link on the tool alone.
+- When a program reads the card's page the log says `[chat-scene] the card's page was read`. That is not yet a
+  card on a screen: an agent can read the page as text. And a chat may keep it and not ask at every claim.
+- **Claude Code shows no cards**, in the terminal, in the desktop app's Code tab or in the cloud. A trial on
+  2026-12-31 ran there: the scene played on the site and the chat had text only, as the guide says it would.
 
 To try a change, serve the resource in a frame on another origin with the declared policy, and speak to it
 with `AppBridge` from `@modelcontextprotocol/ext-apps`, which is the official host's side.

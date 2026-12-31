@@ -8,7 +8,7 @@ import type { StoryLine } from "@/lib/crewStory";
 import { handedOver, handOver, stillToBegin, type Handed } from "@/lib/handed";
 import { CONNECT_AGENT, CREW, watchPath } from "@/lib/nav";
 import type { OrreryAtlas } from "@/lib/orreryAtlas";
-import { absenceOf, ownStory, sentenceFor, situationOf, type Absence, type OwnCrewAnswer } from "@/lib/ownCrew";
+import { absenceOf, isFree, ownStory, sentenceFor, situationOf, type Absence, type OwnCrewAnswer } from "@/lib/ownCrew";
 import { clock, useNow } from "./clock";
 import CrewOrrery, { SceneHeld } from "./CrewOrrery";
 import StoryLines from "./StoryLines";
@@ -211,7 +211,7 @@ function OwnTable({ aboard, atlas, credit, meanwhile }: { aboard: Aboard; atlas:
   const { agent, agents, lines, moment } = aboard;
   const now = useNow();
   const situation = situationOf(moment, now);
-  const busy = situation === "working";
+  const busy = situation === "working", free = isFree(situation);
   const toPaste = !busy && stillToBegin(handed, agent, lines);
   const waiting = situation === "silent" || situation === "idle" || toPaste;
   const [from] = useState(() => firstUnseen(agent, lines));
@@ -220,7 +220,7 @@ function OwnTable({ aboard, atlas, credit, meanwhile }: { aboard: Aboard; atlas:
     try { localStorage.setItem(seenKey(agent), line.id!); } catch { /* as above */ }
   }, [agent]);
   const story = useMemo(() => ownStory(`own:${agent}`, lines, clock), [agent, lines]);
-  const live = useMemo(() => ({ busy, from, onLine }), [busy, from, onLine]);
+  const live = useMemo(() => ({ busy, free, from, onLine }), [busy, free, from, onLine]);
 
   return (
     <div className="own" data-waiting={waiting || undefined}>
@@ -259,7 +259,7 @@ function OwnTable({ aboard, atlas, credit, meanwhile }: { aboard: Aboard; atlas:
 /** What the reader has to do before there is anything to watch. */
 function FirstTask({ approved, called, toPaste }: { approved: boolean; called: boolean; toPaste: boolean }) {
   const { aboard, hand } = useOwn();
-  const { words, copy } = useFirstTask(!approved);
+  const { words, copy } = useFirstTask(aboard?.agent, !approved);
   const [said, say] = useState<"copied" | "refused" | null>(null);
 
   if (approved) return <p>Go back to your agent and tell it that you approved. It can take its first task now.</p>;

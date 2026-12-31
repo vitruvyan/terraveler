@@ -3,7 +3,7 @@ import { clock, useNow } from "@/components/orrery/clock";
 import CrewOrrery, { SceneHeld } from "@/components/orrery/CrewOrrery";
 import { nameIn } from "@/lib/crewStory";
 import type { OrreryAtlas } from "@/lib/orreryAtlas";
-import { isOver, ownStory, sentenceFor, situationOf, type TaskSceneAnswer } from "@/lib/ownCrew";
+import { isFree, isOver, ownStory, sentenceFor, situationOf, type TaskSceneAnswer } from "@/lib/ownCrew";
 import { joinChat, type Chat, type ChatContext } from "./chat";
 import { eyesOn, follow, taken, type Seen } from "./follow";
 
@@ -99,13 +99,14 @@ function Table({ seen, atlas, grow }: { seen: Exclude<Seen, { is: "refused" }>; 
   const own = answer?.agent ? answer : null;
   const lines = own?.lines ?? NO_LINES;
   const story = useMemo(() => ownStory("chat", lines, clock), [lines]);
-  const busy = !!own && situationOf(own.moment, now) === "working";
+  const situation = own && situationOf(own.moment, now);
+  const busy = situation === "working", free = !!situation && isFree(situation);
   // A story met while it goes on is told from its beginning, and one that was already over from its last line.
   const from = useRef<number | null>(null);
   if (own && from.current === null) from.current = isOver(own.moment, now) ? Math.max(0, lines.length - 1) : 0;
-  const live = useMemo(() => ({ busy, from: from.current ?? 0, onLine: nothing }), [busy, lines]);
+  const live = useMemo(() => ({ busy, free, from: from.current ?? 0, onLine: nothing }), [busy, free, lines]);
 
-  const set = own && situationOf(own.moment, now) === "published" ? own.moment.last!.task.path : null;
+  const set = own && situation === "published" ? own.moment.last!.task.path : null;
   const sentence = seen.is === "taking" ? "Your agent is asking for a task."
     : !answer ? (news?.is === "stale" ? "The ship’s record cannot be read from here just now." : "The crew is coming to the table.")
     : answer.agent === null ? (answer.not === "task" ? "The agent connected here never had this task." : "This connection is not in the name of somebody who answers for the agent.")

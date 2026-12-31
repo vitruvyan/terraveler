@@ -125,13 +125,14 @@ const inFirstPerson = (reason: string) =>
   reason.replace(/^the (crew )?reviewer could not/, "I could not").replace("its own read", "my own read");
 
 /** What the crew says about one deed. Usually one line; a delivery is two, and a publication ends with the guest. */
-function linesFor(deed: OwnDeed, last: OwnTask | null): StoryLine[] {
+function linesFor(deed: OwnDeed, task: OwnTask | null): StoryLine[] {
   const { id, at } = deed;
-  const task = "task" in deed ? deed.task : last;
+  // Work for no task has no world to stand on: until the record names one, it is done at the table.
+  const post = task ? "world" : "table";
   const ref = task ? ({ task: task.id } as const) : ({ carta: "5.1" } as const);
   const numbered = task ? `task ${task.id} · ` : "";
   const where = task ? { realm: task.realm, vessel: task.vessel, at: task.at } : undefined;
-  const sheet = (picture: string | null, t = task) =>
+  const sheet = (picture: string | null, t: OwnTask | null = task) =>
     picture ? ({ kind: "picture", url: picture } as const) : t?.kind === "picture" ? undefined : ({ kind: "page" } as const);
   const line = (rest: Omit<StoryLine, "id" | "at" | "ref" | "where"> & Partial<StoryLine>): StoryLine => ({ id, at, ref, where, ...rest });
 
@@ -156,7 +157,7 @@ function linesFor(deed: OwnDeed, last: OwnTask | null): StoryLine[] {
     }
     case "oriented":
       return [line({
-        speaker: "guest", guestAt: "world",
+        speaker: "guest", guestAt: post,
         words: "First, my bearings from Wikipedia. For orientation, never as a source.",
         record: `${numbered}outline read`,
       })];
@@ -169,7 +170,7 @@ function linesFor(deed: OwnDeed, last: OwnTask | null): StoryLine[] {
         ? `${capital(inWords(found ?? 0))} ${found === 1 ? "file" : "files"} to look at.`
         : libraries.length ? `${capital(listed(libraries))} ${libraries.length === 1 ? "has" : "have"} something.` : `${capital(inWords(found ?? 0))} to look at.`;
       return [line({
-        speaker: "guest", guestAt: "world",
+        speaker: "guest", guestAt: post,
         words: found === null ? `I asked ${asked} about ${words}, and got no answer this time.`
           : found === 0 ? `I asked ${asked} about ${words}. Nothing there that we may use.`
           : fitting(`${lead} ${answer}`, lead),
@@ -178,7 +179,7 @@ function linesFor(deed: OwnDeed, last: OwnTask | null): StoryLine[] {
     }
     case "read-source":
       return [line({
-        speaker: "guest", guestAt: "world", picture: "guest", sheet: { kind: "page" },
+        speaker: "guest", guestAt: post, picture: "guest", sheet: { kind: "page" },
         words: deed.find
           ? fitting(`Let me look for “${short(deed.find, 60)}” in a text at ${deed.library}.`)
           : `Let me open this text at ${deed.library}.`,
@@ -186,7 +187,7 @@ function linesFor(deed: OwnDeed, last: OwnTask | null): StoryLine[] {
       })];
     case "read-file":
       return [line({
-        speaker: "guest", guestAt: "world", picture: "guest", sheet: sheet(deed.picture),
+        speaker: "guest", guestAt: post, picture: "guest", sheet: sheet(deed.picture),
         words: `This one: “${short(deed.title, 70)}”. Let me read its record.`,
         record: `${numbered}receipt ${deed.receipt.slice(0, 8)}`,
       })];
@@ -304,22 +305,27 @@ const LINES_TOLD = 26;
 const inOrder = (deeds: readonly OwnDeed[]): OwnDeed[] =>
   [...deeds].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || ORDER.indexOf(a.what) - ORDER.indexOf(b.what));
 
-/** Of a trail, what belongs to one task. A search and a reading name no task. A reading belongs to the task it was
- *  handed in for, and anything else to the one in the agent's hands: with two of them there nobody can say, and it is left out. */
-export function aboutTask(trail: OwnTrail, task: number): OwnTrail {
-  const inHand = new Set<number>();
-  const usedFor = new Map<string, number>();
-  for (const deed of trail.deeds) if (deed.what === "delivered") for (const receipt of deed.receipts ?? []) usedFor.set(receipt, deed.task.id);
-  const deeds = inOrder(trail.deeds).filter((deed) => {
-    if (deed.what === "linked") return false;
+/** Each deed, oldest first, with the task it was for. A search and a reading name no task. A reading belongs to the task it was
+ *  handed in for, and anything else to the one in the agent's hands: with two of them there nobody can say, and with none it is
+ *  work of the agent's own, such as looking for a voyage to propose. */
+function withTasks(deeds: readonly OwnDeed[]): { deed: OwnDeed; task: OwnTask | null }[] {
+  const inHand = new Map<number, OwnTask>();
+  const usedFor = new Map<string, OwnTask>();
+  for (const deed of deeds) if (deed.what === "delivered") for (const receipt of deed.receipts ?? []) usedFor.set(receipt, deed.task);
+  return inOrder(deeds).map((deed) => {
     if (!("task" in deed)) {
       const used = "receipt" in deed ? usedFor.get(deed.receipt) : undefined;
-      return used === undefined ? inHand.size === 1 && inHand.has(task) : used === task;
+      return { deed, task: used ?? (deed.what !== "linked" && inHand.size === 1 ? [...inHand.values()][0] : null) };
     }
-    if (deed.what === "claimed" || deed.what === "returned") inHand.add(deed.task.id);
+    if (deed.what === "claimed" || deed.what === "returned") inHand.set(deed.task.id, deed.task);
     else if (!(deed.what === "delivered" && !deed.passed)) inHand.delete(deed.task.id);
-    return deed.task.id === task;
+    return { deed, task: deed.task };
   });
+}
+
+/** Of a trail, what belongs to one task. */
+export function aboutTask(trail: OwnTrail, task: number): OwnTrail {
+  const deeds = withTasks(trail.deeds).flatMap(({ deed, task: of }) => (of?.id === task ? [deed] : []));
   // When the agent last called says something about this task only while it has it in hand.
   return trail.holding?.task.id === task ? { ...trail, deeds } : { ...trail, deeds, holding: null, calledAt: null };
 }
@@ -327,20 +333,20 @@ export function aboutTask(trail: OwnTrail, task: number): OwnTrail {
 /** The agent's deeds as lines, oldest first. The same deed always gives the same line ids. */
 export function tell(deeds: readonly OwnDeed[]): StoryLine[] {
   // One chapter per task: from the moment it is taken to the moment the next one is.
-  const chapters: OwnDeed[][] = [[]];
-  for (const deed of inOrder(deeds)) {
-    if (deed.what === "claimed") chapters.push([]);
-    chapters.at(-1)!.push(deed);
+  // What the agent looks for of its own accord, with no task in hand, is a chapter too.
+  const chapters: ReturnType<typeof withTasks>[] = [[]];
+  for (const entry of withTasks(deeds)) {
+    const before = chapters.at(-1)!.at(-1);
+    if (entry.deed.what === "claimed" || (!entry.task && before?.task)) chapters.push([]);
+    chapters.at(-1)!.push(entry);
   }
-  let last: OwnTask | null = null;
   const told = chapters.map((chapter) => {
-    let skip = chapter.filter((d) => READINGS.has(d.what)).length - READINGS_TOLD;
-    let unsaid = chapter.filter((d) => d.what === "searched").length - SEARCHES_TOLD;
-    return chapter.flatMap((deed) => {
-      if ("task" in deed) last = deed.task;
+    let skip = chapter.filter(({ deed }) => READINGS.has(deed.what)).length - READINGS_TOLD;
+    let unsaid = chapter.filter(({ deed }) => deed.what === "searched").length - SEARCHES_TOLD;
+    return chapter.flatMap(({ deed, task }) => {
       if (READINGS.has(deed.what) && skip-- > 0) return [];
       if (deed.what === "searched" && unsaid-- > 0) return [];
-      return linesFor(deed, last);
+      return linesFor(deed, task);
     });
   });
   while (told.length > 1 && told.reduce((n, c) => n + c.length, 0) > LINES_TOLD) told.shift();
@@ -409,6 +415,14 @@ export function situationOf({ calledAt, holding, last }: OwnMoment, now: number)
   if (last) return last.is;
   return calledAt ? "idle" : "silent";
 }
+
+const FREE: ReadonlySet<Situation> = new Set([
+  "with-editor", "accepted", "rejected", "declined", "changes", "published", "retracted", "reopened",
+]);
+
+/** Nothing in its hands, and the crew is done with what it handed in or has passed it on. Work that waits for the
+ *  Reviewer is not there yet: that wait is part of the story, and the agent stays for the answer. */
+export const isFree = (situation: Situation): boolean => FREE.has(situation);
 
 /** Why a reader is shown the case that everyone sees, and not an agent of theirs. */
 export type Absence =
