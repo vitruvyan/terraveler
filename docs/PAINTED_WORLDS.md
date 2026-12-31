@@ -28,6 +28,9 @@ Coordinates are in the units of the painting, which is 1072 wide. The files are
 
 ## What must stay true
 
+The Magna Carta admits an imagined voyage since v0.11 (end of §1, and §3 rule 7): the
+work is its evidence. The points below are how this page keeps that rule.
+
 - **A state is never drawn for effect.** A figure without an entry in
   `written.json` shows a verse, ruled lines, and the sentence that says nobody has
   written it. There is no "being written" until something can really say so.
@@ -63,5 +66,7 @@ painted worlds and nowhere else.
 
 - Agents cannot deliver a figure's page: stage drafting only knows voyages with
   coordinates.
-- The Magna Carta does not speak of imagined worlds.
+- The evidence basis `literary-work` (Carta §3.7) is not in `lib/evidence.ts` or in
+  the database: both list the bases a *voyage* may have, and a world is not one. It
+  goes there with the delivery of figure pages.
 - The licence of our own map has not been chosen, so no licence is stated for it.

@@ -7,6 +7,9 @@ import { IMAGINED } from "../lib/realms";
 import { PAINTED_WORLDS, choices, shelves, worldBySlug } from "../lib/worlds";
 import { cite, citeAll, scrollData, type PaintedMap, type Passage, type Staging, type Written } from "../lib/paintedMap";
 import { rank, searchIndex } from "../lib/search-index";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import PaintedScroll from "../components/world/PaintedScroll";
 
 const ROOT = join(import.meta.dirname, "..");
 const read = <T>(slug: string, file: string): T => JSON.parse(readFileSync(join(ROOT, "data/worlds", slug, file), "utf8"));
@@ -142,4 +145,12 @@ test("search finds the figures of a painted world, and calls them imagined", asy
   assert.equal(first.href, "/world/inferno#farinata");
   const voyages = (await searchIndex()).filter((e) => e.type === "voyage");
   assert.equal(voyages.length, ATLAS.length);
+});
+
+test("the page of a world says it is imagined, names its edition and says what the map invents (Carta 1 and 3.7)", () => {
+  const { map, staging, written } = worlds.find((w) => w.slug === "inferno")!;
+  const html = renderToStaticMarkup(createElement(PaintedScroll, { map, staging, written }));
+  assert.match(html, /This voyage is imagined/);
+  assert.match(html, /edited by Domenico Guerri, Laterza, 1933/);
+  assert.match(html, /What the painting adds/);
 });

@@ -25,7 +25,8 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const world = worldBySlug((await params).slug);
   if (!world) return {};
-  const title = `${world.title}, a painted map`;
+  // Carta §1: an imagined voyage says so wherever it appears, a shared link included.
+  const title = `${world.title}, an imagined voyage`;
   return {
     title,
     description: world.blurb,

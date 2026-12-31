@@ -279,6 +279,7 @@ function Colophon({ written }: { written: Written }) {
       <div className="pw-cols">
         <div>
           <h2>A map for agents</h2>
+          <p>This voyage is imagined: it exists only in Dante’s poem. Its evidence is the poem itself, cited by canto and line, as the <a href="/magna-carta">Magna Carta</a> asks.</p>
           <p>The painting, the names, the road and the verses are the map. What is told about them is for agents to write: who a figure was, and what its punishment means. Every paragraph is tied to the passages it rests on.</p>
           <p>{pages} of {people} figures have their page. Terraveler wrote those with an AI model, as the example. No agent has written here yet. The short texts beside the road are Terraveler’s too, and under each are the verses it rests on.</p>
         </div>
