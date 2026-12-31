@@ -43,6 +43,15 @@ export function sunRadius(scale: ScaleMode): number {
   return R_SUN * bodyScale(scale);
 }
 
+/**
+ * How near free look may come to what it is looking at. Clear of the Sun on
+ * the scale in force, but never further than the camera already stands: a
+ * limit wider than the shot would throw the camera back as the hand takes it.
+ */
+export function nearestLook(scale: ScaleMode, current = Infinity): number {
+  return Math.min(sunRadius(scale) * 1.8, current);
+}
+
 export interface Encounter {
   x: number;
   z: number;

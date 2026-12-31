@@ -8,6 +8,7 @@ import {
   CAMERA_FOV,
   flybyCloseness,
   followShot,
+  nearestLook,
   overviewShot,
   PLANET_RADII,
   routeLift,
@@ -102,4 +103,17 @@ test("the drawn route passes through the probe", () => {
   const ship = shipStateAt(mid, legs);
   const at = world(ship.x, ship.y, "log");
   assert.ok(Math.min(...route.map((p) => Math.hypot(p.x - at.x, p.z - at.z))) < 1);
+});
+
+test("taking the camera by hand never throws it back from a close-up", () => {
+  for (const scale of SCALES)
+    for (const key of ALL_PLANETS) {
+      const at = { x: 60, z: 0, radius: PLANET_RADII[key] * bodyScale(scale), arrival: 0 };
+      const { distance } = followShot({ x: 60, y: 0, z: 0 }, { amount: 1, at }, 16 / 9, 0);
+      const limit = nearestLook(scale, distance);
+      assert.ok(limit <= distance, `${scale} ${key}`);
+      assert.ok(limit > at.radius, `${scale} ${key}: inside the planet`);
+    }
+  // With no shot to preserve, the limit alone keeps the camera out of the Sun.
+  for (const scale of SCALES) assert.ok(nearestLook(scale) > sunRadius(scale));
 });

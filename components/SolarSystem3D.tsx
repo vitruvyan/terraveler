@@ -59,6 +59,7 @@ import {
   cameraPosition,
   flybyCloseness,
   followShot,
+  nearestLook,
   overviewShot,
   routeLift,
   type Encounter,
@@ -592,13 +593,13 @@ export default function SolarSystem3D(props: Props) {
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.minDistance = R_SUN * 1.8;
     controls.maxDistance = 1100;
     controls.enabled = false;
 
     function switchToFree() {
       if (effectiveMode === "free") return;
       controls.target.copy(targetVec);
+      controls.minDistance = nearestLook(propsRef.current.scale, distance);
       controls.enabled = true;
       controls.update();
       effectiveMode = "free";
@@ -648,6 +649,7 @@ export default function SolarSystem3D(props: Props) {
       lastInteraction = performance.now();
       if (effectiveMode === "cinematic") {
         controls.target.copy(targetVec);
+        controls.minDistance = nearestLook(propsRef.current.scale, distance);
         controls.enabled = true;
       }
     }
@@ -764,6 +766,8 @@ export default function SolarSystem3D(props: Props) {
         }
         drawnFull = null;
         drawnDone = null;
+        // The Sun has just changed size under a camera that may be close to it.
+        controls.minDistance = nearestLook(p.scale);
         drawnScale = p.scale;
       }
       if (p.fullPath !== drawnFull) redrawFull(p.fullPath, p.scale);
