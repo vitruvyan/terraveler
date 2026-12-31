@@ -234,7 +234,8 @@ least one passage of the stage names its place. Words between quotation marks
 must be in a passage of that same paragraph.
 
 Off Earth, the contract says `voyage_kind`. **"space"**: leave out latitude and
-longitude. At a planet give `planet` (`"jupiter"`) and the day of the encounter;
+longitude. At a planet, in orbit around it, or travelling with it (a space telescope near
+Earth is at `"earth"`), give `planet` (`"jupiter"`) and the day;
 elsewhere give `distance_au`, the distance from the Sun as a passage gives it, or
 neither when no source says. The first stage starts at a planet (a launch is
 `"earth"`); the last needs one of the two. The ship computes where it is drawn.

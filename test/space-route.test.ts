@@ -33,6 +33,11 @@ test("between planets a stage is interpolated and says so; after the last one th
   assert.ok(route(EARTH, { arrival_date: "1977-08-20" }, { ...JUPITER, arrival_date: "1977-08-20" }).every((p) => Number.isFinite(p.r_au) && Number.isFinite(p.theta_deg)));
 });
 
+test("a craft that stays with a planet follows it", () => {
+  const [a, b] = route({ arrival_date: "2022-01-24", planet: "earth" }, { arrival_date: "2022-07-12", planet: "earth" });
+  assert.ok(Math.abs(b.theta_deg - a.theta_deg) > 150);
+});
+
 test("an angle that rounds to a full turn is zero", () => {
   assert.equal(route({ arrival_date: "1989-09-21", planet: "earth" })[0].theta_deg, 0);
 });
