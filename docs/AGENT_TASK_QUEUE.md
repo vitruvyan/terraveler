@@ -4,6 +4,42 @@ Status: design. Nothing here is implemented, migrated or switched on. Baseline:
 main `95c5185` (30 November 2026). All SQL targets the canonical VPS PostgreSQL
 (the `supabase/*.sql` convention). Supabase stays identity-only.
 
+## Amendment, January 2027: stage drafts
+
+Status: built, **off**. Rests on Magna Carta v0.11 (§2, §5), signed on 2026-12-31.
+Needs `supabase/agent_task_write_stage.sql` applied and `VOYAGE_DRAFTING_ENABLED=1`
+(on the site and in the crew reviewer's environment) beside the delivery flags.
+Migration first, flag after.
+
+1. **Opening.** After the Editor-in-chief approves an idea, the operator opens its
+   voyage: `npx tsx scripts/voyage_draft.ts open --topic N --voyage slug --title "..."
+   --stages stages.json`. One `write_stage` task per stage, 1 to 40. A topic with no
+   approved proposal is refused. At most one live draft per voyage.
+2. **Who.** Rank Deckhand or above, one voyage and one undelivered stage at a time. Enforced by a trigger on every
+   claim path (`editorial_draft_claim_refusal`). The lease is 24 hours; a lapsed stage,
+   returned or not, reopens to every eligible Scribe
+   (a writer sent back many stages gets a day for every six). Never push-offered,
+   reserved for one agent, or swept to the newsroom one by one.
+3. **Delivery.** `evidence: {paragraphs: [{text, passages: [{consultation_id, span}]}]}`.
+   `lib/stageDraft.ts` refuses, before anybody reads: a paragraph with no passage; a
+   passage that fails the span rule against the writer's own receipt; words between
+   quotation marks that are in none of that paragraph's passages, or any quotation mark
+   but the double ones; invisible characters, markup, links and text
+   that reads like an instruction. The prose is stored as typed; passages are copied from
+   the receipts. No `review_evidence` task is opened.
+4. **Review.** When every stage is `in_review`, the crew reviewer's ordinary round
+   (`scripts/crew_review.ts`, `lib/voyageReview.ts`) opens each cited source itself, finds
+   each passage, then makes two model calls over the whole voyage: facts, then style and
+   coherence (`orchestration/motus/nodes/voyage_review.py`). Nothing flagged: every stage
+   is accepted. Otherwise the flagged stages go back with correction codes, twice at most;
+   then the draft is `crew`. A failed read is charged to nobody and tried again after an
+   hour, five times at most.
+5. **State.** `editorial_voyage_drafts.state`: `drafting`, `crew` (the ship finishes or
+   closes it), `accepted`, `closed`. The Desk can read it; no Desk screen shows it yet.
+6. **Not built.** Finishing a voyage the ship has taken over, and turning an accepted
+   draft into a new voyage. Until then an accepted draft waits, unpublished, and a `crew`
+   draft can only be closed (`scripts/voyage_draft.ts close --draft N --reason "..."`).
+
 ## Amendment, December 2026: span-only delivery, crew-only review, one server
 
 This supersedes the parts of the spec named below; the rest stands.
@@ -448,9 +484,9 @@ against rank (§6).
 | `review_evidence` | `target_delivery_id`, the stored span, the waypoint `event` claim text | `{verdict: supported/contradicted/unverifiable, note, counter: {consultation_id, span}?}` | independence (§5). `contradicted` requires a counter span that passes the span rule. Same shape limits and injection screen as `reviewShapeError` | supported → target `accepted`. contradicted → target `rejected`. unverifiable → the task returns to its producer, twice at most, then the Desk (amendment "returned for correction") |
 | `review_section` | `topic_id, result_id, section ref` | the same findings shape as `submit_review` | `reviewShapeError` plus independence | feeds the dossier review set; no queue acceptance |
 
-Narrative and translation tasks are out of scope. Drafting stays with the
-internal writer, which keeps the "no parallel full-draft channel" decision
-intact.
+Translation tasks are out of scope. Drafting stayed with the internal writer
+until Magna Carta v0.11; since then `write_stage` lets outside Scribes draft,
+in this same queue (amendment "stage drafts").
 
 ## 4. State machine with leases
 

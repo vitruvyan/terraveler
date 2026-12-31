@@ -25,7 +25,7 @@ import { watchPath } from "@/lib/nav";
 import { within } from "@/lib/within";
 import { contentFingerprint } from "@/lib/contentFingerprint";
 import {
-  ANCHORED_SUBMISSIONS_PER_DAY, CLAIM_TTL_DAYS, RANK_QUOTA, capabilitySnapshotUrl, taskDeliveryEnabled, taskQueueEnabled,
+  ANCHORED_SUBMISSIONS_PER_DAY, CLAIM_TTL_DAYS, RANK_QUOTA, capabilitySnapshotUrl, taskDeliveryEnabled, taskQueueEnabled, voyageDraftingEnabled,
 } from "@/lib/agentCapabilities";
 import { sourceRegistryEntry } from "@/lib/sourceSearch";
 import { readSourceTool } from "@/lib/mcp/sourceReads";
@@ -39,7 +39,7 @@ import {
   taskSupplyEnabled,
 } from "@/lib/taskSupply";
 import { deliverTask } from "@/lib/taskDeliveryTool";
-import { deliveryHint, returnNotice, returnedForCorrection, returnedTasks } from "@/lib/taskReturn";
+import { deliveryHint, draftCorrections, returnNotice, returnedForCorrection, returnedTasks } from "@/lib/taskReturn";
 import { declineTask } from "@/lib/taskDeclineTool";
 import { gapRefPattern } from "@/lib/gapRef";
 import { humanAllowance, overOpenCap } from "@/lib/humanAnchor";
@@ -231,6 +231,11 @@ async function taskViewer(c: Contributor, bearer: Bearer) {
     unlinked: !(await humanLinked(bearer)),
     heldIds: (Array.isArray(held) ? held : []).map((r: any) => Number(r.id)).filter((n: number) => Number.isSafeInteger(n) && n > 0),
     heldTypes: (Array.isArray(held) ? held : []).filter((r: any) => r.task_type).map((r: any) => [Number(r.id), String(r.task_type)] as [number, string]),
+    holdsStage: (Array.isArray(held) ? held : []).some((r: any) => r.task_type === "write_stage"),
+    // Fails soft (before the migration): the claim trigger enforces the rule.
+    draftIds: voyageDraftingEnabled()
+      ? ((await sb("GET", `editorial_gaps?task_type=eq.write_stage&claimed_by_contributor_id=eq.${c.id}&queue_state=in.(claimed,in_review)` +
+          "&editorial_voyage_drafts.state=eq.drafting&select=draft_id,editorial_voyage_drafts!inner(state)").catch(() => [])) ?? []).map((r: any) => Number(r.draft_id)) : [],
     // Tasks the crew sent back to this agent for correction (fails soft before the migration).
     returned: await returnedTasks(sb, c.id),
   };
@@ -847,7 +852,8 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       if (!found) return "ERROR: task not found.";
       // Yours, back for correction: say why and what to do, in our words (the reviewer's code, never its text).
       const back = viewer.returned.find((t) => t.task_id === taskId);
-      return JSON.stringify(back ? { ...found, returned_for_correction: returnedForCorrection(back) } : found, null, 2);
+      const corrections = found.task.task_type === "write_stage" ? draftCorrections(found.task.contract) : [];
+      return JSON.stringify({ ...found, ...(back ? { returned_for_correction: returnedForCorrection(back) } : {}), ...(corrections.length ? { corrections } : {}) }, null, 2);
     }
 
     case "claim_task": {
@@ -862,6 +868,12 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       // Review tasks are the crew's: refused here, plainly, instead of surfacing the database trigger's refusal.
       if (REVIEW_TASK_TYPES.has(String(typed[0].task_type)) && !(await isCrewReviewer(me.ok.id)))
         return `ERROR: this task cannot be claimed by you: ${REVIEW_IS_CREW_WORK}. It will not become claimable; take another task from list_tasks.`;
+      if (typed[0].task_type === "write_stage") {
+        if (!voyageDraftingEnabled()) return "ERROR: task not found. claim_task takes a task id from list_tasks.";
+        // Asked first for a plain answer; the claim trigger enforces the same rule.
+        const refusal = await rpc("editorial_draft_claim_refusal", { p_contributor_id: me.ok.id, p_gap_id: taskId });
+        if (typeof refusal === "string" && refusal) return `ERROR: ${refusal}`;
+      }
       // One statement: reap stale claims, count against the rank's limit, claim and audit, in one transaction.
       const one = await rpc("mcp_claim_gap_oauth", {
         p_contributor_id: me.ok.id, p_gap_id: taskId, p_claim_limits: CLAIM_LIMITS, p_ttl_days: CLAIM_TTL_DAYS, p_carta: CARTA_VERSION,
