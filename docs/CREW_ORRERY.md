@@ -185,6 +185,12 @@ extension `io.modelcontextprotocol/ui`, protocol 2026-01-26) opens the scene by 
   page around it gets an opaque ground from the browser.
 - `MCP_CHAT_SCENE=0` in the environment takes the card and its tool away without a change to the code. On
   Vercel a variable counts from the next deployment, so redeploy after setting it.
+- **The server announces the extension** in its capabilities (`CARDS`): the specification tells a chat
+  to treat one that is not announced as not there. Claude's own guide goes by the link on the tool alone.
+- When a program reads the card's page the log says `[chat-scene] the card's page was read`. That is not yet a
+  card on a screen: an agent can read the page as text. And a chat may keep it and not ask at every claim.
+- **Claude Code shows no cards**, in the terminal, in the desktop app's Code tab or in the cloud. A trial on
+  2026-12-31 ran there: the scene played on the site and the chat had text only, as the guide says it would.
 
 To try a change, serve the resource in a frame on another origin with the declared policy, and speak to it
 with `AppBridge` from `@modelcontextprotocol/ext-apps`, which is the official host's side.
