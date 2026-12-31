@@ -37,7 +37,8 @@ test("every line names the record it stands on", () => {
     if ("task" in line.ref) assert.equal(line.ref.task, task.id);
     else if ("submission" in line.ref) assert.equal(line.ref.submission, submission.id);
     else if ("receipt" in line.ref) assert.equal(line.ref.receipt, live.receipt);
-    else assert.equal(line.ref.carta, live.carta_version);
+    else if ("carta" in line.ref) assert.equal(line.ref.carta, live.carta_version);
+    else assert.fail(`made up, and told as if it had happened: ${line.words}`);
   }
 });
 

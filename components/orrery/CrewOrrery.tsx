@@ -7,6 +7,7 @@ import { nameIn, type Storyboard, type StoryLine } from "@/lib/crewStory";
 import type { OrreryAtlas } from "@/lib/orreryAtlas";
 import type { Theatre, TheatreState } from "./theatre";
 import { useFullScreen } from "./fullScreen";
+import PaintedPage, { PageStrip } from "./PaintedPage";
 import RouteStrip from "./RouteStrip";
 
 /* The orrery, and the controls under it.
@@ -38,7 +39,7 @@ export interface Live {
   onLine(line: StoryLine): void;
 }
 
-const BEFORE: TheatreState = { line: -1, playing: false, finished: false, bound: null };
+const BEFORE: TheatreState = { line: -1, playing: false, finished: false, bound: null, page: false, frozen: false, still: false };
 
 type Phase = "still" | "ready" | "failed";
 
@@ -184,12 +185,13 @@ export default function CrewOrrery({
     else theatre.current?.play();
   };
   const idle = phase !== "ready";
+  const painted = story.lines.some((l) => l.page);
   const aboard = line && vesselOf(line, vessel);
   const home = live && state.finished ? (state.bound ? "On the way back to its place" : "Back in its place at the table") : null;
-  const going = state.bound === "out" ? "Back out to the orrery" : state.bound === "in" && aboard ? `Going aboard the ${VESSEL_NAME[aboard]}` : null;
+  const going = state.bound === "out" ? "Back out to the orrery" : state.bound === "in" && line?.page ? "Into the scroll" : state.bound === "in" && aboard ? `Going aboard the ${VESSEL_NAME[aboard]}` : null;
 
   return (
-    <figure className="orr" ref={figure} data-phase={phase} data-full={full ?? undefined}>
+    <figure className="orr" ref={figure} data-phase={phase} data-full={full ?? undefined} data-painted={painted || undefined}>
       <div className="orr-stage" ref={stage}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="orr-poster" src={poster} alt={LABEL} />
@@ -199,8 +201,12 @@ export default function CrewOrrery({
             {realm.label} <span className="orr-count">{realm.count === 1 ? "1 voyage" : `${realm.count} voyages`}</span>
           </a>
         ))}
+        <a className="orr-world" data-world="scroll" href={atlas.scroll}>Inferno <span className="orr-count">no voyage yet</span></a>
         <span className="orr-world is-free" data-world="free">The free arm</span>
+        {painted && phase === "ready" && <PaintedPage story={story} at={state.line} open={state.page && !(state.bound === "out")} moving={!!state.bound} frozen={state.frozen} still={state.still} />}
       </div>
+
+      {painted && phase !== "failed" && <PageStrip lines={story.lines} at={state.bound === "in" ? state.line - 1 : state.line} />}
 
       {phase !== "failed" && <RouteStrip lines={story.lines} at={state.bound === "in" ? state.line - 1 : state.line} go={go} />}
 

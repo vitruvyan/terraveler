@@ -258,6 +258,8 @@ full screen by itself, because its controls go with it.
   colour laid on when a report is confirmed, as a moon of the world it happens on.
   Only the first is built, because it is the only one the Magna Carta admits today.
 - There is always one free arm.
+- **One world is not a realm**: the scroll (`SCROLL_ARM`), for worlds that are on no map. It is there before any
+  voyage is published in it, its label says so, and the label leads to the painted map (`/world/inferno`).
 
 ## Aboard
 
@@ -284,6 +286,31 @@ full screen by itself, because its controls go with it.
 - Asked for less motion: no passage. The scene cuts from the table to the room.
 - A new vessel is one file that returns a `Vessel` (`vessels/vessel.ts`), one entry in
   `SHIPWRIGHTS` (`aboard.ts`) and one in `VESSEL_OF` (`lib/crewSetting.ts`).
+
+## Inside the scroll
+
+The Editor-in-chief approved it on 2026-12-31: "mi piace, costruiscila".
+
+- **An imagined world is a page**, so nobody can stand on it. The guest walks to the rolled scroll, the scroll comes
+  down over the scene, and the crew goes on as painted figures in the margin (`PaintedPage.tsx`). It takes the place
+  a vessel has elsewhere. A line is said in there when it has a `page` (`lib/paintedPage.ts`).
+- **They never stand on the painting.** It is the map. They work beside it, on a plank let down from stop to stop.
+- **The ink says how far the work has got**: pale is a draft, black has been checked, a gilded initial is in the
+  atlas. The strip under the scene says the same for every stop, in words too.
+- In there the guest is green, because red is Dante's and blue is Virgil's.
+- Its colours and its letter (Rotunda Infernale) belong to that world and stay in `painted.css`. The words people say
+  there stand on a band, not in a balloon, so the comic face stays outside.
+- **It is one drawing, scaled**: 1180 by 730, or 390 wide on a tall stage, where a short screen shows less painting
+  and never less parchment.
+- While the page covers the scene the orrery is not drawn.
+- **No agent's work reaches it yet.** Nothing on the record says that a page of an imagined world is a draft or has been
+  checked. Until it does, the only story told there is made up (`lib/infernoSample.ts`). Every line of it says
+  `sample`, and it is shown on the specimen, behind the editor's session, and nowhere else.
+- To connect it: the record of a page becomes lines with a `page` and `where: { realm: "scroll" }`, in `lib/ownCrew.ts`.
+- The pictures are ours, painted in code by an AI model for the Inferno scroll; `public/orrery/inferno/NOTICE.txt`
+  says so and what is not decided.
+- Two stops have their painting (`INFERNO.stops`). The others need a crop of theirs before a story can go there.
+- Only the initial V has been painted. Any other is written with the pen until somebody paints it.
 
 ## Drawing
 

@@ -17,6 +17,7 @@
  */
 
 import type { VesselId } from "./crewSetting";
+import type { PageMark } from "./paintedPage";
 import type { RealmId } from "./realms";
 
 /** Everyone who can speak. The guest is whoever's agent is visiting. */
@@ -38,7 +39,9 @@ export type RecordRef =
   | { task: number }
   | { submission: number }
   | { receipt: string }
-  | { carta: string };
+  | { carta: string }
+  /** Nothing happened: the line is made up, to show what the scene can do. Never on a page a reader can reach. */
+  | { sample: true };
 
 export interface StoryLine {
   speaker: CastId;
@@ -57,7 +60,9 @@ export interface StoryLine {
   /** What is being held, where it is not the one picture the story is about. */
   sheet?: { kind: "picture"; url: string } | { kind: "page" };
   /** The world this happens on, the vessel inside it, and the place on Earth. Without it: the story's own. */
-  where?: { realm: RealmId; vessel: VesselId | null; at: readonly [lon: number, lat: number] | null };
+  where?: { realm: RealmId | "scroll"; vessel: VesselId | null; at: readonly [lon: number, lat: number] | null };
+  /** The line is said inside the scroll, by painted figures beside the page they are working on. */
+  page?: PageMark;
   /** Tells the same line apart from its neighbours when a story grows. */
   id?: string;
   /** The line is about a voyage somebody proposed: its route is drawn under the scene as the lines go by. */
@@ -251,7 +256,10 @@ export const RIO_STORY: CrewStory = {
   ],
 };
 
+const WRITING = 6; // a line that writes on the page stays until the ink is down
+
 /** How long a line stays up: a moment to find the balloon, then reading pace. */
 export function secondsFor(line: StoryLine): number {
-  return 1.7 + line.words.split(/\s+/).length * 0.3;
+  const read = 1.7 + line.words.split(/\s+/).length * 0.3;
+  return line.page?.hand ? Math.max(read, WRITING) : read;
 }
