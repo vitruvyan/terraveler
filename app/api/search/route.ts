@@ -48,11 +48,12 @@ async function recordMiss(q: string): Promise<void> {
   }
 }
 
-const ORDER: EntryType[] = ["voyage", "navigator", "place"];
+const ORDER: EntryType[] = ["voyage", "navigator", "place", "imagined"];
 const GROUP_LABEL: Record<EntryType, string> = {
   voyage: "Voyages",
   navigator: "Navigators",
   place: "Places & landfalls",
+  imagined: "Imagined worlds",
 };
 
 export async function GET(req: Request) {
