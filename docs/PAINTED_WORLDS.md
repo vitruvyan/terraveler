@@ -32,7 +32,9 @@ Coordinates are in the units of the painting, which is 1072 wide. The files are
   `written.json` shows a verse, ruled lines, and the sentence that says nobody has
   written it. There is no "being written" until something can really say so.
 - **Every paragraph rests on a passage**: lines of a canto held in the file, or
-  words quoted from a linked source. `test/worlds.test.ts` checks it.
+  words quoted from a linked source. The short texts beside the road are held to the
+  same rule: in `staging.json` each one lists, under `rests`, the verses it comes
+  from, and the page prints them under it. `test/worlds.test.ts` checks both.
 - **What the work leaves unsaid and the painting shows is declared**, at the foot
   of the page ("What the painting adds").
 - **"Imagined" is said wherever a world is listed**: the switcher, the Atlas, the

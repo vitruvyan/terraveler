@@ -7,7 +7,14 @@
    "ground": "#e9dcb8",
    "ink": "dark",
    "gold": 1,
-   "caption": "Halfway through life a man loses the road. Three beasts turn him back from the bright hill. Virgil, thirteen centuries dead, offers him another way out, and it goes down.",
+   "caption": "Halfway through life a man loses the road. Three beasts turn him back from the bright hill. Virgil, long dead, offers him another way out, through an eternal place.",
+   "rests": [
+    { "canto": "I", "lines": [1, 3] },
+    { "canto": "I", "lines": [16, 18] },
+    { "canto": "I", "lines": [31, 60] },
+    { "canto": "I", "lines": [67, 72] },
+    { "canto": "I", "lines": [112, 114] }
+   ],
    "dot": [
     36,
     13
@@ -18,6 +25,11 @@
    "ink": "dark",
    "gold": 0.8,
    "caption": "The gate speaks in the first person. Just inside it run those who never took a side.",
+   "rests": [
+    { "canto": "III", "lines": [1, 9] },
+    { "canto": "III", "lines": [34, 42] },
+    { "canto": "III", "lines": [52, 57] }
+   ],
    "dot": [
     36,
     20
@@ -28,6 +40,11 @@
    "ink": "dark",
    "gold": 0.7,
    "caption": "Charon will not ferry a living man. The poem never tells how they cross: the ground shakes, Dante faints, and wakes on the far side.",
+   "rests": [
+    { "canto": "III", "lines": [88, 93] },
+    { "canto": "III", "lines": [130, 136] },
+    { "canto": "IV", "lines": [1, 9] }
+   ],
    "dot": [
     60,
     22
@@ -38,6 +55,11 @@
    "ink": "dark",
    "gold": 0.62,
    "caption": "Homer, Horace, Ovid and Lucan come out to meet Virgil, and take Dante in as one of them. Their castle has light, and no hope.",
+   "rests": [
+    { "canto": "IV", "lines": [40, 42] },
+    { "canto": "IV", "lines": [67, 69] },
+    { "canto": "IV", "lines": [85, 108] }
+   ],
    "dot": [
     40,
     25
@@ -48,6 +70,9 @@
    "ink": "dark",
    "gold": 0.5,
    "caption": "Minos wraps his tail around himself once for every circle the soul must fall. Choose a number and he will give the sentence.",
+   "rests": [
+    { "canto": "V", "lines": [4, 12] }
+   ],
    "dot": [
     58,
     28
@@ -58,6 +83,11 @@
    "ink": "dark",
    "gold": 0.44,
    "caption": "She is named in the poem. The one beside her never is, so the painting writes a single name. When she has finished speaking, Dante drops to the ground.",
+   "rests": [
+    { "canto": "V", "lines": [100, 105] },
+    { "canto": "V", "lines": [116, 116] },
+    { "canto": "V", "lines": [139, 142] }
+   ],
    "dot": [
     43,
     29
@@ -68,6 +98,10 @@
    "ink": "dark",
    "gold": 0.38,
    "caption": "Virgil quiets the three throats by throwing them handfuls of earth.",
+   "rests": [
+    { "canto": "VI", "lines": [13, 14] },
+    { "canto": "VI", "lines": [25, 33] }
+   ],
    "dot": [
     57,
     31.5
@@ -77,7 +111,11 @@
    "ground": "#47201a",
    "ink": "pale",
    "gold": 0.2,
-   "caption": "Here the walls are red hot, and the parchment changes with them. An angel opens the gate with a small rod. The gold on that angel is the last of the descent.",
+   "caption": "Here the city glows red hot, and the parchment changes with it. A messenger from heaven opens the gate with a small rod. The gold on that figure is the last in any picture on the way down.",
+   "rests": [
+    { "canto": "VIII", "lines": [70, 75] },
+    { "canto": "IX", "lines": [85, 90] }
+   ],
    "dot": [
     45,
     36
@@ -88,6 +126,9 @@
    "ink": "pale",
    "gold": 0.13,
    "caption": "Dante breaks a twig, and the trunk bleeds and speaks.",
+   "rests": [
+    { "canto": "XIII", "lines": [31, 35] }
+   ],
    "dot": [
     55,
     39
@@ -97,7 +138,13 @@
    "ground": "#2a2224",
    "ink": "pale",
    "gold": 0.1,
-   "caption": "The cliff is too high to climb down, so they ride. The falling red is the river of blood, going over the edge beside them.",
+   "caption": "There is no stair but the monster’s back, so they ride it down. The falling red is the river of blood, going over the edge beside them.",
+   "rests": [
+    { "canto": "XIV", "lines": [134, 135] },
+    { "canto": "XVI", "lines": [103, 105] },
+    { "canto": "XVII", "lines": [82, 84] },
+    { "canto": "XVII", "lines": [118, 120] }
+   ],
    "dot": [
     47,
     42
@@ -108,7 +155,11 @@
    "ink": "pale",
    "gold": 0.07,
    "cold": true,
-   "caption": "Ten ditches, one for each way of deceiving. Four of them are painted here.",
+   "caption": "Ten ditches, and fraud in every one. Four of them are painted here.",
+   "rests": [
+    { "canto": "XI", "lines": [52, 60] },
+    { "canto": "XVIII", "lines": [1, 9] }
+   ],
    "dot": [
     53,
     44
@@ -119,7 +170,10 @@
    "ink": "pale",
    "gold": 0,
    "cold": true,
-   "caption": "At the bottom there is no fire. The frame has no gold left either.",
+   "caption": "The bottom is a lake so frozen that it looks like glass. The frame has no gold left either.",
+   "rests": [
+    { "canto": "XXXII", "lines": [22, 24] }
+   ],
    "dot": [
     48,
     47
@@ -188,8 +242,11 @@
      "In that they made me one of their own band;",
      "So that the sixth was I, ’mid so much wit."
     ],
-    "note": "Minos never sends anyone here. These souls stay above him, outside his judgement.",
-    "stop": "limbo"
+    "note": "Minos stands one circle lower, at the way in. The souls of Limbo are above him.",
+    "stop": "limbo",
+    "rests": [
+     { "canto": "V", "lines": [1, 6] }
+    ]
    },
    {
     "numeral": "II",
@@ -207,7 +264,11 @@
     ],
     "note": "They put reason under desire. Now the wind decides for them.",
     "says": false,
-    "stop": "francesca"
+    "stop": "francesca",
+    "rests": [
+     { "canto": "V", "lines": [31, 33] },
+     { "canto": "V", "lines": [37, 43] }
+    ]
    },
    {
     "numeral": "III",
@@ -223,7 +284,11 @@
     ],
     "note": "Appetite laid them down. The rain keeps them there.",
     "says": false,
-    "stop": "cerbero"
+    "stop": "cerbero",
+    "rests": [
+     { "canto": "VI", "lines": [34, 37] },
+     { "canto": "VI", "lines": [53, 54] }
+    ]
    },
    {
     "numeral": "IV",
@@ -240,7 +305,11 @@
      "Rolling weights forward by main force of chest."
     ],
     "note": "Half of them hoarded, half threw away. Both push dead weight.",
-    "says": false
+    "says": false,
+    "rests": [
+     { "canto": "VII", "lines": [25, 30] },
+     { "canto": "VII", "lines": [58, 60] }
+    ]
    },
    {
     "numeral": "V",
@@ -259,7 +328,10 @@
      "Now we are sullen in this sable mire."
     ],
     "note": "Sullen in the sweet air. Now sullen in black mud.",
-    "says": true
+    "says": true,
+    "rests": [
+     { "canto": "VII", "lines": [121, 124] }
+    ]
    },
    {
     "numeral": "VI",
@@ -277,7 +349,10 @@
     ],
     "note": "They said the soul dies with the body. They were given a tomb.",
     "says": false,
-    "stop": "dite"
+    "stop": "dite",
+    "rests": [
+     { "canto": "X", "lines": [13, 15] }
+    ]
    },
    {
     "numeral": "VII",
@@ -295,7 +370,10 @@
     ],
     "note": "They shed blood. They boil in a river of it.",
     "says": false,
-    "stop": "suicidi"
+    "stop": "suicidi",
+    "rests": [
+     { "canto": "XII", "lines": [46, 48] }
+    ]
    },
    {
     "numeral": "VIII",
@@ -315,7 +393,11 @@
     ],
     "note": "He divided father and son. He carries his own head in his hand.",
     "says": true,
-    "stop": "malebolge"
+    "stop": "malebolge",
+    "rests": [
+     { "canto": "XXVIII", "lines": [121, 122] },
+     { "canto": "XXVIII", "lines": [136, 142] }
+    ]
    },
    {
     "numeral": "IX",
@@ -333,7 +415,11 @@
     ],
     "note": "They had no warmth for those who trusted them. Here there is none.",
     "says": false,
-    "stop": "cocito"
+    "stop": "cocito",
+    "rests": [
+     { "canto": "XI", "lines": [61, 66] },
+     { "canto": "XXXII", "lines": [22, 24] }
+    ]
    }
   ]
  },
@@ -364,7 +450,11 @@
      "The Emperor of the kingdom dolorous",
      "From his mid-breast forth issued from the ice;"
     ],
-    "caption": "Three faces, and a traitor in each mouth: Judas in the middle, Brutus and Cassius at the sides. His six wings make the wind that freezes the lake."
+    "caption": "Three faces, and a traitor in each mouth: Judas in the middle, Brutus and Cassius at the sides. His six wings make the wind that freezes the lake.",
+    "rests": [
+     { "canto": "XXXIV", "lines": [37, 57] },
+     { "canto": "XXXIV", "lines": [61, 67] }
+    ]
    },
    {
     "id": "a1",
@@ -377,7 +467,10 @@
      "The Guide, with labour and with hard-drawn breath,",
      "Turned round his head where he had had his legs,"
     ],
-    "caption": "They climb down his fur. At the hip Virgil turns, and puts his head where his feet were."
+    "caption": "They climb down his fur. At the hip Virgil turns, and puts his head where his feet were.",
+    "rests": [
+     { "canto": "XXXIV", "lines": [73, 80] }
+    ]
    },
    {
     "id": "b",
@@ -390,7 +483,10 @@
      "When round I turned me, thou didst pass the point",
      "To which things heavy draw from every side,"
     ],
-    "caption": "The centre of the Earth, where every weight arrives. From here, down is up."
+    "caption": "The centre of the Earth, where every weight arrives. From here, down is up.",
+    "rests": [
+     { "canto": "XXXIV", "lines": [106, 111] }
+    ]
    },
    {
     "id": "c0",
@@ -403,7 +499,10 @@
      "The Guide and I into that hidden road",
      "Now entered, to return to the bright world;"
     ],
-    "caption": "You are still scrolling down. You are climbing."
+    "caption": "You are still scrolling down. You are climbing.",
+    "rests": [
+     { "canto": "XXXIV", "lines": [133, 136] }
+    ]
    },
    {
     "id": "c1",
@@ -416,7 +515,10 @@
      "Till I beheld through a round aperture",
      "Some of the beauteous things that Heaven doth bear;"
     ],
-    "caption": "Virgil goes first and Dante second. The sky begins as a round hole."
+    "caption": "Virgil goes first and Dante second. The sky begins as a round hole.",
+    "rests": [
+     { "canto": "XXXIV", "lines": [136, 138] }
+    ]
    }
   ],
   "end": {

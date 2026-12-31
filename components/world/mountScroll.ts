@@ -1,5 +1,5 @@
 import { PHONE_QUERY } from "@/lib/layout";
-import { cite, type Circle, type Lines, type Paragraph, type Passage, type ScrollData } from "@/lib/paintedMap";
+import { cite, citeAll, type Circle, type Lines, type Paragraph, type Passage, type ScrollData } from "@/lib/paintedMap";
 
 /* THE PAINTED ROLL, BROUGHT TO LIFE.
  *
@@ -106,6 +106,7 @@ export function mountScroll(page: HTMLElement, data: ScrollData, onPanel: (panel
     must(".pw-it", rib).replaceChildren(spans(circle.original));
     must(".pw-en", rib).replaceChildren(spans(circle.english));
     must(".pw-s", rib).textContent = circle.note;
+    must(".pw-rests", rib).textContent = citeAll(circle.rests);
     must(".pw-ref", rib).textContent = cite(circle.locus) + (circle.says === undefined ? "" : circle.says ? " · the poem says why" : " · the poem does not say why");
     const go = must<HTMLAnchorElement>(".pw-go", rib);
     go.hidden = !circle.stop;
@@ -626,17 +627,9 @@ export function mountScroll(page: HTMLElement, data: ScrollData, onPanel: (panel
   addEventListener("resize", () => lay(), { signal });
   small.addEventListener("change", () => lay(true), { signal });
 
-  if (calm && pin && axis && globe && last) {
-    /* Nothing turns: the same pictures and words one under the other, the Earth once each way up. */
-    page.classList.add("pw-still");
-    const [lucifer, climb] = $$<HTMLImageElement>("img:not(.pw-sd)", axis), whole = must<HTMLImageElement>("img", globe);
-    const over = whole.cloneNode() as HTMLImageElement;
-    over.alt = "";
-    over.className = "pw-flip";
-    climb.classList.remove("pw-flip");
-    pin.append(lucifer, plates[0], plates[1], whole, plates[2], over, plates[3], plates[4], climb, last);
-    axis.hidden = globe.hidden = true;
-  }
+  /* Until here the end is a plain sequence of pictures and words, and with reduced
+     motion it stays one. */
+  if (!calm) page.classList.add("pw-live");
   lay();
 
   /* The end weighs as much as the rest: it is fetched when the reader is on the way. */
@@ -648,7 +641,7 @@ export function mountScroll(page: HTMLElement, data: ScrollData, onPanel: (panel
       else {
         near = true;
         plan();
-        $$<HTMLImageElement>("img[data-src]:not(.pw-sd)", pin!).forEach((i) => { i.src = i.dataset.src!; });
+        $$<HTMLImageElement>("img:not(.pw-sd)", pin!).forEach((i) => { i.loading = "eager"; });
         fall();
       }
     }
@@ -668,6 +661,6 @@ export function mountScroll(page: HTMLElement, data: ScrollData, onPanel: (panel
 
   return {
     close: (panel) => { if (panel === "figure") fold(true); else if (panel === "ribbon") shut(true); else road(false); },
-    destroy: () => { gone.abort(); watch.disconnect(); cancelAnimationFrame(busy); cancelAnimationFrame(winding); },
+    destroy: () => { page.classList.remove("pw-live"); gone.abort(); watch.disconnect(); cancelAnimationFrame(busy); cancelAnimationFrame(winding); },
   };
 }

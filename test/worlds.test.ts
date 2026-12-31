@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { ATLAS } from "../lib/voyages";
 import { IMAGINED } from "../lib/realms";
 import { PAINTED_WORLDS, choices, shelves, worldBySlug } from "../lib/worlds";
-import { cite, scrollData, type PaintedMap, type Passage, type Staging, type Written } from "../lib/paintedMap";
+import { cite, citeAll, scrollData, type PaintedMap, type Passage, type Staging, type Written } from "../lib/paintedMap";
 import { rank, searchIndex } from "../lib/search-index";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -65,6 +65,24 @@ for (const { slug, map, staging, written } of worlds) {
     for (const id of [geryon.figure, fall.figure]) assert.ok(figures.some((f) => f.id === id), `${id} is not a figure`);
     assert.equal(minos.circles.length, 9);
     for (const c of minos.circles) if (c.stop) assert.ok(ids.has(c.stop), `circle ${c.numeral} leads nowhere`);
+  });
+
+  /* The words beside the road are ours, and an agent's rule is ours too. */
+  test(`${slug}: every short text of ours names the verses it rests on`, () => {
+    const { stops, minos, fall } = staging;
+    const texts = [
+      ...Object.entries(stops).map(([id, s]) => [id, s.rests] as const),
+      ...minos.circles.map((c) => [`circle ${c.numeral}`, c.rests] as const),
+      ...fall.plates.map((p) => [`plate ${p.id}`, p.rests] as const),
+    ];
+    for (const [id, rests] of texts) {
+      assert.ok(rests?.length, `${id} rests on nothing`);
+      for (const { canto, lines: [a, b] } of rests) {
+        assert.match(canto, /^[IVXLC]+$/, id);
+        assert.ok(Number.isInteger(a) && a >= 1 && a <= b && b <= (written.cantos[canto]?.original.length ?? Infinity), `${id}: ${canto} ${a}-${b}`);
+      }
+      assert.match(citeAll(rests), /^Canto [IVXLC]+, \d/, id);
+    }
   });
 
   test(`${slug}: every figure says who it is with a verse, in both tongues`, () => {

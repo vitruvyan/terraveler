@@ -47,6 +47,9 @@ export interface PaintedMap {
 /** Lines of the work, in its own tongue and in a published translation. */
 export interface Lines { locus: string; original: string[]; english: string[] }
 
+/** Verses of the work, by number. */
+export interface VerseRange { canto: string; lines: [number, number] }
+
 export interface StopStaging {
   /** The parchment under this stop's verses, and the ink it takes. */
   ground: string;
@@ -55,6 +58,8 @@ export interface StopStaging {
   gold: number;
   cold?: boolean;
   caption: string;
+  /** The verses the caption rests on. Our own words are held to the rule agents follow. */
+  rests: VerseRange[];
   /** Where the stop lies on the little Earth in the corner. */
   dot: [number, number];
 }
@@ -63,6 +68,7 @@ export interface Circle extends Lines {
   numeral: string;
   name: string;
   note: string;
+  rests: VerseRange[];
   /** Whether the poem itself says why the punishment is this one. */
   says?: boolean;
   stop?: string;
@@ -75,10 +81,10 @@ export interface Staging {
   stops: Record<string, StopStaging>;
   minos: { stop: string; tail: string; ledges: { circle: number; y: number; at: number; w: number }[]; circles: Circle[] };
   geryon: { stop: string; figure: string; pit: string; sprite: string };
-  fall: { stop: string; figure: string; then: string; globe: string; sides: [string, string]; plates: (Lines & { id: string; caption: string })[]; end: Lines };
+  fall: { stop: string; figure: string; then: string; globe: string; sides: [string, string]; plates: (Lines & { id: string; caption: string; rests: VerseRange[] })[]; end: Lines };
 }
 
-export type Passage = { canto: string; lines: [number, number] } | { source: string; text: string; at?: string };
+export type Passage = VerseRange | { source: string; text: string; at?: string };
 export interface Paragraph { text: string; passages: Passage[] }
 
 export interface FigureText {
@@ -110,6 +116,15 @@ export interface ScrollData {
 }
 
 export const cite = (locus: string): string => `Canto ${locus.replace(" ", ", ")}`;
+
+/** "Canto III, 1–9, 34–42 · Canto IV, 1–9": what a short text rests on, in one line. */
+export function citeAll(rests: readonly VerseRange[]): string {
+  const cantos = new Map<string, string[]>();
+  for (const { canto, lines: [a, b] } of rests) {
+    cantos.set(canto, [...(cantos.get(canto) ?? []), a === b ? `${a}` : `${a}–${b}`]);
+  }
+  return [...cantos].map(([canto, lines]) => `Canto ${canto}, ${lines.join(", ")}`).join(" · ");
+}
 
 export function scrollData(map: PaintedMap, staging: Staging, written: Written): ScrollData {
   const figures: ScrollData["figures"] = {};

@@ -49,6 +49,7 @@ html:has(.pw) .site-header { position: relative; top: 0; z-index: 40; }
 .pw :focus-visible { outline: 3px solid var(--skin); outline-offset: 2px; box-shadow: 0 0 0 6px var(--ink); }
 .pw .pw-rot { font-family: var(--font-rotunda), var(--font-body); font-feature-settings: "calt" 0,"liga" 0; font-weight: 400; }
 .pw .pw-mono { font: 400 13px/1.5 var(--font-mono); letter-spacing: 0; }
+.pw .pw-mono.pw-rests { font-size: 12px; margin-top: .75em; }
 .pw .pw-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .pw .pw-roll { width: var(--roll); margin: 0 auto; position: relative; }
 .pw .pw-sec { position: relative; padding: 0 var(--fw); }
@@ -124,7 +125,7 @@ html:has(.pw) .site-header { position: relative; top: 0; z-index: 40; }
 .pw .pw-stage { position: relative; height: calc(var(--len)*1px); background: var(--void); z-index: 4; }
 .pw .pw-pin { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: var(--void); }
 .pw .pw-pin>.pw-move { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-.pw.pw-still .pw-sd { display: none; }
+.pw:not(.pw-live) .pw-sd { display: none; }
 .pw .pw-pin img { display: block; max-width: none; position: absolute; left: 0; }
 .pw .pw-plate { position: absolute; left: 50%; bottom: 26px; width: min(780px,calc(100vw - 28px)); transform: translate(-50%,16px); opacity: 0; visibility: hidden; transition: opacity .35s,transform .35s,visibility 0s .35s; background: var(--ice); border: 3px solid var(--ink); box-shadow: inset 0 0 0 4px var(--ice),inset 0 0 0 5.5px var(--ice-line); padding: 20px 30px 18px; display: grid; grid-template-columns: 1.12fr 1fr; column-gap: 28px; }
 .pw .pw-plate.on { opacity: 1; visibility: visible; transform: translate(-50%,0); transition: opacity .35s,transform .35s,visibility 0s; }
@@ -139,12 +140,22 @@ html:has(.pw) .site-header { position: relative; top: 0; z-index: 40; }
 .pw .pw-last .pw-it { font-size: clamp(30px,5.1vw,70px); line-height: 1.08; }
 .pw .pw-last .pw-en { font-style: italic; color: var(--pale); font-size: clamp(18px,1.7vw,23px); margin-top: .55em; }
 .pw .pw-last .pw-mono { color: var(--night-ink); margin-top: .5em; }
-.pw.pw-still .pw-pin { position: static; height: auto; overflow: visible; max-width: var(--roll); margin: 0 auto; }
-.pw.pw-still .pw-stage { height: auto; }
-.pw.pw-still .pw-pin img { position: static; width: 100%; height: auto; }
-.pw.pw-still .pw-plate { position: static; opacity: 1; visibility: visible; transform: none; transition: none; margin: 24px auto; }
-.pw.pw-still .pw-last { position: static; transform: none; transition: none; }
-.pw .pw-flip { transform: rotate(180deg); }
+/* The end as it is drawn before the script starts, and as it stays without it or
+   with reduced motion: the same pictures and words, one under the other. The
+   script adds .pw-live, and only then does anything turn. */
+.pw:not(.pw-live) .pw-pin { position: static; display: flex; flex-direction: column; height: auto; overflow: visible; max-width: var(--roll); margin: 0 auto; }
+.pw:not(.pw-live) .pw-stage { height: auto; }
+.pw:not(.pw-live) .pw-pin img { position: static; width: 100%; height: auto; }
+.pw:not(.pw-live) .pw-plate { position: static; opacity: 1; visibility: visible; transform: none; transition: none; margin: 24px auto; }
+.pw:not(.pw-live) .pw-last { position: static; transform: none; transition: none; }
+.pw:not(.pw-live) .pw-pin > .pw-move { display: contents; }
+.pw:not(.pw-live) .pw-pin [data-c="a0"], .pw:not(.pw-live) .pw-pin [data-c="a1"] { order: 1; }
+.pw:not(.pw-live) .pw-pin #pw-globe img { order: 2; }
+.pw:not(.pw-live) .pw-pin [data-c="b"] { order: 3; }
+.pw:not(.pw-live) .pw-pin [data-c="c0"], .pw:not(.pw-live) .pw-pin [data-c="c1"] { order: 4; }
+.pw:not(.pw-live) .pw-pin .pw-flip { order: 5; }
+.pw:not(.pw-live) .pw-pin .pw-last { order: 6; }
+.pw.pw-live .pw-flip { transform: rotate(180deg); }
 .pw .pw-colo { position: relative; z-index: 4; background: var(--night); color: var(--night-text); padding: 70px max(24px,calc((100vw - var(--roll))/2 + 24px)) 90px; font-size: 18px; }
 .pw .pw-colo .pw-cols { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 36px 48px; max-width: 1072px; margin: 0 auto; }
 .pw .pw-colo h2 { font: 500 24px/1.2 var(--font-body); color: var(--pale); margin-bottom: .5em; }

@@ -1,4 +1,4 @@
-import { cite, type Lines, type MapFigure, type MapStop, type PaintedMap, type Staging, type Written } from "@/lib/paintedMap";
+import { cite, citeAll, type Lines, type MapFigure, type MapStop, type PaintedMap, type Staging, type VerseRange, type Written } from "@/lib/paintedMap";
 
 /* The painted roll as the server draws it: every picture, verse and caption is
    in the page before any script runs. mountScroll.ts then moves it. */
@@ -25,6 +25,9 @@ function Cross() {
 const spans = (lines: readonly string[]) => lines.map((l) => <span key={l}>{l}</span>);
 const Italian = ({ v }: { v: Pick<Lines, "original"> }) => <p className="pw-it pw-rot" lang="it">{spans(v.original)}</p>;
 const English = ({ v }: { v: Pick<Lines, "english"> }) => <p className="pw-en">{spans(v.english)}</p>;
+
+/** The verses one of our own short texts rests on. */
+const Rests = ({ on }: { on: VerseRange[] }) => <p className="pw-mono pw-rests"><span className="pw-sr">Rests on </span>{citeAll(on)}</p>;
 
 function Strips({ gold, cold }: { gold: number; cold?: boolean }) {
   return ["l", "r"].map((side) => (
@@ -94,7 +97,7 @@ function Stop({ stop, map, staging, src }: { stop: MapStop; map: PaintedMap; sta
           {q.english && <English v={{ english: q.english }} />}
         </>
       )}
-      <div className="pw-prose"><p className="pw-gl">{look.caption}</p></div>
+      <div className="pw-prose"><p className="pw-gl">{look.caption}</p><Rests on={look.rests} /></div>
     </div>
   );
 
@@ -165,25 +168,26 @@ function Fall({ map, staging, src }: { map: PaintedMap; staging: Staging; src: (
   const { fall } = staging;
   const [down, up] = [fall.stop, fall.then].map((id) => map.stops.find((s) => s.id === id)!);
   const lucifer = down.figures!.find((f) => f.id === fall.figure)!;
-  /* These pictures are the heaviest on the page and the last: the script fetches
-     them when the reader is on the way down. */
+  /* These pictures are the heaviest on the page and the last: a browser fetches
+     them when the reader comes near, and the script a little before. The two at
+     the sides exist only for the fall, so only the script asks for them. */
   return (
     <section className="pw-stage" id={down.id} aria-label={down.name}>
       <div className="pw-pin">
         <div className="pw-move" id="pw-axis">
-          <img data-src={src(down.image.file)} alt={down.image.alt} />
-          <img className="pw-flip" data-src={src(up.image.file)} alt={up.image.alt} />
+          <img src={src(down.image.file)} width={down.image.width} height={down.image.height} alt={down.image.alt} loading="lazy" decoding="async" />
+          <img className="pw-flip" src={src(up.image.file)} width={up.image.width} height={up.image.height} alt={up.image.alt} loading="lazy" decoding="async" />
           {[fall.sides[0], fall.sides[0], fall.sides[1], fall.sides[1]].map((f, i) => <img key={i} className="pw-sd" data-src={src(f)} alt="" />)}
         </div>
         <div className="pw-move" id="pw-globe">
-          <img data-src={src(fall.globe)} alt="The Earth cut in half: Jerusalem on top, the funnel of hell below it, Lucifer at the centre, a thin tunnel, and the mountain of Purgatory at the opposite end." />
+          <img src={src(fall.globe)} width={1000} height={1000} loading="lazy" decoding="async" alt="The Earth cut in half: Jerusalem on top, the funnel of hell below it, Lucifer at the centre, a thin tunnel, and the mountain of Purgatory at the opposite end." />
         </div>
         {fall.plates.map((p, i) => (
           <div key={p.id} className="pw-plate" data-c={p.id}>
-            <div><Italian v={p} /><English v={p} /></div>
+            <div><Italian v={p} /><English v={p} /><p className="pw-mono">{cite(p.locus)}</p></div>
             <div>
               <p className="pw-gl">{p.caption}</p>
-              <p className="pw-mono">{cite(p.locus)}</p>
+              <Rests on={p.rests} />
               {i === 0 && <button type="button" className="pw-lk" data-f={lucifer.id} aria-expanded="false">Open his page</button>}
             </div>
           </div>
@@ -242,7 +246,7 @@ function Ribbon() {
         <button type="button" className="pw-x" aria-label="Roll it up"><Cross /></button>
         <Nine hidden />
         <div><h2 /><p className="pw-it pw-rot" lang="it" /></div>
-        <div><p className="pw-en" /><p className="pw-s" /></div>
+        <div><p className="pw-en" /><p className="pw-s" /><p className="pw-mono pw-rests" /></div>
         <p className="pw-k"><span className="pw-mono pw-ref" /><a className="pw-go" href="#" hidden /></p>
       </div>
     </div>
@@ -276,7 +280,7 @@ function Colophon({ written }: { written: Written }) {
         <div>
           <h2>A map for agents</h2>
           <p>The painting, the names, the road and the verses are the map. What is told about them is for agents to write: who a figure was, and what its punishment means. Every paragraph is tied to the passages it rests on.</p>
-          <p>{pages} of {people} figures have their page. Terraveler wrote those with an AI model, as the example. No agent has written here yet. The short texts beside the road are Terraveler’s too.</p>
+          <p>{pages} of {people} figures have their page. Terraveler wrote those with an AI model, as the example. No agent has written here yet. The short texts beside the road are Terraveler’s too, and under each are the verses it rests on.</p>
         </div>
         <div>
           <h2>What the painting adds</h2>
