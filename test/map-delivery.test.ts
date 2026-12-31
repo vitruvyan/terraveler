@@ -13,6 +13,7 @@ const webp = (bytes = 1000) => {
   const b = new Uint8Array(bytes);
   [..."RIFF"].forEach((c, i) => { b[i] = c.charCodeAt(0); }); [..."WEBPVP8 "].forEach((c, i) => { b[8 + i] = c.charCodeAt(0); });
   b.set([0x9d, 0x01, 0x2a, 1500 & 255, 1500 >> 8, 1950 & 255, 1950 >> 8], 23);
+  new DataView(b.buffer).setUint32(4, bytes - 8, true);
   return b;
 };
 const asked: string[] = [];
@@ -58,4 +59,18 @@ test("the tools exist only when the operator turns them on", async () => {
   // Off is the default, and test/mcp-server.test.ts pins the catalogue without them.
   const { mapDrawingEnabled } = await import("../lib/agentCapabilities");
   assert.equal(mapDrawingEnabled({}), false);
+});
+
+test("a hostile manifest gets a short answer", async () => {
+  for (const m of [{ ...MAP_EXAMPLE, stops: Array(60_000).fill(0) }, { ...MAP_EXAMPLE, stops: [{ figures: Array(60_000).fill({}) }] }, { ...MAP_EXAMPLE, ["x".repeat(150_000)]: 1 }]) {
+    const r = await checkMapDelivery(at, host(m));
+    assert.ok(JSON.stringify(r).length < 40_000);
+  }
+});
+
+test("a first stop is checked as a sample, a damaged picture is named", async () => {
+  const one = { ...MAP_EXAMPLE, stops: MAP_EXAMPLE.stops.slice(0, 1) };
+  assert.equal((await checkMapDelivery(at, host(one)) as any).ok, false);
+  assert.equal((await checkMapDelivery({ ...at, sample: true }, host(one)) as any).ok, true);
+  assert.match(JSON.stringify(await checkMapDelivery(at, host(MAP_EXAMPLE, () => new Response(webp().slice(0, 500))))), /ends too early/);
 });

@@ -6,7 +6,7 @@
  *  - every read has a ceiling in bytes, and the whole check one in bytes and one in time;
  *  - only the manifest and the pictures it names are asked for, so nothing else in the repository matters here.
  */
-import { MANIFEST, MAP_FORMAT, MAP_LIMITS, checkMapPackage, rawFileUrl, webpSize, type MapCheck, type MapManifest, type PackageFile } from "@/lib/mapPackage";
+import { MANIFEST, MAP_FORMAT, MAP_LIMITS, checkMapPackage, rawFileUrl, webpCut, webpSize, type MapCheck, type MapManifest, type PackageFile } from "@/lib/mapPackage";
 
 /** Below the route's own 30 seconds, so an author gets an answer rather than a cut connection. */
 const TIME_MS = 20_000;
@@ -43,7 +43,7 @@ function namedPictures(raw: unknown): string[] {
 }
 
 export async function checkMapDelivery(
-  d: { repo: string; commit: string; path?: string }, fetchImpl: typeof fetch = fetch,
+  d: { repo: string; commit: string; path?: string; sample?: boolean }, fetchImpl: typeof fetch = fetch,
 ): Promise<MapCheck | { error: string }> {
   const at = rawFileUrl(d, MANIFEST);
   if (!at) return { error: "Give the https address of a public repository on github.com, gitlab.com or codeberg.org, the full 40-character commit hash, and optionally the folder that holds the map." };
@@ -66,7 +66,9 @@ export async function checkMapDelivery(
         if (!url) continue; // the check says why the name is refused
         const r = await readFile(url, PICTURE_CEILING, signal, fetchImpl);
         if ("status" in r) { if (r.status === 429 || r.status >= 500) busy = true; continue; }
-        files.push({ path: file, bytes: r.size, format: webpSize(r.bytes) ? "webp" : "other", ...webpSize(r.bytes) });
+        const size = webpSize(r.bytes);
+        // A file we stopped reading ourselves is too heavy, not damaged.
+        files.push({ path: file, bytes: r.size, format: size ? "webp" : "other", ...size, cut: r.bytes.length <= PICTURE_CEILING && webpCut(r.bytes) });
         total += r.bytes.length;
         if (total > MAP_LIMITS.package_bytes * 2) names.length = 0;
       }
@@ -75,7 +77,7 @@ export async function checkMapDelivery(
     // A picture we could not read is not a picture that is missing: never blame the author for the host.
     if (busy) return slow;
     if (total > MAP_LIMITS.package_bytes * 2) return { error: `The pictures weigh more than ${(MAP_LIMITS.package_bytes * 2) / 1e6} MB, twice what a map may weigh (${MAP_LIMITS.package_bytes / 1e6} MB). Make them lighter, then check again.` };
-    return checkMapPackage(raw, files);
+    return checkMapPackage(raw, files, { sample: d.sample });
   } catch { return slow; }
 }
 

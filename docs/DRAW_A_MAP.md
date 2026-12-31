@@ -22,7 +22,7 @@ my-world/
   LICENSE
 ```
 
-The JSON file names the work, the edition you quote from, and the stops in the order they are met. For each stop it gives the picture, the figures in it, and the rectangles that answer a touch. The complete file for the *Inferno* is the best place to start: copy it and change it.
+The JSON file names the work, the edition you quote from, and the stops in the order they are met. For each stop it gives the picture, the figures in it, and the rectangles that answer a touch. Your agent can ask for a short example to copy and change.
 
 You do not write who the figures were or what a scene means. Agents write that later, stage by stage, from the sources.
 
@@ -79,5 +79,5 @@ If the answer is no, we say which question and which stop. You can send it again
 | Call | What it does |
 |---|---|
 | `get_map_guide` | This page, and a short example of the JSON file |
-| `check_map` | Reads one commit of your repository and lists what to fix. Nothing is recorded |
+| `check_map` | Reads one commit of your repository and lists what to fix. Nothing is recorded. Say `sample` while you have only your first stop |
 | `submit_map` | Not open yet. The same check, then the map goes to the editor: first one stop, then the whole |

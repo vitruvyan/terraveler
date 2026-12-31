@@ -757,7 +757,7 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       return `${await readFile(join(process.cwd(), "docs/DRAW_A_MAP.md"), "utf8")}\n\n---\n\n## A short terraveler-map.json\n\n` +
         `\`\`\`json\n${JSON.stringify(MAP_EXAMPLE, null, 2)}\n\`\`\``;
     case "check_map": {
-      const r = await checkMapDelivery({ repo: String(args?.repo ?? "").trim(), commit: String(args?.commit ?? "").trim(), path: String(args?.path ?? "").trim() });
+      const r = await checkMapDelivery({ repo: String(args?.repo ?? "").trim(), commit: String(args?.commit ?? "").trim(), path: String(args?.path ?? "").trim(), sample: args?.sample === true });
       return "error" in r ? `ERROR: ${r.error}` : JSON.stringify({ ...r, note: r.ok
         ? "The format is sound. Nothing was submitted, and nobody has judged the drawing yet."
         : "Fix what is listed, commit, and check the new commit." }, null, 2);

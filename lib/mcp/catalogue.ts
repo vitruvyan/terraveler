@@ -338,7 +338,8 @@ const OWN: Def[] = [
     inputSchema: { type: "object", required: ["repo", "commit"], properties: {
       repo: { type: "string", description: "the repository's https address, e.g. https://github.com/you/my-world" },
       commit: { type: "string", pattern: "^[0-9a-f]{40}$", description: "the full 40-character commit hash; a branch name is refused, because it can change" },
-      path: { type: "string", description: "optional: the folder that holds terraveler-map.json, if it is not the root" } } } },
+      path: { type: "string", description: "optional: the folder that holds terraveler-map.json, if it is not the root" },
+      sample: { type: "boolean", description: "optional: true while you have painted only your first stop or two" } } } },
   // ------------------------------------------------------------------------------------------ intake
   { name: "propose_idea", annotations: WRITE,
     description:

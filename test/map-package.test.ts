@@ -44,6 +44,11 @@ test("marks must be reachable and apart on a phone", () => {
   assert.match(problems((m) => { m.stops[0].image.phone_crop = { x: 400, w: 500 }; }), /outside phone_crop/);
 });
 
+test("what passes can be shown as it is: no unknown key, no odd type, no script address", () => {
+  const said = problems((m) => { m.author.url = "javascript:alert(1)"; m.stops[0].name_english = { a: 1 }; m.stops[0].figures[0].centre = "junk"; m.stops[1].pointr = 1; });
+  for (const w of [/author\.url/, /stops\[0\]\.name_english/, /figures\[0\]\.centre/, /stops\[1\]\.pointr: is not part/]) assert.match(said, w);
+});
+
 test("rubbish is refused, never thrown on", () => {
   for (const v of [null, [], "x", 3, {}, { stops: [null, 1] }, { ...base(), stops: [{ figures: [null], image: 4, quotation: 2 }] }]) assert.equal(checkMapPackage(v, []).ok, false);
 });
@@ -53,7 +58,7 @@ test("a delivery is one commit on a known host", () => {
   assert.equal(rawFileUrl({ repo: "https://github.com/o/r", commit: c, path: "maps/x" }, MANIFEST), `https://raw.githubusercontent.com/o/r/${c}/maps/x/${MANIFEST}`);
   assert.equal(rawFileUrl({ repo: "https://gitlab.com/g/sub/r.git", commit: c }, "img/1.webp"), `https://gitlab.com/g/sub/r/-/raw/${c}/img/1.webp`);
   assert.equal(rawFileUrl({ repo: "https://codeberg.org/o/r/", commit: c }, "a.webp"), `https://codeberg.org/o/r/raw/commit/${c}/a.webp`);
-  for (const [repo, commit, path] of [["https://evil.example/o/r", c], ["http://github.com/o/r", c], ["https://github.com@evil.example/o/r", c], ["https://github.com/o/r", "main"], ["https://github.com/o/r", c, "../x"], ["https://github.com/o/../r", c], ["https://github.com/o/r?x", c]] as string[][])
+  for (const [repo, commit, path] of [["https://evil.example/o/r", c], ["http://github.com/o/r", c], ["https://github.com@evil.example/o/r", c], ["https://github.com/o/r", "main"], ["https://github.com/o/r", c, "../x"], ["https://github.com/o/../r", c], ["https://github.com/o/r?x", c], ["https://gitlab.com/g/p/-/raw/main", c]] as string[][])
     assert.equal(rawFileUrl({ repo, commit, path }, MANIFEST), null, repo);
 });
 

@@ -24,6 +24,10 @@ export const MAP_LIMITS = Object.freeze({
   picture_width: { min: 1200, max: 4096 },
   picture_height_max: 4500,
   alt: { min: 20, max: 600 },
+  /** Any other single line of text. */
+  line: 300,
+  /** An answer names at most this many problems: a broken file can hold thousands, and nobody reads them. */
+  problems: 60,
 });
 
 /** The narrow screen every map must work on, and the smallest thing a finger hits there, in CSS pixels. */
@@ -87,7 +91,7 @@ export interface MapManifest {
 }
 
 /** One file as found in the delivery. `format` comes from the bytes (see webpSize), never from the name. */
-export interface PackageFile { path: string; bytes: number; format: "webp" | "json" | "text" | "other"; width?: number; height?: number }
+export interface PackageFile { path: string; bytes: number; format: "webp" | "json" | "text" | "other"; width?: number; height?: number; /** The file ends before its own header says it does. */ cut?: boolean }
 
 export interface MapProblem {
   /** Where: "stops[2].image.file", or a file's path. */
@@ -105,14 +109,41 @@ const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFin
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 const httpsUrl = (v: unknown): boolean => { try { return new URL(text(v)).protocol === "https:"; } catch { return false; } };
 
-export function checkMapPackage(raw: unknown, files: readonly PackageFile[]): MapCheck {
+/** Every key the format knows. Anything else is reported: a misspelt key would otherwise be lost in silence. */
+const KEYS = {
+  map: ["format", "slug", "title", "work", "author", "license", "made_with", "layout", "image", "texts", "borrowed", "stops"],
+  work: ["title", "author", "year", "nature"], author: ["name", "url"],
+  text: ["id", "title", "language", "license", "source_url"], borrowed: ["file", "title", "creator", "date", "license", "source_url"],
+  picture: ["file", "width", "height", "phone_crop", "alt"],
+  stop: ["seq", "id", "name", "name_english", "where", "locus", "image", "areas", "pointer", "quotation", "figures"],
+  quotation: ["locus", "original", "original_from", "english", "english_from"],
+  figure: ["id", "name", "subtitle", "locus", "areas", "pointer", "centre"],
+} as const;
+/** Checked by their own rules below, so the one-line rule leaves them alone. */
+const NOT_LINES = new Set(["work", "image", "texts", "borrowed", "stops", "width", "height", "phone_crop", "alt", "seq", "areas", "pointer", "quotation", "figures", "centre", "original", "english"]);
+
+/** `sample`: the first stop or two, sent for a judgement on the hand before the rest is painted. */
+export function checkMapPackage(raw: unknown, files: readonly PackageFile[], { sample = false } = {}): MapCheck {
   const problems: MapProblem[] = [];
-  const no = (at: string, say: string) => { problems.push({ at, say }); };
+  let more = 0;
+  const no = (at: string, say: string) => {
+    if (problems.length < MAP_LIMITS.problems) problems.push({ at: at.slice(0, 200), say: say.slice(0, 400) }); else more += 1;
+  };
+  /** Known keys only, and every plain text a single string of a sane length: what passes can be shown as it is. */
+  const shape = (o: Record<string, unknown>, kind: keyof typeof KEYS, at: string) => {
+    const dot = at ? `${at}.` : "";
+    for (const k of Object.keys(o)) {
+      if (!(KEYS[kind] as readonly string[]).includes(k)) { no(`${dot}${k}`, "is not part of the format. Check the spelling, or take it out."); continue; }
+      if (NOT_LINES.has(k) || (kind === "map" && k === "author")) continue;
+      if (typeof o[k] !== "string" || (o[k] as string).length > MAP_LIMITS.line) no(`${dot}${k}`, `must be a text of at most ${MAP_LIMITS.line} characters.`);
+    }
+  };
   const byPath = new Map(files.map((f) => [f.path, f]));
   const bytes = files.reduce((n, f) => n + f.bytes, 0);
   const used = new Set<string>();
   let figures = 0;
-  const done = (): MapCheck => ({ ok: problems.length === 0, problems,
+  const done = (): MapCheck => ({ ok: problems.length === 0,
+    problems: more ? [...problems, { at: "package", say: `has ${more} more problems. Fix these first, then check again.` }] : problems,
     counts: { stops: isObj(raw) && Array.isArray(raw.stops) ? raw.stops.length : 0, figures, pictures: used.size, bytes } });
 
   if (!isObj(raw)) { no(MANIFEST, "is not a JSON object."); return done(); }
@@ -120,13 +151,19 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[]): Ma
     if (!text(o[key])) no(at ? `${at}.${key}` : key, `is missing: ${why}`);
   };
 
+  shape(raw, "map", "");
   if (raw.format !== MAP_FORMAT) no("format", `must be "${MAP_FORMAT}".`);
   if (!SLUG.test(text(raw.slug))) no("slug", "must be lower-case words joined by hyphens, like \"inferno\".");
   need(raw, "title", "", "the name a reader sees.");
   need(raw, "made_with", "", "say in a few words how the pictures were made, naming any AI model.");
   if (!(MAP_LICENSES as readonly string[]).includes(text(raw.license))) no("license", `must be one of ${MAP_LICENSES.join(", ")}.`);
-  if (isObj(raw.author)) need(raw.author, "name", "author", "the name your map is signed with."); else no("author", "is missing: say who drew it.");
+  if (isObj(raw.author)) {
+    shape(raw.author, "author", "author");
+    need(raw.author, "name", "author", "the name your map is signed with.");
+    if (raw.author.url !== undefined && !httpsUrl(raw.author.url)) no("author.url", "must be an https address.");
+  } else no("author", "is missing: say who drew it.");
   if (isObj(raw.work)) {
+    shape(raw.work, "work", "work");
     need(raw.work, "title", "work", "the book, poem or myth the world comes from.");
     need(raw.work, "author", "work", "who wrote it, or \"anonymous\".");
     if (raw.work.nature !== "imagined") no("work.nature", "must be \"imagined\": a reader must never take this world for a documented one.");
@@ -137,6 +174,7 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[]): Ma
   else raw.texts.forEach((t: unknown, i) => {
     const at = `texts[${i}]`;
     if (!isObj(t)) { no(at, "is not an object."); return; }
+    shape(t, "text", at);
     for (const k of ["id", "title", "language"]) need(t, k, at, "every edition needs it.");
     if (!BORROWED_LICENSES.includes(text(t.license))) no(`${at}.license`, `must be PD or one of ${MAP_LICENSES.join(", ")}: a text still in copyright cannot be quoted here.`);
     if (!httpsUrl(t.source_url)) no(`${at}.source_url`, "must be the https address where the edition can be read.");
@@ -148,6 +186,7 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[]): Ma
   else (raw.borrowed as unknown[] | undefined ?? []).forEach((b, i) => {
     const at = `borrowed[${i}]`;
     if (!isObj(b)) { no(at, "is not an object."); return; }
+    shape(b, "borrowed", at);
     for (const k of ["file", "title", "creator", "date"]) need(b, k, at, "whatever another hand made needs its full credit.");
     if (!BORROWED_LICENSES.includes(text(b.license))) no(`${at}.license`, `must be PD or one of ${MAP_LICENSES.join(", ")}.`);
     if (!httpsUrl(b.source_url)) no(`${at}.source_url`, "must be the https page that states the licence.");
@@ -157,6 +196,7 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[]): Ma
   /** Checks one picture against its file. Returns it when positions can be checked on it. */
   const picture = (p: unknown, at: string): MapPicture | null => {
     if (!isObj(p)) { no(at, "is missing: every scene needs a picture."); return null; }
+    shape(p, "picture", at);
     const file = text(p.file);
     if (!PICTURE_PATH.test(file)) no(`${at}.file`, "must be a .webp inside the package, in lower case, like \"img/01-gate.webp\".");
     else {
@@ -165,6 +205,7 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[]): Ma
       if (!f) no(`${at}.file`, `${file} is not in the delivery.`);
       else if (f.format !== "webp" || !f.width || !f.height) no(file, "is not a WebP picture. If it is a Git LFS pointer, commit the picture itself.");
       else {
+        if (f.cut) no(file, "ends too early: the file is damaged. Export it again.");
         if (f.bytes > MAP_LIMITS.picture_bytes) no(file, `weighs ${(f.bytes / 1e6).toFixed(1)} MB; a phone gets at most ${MAP_LIMITS.picture_bytes / 1e6} MB a picture.`);
         if (f.width < MAP_LIMITS.picture_width.min || f.width > MAP_LIMITS.picture_width.max) no(file, `is ${f.width} pixels wide; between ${MAP_LIMITS.picture_width.min} and ${MAP_LIMITS.picture_width.max} is asked.`);
         if (f.height > MAP_LIMITS.picture_height_max) no(file, `is ${f.height} pixels tall; at most ${MAP_LIMITS.picture_height_max}. Split the scene into two stops.`);
@@ -206,11 +247,14 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[]): Ma
 
   if (!Array.isArray(raw.stops)) no("stops", "is missing.");
   else {
-    if (raw.stops.length < MAP_LIMITS.stops.min || raw.stops.length > MAP_LIMITS.stops.max) no("stops", `holds ${raw.stops.length}; a map has ${MAP_LIMITS.stops.min} to ${MAP_LIMITS.stops.max}.`);
+    const least = sample ? 1 : MAP_LIMITS.stops.min;
+    if (raw.stops.length < least || raw.stops.length > MAP_LIMITS.stops.max) no("stops", `holds ${raw.stops.length}; a map has ${MAP_LIMITS.stops.min} to ${MAP_LIMITS.stops.max}.`);
     const ids = new Set<string>(), figureIds = new Set<string>();
-    raw.stops.forEach((s: unknown, i) => {
+    // Past the limits nothing is read: the count above has already said so.
+    raw.stops.slice(0, MAP_LIMITS.stops.max).forEach((s: unknown, i) => {
       const at = `stops[${i}]`;
       if (!isObj(s)) { no(at, "is not an object."); return; }
+      shape(s, "stop", at);
       if (s.seq !== i + 1) no(`${at}.seq`, `must be ${i + 1}: stops are listed in the order they are met.`);
       if (!SLUG.test(text(s.id)) || ids.has(text(s.id))) no(`${at}.id`, "must be a short lower-case word, different for every stop.");
       ids.add(text(s.id));
@@ -223,6 +267,7 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[]): Ma
         const q = s.quotation, lines = (v: unknown) => Array.isArray(v) && v.length > 0 && v.every((l) => text(l));
         if (!isObj(q)) no(`${at}.quotation`, "is not an object.");
         else {
+          shape(q, "quotation", `${at}.quotation`);
           need(q, "locus", `${at}.quotation`, "a line nobody can look up is not a quotation.");
           if (!lines(q.original)) no(`${at}.quotation.original`, "must be the work's own lines, copied exactly.");
           if (!textIds.has(text(q.original_from))) no(`${at}.quotation.original_from`, "must be the id of one of your texts.");
@@ -233,9 +278,12 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[]): Ma
       (Array.isArray(s.figures) ? s.figures : []).forEach((f: unknown, j) => {
         const fat = `${at}.figures[${j}]`;
         figures += 1;
+        if (figures > MAP_LIMITS.figures_total) return;
         if (!isObj(f)) { no(fat, "is not an object."); return; }
         if (!SLUG.test(text(f.id)) || figureIds.has(text(f.id))) no(`${fat}.id`, "must be a short lower-case word, different for every figure.");
         figureIds.add(text(f.id));
+        shape(f, "figure", fat);
+        if (f.centre !== undefined && (!isObj(f.centre) || ![f.centre.x, f.centre.y, f.centre.r].every(isNum) || (f.centre.r as number) <= 0)) no(`${fat}.centre`, "must be { x, y, r } in the picture's units.");
         need(f, "name", fat, "use a name the work itself prints.");
         touchable(f, fat, pic, taken);
       });
@@ -272,6 +320,11 @@ export function webpSize(b: Uint8Array): { width: number; height: number } | nul
   }
 }
 
+/** True when a WebP holds fewer bytes than its own header declares: an upload that stopped halfway. */
+export function webpCut(b: Uint8Array): boolean {
+  return b.length >= 8 && ((b[4] | (b[5] << 8) | (b[6] << 16) | (b[7] << 24)) >>> 0) + 8 > b.length;
+}
+
 /**
  * Where a delivery is read from: one commit of a public repository on a host we know. The commit is the whole point: a
  * branch can change after we have looked, a commit cannot. Returns null for anything else, so no other host is contacted.
@@ -283,6 +336,8 @@ export function rawFileUrl(d: { repo: string; commit: string; path?: string }, f
   const dir = (d.path ?? "").replace(/^\/+|\/+$/g, "");
   const parts = [...name.split("/"), ...dir.split("/"), ...file.split("/")].filter(Boolean);
   if (parts.some((p) => p === "." || p === ".." || !/^[A-Za-z0-9._ -]+$/.test(p))) return null;
+  // GitLab keeps "-" for its own routes: "group/project/-/raw/main" would put a branch where the commit must be.
+  if (name.split("/").includes("-")) return null;
   if (host !== "gitlab.com" && name.split("/").length !== 2) return null;
   const tail = [...dir.split("/"), ...file.split("/")].filter(Boolean).map(encodeURIComponent).join("/");
   if (host === "github.com") return `https://raw.githubusercontent.com/${name}/${d.commit}/${tail}`;
