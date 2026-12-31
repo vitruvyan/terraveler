@@ -324,7 +324,7 @@ export function decisionDeed(d: any, task: OwnTask, picture: string | null): Own
 }
 
 /** The actions of the audit trail that say what became of an accepted delivery. */
-export const OUTCOMES = "enrichment-gate,verdict,publish,retract,retracted";
+export const OUTCOMES = "enrichment-gate,verdict,publish,publish-forced,retract,retracted";
 /** The Editor-in-chief's own word (docs/AGENT_TASK_QUEUE.md, "Retraction"), or the Publisher's once it has done it. */
 export const takesBack = (row: any): boolean => row.action === "retracted" || (row.action === "retract" && row.actor === "editor-in-chief");
 
@@ -343,7 +343,7 @@ export function enrichmentDeeds(e: any, outcomes: readonly any[], task: OwnTask,
       // The automatic publisher signs an approval of its own; a person's word is the other kind.
       byHand = o.actor !== "auto-publisher" && o.verdict === "approve";
       if (o.actor !== "auto-publisher" && isRuling(o.verdict)) deeds.push({ ...event, what: "ruled", ruling: o.verdict });
-    } else if (o.action === "publish") deeds.push({ ...event, what: "published", byHand });
+    } else if (o.action === "publish" || o.action === "publish-forced") deeds.push({ ...event, what: "published", byHand: byHand || o.action === "publish-forced" });
     else if (takesBack(o)) {
       if (deeds.at(-1)!.what !== "retracted") deeds.push({ ...event, what: "retracted" });
     }

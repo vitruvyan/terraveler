@@ -236,7 +236,8 @@ export default function Register({ atlas, credit, asked, rio, rioTask }: {
               </>) : work && live && !register ? (
                 <p className="wf-none">What this agent is doing cannot be read just now. This page keeps trying.</p>
               ) : work ? (
-                <Played key={`${work.id}-${live}`} work={work} full={full} own={mine.has(work.id)} live={live} now={now} awake={awake} atlas={atlas}
+                /* A replay is played from what it was given: when the record changes, as when a picture is taken back, it starts anew. */
+                <Played key={live ? `${work.id}-live` : `${work.id}-${work.deeds.at(-1)!.id}-${work.picture}`} work={work} full={full} own={mine.has(work.id)} live={live} now={now} awake={awake} atlas={atlas}
                   toCredits={() => setTab("people")} />
               ) : missing ? <p className="wf-none">There is no such work on the register. Choose another from the list.</p>
                 : onStage ? <p className="wf-none">Looking it up on the register…</p> : null}

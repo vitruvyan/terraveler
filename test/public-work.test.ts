@@ -56,7 +56,7 @@ const reading = (w: World) => async (_: "GET", path: string): Promise<any> => {
   const table = path.split("?")[0], list = /[?&](?:id|delivery_id|submission_id)=in\.\(([^)]*)\)/.exec(path)?.[1].split(",") ?? [];
   if (path.includes("action=eq.claim-gap")) return w.claims;
   if (path.includes("claim-abandoned")) return w.lapses;
-  if (path.includes("publish-forced")) return [...w.outcomes.filter((o) => o.action === "publish"), ...w.submissions.flatMap((s) => [...(s.back ? [{ submission_id: s.id, actor: "editor-in-chief", action: "retract", created_at: at(400) }] : []), { submission_id: s.id, action: "publish-forced", created_at: at(500) }])];
+  if (path.includes("action=in.(publish,")) return [...w.outcomes.filter((o) => o.action === "publish"), ...w.submissions.flatMap((s) => [...(s.back ? [{ submission_id: s.id, actor: "editor-in-chief", action: "retract", created_at: at(400) }] : []), { submission_id: s.id, action: "publish-forced", created_at: at(500) }])];
   if (table === "audit_log") return w.outcomes;
   if (path.includes("claimed_by_contributor_id=not")) return w.held;
   if (table === "editorial_gaps") return list.map((id) => ({ id: Number(id), origin: "published-gap", context_place: "SECRET", ...TASKS[Number(id)] }));
@@ -107,6 +107,9 @@ test("a picture is shown only while it hangs in the atlas", async () => {
     assert.equal(work.deeds.filter((d) => d.what === "retracted").length, 1);
     assert.deepEqual(taken.contributors, []);
   }
+  const forced = world();
+  forced.outcomes[0].action = "publish-forced";
+  assert.equal((await register(forced)).record.works.find((x) => x.task.id === 87)!.shelf, "past");
   const forged = world();
   forged.outcomes.push({ id: 91, submission_id: 120, actor: "contributor:x", action: "retract", verdict: null, created_at: at(10) });
   assert.equal((await register(forged)).contributors.length, 1);

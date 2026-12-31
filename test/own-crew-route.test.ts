@@ -178,7 +178,7 @@ test("a rehearsal that was followed by the real thing is not told, and one that 
 test("a request to take a picture back is not yet a picture taken back", async () => {
   const done: [string, string, string | null][] = [["auto-publisher", "verdict", "approve"], ["publisher", "publish", null]];
   const { asked } = await told({ filed: true, decisions: [accepted], trail: done });
-  assert.ok(asked.some((path) => /action=in\.\(enrichment-gate,verdict,publish,retract,retracted\)/.test(path)));
+  assert.ok(asked.some((path) => /action=in\.\(enrichment-gate,verdict,publish,publish-forced,retract,retracted\)/.test(path)));
   assert.equal((await told({ filed: true, decisions: [accepted], trail: [...done, ["publisher", "retracted", null]] })).situation, "retracted");
 });
 
