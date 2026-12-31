@@ -230,15 +230,20 @@ revoke all on function public.editorial_task_offer_block(bigint, bigint, jsonb) 
 
 -- 3. Open a voyage for drafting: the operator's step, after the Editor-in-chief approved the idea.
 -- p_stages: [{waypoint_seq, place_historical, place_modern?, arrival_date?, brief?}], 1 to 40, distinct seqs.
-create or replace function public.editorial_open_voyage_draft(p_topic_id bigint, p_voyage text, p_title text, p_stages jsonb, p_carta text)
+create or replace function public.editorial_open_voyage_draft(p_topic_id bigint, p_voyage text, p_title text, p_stages jsonb, p_carta text,
+  p_kind text default 'earth', p_body text default null)
 returns jsonb
 language plpgsql security definer
 set search_path = pg_catalog, public, pg_temp
 as $$
-declare did bigint; s jsonb; n int; made int := 0; proposer bigint;
+declare did bigint; s jsonb; n int; made int := 0; proposer bigint; setting jsonb;
 begin
   if p_carta is null or length(trim(p_carta)) = 0 then raise exception 'p_carta is required'; end if;
   if jsonb_typeof(p_stages) is distinct from 'array' then raise exception 'p_stages must be an array'; end if;
+  -- What the voyage crosses. Absent from the contract on Earth. A surface needs a map to walk on (lib/basemaps.ts).
+  if coalesce(p_kind, '') not in ('earth','surface','space') then raise exception 'a voyage is earth, surface or space'; end if;
+  if (p_kind = 'surface') <> (p_body is not null) or p_body not in ('moon','mars') then raise exception 'a surface voyage, and only one, names its world: moon or mars'; end if;
+  setting := case when p_kind = 'earth' then '{}'::jsonb else jsonb_strip_nulls(jsonb_build_object('voyage_kind', p_kind, 'voyage_body', p_body)) end;
   n := jsonb_array_length(p_stages);
   if n not between 1 and 40 then raise exception 'a voyage draft has 1 to 40 stages'; end if;
   for s in select * from jsonb_array_elements(p_stages) loop
@@ -268,7 +273,7 @@ begin
     values (left(format('Write the opening page of %s', p_title), 300),
       'Draft the page that presents an approved voyage. Every paragraph names the passages it rests on.',
       'voyage', 3, 'open', 'write_stage', 'open', 'plan', p_topic_id, did, now() + interval '100 years', format('write_stage:%s:0', did),
-      jsonb_build_object('draft_id', did, 'topic_id', p_topic_id, 'voyage', p_voyage, 'voyage_title', p_title, 'stage_count', n, 'waypoint_seq', 0, 'part', 'voyage'));
+      jsonb_build_object('draft_id', did, 'topic_id', p_topic_id, 'voyage', p_voyage, 'voyage_title', p_title, 'stage_count', n, 'waypoint_seq', 0, 'part', 'voyage') || setting);
   for s in select e from jsonb_array_elements(p_stages) e order by (e ->> 'waypoint_seq')::int loop
     insert into public.editorial_gaps(title, description, kind, priority, status, task_type, queue_state, origin, topic_id, draft_id, fallback_after, dedupe_key, contract)
     values (left(format('Write stage %s of %s: %s', s ->> 'waypoint_seq', p_title, s ->> 'place_historical'), 300),
@@ -278,7 +283,9 @@ begin
       format('write_stage:%s:%s', did, s ->> 'waypoint_seq'),
       jsonb_strip_nulls(jsonb_build_object('draft_id', did, 'topic_id', p_topic_id, 'voyage', p_voyage, 'voyage_title', p_title,
         'stage_count', n, 'waypoint_seq', (s ->> 'waypoint_seq')::int, 'place_historical', s ->> 'place_historical',
-        'place_modern', nullif(s ->> 'place_modern', ''), 'arrival_date', nullif(s ->> 'arrival_date', ''), 'brief', nullif(s ->> 'brief', ''))));
+        'place_modern', nullif(s ->> 'place_modern', ''), 'arrival_date', nullif(s ->> 'arrival_date', ''), 'brief', nullif(s ->> 'brief', ''),
+        -- In space the first stage must be at a planet and the last must have a distance, or nothing could be drawn.
+        'route_end', case when p_kind <> 'space' then null when made = 0 then 'first' when made = n - 1 then 'last' end)) || setting);
     made := made + 1;
   end loop;
   insert into public.audit_log (submission_id, actor, action, verdict, findings, carta_version)
@@ -287,8 +294,8 @@ begin
   return jsonb_build_object('draft_id', did, 'stages', made);
 end;
 $$;
-revoke all on function public.editorial_open_voyage_draft(bigint, text, text, jsonb, text) from public;
-grant execute on function public.editorial_open_voyage_draft(bigint, text, text, jsonb, text) to terraveler_service;
+revoke all on function public.editorial_open_voyage_draft(bigint, text, text, jsonb, text, text, text) from public;
+grant execute on function public.editorial_open_voyage_draft(bigint, text, text, jsonb, text, text, text) to terraveler_service;
 
 -- 4. Voyages every stage of which waits for the crew. A voyage whose last read failed rests 55 minutes.
 create or replace function public.editorial_voyage_drafts_ready(p_limit int)
@@ -539,7 +546,7 @@ grant execute on function public.editorial_submit_voyage_draft(bigint, jsonb, te
 do $$ declare r text; f text; begin
   foreach r in array array['anon','authenticated','terraveler_anon','terraveler_editorial_worker'] loop
     if exists (select 1 from pg_roles where rolname = r) then
-      foreach f in array array['editorial_draft_claim_refusal(bigint,bigint)','editorial_open_voyage_draft(bigint,text,text,jsonb,text)',
+      foreach f in array array['editorial_draft_claim_refusal(bigint,bigint)','editorial_open_voyage_draft(bigint,text,text,jsonb,text,text,text)',
         'editorial_voyage_drafts_ready(int)','editorial_voyage_draft_to_crew(bigint,text,text)',
         'editorial_record_voyage_review(bigint,bigint,bigint[],jsonb,text,text)','editorial_voyage_review_failed(bigint,text,text)','editorial_voyage_review_begin(bigint,text)',
         'editorial_close_voyage_draft(bigint,text,text,text)','editorial_submit_voyage_draft(bigint,jsonb,text,text)'] loop

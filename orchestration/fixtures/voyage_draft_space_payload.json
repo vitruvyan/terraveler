@@ -1,0 +1,163 @@
+{
+ "meta": {
+  "type": "new-voyage",
+  "target_voyage": "test-pioneer-1972",
+  "ideator": "anna",
+  "scribe_model": "kimi",
+  "carta_version": "0.11"
+ },
+ "voyage": {
+  "slug": "test-pioneer-1972",
+  "title": "A test probe",
+  "navigator": "Pioneer 10",
+  "ships": null,
+  "sponsor": "NASA",
+  "summary": "The first probe to cross the asteroid belt.",
+  "evidence_basis": "contemporary-journal",
+  "what_was_lost": "The last telemetry was too weak to read.",
+  "kind": "space"
+ },
+ "waypoints": [
+  {
+   "seq": 1,
+   "place_historical": "Earth",
+   "place_modern": null,
+   "r_au": 1,
+   "theta_deg": 161.26,
+   "is_flyby": true,
+   "date_note": "Drawn at the planet's own mean position that day (JPL approximate elements).",
+   "arrival_date": "1972-03-03",
+   "confidence": "certain",
+   "claims": [
+    {
+     "text": "It left Earth.",
+     "evidence": {
+      "source_url": "https://en.wikipedia.org/wiki/Pioneer_10",
+      "source_title": "Pioneer 10",
+      "license": "Public domain",
+      "excerpt": "Earth"
+     }
+    }
+   ]
+  },
+  {
+   "seq": 2,
+   "place_historical": "The asteroid belt",
+   "place_modern": null,
+   "r_au": 1.79,
+   "theta_deg": 191.54,
+   "is_flyby": false,
+   "date_note": "Its place on the map is interpolated between its neighbours, not a measured position.",
+   "arrival_date": "1972-07",
+   "confidence": "certain",
+   "claims": [
+    {
+     "text": "It crossed the belt.",
+     "evidence": {
+      "source_url": "https://en.wikipedia.org/wiki/Pioneer_10",
+      "source_title": "Pioneer 10",
+      "license": "Public domain",
+      "excerpt": "The asteroid belt"
+     }
+    }
+   ]
+  },
+  {
+   "seq": 3,
+   "place_historical": "Jupiter",
+   "place_modern": null,
+   "r_au": 5.2,
+   "theta_deg": 323.04,
+   "is_flyby": true,
+   "date_note": "Drawn at the planet's own mean position that day (JPL approximate elements).",
+   "arrival_date": "1973-12-04",
+   "confidence": "certain",
+   "claims": [
+    {
+     "text": "It passed Jupiter.",
+     "evidence": {
+      "source_url": "https://en.wikipedia.org/wiki/Pioneer_10",
+      "source_title": "Pioneer 10",
+      "license": "Public domain",
+      "excerpt": "Jupiter"
+     }
+    }
+   ]
+  },
+  {
+   "seq": 4,
+   "place_historical": "The last signal",
+   "place_modern": null,
+   "r_au": 80,
+   "theta_deg": 323.04,
+   "is_flyby": false,
+   "date_note": "Its direction on the map is approximate, not a measured position.",
+   "arrival_date": "2003-01-23",
+   "confidence": "certain",
+   "claims": [
+    {
+     "text": "It fell silent.",
+     "evidence": {
+      "source_url": "https://en.wikipedia.org/wiki/Pioneer_10",
+      "source_title": "Pioneer 10",
+      "license": "Public domain",
+      "excerpt": "The last signal"
+     }
+    }
+   ]
+  }
+ ],
+ "references": [
+  {
+   "id": "source-1",
+   "title": "Pioneer 10",
+   "url": "https://en.wikipedia.org/wiki/Pioneer_10",
+   "rights": "Public domain",
+   "receipt": {
+    "source_receipt_id": "11111111-1111-4111-8111-111111111111",
+    "mcp_snapshot_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "source_response_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   }
+  }
+ ],
+ "editorial": {
+  "title": "A test probe",
+  "paragraphs": [
+   {
+    "text": "The first probe to cross the asteroid belt.",
+    "citations": [
+     {
+      "ref": "source-1"
+     }
+    ]
+   }
+  ]
+ },
+ "provenance": {
+  "dossier": {
+   "topic_id": 21,
+   "pipeline_run_id": null,
+   "result_ids": [],
+   "content_sha256": null
+  },
+  "agents": [
+   {
+    "role": "writer",
+    "agent_key": "ag_1",
+    "version": null,
+    "model": "kimi"
+   }
+  ],
+  "reviews": [
+   {
+    "task_id": "voyage-draft-review-9",
+    "agent_key": "terraveler-reviewer",
+    "verdict": "accepted"
+   }
+  ],
+  "compiler": {
+   "name": "voyage-draft",
+   "version": "1"
+  }
+ }
+}

@@ -7,6 +7,7 @@
  */
 import { contentFingerprint } from "./contentFingerprint";
 import { QUOTE_WORD_CAP, quoteWords, stage0 } from "./gate";
+import { spaceRoute, type SpaceStage } from "./spaceRoute";
 import { factsOf, isParagraph, type DraftItem, type DraftPassage } from "./stageDraft";
 import type { RpcFn, Sb } from "./taskDeliveryTool";
 
@@ -50,14 +51,20 @@ export function compileVoyage(input: VoyageInput): { payload: any; problems: str
   if (!page) return { payload: null, problems: ["the voyage has no opening page"] };
   const v = factsOf(page.items), opening = page.items.filter(isParagraph);
 
-  const waypoints = stages.map((s) => {
+  // Every task of a draft carries the same kind and body: the database wrote them at the opening.
+  const { voyage_kind: kind = "earth", voyage_body: body } = page.contract;
+  const route = kind === "space" ? spaceRoute(stages.map((s) => factsOf(s.items) as unknown as SpaceStage)) : null;
+  if (typeof route === "string") return { payload: null, problems: [route] };
+
+  const waypoints = stages.map((s, i) => {
     const f = factsOf(s.items), prose = s.items.filter(isParagraph), passages = prose.flatMap((p) => p.passages);
     passages.forEach(refer);
     const names = [s.contract.place_historical, s.contract.place_modern].map(fold).filter(Boolean);
     const e = passages.find((p) => names.some((n) => fold(p.text).includes(n))) ?? passages[0];
     if (!e) problems.push(`stage ${s.contract.waypoint_seq} names no passage`);
     return { seq: s.contract.waypoint_seq, place_historical: s.contract.place_historical, place_modern: s.contract.place_modern ?? null,
-      latitude: f.latitude, longitude: f.longitude, arrival_date: f.arrival_date, confidence: f.confidence,
+      ...(route ? { r_au: route[i].r_au, theta_deg: route[i].theta_deg, is_flyby: route[i].is_flyby, date_note: route[i].note } : { latitude: f.latitude, longitude: f.longitude }),
+      arrival_date: f.arrival_date, confidence: f.confidence,
       claims: e ? [{ text: prose.map((p) => p.text).join("\n\n"), evidence: { source_url: e.url, source_title: e.title ?? e.url, license: licence(e.rights_class), excerpt: excerpt(e) } }] : [] };
   });
   const paragraphs = opening.map((p) => ({ text: p.text, citations: [...new Set(p.passages.map(refer))].map((ref) => ({ ref })) }));
@@ -66,7 +73,8 @@ export function compileVoyage(input: VoyageInput): { payload: any; problems: str
   const payload = {
     meta: { type: "new-voyage", target_voyage: input.voyage, ideator: input.ideator ?? page.agent_key ?? "terraveler-newsroom", scribe_model: page.model ?? "undeclared", carta_version: input.carta },
     voyage: { slug: input.voyage, title: input.title, navigator: v.navigator, ships: v.ships ?? null, sponsor: v.sponsor ?? null,
-      summary: opening[0]?.text ?? null, evidence_basis: v.evidence_basis, what_was_lost: v.what_was_lost },
+      summary: opening[0]?.text ?? null, evidence_basis: v.evidence_basis, what_was_lost: v.what_was_lost,
+      ...(kind !== "earth" && { kind }), ...(kind === "surface" && { body }) },
     waypoints, references, editorial: { title: input.title, paragraphs },
     provenance: { dossier: { topic_id: input.topic_id, pipeline_run_id: null, result_ids: [], content_sha256: null }, agents,
       reviews: input.review ? [{ task_id: `voyage-draft-review-${input.review.id}`, agent_key: input.review.reviewer, verdict: "accepted" }] : [],

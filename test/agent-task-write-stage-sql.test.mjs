@@ -261,3 +261,18 @@ test('a proposer who is suspended, or whom no human answers for, reserves nothin
   assert.ok((await claim(db, 3, (await stages(db, b))[1].id)).claimed);
  } finally { await db.close(); }
 });
+
+test('a voyage in space or on another world says so in every task', async () => {
+  const db = await setup();
+  const go = (slug, kind, body) => one(db, 'select editorial_open_voyage_draft($1,$2,$3,$4::jsonb,$5,$6,$7) as r', [5, slug, 'T', STAGES(3), CARTA, kind, body]);
+  const contracts = async (id) => (await db.query("select contract c from editorial_gaps where draft_id=$1 order by (contract->>'waypoint_seq')::int", [id])).rows.map((r) => r.c);
+  const space = await contracts((await go('probe-1972', 'space', null)).draft_id);
+  assert.ok(space.every((c) => c.voyage_kind === 'space' && !('voyage_body' in c)));
+  assert.deepEqual(space.map((c) => c.route_end ?? null), [null, 'first', null, 'last']);
+  const moon = await contracts((await go('walk-1969', 'surface', 'moon')).draft_id);
+  assert.ok(moon.every((c) => c.voyage_body === 'moon' && !('route_end' in c)));
+  const earth = await contracts((await go('sail-1768', 'earth', null)).draft_id);
+  assert.ok(earth.every((c) => !('voyage_kind' in c) && !('route_end' in c)));
+  for (const [kind, body] of [['surface', null], ['surface', 'titan'], ['space', 'moon'], ['dream', null], [null, null]])
+    await assert.rejects(go(`bad-${kind}-${body}`, kind, body), /earth, surface or space|names its world/);
+});

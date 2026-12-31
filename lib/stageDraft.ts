@@ -12,6 +12,7 @@
  */
 import CONTROLLED_VOCAB from "@/vocab/controlled.json";
 import { domainOk } from "./gate";
+import { DISTANCE_MAX_AU, encounterDay, isPlanet } from "./spaceRoute";
 import { SPAN_MAX, locateSpan, screen, spanCheck, type CheckContext, type Evidence, type Finding, type TaskInput } from "./taskDelivery";
 
 export const PARAGRAPHS_MAX = 8, PARAGRAPH_MIN = 40, PARAGRAPH_MAX = 1500, PROSE_MIN = 200, PROSE_MAX = 4000;
@@ -63,12 +64,34 @@ function wholeWords(passage: string, quote: string): boolean {
   return false;
 }
 
+const PLACE_FIELDS = { space: ["planet", "distance_au"], ground: ["latitude", "longitude"] } as const;
+/** Between worlds there is no latitude: a stage is at a planet, or at a distance from the Sun (lib/spaceRoute.ts draws it). */
+function spacePlace(contract: any, d: any): Record<string, string | number> | Finding {
+  const { planet, distance_au: au, arrival_date: when } = d, end = contract?.route_end;
+  if (planet !== undefined && au !== undefined) return fail("space_position", "Give planet or distance_au, not both.");
+  if (planet !== undefined) {
+    if (!isPlanet(planet)) return fail("space_position", "planet is mercury, venus, earth, mars, jupiter, saturn, uranus or neptune, in lower case. Anywhere else, give distance_au.");
+    if (encounterDay(when) === null) return fail("arrival_date", "At a planet the date needs the day (YYYY-MM-DD, 1800 to 2050): the planet's place on the map is computed from it.");
+    return { planet };
+  }
+  if (end === "first") return fail("space_position", "The first stage of a voyage in space starts at a planet: give planet, for example \"earth\" for a launch.");
+  if (au === undefined) return end === "last" ? fail("space_position", "The last stage needs planet, or distance_au: its distance from the Sun in astronomical units, as a passage gives it.") : {};
+  if (typeof au !== "number" || !(au > 0) || au > DISTANCE_MAX_AU) return fail("space_position", `distance_au is a number above 0 and at most ${DISTANCE_MAX_AU}.`);
+  return { distance_au: au };
+}
+
 /** The stated facts, or the first reason they cannot stand. Whether they are TRUE is the crew's to judge. */
-function checkFacts(page: boolean, d: any): DraftFacts | Finding {
+function checkFacts(page: boolean, contract: any, d: any): DraftFacts | Finding {
   if (!page) {
     const { arrival_date: when, latitude: lat, longitude: lon, confidence } = d;
     if (typeof when !== "string" || !ISO.test(when)) return fail("arrival_date", "arrival_date is required, as the passages give it: YYYY, YYYY-MM or YYYY-MM-DD.");
-    if (typeof lat !== "number" || typeof lon !== "number" || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return fail("coordinates", "latitude and longitude are required, as decimal degrees: geocode_place gives them.");
+    if (contract?.voyage_kind === "space") {
+      const place = spacePlace(contract, d);
+      if ("severity" in place) return place as Finding;
+      if (!CONTROLLED_VOCAB.confidence.includes(confidence)) return fail("confidence", `confidence is one of: ${CONTROLLED_VOCAB.confidence.join(", ")}.`);
+      return { kind: "draft-facts", facts: { arrival_date: when, ...(place as Record<string, string | number>), confidence } };
+    }
+    if (typeof lat !== "number" || typeof lon !== "number" || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return fail("coordinates", "latitude and longitude are required, " + (contract?.voyage_kind === "surface" ? "as decimal degrees on that world, east positive." : "as decimal degrees: geocode_place gives them."));
     if (!CONTROLLED_VOCAB.confidence.includes(confidence)) return fail("confidence", `confidence is one of: ${CONTROLLED_VOCAB.confidence.join(", ")}.`);
     return { kind: "draft-facts", facts: { arrival_date: when, latitude: lat, longitude: lon, confidence } };
   }
@@ -90,7 +113,7 @@ function checkFacts(page: boolean, d: any): DraftFacts | Finding {
 export function checkStageDraft(task: TaskInput, delivery: unknown, ctx: CheckContext): DraftCheck {
   const refuse = (...f: Finding[]): DraftCheck => ({ ok: false, findings: f, evidence: [] });
   const d = delivery as any, page = (task.contract as { part?: unknown } | undefined)?.part === "voyage";
-  const allowed = page ? ["paragraphs", "voyage"] : ["paragraphs", "arrival_date", "latitude", "longitude", "confidence"];
+  const allowed = page ? ["paragraphs", "voyage"] : ["paragraphs", "arrival_date", ...PLACE_FIELDS[(task.contract as any)?.voyage_kind === "space" ? "space" : "ground"], "confidence"];
   if (!d || typeof d !== "object" || Array.isArray(d) || Object.keys(d).some((k) => !allowed.includes(k))) return refuse(fail("unknown_field", `This draft is {${allowed.join(", ")}} and nothing else.`));
   if (!Array.isArray(d.paragraphs) || d.paragraphs.length < 1 || d.paragraphs.length > PARAGRAPHS_MAX) return refuse(fail("paragraph_count", `A stage has 1 to ${PARAGRAPHS_MAX} paragraphs.`));
 
@@ -132,7 +155,7 @@ export function checkStageDraft(task: TaskInput, delivery: unknown, ctx: CheckCo
   }
   if (prose < PROSE_MIN || prose > PROSE_MAX) return refuse(fail("prose_length", `A stage is ${PROSE_MIN} to ${PROSE_MAX} characters of prose in all.`));
   if (!page && !placed) return refuse(fail("place_not_named", "None of the passages names the stage's place."));
-  const facts = checkFacts(page, d);
+  const facts = checkFacts(page, task.contract, d);
   if (!("kind" in facts)) return refuse(facts);
   const items: DraftItem[] = [...evidence, facts];
   if (Buffer.byteLength(JSON.stringify({ items }), "utf8") > DRAFT_EVIDENCE_BYTES) return refuse(fail("draft_too_large", "The draft and its passages are too large together: shorten the passages."));

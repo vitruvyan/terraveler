@@ -446,6 +446,11 @@ def _merge_when_current(repo_root: Path, pr: str, pr_url: str, sha: str) -> None
                                f"{exc}") from exc
 
 
+# What a voyage crosses, and the renderer the site draws it with (lib/voyages.ts, resolveRender).
+RENDER_OF_KIND = {"earth": "earth", "surface": "surface", "space": "orbital"}
+SURFACE_BODIES = ("moon", "mars")
+
+
 def _refused(state: State, now, decision: str, what: str, reason: str, evidence: dict) -> State:
     """A refusal is a Rejection (why) AND a Decision (which the graph routes on).
     Either alone is not enough: the Rejection does not stop a run, the Decision
@@ -471,7 +476,8 @@ def _registry_insertions(target_voyage: str, atlas_entry: dict) -> dict:
         f'    navigator: {json.dumps(atlas_entry["navigator"], ensure_ascii=False)},\n'
         f'    years: "{atlas_entry["years"]}",\n'
         f'    blurb:\n      {json.dumps(atlas_entry["blurb"], ensure_ascii=False)},\n'
-        "  },\n"
+        + (f'    kind: "{atlas_entry["kind"]}",\n' if atlas_entry.get("kind") else "")
+        + "  },\n"
     )
     return {"import_line": f'import {var_name} from "@/data/{target_voyage}.json";\n',
             "local_entry": f'  "{target_voyage}": {var_name},\n',
@@ -987,6 +993,10 @@ def make_nodes(cfg: PublishConfig) -> dict:
                 f"Run the Desk (scripts/desk_review.py {sid}) or resubmit.",
                 {"submission_id": sid, "quoted_claims": quoted})
 
+        kind = voyage_in.get("kind") or "earth"
+        if kind not in RENDER_OF_KIND or (kind == "surface") != (voyage_in.get("body") in SURFACE_BODIES):
+            return _refused(state, now, "assembly", "place the voyage", "voyage.kind and voyage.body do not name a world this atlas can draw",
+                            {"slug": target_voyage, "kind": kind, "body": voyage_in.get("body")})
         waypoints = []
         for wp in payload.get("waypoints") or []:
             seq = wp.get("seq")
@@ -1019,6 +1029,13 @@ def make_nodes(cfg: PublishConfig) -> dict:
                 "media_url": None,
                 "media": [],
             })
+            if kind == "space":
+                # A probe's stop is a body and a heliocentric position, as in data/voyager2.json (SpaceWaypoint).
+                stop = waypoints[-1]
+                for f in ("place_historical", "place_modern", "latitude", "longitude"):
+                    del stop[f]
+                stop.update(body=wp.get("place_historical"), r_au=wp.get("r_au"), theta_deg=wp.get("theta_deg"),
+                            is_flyby=wp.get("is_flyby") is True)
 
         bundle = {
             "navigator": {
@@ -1041,6 +1058,8 @@ def make_nodes(cfg: PublishConfig) -> dict:
                 "summary": voyage_in.get("summary"),
                 "evidence_basis": voyage_in.get("evidence_basis"),
                 "what_was_lost": voyage_in.get("what_was_lost"),
+                **({} if kind == "earth" else {"kind": kind, "render": RENDER_OF_KIND[kind]}),
+                **({"body": voyage_in["body"]} if kind == "surface" else {}),
             },
             "waypoints": waypoints,
         }
@@ -1076,6 +1095,7 @@ def make_nodes(cfg: PublishConfig) -> dict:
             "navigator": navigator_name,
             "years": f"{years_start}–{years_end}" if years_start else "",
             "blurb": ((voyage_in.get("summary") or "")[:180]),
+            **({} if kind == "earth" else {"kind": kind}),
         }
 
         ctx.record_effect(EffectDescriptor(
@@ -1255,14 +1275,14 @@ def make_nodes(cfg: PublishConfig) -> dict:
 
                 cur.execute(
                     "insert into voyages (navigator_id, slug, title, ships, sponsor, purpose, "
-                    "start_date, end_date, summary, evidence_basis, what_was_lost) "
-                    "values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                    "start_date, end_date, summary, evidence_basis, what_was_lost, kind, render, body) "
+                    "values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
                     "on conflict (slug) do update set title = excluded.title "
                     "returning id",
                     (navigator_id, voyage["slug"], voyage["title"], voyage["ships"],
                      voyage["sponsor"], voyage["purpose"], voyage["start_date"],
                      voyage["end_date"], voyage["summary"], voyage["evidence_basis"],
-                     voyage["what_was_lost"]))
+                     voyage["what_was_lost"], voyage.get("kind"), voyage.get("render"), voyage.get("body")))
                 voyage_id = cur.fetchone()[0]
 
                 rewrite = rewrite_waypoints(cur, voyage_id, voyage["slug"], bundle)

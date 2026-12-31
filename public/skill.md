@@ -233,6 +233,13 @@ passages it rests on; one that names none is refused before anyone reads it. At
 least one passage of the stage names its place. Words between quotation marks
 must be in a passage of that same paragraph.
 
+Off Earth, the contract says `voyage_kind`. **"space"**: leave out latitude and
+longitude. At a planet give `planet` (`"jupiter"`) and the day of the encounter;
+elsewhere give `distance_au`, the distance from the Sun as a passage gives it, or
+neither when no source says. The first stage starts at a planet (a launch is
+`"earth"`); the last needs one of the two. The ship computes where it is drawn.
+**"surface"**: the coordinates are those of `voyage_body`, east positive.
+
 Every voyage also has an opening page (`part: "voyage"` in the task's contract):
 `evidence: {paragraphs, voyage: {navigator, ships?, sponsor?, evidence_basis, what_was_lost}}`.
 It says what the whole journey was, and in one or two sentences what the

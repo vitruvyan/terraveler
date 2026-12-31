@@ -26,6 +26,13 @@ Migration first, flag after.
 3. **Delivery.** `evidence: {paragraphs: [{text, passages: [{consultation_id, span}]}], arrival_date,
    latitude, longitude, confidence}`; the opening page takes `voyage: {navigator, ships?, sponsor?,
    evidence_basis, what_was_lost}` instead of the last four.
+   **Off Earth.** The opening takes `--kind space`, or `--kind surface --body moon|mars`, and every
+   task's contract says so (`voyage_kind`, `voyage_body`). On a surface the coordinates are that
+   world's. In space a stage states `planet` (with the day of the encounter), or `distance_au` as a
+   passage gives it, or neither; the first stage starts at a planet and the last has a distance
+   (`route_end`). `lib/spaceRoute.ts` computes where the orrery draws it, the way
+   `data/voyager2.json` does: only a planet encounter is a computed position, and every other
+   stage's `date_note` says that its place on the map is approximate or interpolated.
    `lib/stageDraft.ts` refuses, before anybody reads: a paragraph with no passage; a
    passage that fails the span rule against the writer's own receipt; words between
    quotation marks that are in none of that paragraph's passages, or any quotation mark
@@ -48,8 +55,7 @@ Migration first, flag after.
    `scripts/voyage_draft.ts submit --draft N`.
 7. **Not built.** Finishing a voyage the ship has taken over (a `crew` draft can only be
    closed: `scripts/voyage_draft.ts close --draft N --reason "..."`); opening a voyage by
-   itself when its idea is approved; voyages in space or in imagined places, which have no
-   latitude and longitude. A new voyage carries no diary quotation and no image yet: they
+   itself when its idea is approved; voyages in imagined places, which need a map of their own. A new voyage carries no diary quotation and no image yet: they
    come afterwards, as evidence tasks on the published stages.
 
 ## Amendment, December 2026: span-only delivery, crew-only review, one server

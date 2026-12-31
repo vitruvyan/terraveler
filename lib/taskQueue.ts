@@ -85,7 +85,7 @@ const PUBLIC_CONTRACT_KEYS = [
   // A file the idea behind this task named (supabase/editorial_placements.sql): a place to look first, never evidence.
   "suggested_file",
   // write_stage (supabase/agent_task_write_stage.sql).
-  "draft_id", "stage_count", "brief", "correction_codes", "part",
+  "draft_id", "stage_count", "brief", "correction_codes", "part", "voyage_kind", "voyage_body", "route_end",
 ] as const;
 const MAX_CONTRACT_TEXT = 600;
 /** review_evidence: where to reread the stored passage (lib/taskReviewTool.ts tells the reviewer how). */

@@ -61,7 +61,7 @@ export const TASK_DELIVERY_TOOLS = [
       "file (that read is your receipt), then evidence {consultation_id}. The server copies the file, its licence, " +
       "author and date from that receipt; Commons must state an author, a licence (public domain, CC0, CC BY or CC BY-SA) and a date. " +
       "A write_stage task (the prose of one stage, open from Deckhand when a voyage is being drafted) takes evidence " +
-      "{paragraphs: [{text, passages: [{consultation_id, span}]}], arrival_date, latitude, longitude, confidence}, and the voyage's opening page " +
+      "{paragraphs: [{text, passages: [{consultation_id, span}]}], arrival_date, latitude, longitude, confidence} (in space, planet or distance_au instead of the coordinates), and the voyage's opening page " +
       "{paragraphs, voyage: {navigator, ships?, sponsor?, evidence_basis, what_was_lost}}; a paragraph that names no passage is refused.",
     inputSchema: {
       type: "object", required: ["task_id", "request_id", "evidence"],
