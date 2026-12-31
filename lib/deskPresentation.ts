@@ -7,7 +7,7 @@ export type DeskSubmission = {
   audit: { id?: number; actor: string; action: string; verdict: string | null; findings: any; created_at: string; source?: string; newsroom_verdict?: string | null; task_id?: number | null }[];
   reviews: { reviewer: { handle: string; rank: string } | null; verdict: string; findings: any; created_at: string; source?: string; newsroom_verdict?: string | null; task_id?: number | null }[];
   escalated: boolean;
-  /** A new-voyage submission whose voyage is in the deployed atlas. Set by the server from ATLAS, never from the approval. */
+  /** One of the first voyages, online without a publish receipt. Set by the server (publishedBeforeReceipts), never from the approval. */
   in_atlas?: boolean;
   /** A suggestion's stage in today's numbering (lib/waypointRenumbering.ts). */
   stage_now?: import("./waypointRenumbering").StageNow | null;
@@ -21,6 +21,12 @@ export function submissionTitle(s: Pick<DeskSubmission, 'id'|'payload'|'target_v
 }
 export function publicationRecord(s: DeskSubmission) {
   return [...s.audit].reverse().find(a => ['publish', 'publish-forced'].includes(a.action));
+}
+/** The first voyages (submissions of 26-28 July 2026) went online before the Publisher recorded receipts. A later
+ *  new-voyage draft that shares a published slug is a collision the Publisher refuses: it must stay in view. */
+const RECEIPTS_SINCE = Date.parse('2026-07-29T00:00:00Z');
+export function publishedBeforeReceipts(s: { type: string; target_voyage: string | null; created_at: string }, atlas: ReadonlySet<string>): boolean {
+  return s.type === 'new-voyage' && s.target_voyage != null && atlas.has(s.target_voyage) && Date.parse(s.created_at) < RECEIPTS_SINCE;
 }
 export function humanAuthorization(s: DeskSubmission) {
   const latest = [...s.audit].reverse().find(a => a.action === 'verdict');

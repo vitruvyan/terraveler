@@ -7,6 +7,7 @@ import { readTriageFor } from "@/lib/deskTaskQueue";
 import { stageNow, type Renumbering } from "@/lib/waypointRenumbering";
 import { newsroomReviewsFor } from "@/lib/newsroomReviews";
 import { ATLAS } from "@/lib/voyages";
+import { publishedBeforeReceipts } from "@/lib/deskPresentation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -81,7 +82,7 @@ export async function GET(req: Request) {
         audit: subAudit,
         reviews: [...(reviewsBySub[s.id] ?? []), ...(newsroom.get(s.id) ?? [])],
         escalated,
-        in_atlas: s.type === "new-voyage" && published.has(s.target_voyage),
+        in_atlas: publishedBeforeReceipts(s, published),
         ...(triage?.has(s.id) ? { triage: triage.get(s.id) } : {}),
         stage_now: stageNow(s.payload?.voyage ?? s.target_voyage, s.payload?.waypoint, s.created_at,
                             Array.isArray(ledger) ? ledger : []),

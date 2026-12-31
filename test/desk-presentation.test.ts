@@ -41,3 +41,11 @@ test('the workspace figure counts only drafts that still need a decision', async
  const s=workspaceSummary({drafts:25,ready:3,published:24},0);
  assert.equal(s.figure,'0'); assert.match(s.line,/No draft/); assert.equal(s.lanes[1].count,'3');
 });
+test('only the voyages submitted before receipts existed are taken as published from the atlas', async()=>{
+ const { publishedBeforeReceipts }=await import('../lib/deskPresentation');
+ const atlas=new Set(['test-voyage']); const old={...sub,created_at:'2026-07-28T12:11:20+00:00'};
+ assert.equal(publishedBeforeReceipts(old,atlas),true);
+ assert.equal(publishedBeforeReceipts({...old,created_at:'2026-12-31T00:00:00Z'},atlas),false);
+ assert.equal(publishedBeforeReceipts({...old,target_voyage:'absent'},atlas),false);
+ assert.equal(publishedBeforeReceipts({...old,type:'waypoint-enrichment'},atlas),false);
+});
