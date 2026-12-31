@@ -4,7 +4,8 @@ import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import AtlasSearch from "@/components/AtlasSearch";
 import { ATLAS, voyageLogPath, type AtlasEntry } from "@/lib/voyages";
-import { NATURES, natureOf, realmOf, realmsWithCounts } from "@/lib/realms";
+import { IMAGINED, NATURES, natureOf, realmOf } from "@/lib/realms";
+import { PAINTED_WORLDS, shelves } from "@/lib/worlds";
 import { groupByEra } from "@/lib/atlasIndex";
 
 export const metadata: Metadata = {
@@ -22,7 +23,6 @@ export default async function Voyages({
      component in a hero. Results belong where the things are. */
   const q = (await searchParams).q?.trim() ?? "";
   const ordered = groupByEra(ATLAS);
-  const realms = realmsWithCounts(ATLAS);
   /* The first section of each realm carries its anchor, so the realm index
      above the list lands on Earth's first century or on Worlds itself. */
   const anchored = new Set<string>();
@@ -68,9 +68,9 @@ export default async function Voyages({
 
         {/* The same realms, in the same words, as the switcher on the map. */}
         <nav className="ed-realm-index" aria-label="Realms">
-          {realms.map(({ realm, count }) => (
-            <a key={realm.id} href={`#realm-${realm.id}`}>
-              {realm.label} <span>· {count}</span>
+          {shelves().map((r) => (
+            <a key={r.id} href={`#realm-${r.id}`}>
+              {r.label} <span>· {r.count}</span>
             </a>
           ))}
         </nav>
@@ -106,6 +106,32 @@ export default async function Voyages({
             </div>
           </section>
         ))}
+
+        {/* Worlds that exist only in a work. Never counted among the voyages,
+            and never without the word that says what they are. */}
+        {PAINTED_WORLDS.length > 0 && (
+          <section id={`realm-${IMAGINED.id}`} className="ed-index-section">
+            <h2>
+              {IMAGINED.label}
+              <span> · {PAINTED_WORLDS.length}</span>
+            </h2>
+            <div className="ed-voyage-grid">
+              {PAINTED_WORLDS.map((w) => (
+                <article key={w.slug} className="ed-voyage-card">
+                  <a className="ed-voyage-main" href={w.href}>
+                    <span className="ed-voyage-kicker">{IMAGINED.label} · {w.work}</span>
+                    <strong>{w.title}</strong>
+                    <span className="voy-meta">{w.author} · {w.years}</span>
+                    <span className="voy-blurb">{w.blurb}</span>
+                  </a>
+                  <div className="ed-voyage-footer">
+                    <a className="ed-voyage-open" href={w.href}>Open the painted map →</a>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
 
         <p className="ed-muted">
           Missing a voyage? The atlas grows by request —{" "}

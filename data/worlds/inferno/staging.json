@@ -1,0 +1,432 @@
+{
+ "title": "Inferno",
+ "opening": "stage/gold.webp",
+ "initial": "stage/initial-n.webp",
+ "stops": {
+  "selva": {
+   "ground": "#e9dcb8",
+   "ink": "dark",
+   "gold": 1,
+   "caption": "Halfway through life a man loses the road. Three beasts turn him back from the bright hill. Virgil, thirteen centuries dead, offers him another way out, and it goes down.",
+   "dot": [
+    36,
+    13
+   ]
+  },
+  "porta": {
+   "ground": "#e3d4ad",
+   "ink": "dark",
+   "gold": 0.8,
+   "caption": "The gate speaks in the first person. Just inside it run those who never took a side.",
+   "dot": [
+    36,
+    20
+   ]
+  },
+  "acheronte": {
+   "ground": "#dac99f",
+   "ink": "dark",
+   "gold": 0.7,
+   "caption": "Charon will not ferry a living man. The poem never tells how they cross: the ground shakes, Dante faints, and wakes on the far side.",
+   "dot": [
+    60,
+    22
+   ]
+  },
+  "limbo": {
+   "ground": "#d5c293",
+   "ink": "dark",
+   "gold": 0.62,
+   "caption": "Homer, Horace, Ovid and Lucan come out to meet Virgil, and take Dante in as one of them. Their castle has light, and no hope.",
+   "dot": [
+    40,
+    25
+   ]
+  },
+  "minosse": {
+   "ground": "#cbb787",
+   "ink": "dark",
+   "gold": 0.5,
+   "caption": "Minos wraps his tail around himself once for every circle the soul must fall. Choose a number and he will give the sentence.",
+   "dot": [
+    58,
+    28
+   ]
+  },
+  "francesca": {
+   "ground": "#bda679",
+   "ink": "dark",
+   "gold": 0.44,
+   "caption": "She is named in the poem. The one beside her never is, so the painting writes a single name. When she has finished speaking, Dante drops to the ground.",
+   "dot": [
+    43,
+    29
+   ]
+  },
+  "cerbero": {
+   "ground": "#ab9469",
+   "ink": "dark",
+   "gold": 0.38,
+   "caption": "Virgil quiets the three throats by throwing them handfuls of earth.",
+   "dot": [
+    57,
+    31.5
+   ]
+  },
+  "dite": {
+   "ground": "#47201a",
+   "ink": "pale",
+   "gold": 0.2,
+   "caption": "Here the walls are red hot, and the parchment changes with them. An angel opens the gate with a small rod. The gold on that angel is the last of the descent.",
+   "dot": [
+    45,
+    36
+   ]
+  },
+  "suicidi": {
+   "ground": "#35261c",
+   "ink": "pale",
+   "gold": 0.13,
+   "caption": "Dante breaks a twig, and the trunk bleeds and speaks.",
+   "dot": [
+    55,
+    39
+   ]
+  },
+  "gerione": {
+   "ground": "#2a2224",
+   "ink": "pale",
+   "gold": 0.1,
+   "caption": "The cliff is too high to climb down, so they ride. The falling red is the river of blood, going over the edge beside them.",
+   "dot": [
+    47,
+    42
+   ]
+  },
+  "malebolge": {
+   "ground": "#23242b",
+   "ink": "pale",
+   "gold": 0.07,
+   "cold": true,
+   "caption": "Ten ditches, one for each way of deceiving. Four of them are painted here.",
+   "dot": [
+    53,
+    44
+   ]
+  },
+  "cocito": {
+   "ground": "#18212a",
+   "ink": "pale",
+   "gold": 0,
+   "cold": true,
+   "caption": "At the bottom there is no fire. The frame has no gold left either.",
+   "dot": [
+    48,
+    47
+   ]
+  }
+ },
+ "minos": {
+  "stop": "minosse",
+  "tail": "stage/minos-tail.json",
+  "ledges": [
+   {
+    "circle": 3,
+    "y": 1042,
+    "at": 1104,
+    "w": 96.3
+   },
+   {
+    "circle": 4,
+    "y": 1177,
+    "at": 1239,
+    "w": 86.9
+   },
+   {
+    "circle": 5,
+    "y": 1311,
+    "at": 1373,
+    "w": 77.6
+   },
+   {
+    "circle": 6,
+    "y": 1445,
+    "at": 1507,
+    "w": 68.3
+   },
+   {
+    "circle": 7,
+    "y": 1580,
+    "at": 1642,
+    "w": 59.0
+   },
+   {
+    "circle": 8,
+    "y": 1714,
+    "at": 1776,
+    "w": 49.6
+   },
+   {
+    "circle": 9,
+    "y": 1849,
+    "at": 1911,
+    "w": 42.9
+   }
+  ],
+  "circles": [
+   {
+    "numeral": "I",
+    "name": "Limbo",
+    "locus": "IV 100–102",
+    "original": [
+     "e piú d’onore ancor assai mi fenno,",
+     "ch’e’ sí mi fecer de la loro schiera,",
+     "sí ch’io fui sesto tra cotanto senno."
+    ],
+    "english": [
+     "And more of honour still, much more, they did me,",
+     "In that they made me one of their own band;",
+     "So that the sixth was I, ’mid so much wit."
+    ],
+    "note": "Minos never sends anyone here. These souls stay above him, outside his judgement.",
+    "stop": "limbo"
+   },
+   {
+    "numeral": "II",
+    "name": "Lust",
+    "locus": "V 37–39",
+    "original": [
+     "Intesi ch’a cosí fatto tormento",
+     "ènno dannati i peccator carnali,",
+     "che la ragion sommettono al talento."
+    ],
+    "english": [
+     "I understood that unto such a torment",
+     "The carnal malefactors were condemned,",
+     "Who reason subjugate to appetite."
+    ],
+    "note": "They put reason under desire. Now the wind decides for them.",
+    "says": false,
+    "stop": "francesca"
+   },
+   {
+    "numeral": "III",
+    "name": "Gluttony",
+    "locus": "VI 53–54",
+    "original": [
+     "per la dannosa colpa de la gola,",
+     "come tu vedi, a la pioggia mi fiacco."
+    ],
+    "english": [
+     "For the pernicious sin of gluttony",
+     "I, as thou seest, am battered by this rain."
+    ],
+    "note": "Appetite laid them down. The rain keeps them there.",
+    "says": false,
+    "stop": "cerbero"
+   },
+   {
+    "numeral": "IV",
+    "name": "Hoarding and squandering",
+    "locus": "VII 25–27",
+    "original": [
+     "Qui vidi gente piú ch’altrove troppa;",
+     "e d’una parte e d’altra, con grand’urli,",
+     "voltando pesi per forza di poppa,"
+    ],
+    "english": [
+     "Here saw I people, more than elsewhere, many,",
+     "On one side and the other, with great howls,",
+     "Rolling weights forward by main force of chest."
+    ],
+    "note": "Half of them hoarded, half threw away. Both push dead weight.",
+    "says": false
+   },
+   {
+    "numeral": "V",
+    "name": "Wrath and sullenness",
+    "locus": "VII 121–124",
+    "original": [
+     "Tristi fummo",
+     "ne l’aere dolce che dal sol s’allegra,",
+     "portando dentro accidioso fummo:",
+     "or ci attristiam ne la belletta negra"
+    ],
+    "english": [
+     "We sullen were",
+     "In the sweet air, which by the sun is gladdened,",
+     "Bearing within ourselves the sluggish reek;",
+     "Now we are sullen in this sable mire."
+    ],
+    "note": "Sullen in the sweet air. Now sullen in black mud.",
+    "says": true
+   },
+   {
+    "numeral": "VI",
+    "name": "Heresy",
+    "locus": "X 13–15",
+    "original": [
+     "Suo cimitero da questa parte hanno",
+     "con Epicuro tutt’i suoi seguaci,",
+     "che l’anima col corpo morta fanno."
+    ],
+    "english": [
+     "Their cemetery have upon this side",
+     "With Epicurus all his followers,",
+     "Who with the body mortal make the soul;"
+    ],
+    "note": "They said the soul dies with the body. They were given a tomb.",
+    "says": false,
+    "stop": "dite"
+   },
+   {
+    "numeral": "VII",
+    "name": "Violence",
+    "locus": "XII 46–48",
+    "original": [
+     "Ma ficca li occhi a valle, ché s’approccia",
+     "la riviera del sangue, in la qual bolle",
+     "qual che per violenza in altrui noccia"
+    ],
+    "english": [
+     "But fix thine eyes below; for draweth near",
+     "The river of blood, within which boiling is",
+     "Whoe’er by violence doth injure others."
+    ],
+    "note": "They shed blood. They boil in a river of it.",
+    "says": false,
+    "stop": "suicidi"
+   },
+   {
+    "numeral": "VIII",
+    "name": "Fraud",
+    "locus": "XXVIII 139–142",
+    "original": [
+     "Perch’io parti’ cosí giunte persone,",
+     "partito porto il mio cerebro, lasso!",
+     "dal suo principio ch’è in questo troncone:",
+     "cosí s’osserva in me lo contrapasso"
+    ],
+    "english": [
+     "Because I parted persons so united,",
+     "Parted do I now bear my brain, alas!",
+     "From its beginning, which is in this trunk.",
+     "Thus is observed in me the counterpoise."
+    ],
+    "note": "He divided father and son. He carries his own head in his hand.",
+    "says": true,
+    "stop": "malebolge"
+   },
+   {
+    "numeral": "IX",
+    "name": "Treachery",
+    "locus": "XXXII 34–36",
+    "original": [
+     "livide, insin lá dove appar vergogna",
+     "eran l’ombre dolenti nella ghiaccia,",
+     "mettendo i denti in nota di cicogna."
+    ],
+    "english": [
+     "Livid, as far down as where shame appears,",
+     "Were the disconsolate shades within the ice,",
+     "Setting their teeth unto the note of storks."
+    ],
+    "note": "They had no warmth for those who trusted them. Here there is none.",
+    "says": false,
+    "stop": "cocito"
+   }
+  ]
+ },
+ "geryon": {
+  "stop": "gerione",
+  "figure": "geryon",
+  "pit": "stage/pit.webp",
+  "sprite": "stage/geryon.webp"
+ },
+ "fall": {
+  "stop": "lucifero",
+  "figure": "lucifer",
+  "then": "stelle",
+  "globe": "stage/globe.webp",
+  "sides": [
+   "stage/lucifero-side.webp",
+   "stage/stelle-side.webp"
+  ],
+  "plates": [
+   {
+    "id": "a0",
+    "locus": "XXXIV 28–29",
+    "original": [
+     "Lo ’mperador del doloroso regno",
+     "da mezzo il petto uscía fuor de la ghiaccia;"
+    ],
+    "english": [
+     "The Emperor of the kingdom dolorous",
+     "From his mid-breast forth issued from the ice;"
+    ],
+    "caption": "Three faces, and a traitor in each mouth: Judas in the middle, Brutus and Cassius at the sides. His six wings make the wind that freezes the lake."
+   },
+   {
+    "id": "a1",
+    "locus": "XXXIV 78–79",
+    "original": [
+     "lo duca, con fatica e con angoscia,",
+     "volse la testa ov’elli avea le zanche,"
+    ],
+    "english": [
+     "The Guide, with labour and with hard-drawn breath,",
+     "Turned round his head where he had had his legs,"
+    ],
+    "caption": "They climb down his fur. At the hip Virgil turns, and puts his head where his feet were."
+   },
+   {
+    "id": "b",
+    "locus": "XXXIV 110–111",
+    "original": [
+     "quand’io mi volsi, tu passasti ’l punto",
+     "al qual si traggon d’ogni parte i pesi;"
+    ],
+    "english": [
+     "When round I turned me, thou didst pass the point",
+     "To which things heavy draw from every side,"
+    ],
+    "caption": "The centre of the Earth, where every weight arrives. From here, down is up."
+   },
+   {
+    "id": "c0",
+    "locus": "XXXIV 133–134",
+    "original": [
+     "Lo duca e io per quel cammino ascoso",
+     "intrammo a ritornar nel chiaro mondo;"
+    ],
+    "english": [
+     "The Guide and I into that hidden road",
+     "Now entered, to return to the bright world;"
+    ],
+    "caption": "You are still scrolling down. You are climbing."
+   },
+   {
+    "id": "c1",
+    "locus": "XXXIV 137–138",
+    "original": [
+     "tanto ch’i’ vidi de le cose belle",
+     "che porta ’l ciel, per un pertugio tondo;"
+    ],
+    "english": [
+     "Till I beheld through a round aperture",
+     "Some of the beauteous things that Heaven doth bear;"
+    ],
+    "caption": "Virgil goes first and Dante second. The sky begins as a round hole."
+   }
+  ],
+  "end": {
+   "locus": "XXXIV 139",
+   "original": [
+    "e quindi uscimmo a riveder le stelle."
+   ],
+   "english": [
+    "Thence we came forth to rebehold the stars."
+   ]
+  }
+ }
+}

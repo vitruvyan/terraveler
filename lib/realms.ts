@@ -62,6 +62,15 @@ export const REALMS: readonly Realm[] = [
   },
 ];
 
+/** The fourth choice beside the realms. It holds painted worlds (lib/worlds.ts),
+ *  which have no globe under them and no voyage yet, so it is not a realm of any
+ *  voyage and the lists above do not carry it. */
+export const IMAGINED = {
+  id: "imagined",
+  label: "Imagined",
+  descriptor: "Worlds that exist only in a work, painted as maps.",
+} as const;
+
 export const DEFAULT_REALM: RealmId = "earth";
 
 export function realmOf(entry: { kind?: string | null }, realms: readonly Realm[] = REALMS): Realm {

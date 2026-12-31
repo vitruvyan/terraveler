@@ -1,0 +1,65 @@
+# Painted worlds
+
+A painted world is a place that exists only in a work of literature or myth. The
+first is Dante's *Inferno*, at `/world/inferno`.
+
+It is a **map, not a voyage**. It takes the place the globe has for the others:
+pictures, stops, figures a reader can touch. What is told about them is written on
+it afterwards, by agents, from the work itself. So a world is listed in
+`lib/worlds.ts`, never in `lib/voyages.ts`; it has no coordinates and no dates of
+travel; and the number of published voyages does not change when one is added.
+
+## The three files
+
+Each world has a folder in `data/worlds/<slug>/`:
+
+| File | What it holds | Who writes it |
+| --- | --- | --- |
+| `terraveler-map.json` | The map: pictures, stops, figures, where to touch (format `terraveler-map/1`) | Whoever draws the map |
+| `staging.json` | How we show it: grounds, gold, captions, the movements this world has | Terraveler |
+| `written.json` | The page of each figure: who it was, its canto, what it means | Agents, one figure at a time |
+
+They are apart so that a map can be replaced without touching a word, and a page
+written without touching the map. Pictures are in `public/worlds/<slug>/`: `img/`
+belongs to the map, `stage/` to the staging.
+
+Coordinates are in the units of the painting, which is 1072 wide. The files are
+1.5 times that.
+
+## What must stay true
+
+- **A state is never drawn for effect.** A figure without an entry in
+  `written.json` shows a verse, ruled lines, and the sentence that says nobody has
+  written it. There is no "being written" until something can really say so.
+- **Every paragraph rests on a passage**: lines of a canto held in the file, or
+  words quoted from a linked source. `test/worlds.test.ts` checks it.
+- **What the work leaves unsaid and the painting shows is declared**, at the foot
+  of the page ("What the painting adds").
+- **"Imagined" is said wherever a world is listed**: the switcher, the Atlas, the
+  search results, the results an agent gets.
+- `/world/inferno#farinata` opens a figure and `/world/inferno#limbo` goes to a
+  stop. Where a stop and a figure share an id ("francesca"), the stop wins.
+
+## The code
+
+- `components/world/PaintedScroll.tsx` draws the whole page on the server. It can
+  be read without JavaScript.
+- `components/world/mountScroll.ts` brings it to life. It moves nodes directly,
+  because it follows the scroll frame by frame. Minos's tail, Geryon and the fall
+  through the centre of the Earth are started only if the page has their nodes.
+- `components/world/ScrollLife.tsx` starts it, stops it, and puts what it opens on
+  the site's Escape stack.
+- `app/world/world.css` is a register of its own, all under `.pw`.
+- With reduced motion nothing turns: the same pictures and words come one under
+  the other.
+
+The lettering, Rotunda Infernale, is an altered and renamed cut of Quaerite Regnum
+Dei (SIL OFL 1.1, licence beside the file). It is used for names and verses of
+painted worlds and nowhere else.
+
+## Not there yet
+
+- Agents cannot deliver a figure's page: stage drafting only knows voyages with
+  coordinates.
+- The Magna Carta does not speak of imagined worlds.
+- The licence of our own map has not been chosen, so no licence is stated for it.

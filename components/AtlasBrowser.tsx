@@ -4,10 +4,10 @@ import { useCallback, useMemo, useState } from "react";
 import Icon from "@/components/Icon";
 import AtlasSearch from "@/components/AtlasSearch";
 import DraggableWindow from "@/components/DraggableWindow";
-import { ATLAS, voyageLogPath, voyagePath } from "@/lib/voyages";
+import { ATLAS, voyageLogPath } from "@/lib/voyages";
 import { ATLAS as ATLAS_PAGE } from "@/lib/nav";
-import { natureOf, naturesOnOffer, realmOf, realmsWithCounts, type Nature, type RealmId } from "@/lib/realms";
-import { groupByEra } from "@/lib/atlasIndex";
+import { natureOf, naturesOnOffer, realmOf, type Nature } from "@/lib/realms";
+import { choices, shelves, type Shelf } from "@/lib/worlds";
 import type { Voyage, Navigator } from "@/lib/types";
 
 /* THE SWITCHER'S PANEL — "which world, which voyage, and how do I change it?"
@@ -23,7 +23,10 @@ import type { Voyage, Navigator } from "@/lib/types";
  * order: what you are looking at; which realm; (which nature, once there is
  * more than one); search; the list; the way out to the full atlas. Search sits
  * above the list rather than below it, because below twenty-two voyages it
- * would be a field nobody scrolls to. */
+ * would be a field nobody scrolls to.
+ *
+ * The last choice, "Imagined", opens paintings instead of the globe: worlds that
+ * exist only in a work (lib/worlds.ts). */
 export default function AtlasBrowser({
   onClose,
   voyage,
@@ -33,20 +36,21 @@ export default function AtlasBrowser({
   voyage: Voyage;
   navigator: Navigator;
 }) {
-  const realms = useMemo(() => realmsWithCounts(ATLAS), []);
-  const [activeRealm, setActiveRealm] = useState<RealmId>(() => realmOf(voyage).id);
+  const realms = useMemo(() => shelves(), []);
+  const [activeRealm, setActiveRealm] = useState<Shelf["id"]>(() => realmOf(voyage).id);
   const natures = useMemo(() => naturesOnOffer(ATLAS), []);
   const [activeNature, setActiveNature] = useState<Nature | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const onActiveChange = useCallback((a: boolean) => setIsSearching(a), []);
 
-  const realm = realmOf({ kind: activeRealm });
+  const realm = realms.find((r) => r.id === activeRealm) ?? realms[0];
   const groups = useMemo(
     () =>
-      groupByEra(
+      choices(
         ATLAS.filter(
           (v) => realmOf(v).id === activeRealm && (!activeNature || natureOf(v) === activeNature),
         ),
+        activeRealm,
       ),
     [activeRealm, activeNature],
   );
@@ -76,7 +80,7 @@ export default function AtlasBrowser({
 
         {realms.length > 1 && (
           <div className="atlas-chips switcher-realms" role="group" aria-label="Realm">
-            {realms.map(({ realm: r, count }) => (
+            {realms.map((r) => (
               <button
                 key={r.id}
                 type="button"
@@ -84,7 +88,7 @@ export default function AtlasBrowser({
                 aria-pressed={activeRealm === r.id}
                 onClick={() => setActiveRealm(r.id)}
               >
-                {r.label} · {count}
+                {r.label} · {r.count}
               </button>
             ))}
           </div>
@@ -137,12 +141,12 @@ export default function AtlasBrowser({
                     <a
                       key={v.slug}
                       className="switcher-item"
-                      href={voyagePath(v.slug)}
+                      href={v.href}
                       aria-current={here ? "page" : undefined}
                     >
                       <strong>{v.title}</strong>
                       <span>
-                        {v.navigator} · {v.years}
+                        {v.by} · {v.years}
                       </span>
                     </a>
                   );

@@ -148,6 +148,11 @@ exception.
   `body`, `kind`, evidence: something the reader can see. Never on which code
   path drew it.
 
+- **A painted world is a register of its own, and the only home of a fourth
+  face.** `/world/*` (`app/world/world.css`, all under `.pw`) is painted
+  parchment, flat colour and one drawn line. Rotunda Infernale sets its names and
+  verses, never a sentence of ours, and appears nowhere else on the site; reading
+  text and references keep the atlas's own faces. See `docs/PAINTED_WORLDS.md`.
 - **One register per family, and let the subject supply its own colour.** The
   temptation with Worlds was a theme per body — Mars red, lunar grey. That
   over-fits: today the family is one voyage. One register carries the family,
