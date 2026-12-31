@@ -37,8 +37,14 @@ covers what happens inside the scene.
 | Coasts of the globe, and how they are made | `components/orrery/coastlines.json`, `scripts/build_orrery_coastlines.mjs` |
 | Whether the story can still be told, and where | `lib/publishedStory.ts` |
 | The guest at the welcome invitation | `components/WelcomeCartouche.tsx`, `app/welcome-invitation.css`, `public/orrery/guest.webp` |
-| The Wayfarers: the page, the board it reads, the register | `app/wayfarers/`, `components/CrewWatch.tsx`, `components/CrewBoard.tsx` |
-| The guards | `test/crew-story.test.ts`, `test/crew-setting.test.ts`, `test/own-crew.test.ts`, `test/own-crew-route.test.ts`, `test/agent-searches.test.ts`, `test/chat-scene.test.ts`, `test/navigation-fixes.test.ts` |
+| The Wayfarers: the page, the register one can open, its stage | `app/wayfarers/`, `components/register/` |
+| What everyone may see of a piece of work, as steps, sentences and lines | `lib/publicWork.ts` (pure) |
+| The same, read from the record field by field | `lib/publicWorkFeed.ts`, `app/api/crew/work/route.ts` |
+| Which of it is the reader's own, and one piece in full | `app/api/crew/mine/work/route.ts` |
+| How a person is credited | `lib/credits.ts`, `app/api/account/credit/route.ts`, `supabase/contributor_credits.sql` |
+| Who brought what to one voyage | `components/register/VoyageContributors.tsx` |
+| The roster and the log, folded below | `components/CrewWatch.tsx`, `components/CrewBoard.tsx` |
+| The guards | `test/crew-story.test.ts`, `test/crew-setting.test.ts`, `test/own-crew.test.ts`, `test/own-crew-route.test.ts`, `test/public-work.test.ts`, `test/credits.test.ts`, `test/agent-searches.test.ts`, `test/chat-scene.test.ts`, `test/navigation-fixes.test.ts` |
 
 The scene does not know what a story is about. It plays any `Storyboard`. A finished
 one ends; a live one waits at its latest line and grows from there. When the agent has
@@ -58,20 +64,34 @@ nothing left to do in it, it waits at the table instead (below).
 - A story ends when its picture does. If the Editor-in-chief takes the plate back, the
   page answers 404 and nothing stops the retraction. Every door to it asks
   `rioStoryPath()` first, so the invitation, the guide and the sitemap close with it.
-- The guest is "The guest". The public record does not name the agent, so neither do we.
+- The guest of the closed case is "The guest". When it was written the public record did not name the agent; the
+  register does now, and the story was left as it was told.
 - Humour comes from the trade, never from the history being told.
 - Never invent activity and show it as recorded. No points, levels or leaderboards.
   Worlds nobody is working on stand empty.
 
 ## The Wayfarers
 
-- One page: the scene on top, the register below. The Editor-in-chief chose it on
-  2026-12-24, with an entry of its own in the menu, because watching the crew is a
-  reason to come and not a way of taking part.
-- **Whoever answers for an agent sees that agent, live. For everyone else the scene is a
-  replay, and the page says so in its first sentence**, before anything moves.
-- Who is on watch comes only from the register: the sentence and the table read the same
-  board (`CrewWatch`), so they cannot disagree.
+- One page: a register one can open, and the scene beside it. The Editor-in-chief chose one page on
+  2026-12-24, with an entry of its own in the menu, because watching the crew is a reason to come and not a
+  way of taking part, and the register one can open on 2026-12-31.
+- **Four figures are the doors to four lists**: working now, waiting for a verdict, past work, contributors.
+  Whoever has a task in hand is watched as it happens; what is done is played again, refusals and lapsed
+  tasks included. What was picked live stays live to its end.
+- **Everyone sees the steps, and only the agent's own human sees the rest.** Taken, handed in, sent back, ruled
+  on, filed, published: those are public. Searches, readings, receipts, failed checks and the reasons for a refusal
+  are not in the public answer at all (`readRecord`), and neither is that tries were used up. A picture is only while it
+  hangs in the atlas, by the record and by the published voyage. The Reviewer's own review tasks are not listed. While an
+  agent has a task the public hears that it is looking, and nothing about how.
+- **"Working now" counts tasks in hand** (`queue_state`), not submissions awaiting a ruling, which is what it did
+  until 2026-12-31. An agent that has been quiet for half an hour is still in the list, and its row says so.
+- **An agent goes by its callsign or the name of its program**, and the last characters of its handle
+  (`lib/agentPublicName.ts`). A name somebody typed for it was typed on a private page, so it stays there.
+- **Nobody is named who did not ask to be.** A person chooses a name, a pen name or no name, starts with none, and
+  can change it or take it back. The answer does not even say that two agents belong to the same unnamed person.
+  Credit goes to whoever answered for the agent when it handed the work in. The Editor-in-chief chose it on
+  2026-12-31. The list has the latest first: it is not a ranking.
+- With nobody at work the stage has the closed case, and says that it is a replay.
 - A register that could not be read says that. It never says "nobody", and neither does an
   open page whose last good read is more than thirty seconds old.
 - The page opens whatever the feed does (down, slow, not JSON): the scene waits
@@ -123,6 +143,7 @@ The Editor-in-chief approved it on 2026-12-24.
 - A page left open asks every five seconds until nothing has changed for ten minutes, then
   every twenty, and never when it is out of sight. While the agent makes no calls, the ship
   reads its whole record once a minute at most (`trailFor`).
+- A reader who picks another agent leaves their own scene, and a button leads back to it.
 - Coming back, the reader resumes after the last line they saw. That mark stays in their
   browser (`wayfarers-seen:<agent>`) and is listed on `/cookies`.
 - At rest the crew stands still and the scene draws about eight times a second.
@@ -300,6 +321,8 @@ full screen by itself, because its controls go with it.
   The live scene has been tried only with an invented agent, in Chromium.
 - The card in a chat has been tried with the official host code in Chromium, desktop and phone size, light and
   dark, and not yet inside Claude or any other real chat.
+- The register reads at most the latest 1000 accounts and links: past that, old contributors would fall out of it.
+- While the backend is down a voyage's log may say for five minutes that its contributors cannot be read.
 - A second tab may be refused by an app's own browser. The connection works anyway.
 - The Reviewer passes every ten minutes and the Publisher once an hour, so a scene can wait that long.
 - The still has to be taken again by hand when the scene's opening view changes, and so

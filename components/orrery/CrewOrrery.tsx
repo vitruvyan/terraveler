@@ -210,7 +210,7 @@ export default function CrewOrrery({
             type="button"
             onClick={toggle}
             disabled={idle}
-            aria-label={live ? (state.playing ? "Stop following" : "Follow your agent") : state.playing ? "Pause" : state.finished ? "Play again" : "Play"}
+            aria-label={live ? (state.playing ? "Stop following" : "Follow this agent") : state.playing ? "Pause" : state.finished ? "Play again" : "Play"}
           >
             <Icon name={state.playing ? "pause" : "play"} size={22} />
           </button>
@@ -242,7 +242,7 @@ export default function CrewOrrery({
         <p className="orr-record">
           {phase === "failed"
             ? "The scene cannot be drawn here. The whole dialogue is written out below."
-            : (going ?? home ?? line?.record ?? (live ? "Your agent’s own record" : `${last + 1} lines, each with its record`))}
+            : (going ?? home ?? line?.record ?? (live ? "On the record" : `${last + 1} lines, each with its record`))}
         </p>
       </div>
       <p className="orr-aloud" aria-live="polite">{aloud}</p>

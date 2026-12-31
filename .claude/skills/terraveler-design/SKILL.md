@@ -548,10 +548,10 @@ are editing is already migrated; check it. As of the typography commit:
   to a canvas or a WebGL layer — `SolarSystemMap`, `SolarSystem3D`, the empire
   fills, the border lines — is still literal and has the same problem.
 
-- **A live view says when it is idle.** `/wayfarers` is the watch bill: who has the
-  deck now, who is below, what is on the stocks. Liveness is carried by facts
-  that change — an elapsed time, a Scribe crossing from below to the watch, a
-  new line in the log — and never by a pulsing dot, a glow or a shimmer, which
+- **A live view says when it is idle.** `/wayfarers` is the watch bill: who has a
+  task in hand, what waits for a verdict, what is done. Liveness is carried by facts
+  that change — an elapsed time, a piece of work crossing from one list to the next, a
+  new line in the scene — and never by a pulsing dot, a glow or a shimmer, which
   the ornament rule forbids anyway. When nothing is happening the page says so
   in a sentence, on the same principle that makes a voyage declare a burnt
   archive: a dashboard that looks alive while idle is lying quietly.

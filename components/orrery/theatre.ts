@@ -197,7 +197,7 @@ export class Theatre {
       const x = Math.cos(rad(seat.bearing)) * 3.6, z = Math.sin(rad(seat.bearing)) * 3.6;
       this.addMember(seat.id, new Figure(seat.id, seat.id === "editor" ? TINT.indigo : TINT.none), seat, x, z);
     }
-    this.guest = this.addMember("guest", new Figure("guest", TINT.bordeaux), { pose: "search", rate: 1 }, 0, DECK);
+    this.guest = this.addMember("guest", new Figure("guest", TINT[options.story.coat ?? "bordeaux"]), { pose: "search", rate: 1 }, 0, DECK);
     this.guest.home = this.guest.heading = 0.5; // thinks aloud to the reader, not to the lamp
     this.buildPicture(ink);
     if (options.picture) this.fetchPrint(options.picture);
@@ -475,7 +475,7 @@ export class Theatre {
     SHIPWRIGHTS[id]()
       .then((build) => {
         if (this.abort.signal.aborted) return;
-        const hull = new Aboard(id, (interior) => build(interior, atlas.routes, this.pens), radius, this.print.texture);
+        const hull = new Aboard(id, (interior) => build(interior, atlas.routes, this.pens), radius, this.print.texture, this.options.story.coat);
         this.press.scene.add(hull.vessel.group);
         this.vessels.set(id, hull);
       })

@@ -10,17 +10,17 @@ import { CONNECT_AGENT, CREW, watchPath } from "@/lib/nav";
 import type { OrreryAtlas } from "@/lib/orreryAtlas";
 import { absenceOf, isFree, ownStory, sentenceFor, situationOf, type Absence, type OwnCrewAnswer } from "@/lib/ownCrew";
 import { clock, useNow } from "./clock";
-import CrewOrrery, { SceneHeld } from "./CrewOrrery";
+import CrewOrrery from "./CrewOrrery";
 import StoryLines from "./StoryLines";
 
 /* The reader's own agent on The Wayfarers.
  *
  * Whoever answers for an agent sees that agent's scene on top of the page.
- * Everyone else sees Rio, and the sentence under the title says why it is not
+ * Everyone else sees whoever is at work, or Rio, and the sentence under the title says why it is not
  * their own agent: an owner who is signed out must not take the guest for theirs. The server cannot tell the two
  * apart by itself: the session cookie is SameSite=Strict, so a link opened from
  * a chat arrives without it. The page therefore loads first and asks afterwards
- * (GET /api/crew/mine), and Rio's scene waits those moments behind its still. */
+ * (GET /api/crew/mine), and the other scene waits those moments behind its still. */
 
 type Aboard = Extract<OwnCrewAnswer, { agent: string }>;
 
@@ -47,7 +47,7 @@ interface Own {
   hand(handed: Handed): void;
   /** The last answers have failed: what is on the page is old. */
   stale: boolean;
-  /** The reader watches the closed case while their own agent is quiet. */
+  /** The reader watches something else on the register: another agent, or a closed case. */
   elsewhere: boolean;
   setElsewhere(on: boolean): void;
   choose(agent: string): void;
@@ -56,14 +56,16 @@ interface Own {
 }
 
 const Context = createContext<Own | null>(null);
-const useOwn = () => useContext(Context)!;
+export const useOwn = () => useContext(Context)!;
 
-export default function OwnCrew({ asked, expected, approved, children }: {
+export default function OwnCrew({ asked, expected, approved, away = false, children }: {
   /** The agent named in the address. */
   asked: string | null;
   /** Something says that there may be an own scene: a session, or an agent in the address. */
   expected: boolean;
   approved: boolean;
+  /** The reader came for something else on the page, by a link to it. */
+  away?: boolean;
   children: ReactNode;
 }) {
   const [agent, choose] = useState(asked);
@@ -72,7 +74,7 @@ export default function OwnCrew({ asked, expected, approved, children }: {
   const [absence, setAbsence] = useState<Absence | null>(expected ? null : "signed-out");
   const [stale, setStale] = useState(false);
   const [broken, setBroken] = useState(false);
-  const [elsewhere, setElsewhere] = useState(false);
+  const [elsewhere, setElsewhere] = useState(away);
   const [handed, hand] = useState<Handed | null>(null);
   useEffect(() => hand(handedOver()), []); // copied one page back, or before a reload
 
@@ -162,23 +164,6 @@ function OwnSentence({ aboard }: { aboard: Aboard }) {
   const { stale } = useOwn();
   const now = useNow();
   return stale ? "The ship’s record cannot be read just now. What you see is the last that was." : sentenceFor(aboard.moment, now, clock);
-}
-
-/** The closed case: what everyone sees, and what an owner may watch meanwhile. */
-export function Meanwhile({ children }: { children: ReactNode }) {
-  const { asking, aboard, elsewhere, setElsewhere } = useOwn();
-  if (aboard && !elsewhere) return null;
-  return (
-    <SceneHeld.Provider value={asking}>
-      {aboard && (
-        <div className="own-next">
-          <p>A true case, replayed: a picture for Rio, 15 to 16 December 2026.</p>
-          <button type="button" className="tp-action" onClick={() => setElsewhere(false)}>Back to your agent</button>
-        </div>
-      )}
-      {children}
-    </SceneHeld.Provider>
-  );
 }
 
 /** `meanwhile`: there is a closed case to watch while nothing happens here. */
