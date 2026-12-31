@@ -34,7 +34,9 @@ function fmtDate(d: string | null): string {
   if (!d) return "";
   const t = Date.parse(d);
   if (Number.isNaN(t)) return d;
-  return new Date(t).toLocaleDateString("en-GB", { year: "numeric", month: "long", day: "numeric" });
+  // Only as precise as the record: "1769-03" is March 1769, not the first of March.
+  const parts = d.split("-").length;
+  return new Date(t).toLocaleDateString("en-GB", { year: "numeric", ...(parts > 1 && { month: "long" }), ...(parts > 2 && { day: "numeric" }), timeZone: "UTC" });
 }
 
 function place(w: Waypoint | SpaceWaypoint): string {
