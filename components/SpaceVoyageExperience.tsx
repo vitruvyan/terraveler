@@ -168,6 +168,8 @@ export default function SpaceVoyageExperience({
      that it stays where they put it, playing or not. */
   const [chosen, setChosen] = useState<{ view: OrreryView | null; seq: number }>({ view: null, seq: 0 });
   const [zoom, setZoom] = useState({ seq: 0, factor: 1 });
+  // Without WebGL the orrery is a flat drawing, with no camera to aim.
+  const [flat, setFlat] = useState(false);
   const view: OrreryView = chosen.view ?? (playing || t > minTime ? "probe" : "system");
   /* At playback speed Earth goes round the Sun every couple of seconds, and a
      camera tied to it would go round with it. So flying to a body stops the
@@ -437,23 +439,26 @@ export default function SpaceVoyageExperience({
             onBodyClick={lookAt}
             playing={playing}
             probeName={navigator.name}
+            onFlat={() => setFlat(true)}
           />
         </div>
 
-        <OrreryControls
-          view={view}
-          free={cameraMode === "free"}
-          probeName={navigator.name}
-          phone={isMobile}
-          onView={lookAt}
-          onZoom={(factor) => setZoom((z) => ({ seq: z.seq + 1, factor }))}
-        />
+        {!flat && (
+          <OrreryControls
+            view={view}
+            free={cameraMode === "free"}
+            probeName={navigator.name}
+            phone={isMobile}
+            onView={lookAt}
+            onZoom={(factor) => setZoom((z) => ({ seq: z.seq + 1, factor }))}
+          />
+        )}
 
         <MapNote className="orbit-note" ref={noteRef} label="How these positions were got" short="J2000">
           Flyby positions are computed from J2000 mean-longitude orbital elements; the path
           between them is interpolated, not measured. Distances are compressed (the Orrery
           lens has the linear scale), planets are larger than scale, and the route is lifted
-          over each one. Outer circle: heliocentric ecliptic longitude, J2000.
+          over each one.{!flat && " Outer circle: heliocentric ecliptic longitude, J2000."}
         </MapNote>
 
         {current && panelOpen && (
@@ -480,7 +485,7 @@ export default function SpaceVoyageExperience({
                 </p>
                 <label className="hist-toggle">
                   <input type="checkbox" checked={showOrbits} onChange={(e) => setShowOrbits(e.target.checked)} />
-                  Show orbits &amp; degree circle
+                  {flat ? "Show orbits" : "Show orbits & degree circle"}
                 </label>
                 <label className="hist-toggle" style={{ marginTop: 8 }}>
                   <input type="checkbox" checked={showLabels} onChange={(e) => setShowLabels(e.target.checked)} />

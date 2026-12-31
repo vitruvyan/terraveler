@@ -114,6 +114,8 @@ type Props = {
   playing?: boolean;
   /** Optional: the craft's own name, printed beside it. */
   probeName?: string;
+  /** Called once if there is no WebGL and the flat drawing stands in. */
+  onFlat?: () => void;
 };
 
 const TEXTURE_BASE = "/textures/";
@@ -237,7 +239,9 @@ export default function SolarSystem3D(props: Props) {
   });
 
   useEffect(() => {
-    setWebglOk(detectWebGL());
+    const ok = detectWebGL();
+    setWebglOk(ok);
+    if (!ok) propsRef.current.onFlat?.();
   }, []);
 
   useEffect(() => {
@@ -771,6 +775,8 @@ export default function SolarSystem3D(props: Props) {
       pose.azimuth = Math.atan2(from.z, from.x);
       pose.elevation = Math.asin(THREE.MathUtils.clamp(from.y / pose.distance, -1, 1));
       controls.enabled = false;
+      // Only free look spends it: left over, it would keep the loop drawing.
+      dolly = 0;
       effectiveMode = "cinematic";
     }
 
