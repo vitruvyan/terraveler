@@ -53,7 +53,7 @@ export function worldBySlug(slug: string): WorldEntry | undefined {
 /* ------------------------------------------- what a reader can choose from */
 
 /** One line of the "Choose a voyage" panel, whether it opens a globe or a painting. */
-export type Choice = Pick<AtlasEntry, "slug" | "href" | "title" | "years"> & { by: string };
+export type Choice = Pick<AtlasEntry, "slug" | "href" | "title" | "years" | "blurb"> & { by: string };
 export type Shelf = Pick<Realm, "label" | "descriptor"> & {
   id: Realm["id"] | typeof IMAGINED.id;
   count: number;

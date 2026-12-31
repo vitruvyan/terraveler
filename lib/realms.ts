@@ -28,9 +28,10 @@ export type RealmId = VoyageKind;
 
 export interface Realm {
   id: RealmId;
-  /** The one word on the tab and the switcher: "Earth". */
+  /** The name on the tab and the switcher: "Earth". */
   label: string;
-  /** One sentence for the reader, under the tabs. */
+  /** One line for the reader, beside the name. It has to fit on one line of the
+   *  switcher's panel (about 32 characters), and stay true as the realm grows. */
   descriptor: string;
   /** Reading order of the tabs. */
   order: number;
@@ -43,20 +44,20 @@ export const REALMS: readonly Realm[] = [
   {
     id: "earth",
     label: "Earth",
-    descriptor: "Routes across our own planet, by sea, river and road.",
+    descriptor: "Journeys by sea, river and road",
     order: 0,
   },
   {
     id: "surface",
-    label: "Worlds",
-    descriptor: "Traverses on the surface of other worlds.",
+    label: "Other worlds",
+    descriptor: "Landings, from the Moon onward",
     order: 1,
     register: "worlds",
   },
   {
     id: "space",
     label: "Space",
-    descriptor: "Missions through the solar system, told from their logs.",
+    descriptor: "Probes across the solar system",
     order: 2,
     register: "space",
   },
@@ -67,8 +68,8 @@ export const REALMS: readonly Realm[] = [
  *  voyage and the lists above do not carry it. */
 export const IMAGINED = {
   id: "imagined",
-  label: "Imagined",
-  descriptor: "Worlds that exist only in a work, painted as maps.",
+  label: "Imaginary worlds",
+  descriptor: "Painted maps of worlds in books",
 } as const;
 
 export const DEFAULT_REALM: RealmId = "earth";

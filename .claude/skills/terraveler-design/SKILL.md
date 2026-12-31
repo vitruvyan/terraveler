@@ -353,6 +353,14 @@ exception.
   named destination rather than the string. `test/layout.test.ts` fails if a
   shell spells a door again.
 
+- **A panel for choosing opens on the choice.** The voyage switcher opened on the
+  voyage already on the map, then three 19px chips, then a search field, and the
+  voyages came last; the owner could not read it (December 2026). It now opens on
+  the worlds and their voyages side by side. What is current is marked where it
+  stands in the list (`aria-current`, "On the map now") and never printed a second
+  time above it, a row has the same three facts in the same places, and a world
+  that holds one voyage tells it instead of listing it. `components/AtlasBrowser.tsx`.
+
 - **Reuse the shell before inventing one.** `TitlePage` (frontispiece + mounted
   plate), `SiteHeader`, `SiteFooter` already carry the editorial language. A
   new page that reinvents an opening is an error, not a feature.

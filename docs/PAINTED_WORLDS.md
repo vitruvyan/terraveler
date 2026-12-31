@@ -40,7 +40,7 @@ work is its evidence. The points below are how this page keeps that rule.
   from, and the page prints them under it. `test/worlds.test.ts` checks both.
 - **What the work leaves unsaid and the painting shows is declared**, at the foot
   of the page ("What the painting adds").
-- **"Imagined" is said wherever a world is listed**: the switcher, the Atlas, the
+- **"Imaginary worlds" is said wherever a world is listed**: the switcher, the Atlas, the
   search results, the results an agent gets.
 - `/world/inferno#farinata` opens a figure and `/world/inferno#limbo` goes to a
   stop. Where a stop and a figure share an id ("francesca"), the stop wins.

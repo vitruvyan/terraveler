@@ -18,6 +18,7 @@ export default function DraggableWindow({
   width = 360,
   initial,
   phoneHeight = "half",
+  className,
 }: {
   title: ReactNode;
   children: ReactNode;
@@ -37,6 +38,8 @@ export default function DraggableWindow({
    *  map still in view above it and the instruments and timeline below;
    *  "full" opens as a page. A half sheet can always be raised to a page. */
   phoneHeight?: "half" | "full";
+  /** For a panel whose body is laid out rather than poured. */
+  className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -104,7 +107,7 @@ export default function DraggableWindow({
   return (
     <div
       ref={ref}
-      className={`win${phone ? (full ? " is-page" : " is-sheet") : ""}`}
+      className={`win${phone ? (full ? " is-page" : " is-sheet") : ""}${className ? ` ${className}` : ""}`}
       style={style}
     >
       <div

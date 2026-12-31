@@ -48,6 +48,7 @@ const TAGLINE = "An atlas of geo-history, written in tandem";
 
 const ICONS: { name: IconName; was: string; role: string }[] = [
   { name: "globe", was: "🌐", role: "The atlas itself — the emblem on the map" },
+  { name: "moon", was: "🌕", role: "Other worlds, in the voyage switcher" },
   { name: "anchor", was: "⚓", role: "The voyage lens" },
   { name: "map", was: "🗺", role: "Historical borders" },
   { name: "compass", was: "🧭", role: "The cartographer's lens" },
