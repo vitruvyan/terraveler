@@ -898,6 +898,8 @@ export default function SolarSystem3D(props: Props) {
 
       // --- everything that depends on the scale toggle ---
       const size = bodyScale(p.scale);
+      /** How much every globe has just grown, 1 on any frame but the toggle's. */
+      const grown = drawnScale === null ? 1 : size / bodyScale(drawnScale);
       if (p.scale !== drawnScale) {
         rebuildOrbitRings(p.scale);
         rebuildEncounters(p.scale);
@@ -962,7 +964,17 @@ export default function SolarSystem3D(props: Props) {
         controls.target.add(carried);
         camera.position.add(carried);
         carried.copy(subject);
-        if (radius !== subjectRadius) controls.minDistance = nearestLook(radius, controls.getDistance());
+        if (grown !== 1) {
+          // The globe changes size at once. Close up, the camera's distance
+          // changes with it, or a grown planet would close over the lens.
+          if (aimed.view !== "system") {
+            controls.target.sub(subject).multiplyScalar(grown).add(subject);
+            camera.position.sub(subject).multiplyScalar(grown).add(subject);
+          }
+          controls.minDistance = nearestLook(radius);
+        } else if (radius !== subjectRadius) {
+          controls.minDistance = nearestLook(radius, controls.getDistance());
+        }
         if (dolly !== 0) {
           const step = Math.abs(dolly) < 0.004 ? dolly : dolly * (1 - Math.exp(-dtSec / ZOOM_TAU));
           dolly -= step;
@@ -986,6 +998,8 @@ export default function SolarSystem3D(props: Props) {
           const k = prefersReducedMotion ? 1 : Math.min(1, (now - flight.start) / FLIGHT_MS);
           setPose(flightShot(flight.from, shot, k));
           if (k === 1) flight = null;
+        } else if (grown !== 1 && aimed.view !== "system") {
+          setPose(shot); // the same framing at the new size, so nothing to ease
         } else {
           pose.target.x = expSmooth(pose.target.x, shot.target.x, dtSec, TARGET_TAU);
           pose.target.y = expSmooth(pose.target.y, shot.target.y, dtSec, TARGET_TAU);
