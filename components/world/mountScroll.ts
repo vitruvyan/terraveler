@@ -502,7 +502,7 @@ export function mountScroll(page: HTMLElement, data: ScrollData, onPanel: (panel
       Object.assign(i.style, { width: `${W}px`, height: `${(low ? CLIMB : FALL) * g.z}px`, top: `${low ? FALL * g.z : 0}px`, left: `${n % 2 ? W - 0.5 : -W + 0.5}px`, transform: low ? "scaleY(-1)" : "scaleX(-1)" });
     });
     g.size = (0.2 * 1600 * g.z) / SHARE;                    /* its size where the painting hands over to the globe */
-    globe.style.width = globe.style.height = must("img", globe).style.width = `${g.size}px`;
+    for (const e of [globe, must("img", globe)]) e.style.width = e.style.height = `${g.size}px`;
   }
   const put = (e: HTMLElement, fx: number, fy: number, s: number, turn: number) => {
     e.style.transform = `translate(${g.vw / 2}px, ${g.vh * g.v}px) rotate(${turn}deg) scale(${s}) translate(${-fx}px, ${-fy}px)`;
