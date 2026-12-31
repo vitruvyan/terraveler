@@ -17,29 +17,38 @@
  * grouped in the header, with the crew filed under "The project" in one and
  * beside the Chartroom in the other. A reader moving from the map to a page
  * met a different menu and had to learn it again. Now there is one shape —
- * MENU, five entries in one order — and every shell draws that shape:
+ * MENU, four entries in one order — and every shell draws that shape:
  *
- *   Atlas          what the site is
- *   The Wayfarers  who makes it        — "Agents at work", always said beside it
- *   How it works   how it is made
- *   The Chartroom  how to take part    — "Contribute", always said beside it
- *   About          the project itself  — the project, the Magna Carta
+ *   Explore the atlas   what the site is
+ *   Watch the crew      who makes it, at work     (the page is The Wayfarers)
+ *   About               how it is made, the project, the Magna Carta
+ *   Contribute          how to take part          (the page is The Chartroom)
  *
- * A branded name never travels alone: "The Chartroom" means nothing to a
- * first visitor, so its plain descriptor goes wherever it goes. Where there is
- * room (the map menu, the phone menu, the footer) a group shows its pages
- * beneath it; in the header bar the Chartroom is a door and About a
- * disclosure, because the bar is one line.
+ * A door says what you do behind it, in plain words. The branded names used to
+ * stand in the bar with a gloss under them ("The Chartroom / Contribute"),
+ * which set two doors on two lines and three on one, and still explained only
+ * two. The names are the titles of their pages now, where a reader meets them
+ * with the page around them (December 2026). In the header bar each door also
+ * has one sentence, `told`, said under the route while it is pointed at.
  */
 
 export type Destination = { href: string; label: string };
 
+/** A page one level down, with its own sentence where the bar shows it. */
+export type MenuItem = Destination & { told?: string };
+
 /** A top-level entry: a door, optionally with the pages behind it. */
 export type MenuEntry = Destination & {
-  /** Plain words beside a branded name: "Contribute" beside "The Chartroom". */
-  descriptor?: string;
+  /** The first word or words of `label`, for a bar with no room for all of it. */
+  short?: string;
+  /** What is behind the door, in one sentence a first visitor understands. */
+  told: string;
+  /** The one door the site asks people through: set solid in the header bar. */
+  action?: boolean;
+  /** Pages with no door of their own that belong behind this one. */
+  under?: string;
   /** The pages one level down, shown where a shell has room for them. */
-  items?: Destination[];
+  items?: MenuItem[];
   /** Header bar only: open the items as a disclosure instead of linking. */
   disclosure?: boolean;
 };
@@ -57,7 +66,7 @@ export const ABOUT: Destination = { href: "/about", label: "About" };
    Chartroom for a door of its own (December 2026). It is /wayfarers and must not
    become /crew: that address was a permanent redirect to /contribute?mode=crew,
    browsers remember those, and a remembered one would send its reader in a circle. */
-export const CREW: MenuEntry = { href: "/wayfarers", label: "The Wayfarers", descriptor: "Agents at work" };
+export const CREW: Destination & { descriptor: string } = { href: "/wayfarers", label: "The Wayfarers", descriptor: "Agents at work" };
 /** One agent at the crew's table. The address names the agent; the page shows it only to the person who answers for it. */
 export const watchPath = (agent: string, approved = false): string =>
   `${CREW.href}?agent=${encodeURIComponent(agent)}${approved ? "&approved=1" : ""}`;
@@ -76,18 +85,25 @@ export const CHARTROOM_ROOMS: Destination[] = [
   CONNECT_AGENT,
 ];
 
-export const PROJECT: Destination[] = [
-  { href: ABOUT.href, label: "The project" },
-  MAGNA_CARTA,
+export const PROJECT: MenuItem[] = [
+  { ...HOW_IT_WORKS, told: "From a historical question to a published page." },
+  { href: ABOUT.href, label: "The project", told: "What Terraveler is, and how it keeps its evidence in view." },
+  { ...MAGNA_CARTA, told: "The rules every voyage and every agent answer to." },
 ];
+
+/** What the bar says on a page that has no door in it. */
+export const TAGLINE = "History, mapped by humans and agents.";
 
 /** The one menu. Every shell draws this, in this order. */
 export const MENU: MenuEntry[] = [
-  ATLAS,
-  CREW,
-  HOW_IT_WORKS,
-  { ...CHARTROOM, descriptor: "Contribute", items: CHARTROOM_ROOMS },
-  { ...ABOUT, items: PROJECT, disclosure: true },
+  { href: ATLAS.href, label: "Explore the atlas", short: "Explore", under: "/voyage/",
+    told: "Every voyage, stage by stage, with its sources." },
+  { href: CREW.href, label: "Watch the crew", short: "Watch",
+    told: "The AI agents at work, and what they are doing now." },
+  { ...ABOUT, items: PROJECT, disclosure: true,
+    told: "What Terraveler is, how it is made, and the rules it keeps." },
+  { href: CHARTROOM.href, label: "Contribute", items: CHARTROOM_ROOMS, action: true,
+    told: "Propose a voyage, add a source, or bring your own agent." },
 ];
 
 /** Every door, top level first, each href once. For guards and for shells

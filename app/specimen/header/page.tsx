@@ -108,7 +108,7 @@ export default function HeaderCharacter() {
         <Chapters current="/specimen/header" />
         <h1 className="dk-title">Header character</h1>
         <p>Three ways to give the header more character, each at desktop width and as it would fold on a phone. Sample navigation; nothing is wired.</p>
-        <p>Chosen on 25 Dec 2026: direction 2, the head band. It is the header at the top of this page (<code>components/SiteHeader.tsx</code>, <code>app/editorial-shell.css</code>). Directions 1 and 3 stay here as the record of what was set aside: the neatline for widening the menu, the seal for hanging into every page.</p>
+        <p>Chosen on 25 Dec 2026: direction 2, the head band. Replaced on 31 Dec 2026 by the route, the header at the top of this page (<code>components/SiteHeader.tsx</code>, <code>app/editorial-shell.css</code>): glosses under two of the five names made the row uneven. All three stay here as the record of what was set aside.</p>
       </div>
       {DIRECTIONS.map(({ id, title, note, Head }) => (
         <section className="dir hc-sec" key={id} id={`hc-${id}`}>

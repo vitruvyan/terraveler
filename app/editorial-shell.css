@@ -3,123 +3,163 @@
    It keeps Terraveler's specimen palette and typographic voices while making
    the navigation quieter, lighter and more spatially coherent. */
 
-/* THE HEAD BAND
-   One hairline under a row of same-weight links was correct and flat. The
-   weight now comes from ink, not from effects: a band of ink across the head
-   of the page carrying the tagline and the terms, the page you are on hanging
-   from it as a tab of the same ink, and a thick-and-thin rule to close.
+/* THE ROUTE
+   The header is the first leg of a voyage: one row of plain doors standing on
+   a route, and a ship on it that is at the page you are on and sails to the
+   door you point at. Behind the ship the line is drawn, ahead of it dashed, as
+   on the map's own rail, and in the map's own --route.
 
-   The band and the tab are --ink on --parchment reversed, two tokens every
-   register re-declares, so a dark register gets a light band with dark words
-   and nothing here names a colour for it.
+   Under the line, one sentence says what is behind that door. It used to be a
+   gloss under two of the five names, which made the row uneven and explained
+   only those two; said once, in one place, it can explain all of them and the
+   doors stay on one line (chosen by the owner, 31 December 2026).
 
-   The band scrolls away and the row stays: the header sticks at minus the
-   band's height. On a phone the band also covers the safe area, which is not
-   counted in that height, so what stays under the notch is ink. */
+   The sentence is read at the top of a page. Once the header is stuck it is
+   put away, and comes back only while a door is being pointed at. */
 .site-header {
-  --sh-band: 30px;
-  top: calc(-1 * var(--sh-band));
-  border-bottom: 1px solid var(--ink);
+  --sh-told: 36px;
+  --ship: 14px;
+  margin-bottom: var(--sh-told);
+  padding-top: var(--safe-t);
+  border-bottom: 0;
   box-shadow: none;
 }
-.site-header::after {
-  content: "";
-  display: block;
-  height: 3px;
-  border-top: 3px solid var(--ink);
-}
-.sh-band {
-  box-sizing: content-box;
-  height: var(--sh-band);
-  padding-top: var(--safe-t);
-  background: var(--ink);
-  color: var(--parchment);
-}
-.sh-band-inner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  max-width: 1120px;
-  height: 100%;
-  margin: 0 auto;
-  padding: 0 clamp(var(--space-3), 2.5vw, var(--space-5));
-}
-.sh-band .sh-tagline {
-  font: italic 400 var(--step--1)/1.2 var(--font-body);
-  color: inherit;
-}
-.sh-terms {
-  font: 400 var(--step--2)/1.2 var(--font-mono);
-  white-space: nowrap;
-}
-
-/* One row, because a tab can only hang from the band on the first one. The
-   row gives way in this order as the window narrows: the gutters and the
-   doors' padding close up, then the name shrinks, and only then do the doors
-   fold onto a second line inside their own column. Nothing leaves the row. */
 .sh-inner {
   --sh-gutter: clamp(var(--space-3), 2.5vw, var(--space-5));
   max-width: 1120px;
-  padding: 0 var(--sh-gutter) var(--space-3);
+  min-height: 80px;
+  padding: 0 var(--sh-gutter);
   gap: var(--sh-gutter);
   flex-wrap: nowrap;
-  align-items: flex-start;
 }
-/* Paper is flat: the doors in the bar cast nothing. */
-.sh-search-open, .sh-menu-toggle { box-shadow: none; }
-.sh-brand { flex: none; padding-top: var(--space-3); }
-.sh-actions { flex: none; padding-top: var(--space-3); }
-
-.sh-brand {
-  flex: 0 0 auto;
+.sh-brand, .sh-actions { flex: none; }
+.sh-actions { gap: 2px; }
+/* The two instruments in the bar are drawn on the paper, not struck in ink:
+   Contribute is the one solid thing in the row. */
+.sh-actions .tr-btn {
+  width: var(--tap-min);
+  height: var(--tap-min);
+  background: none;
+  color: var(--ink);
+  box-shadow: none;
+}
+@media (hover: hover) {
+  .sh-actions .tr-btn:hover { background: none; color: var(--accent); }
 }
 
 .sh-nav {
+  display: flex;
   flex: 0 1 auto;
-  min-width: 0;
+  align-items: center;
+  gap: clamp(var(--space-4), 2.5vw, var(--space-6));
   margin-left: auto;
-  align-self: flex-start;
-  justify-content: flex-end;
-  gap: 0;
+}
+.sh-door {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 400 clamp(1.05rem, 1.5vw, 1.19rem)/1.2 var(--font-ui);
+  color: var(--ink);
+  text-decoration: none;
+  white-space: pre;
+  cursor: pointer;
+}
+.sh-door.is-action {
+  min-height: 42px;
+  padding: 0 1.1em;
+  border-radius: var(--radius-2);
+  background: var(--accent);
+  color: var(--parchment-raised);
+}
+@media (hover: hover) {
+  .sh-door:hover { color: var(--accent); }
+  .sh-door.is-action:hover { background: var(--accent-deep); color: var(--parchment-raised); }
+}
+/* A narrow window keeps the verb and drops its object: "Explore the atlas"
+   becomes "Explore", and nothing folds onto a second line. */
+@media (max-width: 1000px) {
+  .sh-rest { display: none; }
 }
 
-.sh-nav a,
-.sh-nav-btn {
-  font-size: var(--step--1);
-  letter-spacing: 0.015em;
+.sh-top { height: 1px; margin-bottom: -1px; }
+.sh-route {
+  z-index: 1;
+  position: absolute;
+  inset: auto 0 0;
+  height: 0;
+  border-top: 2px dashed color-mix(in srgb, var(--route) 45%, transparent);
+  pointer-events: none;
 }
-
-/* Two branded names carry their plain words. Where one line cannot hold them, the
-   words go under the name, as in every other menu, rather than away. */
-.sh-nav { align-items: flex-start; }
-.sh-nav .nav-desc { display: block; margin: 1px 0 0; }
-.sh-nav a,
-.sh-nav-btn { text-align: left; transition: border-color var(--dur-2) var(--ease); }
-@media (prefers-reduced-motion: reduce) {
-  .sh-nav a, .sh-nav-btn { transition: none; }
+.sh-sailed, .sh-ship { position: absolute; left: 0; visibility: hidden; }
+.sh-sailed {
+  top: -2px;
+  width: var(--ship-x);
+  height: 2px;
+  background: var(--route);
 }
-/* Each door hangs from the band, so the one you are in can be a tab of it. */
-.sh-nav > a,
-.sh-nav-btn {
-  padding: var(--space-4) clamp(var(--space-2), calc(5.7vw - 39px), var(--space-4)) var(--space-2);
+.sh-ship {
+  top: calc(-1px - var(--ship) / 2);
+  left: calc(var(--ship-x) - var(--ship) / 2);
+  width: var(--ship);
+  height: var(--ship);
+  border-radius: 50%;
+  background: var(--route);
+  box-shadow: 0 0 0 4px var(--parchment);
+}
+.sh-told {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: var(--sh-told);
+  margin: 0;
+  background: var(--parchment);
+  font: italic 400 var(--step-0)/1.2 var(--font-body);
+  color: var(--ink-soft);
   white-space: nowrap;
 }
-.sh-nav > a[aria-current="page"],
-.sh-nav-btn[aria-current="page"] {
-  background: var(--ink);
-  color: var(--parchment);
-  border-bottom-color: var(--ink);
-}
-.sh-nav > a[aria-current="page"] .nav-desc { color: inherit; }
-@media (hover: hover) {
-  .sh-nav > a[aria-current="page"]:hover,
-  .sh-nav-btn[aria-current="page"]:hover { color: var(--parchment); border-bottom-color: var(--brass); }
+.sh-told > span { position: absolute; top: 13px; left: var(--told-x); visibility: hidden; }
+.site-header[data-placed] :is(.sh-sailed, .sh-ship, .sh-told > span) { visibility: visible; }
+.site-header[data-stuck]:not([data-pointed]) .sh-told { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .site-header[data-under-way] .sh-sailed { transition: width 450ms var(--ease); }
+  .site-header[data-under-way] :is(.sh-ship, .sh-told > span) { transition: left 450ms var(--ease); }
 }
 
-.sh-actions {
-  gap: 8px;
+/* The pages about the project, folded behind one word. A disclosure, not a
+   hover menu: a menu that opens because the pointer passed over it opens by
+   accident. It hangs under the sentence, which goes on explaining its rows. */
+.sh-submenu {
+  position: absolute;
+  top: calc(100% + var(--sh-told) + 2px);
+  left: clamp(var(--space-3), calc(var(--ship-x) - 6rem), calc(100vw - 12rem - var(--space-4)));
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: 12rem;
+  padding: var(--space-2);
+  border: 1px solid var(--rule-mid);
+  border-radius: var(--radius-2);
+  background: var(--parchment-raised);
+  box-shadow: var(--elev-1);
 }
+.sh-submenu a {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-1);
+  font: 400 var(--step-0)/1.2 var(--font-ui);
+  color: var(--ink);
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .sh-submenu a:hover { background: var(--parchment-deep); }
+}
+.sh-submenu a[aria-current="page"] { color: var(--accent); }
 
 /* -------------------------------------------------------------------------
    The Wayfarers — a watch room in the specimen register, not a SaaS dashboard.
@@ -461,97 +501,25 @@
   color: var(--ink-faint);
 }
 
-/* Mobile: the rail disappears from document flow. Global navigation becomes
-   a proper off-canvas paper drawer opened by the header hamburger. */
+/* On a phone the doors are a second row and there is no menu to open: four
+   short words fit, so none of them is hidden. The first row scrolls away and
+   the doors stay. */
+[data-layout="phone"] .site-header { --sh-told: 34px; top: -58px; }
 [data-layout="phone"] .sh-inner {
-  min-height: 60px;
-  padding: 8px max(14px, var(--safe-r)) 8px max(14px, var(--safe-l));
-  border: 0;
-}
-[data-layout="phone"] .site-header { --sh-band: 26px; }
-[data-layout="phone"] .sh-band-inner { padding: 0 max(14px, var(--safe-r)) 0 max(14px, var(--safe-l)); }
-[data-layout="phone"] .sh-band .sh-tagline { font-size: var(--step--2); }
-[data-layout="phone"] .sh-inner { align-items: center; }
-[data-layout="phone"] .sh-brand,
-[data-layout="phone"] .sh-actions { padding-top: 0; }
-/* The open menu covered the button that closes it; it now stands above the panel. */
-[data-layout="phone"] .sh-menu-toggle[aria-expanded="true"] { position: relative; z-index: 71; }
-
-[data-layout="phone"] .sh-terms,
-[data-layout="phone"] .sh-nav {
-  display: none;
-}
-
-[data-layout="phone"] .sh-menu-toggle {
-  display: inline-flex;
-}
-
-[data-layout="phone"] .sh-mobile-menu {
-  display: flex;
-  position: fixed;
-  inset: 0 0 0 auto;
-  z-index: 70;
-  width: min(86vw, 360px);
-  height: 100dvh;
-  padding: calc(84px + var(--safe-t)) max(24px, var(--safe-r)) calc(30px + var(--safe-b)) 28px;
-  flex-direction: column;
-  align-items: stretch;
+  min-height: 0;
+  padding: 0 max(16px, var(--safe-r)) 0 max(16px, var(--safe-l));
+  flex-wrap: wrap;
   gap: 0;
-  overflow-y: auto;
-  background: var(--parchment-raised);
-  border-left: 1px solid var(--rule-mid);
-  box-shadow: var(--elev-1);
 }
-
-/* The dim over the page is a shadow, not a ::before. The pseudo-element sat at
-   z-index -1 inside the menu's own stacking context, which paints it ABOVE the
-   menu's background: the whole menu read as grey paper under a veil. The
-   ::before stays, transparent, to keep catching taps outside the menu. */
-[data-layout="phone"] .sh-mobile-menu {
-  box-shadow: var(--elev-1), 0 0 0 100vmax rgba(43, 33, 23, 0.34);
-}
-[data-layout="phone"] .sh-mobile-menu::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-}
-
-/* Four entries, as everywhere: the door, its gloss under it, and the pages
-   behind it one step smaller and indented. */
-[data-layout="phone"] .sh-mobile-group > a:not(.sh-mobile-sub) {
-  display: block;
-  padding: 12px 2px;
-  border-bottom: 1px solid var(--rule-hair);
-  font-family: var(--font-ui);
-  font-size: var(--step-0);
-  color: var(--ink);
-  text-decoration: none;
-}
-[data-layout="phone"] .sh-mobile-group > a[aria-current="page"]:not(.sh-mobile-sub) {
-  color: var(--accent-deep);
-  border-bottom-color: var(--brass);
-}
-[data-layout="phone"] .sh-mobile-group > a.sh-mobile-sub {
-  display: flex;
-  align-items: center;
-  min-height: var(--tap-min);
-  padding: 4px 0 4px 14px;
-  font-family: var(--font-ui);
-  font-size: var(--step--1);
-  color: var(--ink-soft);
-  text-decoration: none;
-}
-[data-layout="phone"] .sh-mobile-group > a.sh-mobile-sub[aria-current="page"] {
-  color: var(--ink);
-  font-weight: 600;
-}
-
-@media (hover: hover) {
-  .sh-mobile-group > a:hover {
-    color: var(--ink);
-  }
-}
+[data-layout="phone"] .sh-brand,
+[data-layout="phone"] .sh-actions { height: 58px; justify-content: center; }
+[data-layout="phone"] .sh-actions { margin-right: -11px; }
+[data-layout="phone"] .sh-nav,
+[data-layout="phone"] .sh-search { order: 3; flex: 1 0 100%; }
+[data-layout="phone"] .sh-search { min-height: var(--tap-min); margin: 0 0 var(--space-2); }
+[data-layout="phone"] .sh-nav { height: 52px; margin: 0; gap: var(--space-2); justify-content: space-between; }
+[data-layout="phone"] .sh-door.is-action { min-height: 36px; padding: 0 0.8em; }
+[data-layout="phone"] .sh-told { font-size: var(--step--1); }
 
 [data-layout="phone"] .lc-dashboard { gap: var(--space-6); }
 [data-layout="phone"] .lc-overview { padding-top: var(--space-4); }
