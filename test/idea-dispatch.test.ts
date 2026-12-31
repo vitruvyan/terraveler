@@ -402,3 +402,36 @@ test("commission: real data-API errors are read for their message; an outage is 
   silentModel.model = async () => { throw new Error("provider 503"); };
   await run(silentModel); assert.deepEqual(silentModel.calls.map(([n]) => n), ["editorial_dispatch_gate"]);
 });
+
+test("an approval after the undated referral is carried out as a revision, never referred again", () => {
+  const raw = reply({ decision: "tasks", reason_code: "fills_published_gaps", tasks: [{ kind: "find_image", seq: 13 }, { kind: "find_image", seq: 13 }] });
+  const v = decide(raw, input({ human_approved: true, referral_answered: true }));
+  assert.equal(v.decision, "commission"); assert.equal(v.reason_code, "revise_published"); assert.equal(v.voyage, "boudeuse-1766");
+  assert.deepEqual(v.tasks, []); assert.equal(v.brief!.match(/an image for stage 13/g)!.length, 1);
+  assert.doesNotMatch(v.brief!, /[<>`{}\\]/);
+  // Approved before any referral: he has not seen the problem yet, so he is told once.
+  assert.equal(decide(raw, input({ human_approved: true })).decision, "desk");
+  // A dated stage beside it still becomes a task.
+  assert.equal(decide(reply({ decision: "tasks", reason_code: "fills_published_gaps", tasks: [{ kind: "find_image", seq: 13 }, { kind: "find_image", seq: 12 }] }),
+    input({ human_approved: true, referral_answered: true })).decision, "tasks");
+});
+
+test("a voyage proposal the Editor-in-chief approved is judged on its own before it is merged away", async () => {
+  const idea = (id: number, title: string) => ({ id, contributor_id: 5, type: "idea", status: "approved", target_voyage: null, payload: { title } });
+  const run = async (alone: any, approved: boolean) => {
+    const w = liveWorld([idea(117, "Pioneer probe"), idea(124, "Pioneer: The Message Outward")], {
+      124: (u: any) => u.untrusted_earlier_ideas.length ? { decision: "merge", reason_code: "same_as_earlier", merge_into: 117 } : alone,
+    }, { dispatched: [{ submission_id: 117, round: 1, decision: "commission" }],
+      audit: approved ? [{ id: 9, submission_id: 124, actor: "editor-in-chief", action: "verdict", verdict: "approve" }] : [] });
+    const items = await runDispatch({ read: w.read, rpc: w.rpc, model: w.model }, { apply: true, carta: "0.10" });
+    return { w, v: items.find((i) => i.submission_id === 124)!.verdict! };
+  };
+  const voyage = { decision: "commission", reason_code: "new_voyage", brief: "Research Pioneer 10, 1972 onward." };
+  const kept = await run(voyage, true);
+  assert.equal(kept.v.decision, "commission"); assert.match(kept.v.brief!, /Pioneer 10/); assert.match(kept.v.overridden!, /117/);
+  assert.equal(kept.w.calls.find(([n]) => n === "editorial_record_idea_dispatch")![1].p_merge_into, null);
+  // Not a voyage of its own (a glossary, a picture): the merge stands. So does a merge of an idea he did not approve.
+  assert.equal((await run({ decision: "desk", reason_code: "uncertain" }, true)).v.decision, "merge");
+  const other = await run(voyage, false);
+  assert.equal(other.v.decision, "merge"); assert.deepEqual(other.w.asked, [124]);
+});

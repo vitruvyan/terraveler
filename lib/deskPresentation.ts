@@ -7,6 +7,8 @@ export type DeskSubmission = {
   audit: { id?: number; actor: string; action: string; verdict: string | null; findings: any; created_at: string; source?: string; newsroom_verdict?: string | null; task_id?: number | null }[];
   reviews: { reviewer: { handle: string; rank: string } | null; verdict: string; findings: any; created_at: string; source?: string; newsroom_verdict?: string | null; task_id?: number | null }[];
   escalated: boolean;
+  /** One of the first voyages, online without a publish receipt. Set by the server (publishedBeforeReceipts), never from the approval. */
+  in_atlas?: boolean;
   /** A suggestion's stage in today's numbering (lib/waypointRenumbering.ts). */
   stage_now?: import("./waypointRenumbering").StageNow | null;
   /** Slice 19: the idea's triage verdict. Present only when the task queue is on. */
@@ -20,6 +22,12 @@ export function submissionTitle(s: Pick<DeskSubmission, 'id'|'payload'|'target_v
 export function publicationRecord(s: DeskSubmission) {
   return [...s.audit].reverse().find(a => ['publish', 'publish-forced'].includes(a.action));
 }
+/** The first voyages (submissions of 26-28 July 2026) went online before the Publisher recorded receipts. A later
+ *  new-voyage draft that shares a published slug is a collision the Publisher refuses: it must stay in view. */
+const RECEIPTS_SINCE = Date.parse('2026-07-29T00:00:00Z');
+export function publishedBeforeReceipts(s: { type: string; target_voyage: string | null; created_at: string }, atlas: ReadonlySet<string>): boolean {
+  return s.type === 'new-voyage' && s.target_voyage != null && atlas.has(s.target_voyage) && Date.parse(s.created_at) < RECEIPTS_SINCE;
+}
 export function humanAuthorization(s: DeskSubmission) {
   const latest = [...s.audit].reverse().find(a => a.action === 'verdict');
   return latest?.actor === 'editor-in-chief' && latest.verdict === 'approve' ? latest : undefined;
@@ -32,6 +40,7 @@ export function submissionNextStep(s: DeskSubmission): string {
   if (publicationRecord(s)) return publicationRecord(s)?.action === 'publish-forced' ? 'Forced publication recorded — deployment not verified here' : 'Publication recorded — deployment not verified here';
   if (s.status === 'approved') {
     if (INTENT_TYPES.has(s.type)) return 'Idea recorded as approved — nothing was created or published';
+    if (s.in_atlas) return 'The voyage is in the atlas — no publication was recorded for this submission';
     return humanAuthorization(s) ? 'Authorized by you — awaiting the Publisher' : 'Approved by an agent — human authorization not recorded';
   }
   if (s.status === 'changes-requested') return 'Author must address the requested changes';
@@ -61,7 +70,8 @@ export function appealReason(s: DeskSubmission): string {
 
 export type EditorialLane = 'drafts' | 'ready' | 'published';
 export function editorialLane(s: DeskSubmission): EditorialLane {
-  if (publicationRecord(s)) return 'published';
+  // The first voyages went online before the Publisher kept receipts: the atlas itself is the evidence.
+  if (publicationRecord(s) || (s.in_atlas && s.status === 'approved')) return 'published';
   if (!INTENT_TYPES.has(s.type) && (s.status === 'approved' || (s.status === 'human-review' && s.reviews.length >= 2 && !s.reviews.some(r => r.verdict === 'refute')))) return 'ready';
   return 'drafts';
 }

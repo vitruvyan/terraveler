@@ -6,6 +6,8 @@ import { readDeskRows } from "@/lib/deskQueue";
 import { readTriageFor } from "@/lib/deskTaskQueue";
 import { stageNow, type Renumbering } from "@/lib/waypointRenumbering";
 import { newsroomReviewsFor } from "@/lib/newsroomReviews";
+import { ATLAS } from "@/lib/voyages";
+import { publishedBeforeReceipts } from "@/lib/deskPresentation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -49,6 +51,7 @@ export async function GET(req: Request) {
     const ledger: Renumbering[] = await sb("GET",
       "waypoint_renumberings?order=id.asc&select=id,voyage_slug,old_to_new,applied_at")
       .catch(() => []);
+    const published = new Set(ATLAS.map((v) => v.slug));
     const byId: Record<number, any> = {};
     for (const c of contributors) byId[c.id] = c;
     const auditBySub: Record<number, any[]> = {};
@@ -79,6 +82,7 @@ export async function GET(req: Request) {
         audit: subAudit,
         reviews: [...(reviewsBySub[s.id] ?? []), ...(newsroom.get(s.id) ?? [])],
         escalated,
+        in_atlas: publishedBeforeReceipts(s, published),
         ...(triage?.has(s.id) ? { triage: triage.get(s.id) } : {}),
         stage_now: stageNow(s.payload?.voyage ?? s.target_voyage, s.payload?.waypoint, s.created_at,
                             Array.isArray(ledger) ? ledger : []),

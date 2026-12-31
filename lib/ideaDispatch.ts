@@ -259,19 +259,27 @@ function decideReply(raw: string, input: DispatchInput): DispatchVerdict {
     if (!wellFormed.length) return desk("invalid_reply", "No task in the list was well formed.", voyage);
     const bySeq = new Map(input.stages.map((s) => [s.seq, s]));
     const seen = new Set<string>(), tasks: DispatchTask[] = [];
-    let openButUndated = 0, unknown = 0;
+    const undated = new Map<string, string>();
+    let unknown = 0;
     for (const t of wellFormed) {
       const kind = t.kind as DispatchTask["kind"], seq = Number(t.seq), stage = bySeq.get(seq);
       if (!stage) { unknown++; continue; }
       if (kind === "find_image" ? stage.has_image : stage.has_quotation) continue;
       // The gap is real but no task can land on an undated stage: that is not "satisfied".
-      if (!stage.dated) { openButUndated++; continue; }
+      if (!stage.dated) { undated.set(`${kind}:${seq}`, `${kind === "find_image" ? "an image" : "a quotation"} for stage ${seq}`); continue; }
       const key = `${kind}:${seq}`;
       if (!seen.has(key) && tasks.length < MAX_TASKS) { seen.add(key); tasks.push({ kind, seq }); }
     }
     // The stages are the idea's own voyage, so the verdict names that voyage, whatever the model wrote.
-    if (!tasks.length && (openButUndated || unknown))
-      return { ...desk("uncertain", openButUndated ? "The stage it asks about has the gap but is undated, so no task can land there." : "The stages named are not in the voyage.", input.idea.voyage), overridden: "no task can be opened" };
+    // Asked once, he said yes: sending the same referral again would only bring the same approval back. What no task can
+    // carry is a revision of the published voyage, and the missing date is part of it.
+    if (!tasks.length && undated.size && input.referral_answered)
+      return { ...base, voyage: input.idea.voyage, decision: "commission", reason_code: "revise_published",
+        brief: sanitise(`Revise the published voyage ${input.idea.voyage}: find ${[...undated.values()].slice(0, MAX_TASKS).join(", ")}. ` +
+          "The published stage has no arrival date, so no single task can be opened on it: first establish the date from a public-domain or openly licensed source, or record that the sources do not give one.", MAX_BRIEF),
+        overridden: "the stage is undated and the Editor-in-chief approved after the referral: carried out as a revision" };
+    if (!tasks.length && (undated.size || unknown))
+      return { ...desk("uncertain", undated.size ? "The stage it asks about has the gap but is undated, so no task can land there." : "The stages named are not in the voyage.", input.idea.voyage), overridden: "no task can be opened" };
     if (!tasks.length) return { ...base, voyage: input.idea.voyage, decision: "reject", reason_code: "already_satisfied", tasks: [],
       overridden: "every stage it asks about already has what it asks for" };
     return { ...base, voyage: input.idea.voyage, tasks };
