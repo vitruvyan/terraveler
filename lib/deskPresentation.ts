@@ -7,6 +7,8 @@ export type DeskSubmission = {
   audit: { id?: number; actor: string; action: string; verdict: string | null; findings: any; created_at: string; source?: string; newsroom_verdict?: string | null; task_id?: number | null }[];
   reviews: { reviewer: { handle: string; rank: string } | null; verdict: string; findings: any; created_at: string; source?: string; newsroom_verdict?: string | null; task_id?: number | null }[];
   escalated: boolean;
+  /** A new-voyage submission whose voyage is in the deployed atlas. Set by the server from ATLAS, never from the approval. */
+  in_atlas?: boolean;
   /** A suggestion's stage in today's numbering (lib/waypointRenumbering.ts). */
   stage_now?: import("./waypointRenumbering").StageNow | null;
   /** Slice 19: the idea's triage verdict. Present only when the task queue is on. */
@@ -32,6 +34,7 @@ export function submissionNextStep(s: DeskSubmission): string {
   if (publicationRecord(s)) return publicationRecord(s)?.action === 'publish-forced' ? 'Forced publication recorded — deployment not verified here' : 'Publication recorded — deployment not verified here';
   if (s.status === 'approved') {
     if (INTENT_TYPES.has(s.type)) return 'Idea recorded as approved — nothing was created or published';
+    if (s.in_atlas) return 'The voyage is in the atlas — no publication was recorded for this submission';
     return humanAuthorization(s) ? 'Authorized by you — awaiting the Publisher' : 'Approved by an agent — human authorization not recorded';
   }
   if (s.status === 'changes-requested') return 'Author must address the requested changes';
@@ -61,7 +64,8 @@ export function appealReason(s: DeskSubmission): string {
 
 export type EditorialLane = 'drafts' | 'ready' | 'published';
 export function editorialLane(s: DeskSubmission): EditorialLane {
-  if (publicationRecord(s)) return 'published';
+  // The first voyages went online before the Publisher kept receipts: the atlas itself is the evidence.
+  if (publicationRecord(s) || (s.in_atlas && s.status === 'approved')) return 'published';
   if (!INTENT_TYPES.has(s.type) && (s.status === 'approved' || (s.status === 'human-review' && s.reviews.length >= 2 && !s.reviews.some(r => r.verdict === 'refute')))) return 'ready';
   return 'drafts';
 }

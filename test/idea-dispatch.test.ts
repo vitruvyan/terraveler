@@ -402,3 +402,28 @@ test("commission: real data-API errors are read for their message; an outage is 
   silentModel.model = async () => { throw new Error("provider 503"); };
   await run(silentModel); assert.deepEqual(silentModel.calls.map(([n]) => n), ["editorial_dispatch_gate"]);
 });
+
+test("an approval after the undated referral is carried out as a revision, never referred again", () => {
+  const raw = reply({ decision: "tasks", reason_code: "fills_published_gaps", tasks: [{ kind: "find_image", seq: 13 }, { kind: "find_image", seq: 13 }] });
+  const v = decide(raw, input({ human_approved: true, referral_answered: true }));
+  assert.equal(v.decision, "commission"); assert.equal(v.reason_code, "revise_published"); assert.equal(v.voyage, "boudeuse-1766");
+  assert.deepEqual(v.tasks, []); assert.equal(v.brief!.match(/an image for stage 13/g)!.length, 1);
+  assert.doesNotMatch(v.brief!, /[<>`{}\\]/);
+  // Approved before any referral: he has not seen the problem yet, so he is told once.
+  assert.equal(decide(raw, input({ human_approved: true })).decision, "desk");
+  // A dated stage beside it still becomes a task.
+  assert.equal(decide(reply({ decision: "tasks", reason_code: "fills_published_gaps", tasks: [{ kind: "find_image", seq: 13 }, { kind: "find_image", seq: 12 }] }),
+    input({ human_approved: true, referral_answered: true })).decision, "tasks");
+});
+
+test("a voyage proposal the Editor-in-chief approved is not merged away; every other merge stands", () => {
+  const raw = reply({ decision: "merge", reason_code: "same_as_earlier", merge_into: 117 });
+  const earlier = [{ id: 117, type: "idea", voyage: null, title: "the journey of Pioneer probe" }];
+  const idea = { ...input().idea, id: 124, voyage: null, title: "Pioneer: The Message Outward" };
+  const v = decide(raw, input({ idea, earlier, stages: [], human_approved: true }));
+  assert.equal(v.decision, "commission"); assert.equal(v.reason_code, "new_voyage"); assert.equal(v.merge_into, null);
+  assert.equal(v.voyage, null); assert.match(v.brief!, /117/);
+  assert.equal(decide(raw, input({ idea, earlier, stages: [] })).decision, "merge");
+  assert.equal(decide(raw, input({ idea, earlier: [{ ...earlier[0], voyage: "boudeuse-1766" }], stages: [], human_approved: true })).decision, "merge");
+  assert.equal(decide(reply({ decision: "merge", reason_code: "same_as_earlier", merge_into: 117, voyage: "boudeuse-1766" }), input({ idea, earlier, stages: [], human_approved: true })).decision, "merge");
+});
