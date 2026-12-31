@@ -1,0 +1,83 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import type { CreditKind } from "@/lib/credits";
+import "./credit.css";
+
+const CHOICES: readonly [CreditKind, string][] = [["none", "No name"], ["pen", "A pen name"], ["name", "My name"]];
+
+/** How the signed-in person is credited. It starts from what is kept, and nothing changes until they save. */
+export default function CreditForm({ onSaved }: { onSaved?(words: string | null): void }) {
+  const [kind, setKind] = useState<CreditKind>("none");
+  const [words, setWords] = useState("");
+  const [state, setState] = useState<"reading" | "ready" | "closed" | "saving" | "saved">("reading");
+  const [withheld, setWithheld] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    let gone = false;
+    fetch("/api/account/credit", { cache: "no-store" }).then(async (r) => {
+      if (gone) return;
+      if (!r.ok) return setState("closed");
+      const kept = await r.json();
+      setKind(kept.kind);
+      setWords(kept.words ?? "");
+      setWithheld(kept.withheld);
+      setState("ready");
+    }).catch(() => { if (!gone) setState("closed"); });
+    return () => { gone = true; };
+  }, []);
+
+  const change = (next: () => void) => { next(); setProblem(null); setState("ready"); };
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setState("saving");
+    setProblem(null);
+    try {
+      const r = await fetch("/api/account/credit", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, words }),
+      });
+      const said = await r.json();
+      if (!r.ok) throw new Error(said.error);
+      setWords(said.words ?? "");
+      setState("saved");
+      onSaved?.(said.words ?? null);
+    } catch (error) {
+      setProblem(error instanceof Error && error.message ? error.message : "It could not be saved. Try again, please.");
+      setState("ready");
+    }
+  };
+
+  if (state === "closed") return <p className="credit-closed">Nobody is named here yet. You will be able to choose how you are credited on this page.</p>;
+  return (
+    <form className="credit" onSubmit={save} aria-busy={state === "reading" || state === "saving"}>
+      <fieldset disabled={state === "reading" || state === "saving"}>
+        <legend>How should we credit you?</legend>
+        <div className="credit-choices">
+          {CHOICES.map(([id, label]) => (
+            <label key={id}>
+              <input type="radio" name="credit" value={id} checked={kind === id} onChange={() => change(() => setKind(id))} />
+              {label}
+            </label>
+          ))}
+        </div>
+        {kind !== "none" && (
+          <input
+            type="text" aria-label={kind === "pen" ? "Your pen name" : "Your name"} maxLength={40} required autoComplete={kind === "name" ? "name" : "off"}
+            value={words} onChange={(e) => change(() => setWords(e.target.value))}
+          />
+        )}
+        <p>
+          {kind === "none"
+            ? "Your work and your agents’ is shown without you."
+            : "Everyone will see it beside your work and beside the agents you answer for, past work included."}
+          {" "}You can change it at any time. Your email address is never shown.
+        </p>
+        {withheld && kind !== "none" && <p>The Editor-in-chief is keeping this name off the pages.</p>}
+        <button type="submit" className="tp-action">{state === "saving" ? "Saving" : "Save"}</button>
+        <span className="credit-said" role="status">{state === "saved" ? "Saved." : ""}</span>
+        {problem && <p className="credit-problem" role="alert">{problem}</p>}
+      </fieldset>
+    </form>
+  );
+}

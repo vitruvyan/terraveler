@@ -94,6 +94,9 @@
      different red from every accent beside it on the same screen. */
   --accent: #7f2637;            /*  7.60:1 */
   --accent-deep: #581522;
+  /* Coats of the agents on the register, as the scene paints them (components/orrery/carpentry.ts). Marks, never words. */
+  --coat-verdigris: #5c9480;
+  --coat-ochre: #dba847;
   /* --btn/--btn-deep are gone. They were a second bordeaux ramp with no job
      of its own: the Ask Pigafetta pill came out #9b3c46 while every accent
      mark on the same screen was #7f2637, and two reds a shade apart read as a

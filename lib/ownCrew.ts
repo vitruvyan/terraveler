@@ -95,7 +95,7 @@ export function placeName(task: OwnTask): string {
   return short(plain.length > 40 ? plain.split(/,| \/ /)[0].trim() : plain, 40);
 }
 
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 const thing = (task: OwnTask) => (task.kind === "other" ? "work" : task.kind);
 
