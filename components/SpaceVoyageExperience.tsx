@@ -413,6 +413,7 @@ export default function SpaceVoyageExperience({
             cameraMode={cameraMode}
             onCameraModeChange={setCameraMode}
             playing={playing}
+            probeName={navigator.name}
           />
         </div>
 
@@ -420,7 +421,8 @@ export default function SpaceVoyageExperience({
           Flyby positions are computed from J2000 mean-longitude orbital elements (planet
           position on the encounter date); cruise-phase points between flybys are
           interpolated for the drawn path, not measured. Distances shown on a compressed
-          scale — open the Orrery lens to switch to linear.
+          scale — open the Orrery lens to switch to linear. Planets are drawn larger than
+          scale, and the route is lifted over each one so the probe stays in view.
         </MapNote>
 
         {current && panelOpen && (
@@ -466,9 +468,9 @@ export default function SpaceVoyageExperience({
                   </button>
                 </div>
                 <p style={{ fontSize: 13, lineHeight: 1.5, color: "var(--ink-soft)", margin: "10px 0 4px" }}>
-                  Cinematic mode holds a slow orbiting camera on the probe, pulling in close at
-                  each flyby. Free look lets you drag to orbit and scroll to zoom — drag to
-                  switch, or wait a few seconds / press play to hand the camera back.
+                  Cinematic mode opens on the whole system, then follows the probe and leans in
+                  at each flyby. Free look lets you drag to orbit and scroll to zoom — do either
+                  to switch, or wait a few seconds / press play to hand the camera back.
                 </p>
                 <div className="scale-toggle" role="radiogroup" aria-label="Camera mode">
                   <button
