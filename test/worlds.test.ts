@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ATLAS } from "../lib/voyages";
 import { IMAGINED } from "../lib/realms";
+import { MENU } from "../lib/nav";
 import { PAINTED_WORLDS, choices, shelves, worldBySlug } from "../lib/worlds";
 import { cite, citeAll, scrollData, type PaintedMap, type Passage, type Staging, type Written } from "../lib/paintedMap";
 import { rank, searchIndex } from "../lib/search-index";
@@ -153,4 +154,11 @@ test("the page of a world says it is imagined, names its edition and says what t
   assert.match(html, /This voyage is imagined/);
   assert.match(html, /edited by Domenico Guerri, Laterza, 1933/);
   assert.match(html, /What the painting adds/);
+});
+
+test("a painted world stands behind the atlas's door in the header, as a voyage does", () => {
+  const [atlas, ...others] = MENU.filter((e) => e.under);
+  assert.equal(others.length, 0);
+  for (const page of ["/voyage/magellan-1519", ...PAINTED_WORLDS.map((w) => `/world/${w.slug}`)])
+    assert.ok(atlas.under!.some((start) => page.startsWith(start)), page);
 });
