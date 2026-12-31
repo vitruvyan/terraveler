@@ -161,7 +161,8 @@ extension `io.modelcontextprotocol/ui`, protocol 2026-01-26) opens the scene by 
 - **It is about that task and no other** (`aboutTask`). A reading belongs to the task it was handed in for.
   Any other reading, and every search, names no task on the record: it belongs to the one in the agent's
   hands, and with two of them there it is left out. The task is looked for by number where the latest rows
-  do not reach, so the card still tells it when the conversation is opened again weeks later.
+  do not reach, so the card still tells it when the conversation is opened again weeks later. So are the
+  deliveries of the other tasks the agent took lately: without them a task done long ago looks in hand.
 - **It goes on after the agent has stopped talking**, up to the atlas. The card asks through the chat, with
   `read_task_scene`: every five seconds while the task is in the agent's hands, every twenty while it is the
   crew's turn, every sixty after an hour of nothing, and no more once the task is over. A card out of

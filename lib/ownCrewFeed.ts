@@ -173,6 +173,8 @@ export async function trailFor(read: Read, agent: OwnAgent, now = Date.now(), ta
 
 /** Of each kind of row the latest are read, which is about three tasks from end to end. */
 const LATEST = 8;
+const DELIVERIES = (contributor: number) => `editorial_task_deliveries?contributor_id=eq.${contributor}`;
+const DELIVERY = "id,gap_id,created_at,check_passed,check_result,mcp_consultation_ids";
 
 /** Everything the scene tells about one agent. Give it only an agent that agentsOf() returned to this caller.
  *  With a `task`, that task is found however long ago it was; whatever else comes along is for aboutTask() to drop. */
@@ -187,13 +189,12 @@ export async function trailOf(read: Read, agent: OwnAgent, task: number | null =
     return [...found, ...older.filter((row) => !found.some((f) => f.id === row.id))];
   };
   // `*` is PostgREST's wildcard; claimedTask() and numberedTask() then read the sentence exactly.
-  const [claims, lapses, deliveries, owned, held, searches] = await Promise.all([
+  const [claims, lapses, handedIn, owned, held, searches] = await Promise.all([
     latest(`audit_log?action=eq.claim-gap&findings->0->>2=like.${quoted(`*claimed by ${handle}`)}`, "id,findings,created_at",
       `&findings->0->>2=like.${quoted(`gap #${task} *`)}`),
     latest(`audit_log?action=in.(claim-abandoned,task-failure-cap)&actor=eq.${quoted(`contributor:${handle}`)}`, "id,action,findings,created_at",
       `&findings->0->>2=like.${quoted(`* #${task} *`)}`),
-    latest(`editorial_task_deliveries?contributor_id=eq.${contributor}`, "id,gap_id,created_at,check_passed,check_result,mcp_consultation_ids",
-      `&gap_id=eq.${task}`),
+    latest(DELIVERIES(contributor), DELIVERY, `&gap_id=eq.${task}`),
     read("GET", `editorial_consultation_owners?contributor_id=eq.${contributor}&order=created_at.desc&limit=24&select=consultation_id`),
     read("GET", `editorial_gaps?claimed_by_contributor_id=eq.${contributor}&queue_state=in.(claimed,fallback)&task_type=not.is.null` +
       `${task === null ? "" : `&id=eq.${task}`}&order=claimed_at.desc&limit=4&select=id,claimed_at,claim_expires_at`),
@@ -204,6 +205,13 @@ export async function trailOf(read: Read, agent: OwnAgent, task: number | null =
     const task = claimedTask(row.findings?.[0]?.[2], handle);
     return task ? [{ id: row.id, task, at: row.created_at }] : [];
   });
+  // A task taken lately can have been handed in further back than the latest deliveries reach. Without that delivery it
+  // would look as if it were still in the agent's hands, and nothing the agent does could be told apart (aboutTask).
+  const others = task === null || handedIn.length < LATEST ? [] : ids(taken.map((c) => c.task)).filter((id) => id !== task);
+  const further = others.length
+    ? await read("GET", `${DELIVERIES(contributor)}&gap_id=in.(${others.join(",")})&order=id.desc&limit=48&select=${DELIVERY}`) as any[] : [];
+  const deliveries = [...handedIn, ...further.filter((d) => !handedIn.some((h) => h.id === d.id))];
+
   const lapsed = lapses.flatMap((row) => {
     const task = numberedTask(row.findings?.[0]?.[2]);
     return task ? [{ id: row.id, task, at: row.created_at, spent: row.action === "task-failure-cap" }] : [];

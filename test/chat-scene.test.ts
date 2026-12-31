@@ -176,6 +176,28 @@ test("a task is looked for by its number only where the latest rows do not reach
   assert.ok(!asked.some((p) => /gap #87|gap_id=eq/.test(p)), "and the page of the agent asks for no task");
 });
 
+test("a task handed in long ago is not in the agent's hands, however many deliveries came after it", async () => {
+  const agent = { id: "agent_test_6", name: "Scout", contributor: 60, human: 1, handle: "scout", linkedAt: at(-60), calledAt: at(30) };
+  const delivery = (id: number, gap_id: number, minutes: number, check_passed: boolean) => ({ id, gap_id, created_at: at(minutes), check_passed, check_result: null, mcp_consultation_ids: [] });
+  // 90 was done in one try. 87 has needed nine since, which is more than the latest rows hold.
+  const deliveries = [delivery(1, 90, 2, true), ...Array.from({ length: 9 }, (_, i) => delivery(2 + i, 87, 5 + i, false))].reverse();
+  const reads = async (_: "GET", path: string): Promise<any[]> => {
+    const p = decodeURIComponent(path), table = p.split("?")[0];
+    if (table === "audit_log" && p.includes("claim-gap") && !p.includes("gap #"))
+      return [{ id: 2, created_at: at(3), findings: [["", "", "gap #87 'An image' claimed by scout"]] }, { id: 1, created_at: at(1), findings: [["", "", "gap #90 'An image' claimed by scout"]] }];
+    if (table === "editorial_task_deliveries") {
+      const of = /gap_id=(?:eq\.|in\.\()([\d,]+)/.exec(p)?.[1].split(",").map(Number);
+      return deliveries.filter((d) => !of || of.includes(d.gap_id)).slice(0, Number(/limit=(\d+)/.exec(p)![1]));
+    }
+    if (table === "agent_searches") return [{ id: 1, tool: "search_commons_images", words: "Saint-Malo", places: [], found: 1, created_at: at(20) }];
+    if (table === "editorial_gaps" && p.includes("id=in.")) return [{ id: 87, task_type: "find_image" }, { id: 90, task_type: "find_image" }];
+    return [];
+  };
+  const mine = aboutTask(await trailOf(reads, agent, 87), 87).deeds;
+  assert.ok(mine.some((d) => d.what === "searched"), "the search is for the one task it holds");
+  assert.ok(mine.every((d) => !("task" in d) || d.task.id === 87));
+});
+
 /* ---------------------------------------------------- what belongs to a task */
 
 const one = taskOf({ id: 87, origin: "published-gap", task_type: "find_image", context_voyage: "cartier-1534", context_waypoint_seq: 5 });
