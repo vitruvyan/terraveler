@@ -35,7 +35,6 @@ export default function SiteFooter() {
           <div className="sf-col" key={group.href}>
             <h4>
               <Link href={group.href}>{group.label}</Link>
-              {group.descriptor && <span className="nav-desc">{group.descriptor}</span>}
             </h4>
             {group.items!.map((d) => (
               <Link key={d.href} href={d.href}>
