@@ -8,6 +8,8 @@
  * Do not confuse a Chartroom Waypoint (a unit of knowledge work) with the
  * geographic `waypoints` table (a published stop on a voyage).
  */
+import { MCP_URL } from "@/lib/agentHosts";
+import { CREW, watchPath } from "@/lib/nav";
 import { renderPrompt, type PromptMap } from "@/lib/promptRegistry";
 export type { PromptMap };
 
@@ -231,12 +233,16 @@ export const CHARTROOM_MCP_CAPABILITIES = Object.freeze({
  * clipboard synchronously within the user gesture that triggered it.
  *
  */
-export function buildAgentOnboardingPrompt(prompts: PromptMap | null, waypointId?: number): string | null {
+export function buildAgentOnboardingPrompt(prompts: PromptMap | null, waypointId?: number, agent?: string): string | null {
   const o = CHARTROOM_MCP_CAPABILITIES.ongoing;
   const target = waypointId
     ? `Read task #${waypointId} with '${o.detail}'; if it is open and you are eligible, take it.`
     : `List open tasks using '${o.list}', choose one you are eligible for, and take it.`;
-  return renderPrompt(prompts, "onboarding", { target });
+  const words = renderPrompt(prompts, "onboarding", { target });
+  // Last, where the reader finds it in their own message even if the agent never says it. Without an agent's name the
+  // page shows the one of theirs that called last.
+  const watch = new URL(agent ? watchPath(agent) : CREW.href, MCP_URL).href;
+  return words && `${words}\n\nBefore you take the task, give me this link, so that I can watch you at work: ${watch}`;
 }
 
 /**

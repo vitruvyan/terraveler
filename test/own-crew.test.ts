@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { CAST, secondsFor } from "../lib/crewStory";
 import { getVoyageLocalWaypoints } from "../lib/data";
 import {
-  absenceOf, momentOf, nextRound, placeName, ROUNDS, sentenceFor, situationOf, tell,
+  absenceOf, isFree, momentOf, nextRound, placeName, ROUNDS, sentenceFor, situationOf, tell,
   type OwnDeed, type OwnMoment, type OwnTask, type OwnTrail,
 } from "../lib/ownCrew";
 import { claimedTask, taskOf } from "../lib/ownCrewFeed";
@@ -187,6 +187,19 @@ test("a live view says when nothing is happening, and why", () => {
     assert.match(words, sentence);
     assert.doesNotMatch(words, /undefined|null|NaN|Invalid/);
   }
+});
+
+test("the agent goes back to its place once the crew has ruled, and not before", () => {
+  const free = (upTo: number, more: OwnDeed[] = [], inHand = false) => {
+    const holding = inHand ? { task: gaspe, since: at(5), until: at(9999), returned: more.length > 0 } : null;
+    return isFree(situationOf(momentOf({ linkedAt: at(0), calledAt: at(12), holding, deeds: [...story.slice(0, upTo), ...more] }), T + 60 * 60_000));
+  };
+  assert.equal(free(1), false, "it is at the table already, and its first task is still to come");
+  assert.equal(free(4, [], true), false);
+  assert.equal(free(5), false, "handed in: the wait for the Reviewer is part of the story");
+  assert.equal(free(5, [{ what: "returned", id: "decision:40", at: at(23), task: gaspe, delivery: 11, reason: null }], true), false, "sent back: there is work to do");
+  assert.equal(free(5, [{ what: "rejected", id: "decision:40", at: at(23), task: gaspe, delivery: 11, picture, byHand: false }]), true);
+  for (const upTo of [6, 7, 8]) assert.equal(free(upTo), true, story[upTo - 1].what);
 });
 
 test("a round is announced for the minute at which it is made", () => {

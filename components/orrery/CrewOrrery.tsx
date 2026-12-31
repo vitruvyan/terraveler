@@ -29,6 +29,8 @@ export const SceneHeld = createContext(false);
 export interface Live {
   /** The agent is at work right now. */
   busy: boolean;
+  /** The crew has ruled on its last task and it has nothing in hand: after the last line it goes back to its place. */
+  free: boolean;
   /** The line to begin at, for a reader who has seen the ones before it. */
   from: number;
   /** Called with each line as it is shown. */
@@ -77,7 +79,7 @@ export default function CrewOrrery({
 
   useEffect(() => {
     latest.current = { story, live };
-    if (live) theatre.current?.tell(story.lines, live.busy);
+    if (live) theatre.current?.tell(story.lines, live.busy, live.free);
   }, [story, live]);
 
   useEffect(() => {
@@ -99,7 +101,7 @@ export default function CrewOrrery({
         theatre.current = new Theatre({
           canvas: sheet, stage: host, labels, story, atlas, picture, place, vessel, still, onChange: setState, live: !!live, from: live?.from,
         });
-        if (live) theatre.current.tell(story.lines, live.busy);
+        if (live) theatre.current.tell(story.lines, live.busy, live.free);
         resized = new ResizeObserver(() => theatre.current?.resize());
         resized.observe(host);
         setPhase("ready");
@@ -182,6 +184,7 @@ export default function CrewOrrery({
   };
   const idle = phase !== "ready";
   const aboard = line && vesselOf(line, vessel);
+  const home = live && state.finished ? (state.bound ? "On the way back to its place" : "Back in its place, free for the next task") : null;
   const going = state.bound === "out" ? "Back out to the orrery" : state.bound === "in" && aboard ? `Going aboard the ${VESSEL_NAME[aboard]}` : null;
 
   return (
@@ -239,7 +242,7 @@ export default function CrewOrrery({
         <p className="orr-record">
           {phase === "failed"
             ? "The scene cannot be drawn here. The whole dialogue is written out below."
-            : (going ?? line?.record ?? (live ? "Your agent’s own record" : `${last + 1} lines, each with its record`))}
+            : (going ?? home ?? line?.record ?? (live ? "Your agent’s own record" : `${last + 1} lines, each with its record`))}
         </p>
       </div>
       <p className="orr-aloud" aria-live="polite">{aloud}</p>

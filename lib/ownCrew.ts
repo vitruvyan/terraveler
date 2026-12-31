@@ -410,6 +410,14 @@ export function situationOf({ calledAt, holding, last }: OwnMoment, now: number)
   return calledAt ? "idle" : "silent";
 }
 
+const FREE: ReadonlySet<Situation> = new Set([
+  "with-editor", "accepted", "rejected", "declined", "changes", "published", "retracted", "reopened",
+]);
+
+/** Nothing in its hands, and the crew is done with what it handed in or has passed it on. Work that waits for the
+ *  Reviewer is not there yet: that wait is part of the story, and the agent stays for the answer. */
+export const isFree = (situation: Situation): boolean => FREE.has(situation);
+
 /** Why a reader is shown the case that everyone sees, and not an agent of theirs. */
 export type Absence =
   | "signed-out"

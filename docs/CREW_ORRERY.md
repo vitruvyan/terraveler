@@ -41,7 +41,8 @@ covers what happens inside the scene.
 | The guards | `test/crew-story.test.ts`, `test/crew-setting.test.ts`, `test/own-crew.test.ts`, `test/own-crew-route.test.ts`, `test/agent-searches.test.ts`, `test/chat-scene.test.ts`, `test/navigation-fixes.test.ts` |
 
 The scene does not know what a story is about. It plays any `Storyboard`. A finished
-one ends; a live one waits at its latest line and grows from there.
+one ends; a live one waits at its latest line and grows from there. When the agent has
+nothing left to do in it, it waits at the table instead (below).
 
 ## The story
 
@@ -121,6 +122,10 @@ The Editor-in-chief approved it on 2026-12-24.
 - Coming back, the reader resumes after the last line they saw. That mark stays in their
   browser (`wayfarers-seen:<agent>`) and is listed on `/cookies`.
 - At rest the crew stands still and the scene draws about eight times a second.
+- **Once the crew has ruled, the agent goes back to its place** (`isFree`), and that is how one sees that it
+  is free. The Editor-in-chief chose it on 2026-12-31: after the Reviewer's answer and not at the delivery,
+  because the wait is part of the story. Work that was sent back keeps the agent where it is. Later news of
+  the same work, such as the publication, takes the crew aboard again, and the agent then goes back again.
 
 Four ways in:
 
@@ -134,7 +139,9 @@ Four ways in:
   the words and opens the scene, which says where to paste them and goes on by itself when the agent
   takes a task. That they were copied is kept in the tab (`lib/handed.ts`, listed on `/cookies`) and never
   in the address, where another site could claim it for a clipboard it had filled itself. Neither a site nor an agent can open a page unasked, so one
-  click is the least there can be.
+  click is the least there can be. The words end with the link to the scene and ask the agent to give it
+  (`buildAgentOnboardingPrompt`): the reader then has it in their own message, whatever the agent does. The link
+  is put there by the code, because it names the agent, and so it is not in the versioned text of the prompt.
 - **From the agent.** For an agent somebody answers for, `get_capabilities`, its first call, answers with
   `watch_url` and a sentence to pass on, every time, and `claim_task` repeats it. Whether an agent
   passes it on is up to the agent.

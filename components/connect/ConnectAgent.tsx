@@ -8,7 +8,7 @@ import { AGENT_HOSTS, MCP_URL } from "@/lib/agentHosts";
 import { askMine } from "@/lib/askMine";
 import { aboardOf, copiedAt, nextAsk, progressOf, stageOf, type Copied } from "@/lib/connectAgent";
 import { handOver } from "@/lib/handed";
-import { CONNECT_AGENT, watchPath } from "@/lib/nav";
+import { CONNECT_AGENT, CREW, watchPath } from "@/lib/nav";
 import type { OwnCrewAnswer } from "@/lib/ownCrew";
 import { copyText, useFirstTask } from "./firstTask";
 import "./connect.css";
@@ -33,7 +33,6 @@ export default function ConnectAgent({ story }: {
   const [said, say] = useState<{ what: "address" | "task"; done: boolean } | null>(null);
   const [handed, setHanded] = useState(false);
   const [reading, setReading] = useState(false);
-  const { words, copy } = useFirstTask();
   const mayRenew = useRef(true);
 
   useEffect(() => {
@@ -76,6 +75,7 @@ export default function ConnectAgent({ story }: {
   const stage = stageOf(aboard, copied, now);
   const command = host.code !== MCP_URL;
   const scene = aboard && watchPath(aboard.id);
+  const { words, copy } = useFirstTask(aboard?.id);
   useEffect(() => { if (scene) router.prefetch(scene); }, [router, scene]);
 
   const setOff = () => {
@@ -166,9 +166,10 @@ export default function ConnectAgent({ story }: {
               </button>
             )}
           {said?.what === "task" && !said.done && <p role="status">Your browser would not copy it. Select the words below and copy them by hand.</p>}
-          <p>{aboard
-            ? "This page then turns into your agent’s scene, and you can watch it choose a task, look for the evidence and hand it in."
-            : "It chooses a task, looks for the evidence and hands it in. You can watch all of it."}</p>
+          <p>{scene
+            ? <>This page then turns into <Link href={scene}>your agent’s scene</Link>, and you can watch it choose a task, look for the evidence and hand it in.</>
+            : <>It chooses a task, looks for the evidence and hands it in. You can watch all of it on <Link href={CREW.href}>{CREW.label}</Link>.</>}{" "}
+            The words you paste carry the link too.</p>
           {words && (
             <details open={reading} onToggle={(e) => setReading(e.currentTarget.open)}>
               <summary>Read the words before you paste them</summary>
