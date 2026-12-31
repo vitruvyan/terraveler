@@ -9,7 +9,7 @@ import ChartroomSources from "@/components/ChartroomSources";
 import ChartroomPage from "@/components/chartroom/ChartroomPage";
 import "@/components/engraving/engraving.css";
 import ConnectPage from "@/components/connect/ConnectPage";
-import { blankKind, blankOf } from "@/lib/blankStops";
+import { blankKind, blankOf, isFree, type TypedTask } from "@/lib/blankStops";
 import type { Blank } from "@/lib/blanks";
 import { CHARTROOM, CONNECT_AGENT, CREW } from "@/lib/nav";
 import { POSTGREST_SERVICE_KEY, POSTGREST_URL } from "@/lib/backendConfig";
@@ -119,8 +119,6 @@ async function getWaypoints(query: ChartroomQuery): Promise<ChartroomLoad> {
 
 const CREW_ONLY_TASKS = new Set(["review_evidence"]);
 
-type TypedTask = { type: string; state: string | null };
-
 /** The typed research tasks by id: the only rows an agent can take through MCP (claim_task).
  *  The untyped Chartroom gaps are the website's, so their cards must not hand an agent a prompt.
  *  Null when they could not be read: which rows are an agent's is then not known. */
@@ -128,19 +126,16 @@ async function getTypedTasks(): Promise<Map<number, TypedTask> | null> {
   if (!POSTGREST_URL) return null;
   try {
     const response = await fetch(
-      `${POSTGREST_URL}/rest/v1/editorial_gaps?task_type=not.is.null&status=in.(open,claimed)&select=id,task_type,queue_state&limit=1000`,
+      `${POSTGREST_URL}/rest/v1/editorial_gaps?task_type=not.is.null&status=in.(open,claimed)&select=id,task_type,queue_state,claim_expires_at,offer_expires_at&limit=1000`,
       { headers: dataHeaders(), next: { revalidate: 120 } },
     );
     if (!response.ok) return null;
-    const rows = (await response.json()) as { id: number; task_type: string; queue_state: string | null }[];
-    return new Map(rows.map((row) => [Number(row.id), { type: row.task_type, state: row.queue_state }]));
+    const rows = (await response.json()) as ({ id: number } & TypedTask)[];
+    return new Map(rows.map((row) => [Number(row.id), row]));
   } catch {
     return null;
   }
 }
-
-/** Anyone may take it now. The others are in somebody's hands, kept for one agent, or waiting for the crew. */
-const isFree = (task: TypedTask) => task.state === null || task.state === "open" || task.state === "expired";
 
 function idIn(value: string | string[] | undefined): number | undefined {
   const id = Number([value].flat()[0]);
@@ -192,14 +187,19 @@ export default async function Chartroom({
   // The crew has a page of its own now; links and bookmarks to its old room still arrive.
   if (modeRaw === "crew") permanentRedirect(CREW.href);
   const task = idIn(resolvedParams.task);
-  if (connects(resolvedParams)) return <><SiteHeader /><ConnectPage task={task} /><SiteFooter /></>;
+  if (connects(resolvedParams)) {
+    // The words must not send an agent to a task that is gone: without one, it chooses for itself.
+    const known = task ? await getTypedTasks() : null;
+    const open = task && known && !(known.has(task) && isFree(known.get(task)!)) ? undefined : task;
+    return <><SiteHeader /><ConnectPage task={open} /><SiteFooter /></>;
+  }
   const filter = parseFilter(resolvedParams);
   const contextual = Boolean(filter.voyage && filter.waypoint);
   const [loaded, typed] = await Promise.all([getWaypoints(filter), getTypedTasks()]);
   const waypoints = loaded.waypoints
     // Reviewing a delivery is the crew's work: it is never shown as something to take on.
-    ?.filter((wp) => !CREW_ONLY_TASKS.has(typed?.get(wp.id)?.type ?? ""))
-    .map((wp) => ({ ...wp, agentTask: !!typed?.has(wp.id), awaitingReview: typed?.get(wp.id)?.state === "delivered" })) ?? null;
+    ?.filter((wp) => !CREW_ONLY_TASKS.has(typed?.get(wp.id)?.task_type ?? ""))
+    .map((wp) => ({ ...wp, agentTask: !!typed?.has(wp.id), awaitingReview: typed?.get(wp.id)?.queue_state === "delivered" })) ?? null;
 
   if (contextual) {
     return (
@@ -222,13 +222,14 @@ export default async function Chartroom({
   }
 
   if (modeRaw !== "propose" && modeRaw !== "sources") {
+    // Without its stop or its type a task is not told from another: then nothing was read.
+    const read = loaded.contextualReady && !!typed;
     const blanks: Blank[] = [];
     const others: ChartroomWaypoint[] = [];
     for (const wp of waypoints ?? []) {
-      if (wp.status !== "open" || wp.requestedVoyager) continue;
       const known = typed?.get(wp.id);
-      if (known && !isFree(known)) continue;
-      const kind = blankKind(known?.type);
+      if (wp.requestedVoyager || !(known ? isFree(known) : wp.status === "open")) continue;
+      const kind = blankKind(known?.task_type);
       const blank = kind && blankOf(wp, kind);
       if (blank) blanks.push(blank);
       else if (wp.type !== "source" && wp.type !== "transcription") others.push(wp); // those are asked for in Sources
@@ -236,7 +237,7 @@ export default async function Chartroom({
     return (
       <>
         <SiteHeader />
-        <ChartroomPage blanks={waypoints && typed ? blanks : null} others={typed ? others : []} chosen={task} />
+        <ChartroomPage blanks={read ? blanks : null} others={read ? others : []} chosen={task} />
         <SiteFooter />
       </>
     );

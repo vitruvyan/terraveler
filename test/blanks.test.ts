@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pinsOf, tally, type Blank, type Hanging } from "../lib/blanks";
-import { blankKind, blankOf, monthOf } from "../lib/blankStops";
+import { blankKind, blankOf, isFree, monthOf } from "../lib/blankStops";
 import { blankPath, CHARTROOM_ROOMS, connectFor } from "../lib/nav";
 import { safeReturnPath } from "../lib/returnPath";
 
@@ -33,6 +33,14 @@ test("a task without a published stop is not a blank, and a stop the chart canno
   assert.equal(blankKind("find_image"), "picture");
   assert.equal(blankKind("review_evidence"), null);
   assert.equal(blankKind(undefined), null);
+});
+
+test("free is what the claim would grant: open, or left past its time, but never a lapsed offer", () => {
+  const now = Date.parse("2026-12-31T12:00:00Z"), past = "2026-12-31T11:00:00Z", later = "2026-12-31T13:00:00Z";
+  const free = (queue_state: string | null, claim: string | null = null, offer: string | null = null) =>
+    isFree({ task_type: "find_image", queue_state, claim_expires_at: claim, offer_expires_at: offer }, now);
+  assert.ok(free("open") && free(null) && free("expired") && free("claimed", past));
+  assert.ok(!free("claimed", later) && !free("claimed") && !free("delivered") && !free("assigned", null, later) && !free("assigned", null, past) && !free("open", null, past));
 });
 
 test("a date never says more than the record", () => {
@@ -67,8 +75,8 @@ test("the chosen blank survives connecting an agent and signing in", () => {
 
 test("the Chartroom offers only what an agent may take, keeps the voyages off the page's own code, and shows drawings that are there", () => {
   const page = read("app/contribute/page.tsx");
-  assert.match(page, /if \(known && !isFree\(known\)\) continue;/);
-  assert.match(page, /blanks=\{waypoints && typed \? blanks : null\}/, "an unread list is not an empty one");
+  assert.match(page, /known \? isFree\(known\) : wp\.status === "open"/);
+  assert.match(page, /read = loaded\.contextualReady && !!typed;[\s\S]*blanks=\{read \? blanks : null\}/, "an unread list is not an empty one");
   const chart = read("components/chartroom/BlankChart.tsx");
   assert.doesNotMatch(chart, /blankStops|lib\/data/, "every voyage would travel to the browser");
   assert.match(chart, />Send your agent</, "the button names no product");

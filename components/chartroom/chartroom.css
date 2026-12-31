@@ -4,7 +4,8 @@
    below 56rem the whole room is too small to be pressed, and a closer cut of it
    takes its place. */
 
-.cr { container: chartroom / inline-size; font-size: var(--step-0); line-height: 1.5; }
+/* The list brings the reader back up here, under a header that stays. */
+.cr { container: chartroom / inline-size; scroll-margin-top: var(--space-9); font-size: var(--step-0); line-height: 1.5; }
 .cr :is(p, h2, h3) { margin: 0; }
 .cr a:not(.tp-action) { color: inherit; text-decoration-color: var(--brass); text-underline-offset: 3px; }
 .cr .tp-action { min-height: var(--tap-min); cursor: pointer; }
@@ -75,6 +76,7 @@
   border-top: 0;
   background: var(--parchment-raised);
 }
+.cr-missed { padding: var(--space-3) var(--space-5); border: 1px solid var(--ink); border-top: 0; font-style: italic; }
 .cr-slip > div { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); min-width: 0; padding: var(--space-5); }
 .cr-where { grid-area: where; }
 .cr-what { grid-area: what; border-inline: 1px solid var(--rule-hair); }

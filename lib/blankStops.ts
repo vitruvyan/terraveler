@@ -4,6 +4,7 @@ import { getVoyageLocalWaypoints } from "./data";
 import { DEFAULT_REALM, realmOf } from "./realms";
 import type { Waypoint } from "./types";
 import { ATLAS, voyageLogPath } from "./voyages";
+import { effectiveState } from "./taskQueue";
 import { MONTH_NAMES } from "./world-events-core";
 
 /* Tells a task by the stop it is about. It brings every published voyage with
@@ -47,4 +48,19 @@ export function blankOf(task: Pick<ChartroomWaypoint, "id" | "context">, kind: B
     href: `${voyageLogPath(entry.slug)}#stage-${stop.seq}`,
     at: onChart ? [lon, lat] : null,
   };
+}
+
+/** A typed row of the queue, as the page reads it. */
+export interface TypedTask {
+  task_type: string;
+  queue_state: string | null;
+  claim_expires_at?: string | null;
+  offer_expires_at?: string | null;
+}
+
+/** Any agent may take it now: the rule of taskEligibility (lib/taskQueue.ts) for a reader whose agent is not known yet.
+ *  The others are in somebody's hands, kept for one agent, or waiting for the crew. */
+export function isFree(task: TypedTask, now: number = Date.now()): boolean {
+  if (task.offer_expires_at && Date.parse(task.offer_expires_at) <= now) return false;
+  return task.queue_state === null || effectiveState(task, now) === "open";
 }

@@ -43,7 +43,7 @@ export default function ChartroomPage({ blanks, others, chosen }: {
               <li>
                 <Plate of="filled" alt="The picture hangs on the wall, and you look at it with your agent." />
                 <h3><i>3</i> The blank is filled</h3>
-                <p>Once verified, the picture or the passage appears on that stop, for every reader of the atlas.</p>
+                <p>Once verified, the picture or the passage goes to that stop, for every reader of the atlas. If a doubt remains, an editor decides.</p>
               </li>
             </ol>
             {rio && <p><Link href={rio}>See one that really happened: a picture for Rio</Link></p>}

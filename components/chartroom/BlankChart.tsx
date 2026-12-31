@@ -47,6 +47,7 @@ export default function BlankChart({ blanks, chosen, children }: {
   const [answer, setAnswer] = useState<OwnCrewAnswer | null>(null);
   const top = useRef<HTMLDivElement>(null);
   const slip = useRef<HTMLDivElement>(null);
+  const watch = useRef<HTMLAnchorElement>(null);
 
   // Asked when the page opens and when the reader comes back to it: they may have connected an agent meanwhile.
   useEffect(() => {
@@ -77,6 +78,11 @@ export default function BlankChart({ blanks, chosen, children }: {
     if (done) handOver(aboard.id, answer?.signed_in && answer.agent === aboard.id ? answer.lines : []);
   };
   const gone = sent && sent.id === now?.id ? sent : null;
+
+  // The button that was pressed gives way to the next step, and the keyboard goes with it.
+  useEffect(() => { if (sent?.done) watch.current?.focus(); }, [sent]);
+  /** The address asked for a blank that is not free any more, and the reader has not chosen another. */
+  const missed = !!blanks && !!chosen && at === chosen && !all.some((b) => b.id === chosen);
 
   const pins = (hanging: Hanging, near: number) => pinsOf(shown, hanging, near).map((pin) => {
     const here = pin.blanks.findIndex((b) => b === now);
@@ -128,6 +134,9 @@ export default function BlankChart({ blanks, chosen, children }: {
         <Balloon sheet={NARROW.sheet as Sheet} box={[3, 132, breadth(list), 46]} tail={[99, 182]} who="The Task list">{list}</Balloon>
       </div>
 
+      {missed && (
+        <p className="cr-missed" role="status">The blank you chose is no longer open: someone has taken it, or it is filled.{now && " Here is another."}</p>
+      )}
       {now ? (
         <div className="cr-slip" ref={slip} tabIndex={-1}>
           <div className="cr-where" aria-live="polite">
@@ -136,7 +145,7 @@ export default function BlankChart({ blanks, chosen, children }: {
             {now.today && <p className="cr-soft">{now.today}</p>}
             <p>{now.story}</p>
           </div>
-          <div className="cr-what">
+          <div className="cr-what" aria-live="polite">
             <div className="cr-void" data-kind={now.kind}><span>{WANTED[now.kind].none}</span></div>
             <p><b>Wanted:</b> {WANTED[now.kind].wanted}</p>
           </div>
@@ -150,8 +159,8 @@ export default function BlankChart({ blanks, chosen, children }: {
             </>) : words === null ? (
               <p role="status">The task cannot be copied just now. Ask your agent to take task {now.id} on Terraveler and see it through.</p>
             ) : gone?.done ? (<>
-              <Link className="tp-action" href={watchPath(aboard.id)}>Watch your agent work</Link>
-              <p className="cr-soft" role="status">The task is copied. Paste it where you talk to your agent.</p>
+              <Link ref={watch} className="tp-action" href={watchPath(aboard.id)} aria-describedby="cr-sent">Watch your agent work</Link>
+              <p className="cr-soft" id="cr-sent">The task is copied. Paste it where you talk to your agent.</p>
             </>) : (<>
               <button type="button" className="tp-action" disabled={!words} onClick={send}>Send your agent</button>
               {gone ? (<>
@@ -177,7 +186,7 @@ export default function BlankChart({ blanks, chosen, children }: {
         </div>
       )}
       <p className="cr-credit">
-        Coasts simplified from <a href="https://github.com/aourednik/historical-basemaps" rel="noreferrer">historical-basemaps</a> by A. Ourednik, CC BY-SA 4.0
+        Coasts simplified from <a href="https://github.com/aourednik/historical-basemaps" rel="noreferrer">historical-basemaps</a> by A. Ourednik, <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license noreferrer">CC BY-SA 4.0</a>
       </p>
 
       {children}
