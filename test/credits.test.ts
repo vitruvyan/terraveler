@@ -28,13 +28,14 @@ test("only the signed-in person's own credit is changed, from our own pages", as
   const original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; });
   const wrote: any[] = [];
+  let trouble = false;
   globalThis.fetch = (async (input: any, init?: any) => {
     const url = String(input?.url ?? input), say = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
     if (url.includes("/auth/v1/user")) return String(init?.headers?.Authorization).endsWith("mine") ? say({ id: "sub", email: "SECRET@example.org" }) : say({}, 401);
-    if (url.includes("rpc/set_contributor_credit")) { wrote.push(JSON.parse(init.body)); return say({ message: "no such function" }, 404); }
+    if (url.includes("rpc/set_contributor_credit")) { wrote.push(JSON.parse(init.body)); return say(trouble ? { message: "SECRET" } : { code: "PGRST202", message: "no such function" }, trouble ? 500 : 404); }
     if (url.includes("human_principals")) return say([{ id: 7 }]);
     if (url.includes("/contributors")) return say([{ id: 1, handle: "traveler-x", rank: "cabin-boy", status: "active" }]);
-    if (url.includes("contributor_credits")) return say({ message: "no such table" }, 404);
+    if (url.includes("contributor_credits")) return say(trouble ? { message: "SECRET" } : { code: "PGRST205", message: "no such table" }, trouble ? 500 : 404);
     return say([]);
   }) as any;
   const post = (who: string | null, body: object, origin = "https://www.terraveler.com") => POST(new Request("https://www.terraveler.com/api/account/credit", {
@@ -50,7 +51,12 @@ test("only the signed-in person's own credit is changed, from our own pages", as
   assert.match((await closed.json()).error, /not open yet/);
   assert.deepEqual(wrote, [{ p_human_principal_id: 7, p_kind: "pen", p_words: "The Lamplighter" }]);
   const kept = await GET(new Request("https://www.terraveler.com/api/account/credit", { headers: { cookie: "desk_token=mine" } }));
-  assert.equal(kept.status, 503);
+  assert.equal((await kept.json()).closed, true);
+  // Whoever takes a name back while the backend is in trouble must not hear that nobody is named.
+  trouble = true;
+  const failed = await (await post("mine", { kind: "none" })).json();
+  assert.match(failed.error, /nothing was changed/);
+  assert.equal(failed.closed, undefined);
 });
 
 test("the table: one row a person, no name keeps no name, what is withheld stays withheld, and it can be applied twice", async () => {

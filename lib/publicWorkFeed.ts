@@ -8,8 +8,9 @@
 import { publicAgent } from "./agentPublicName";
 import { creditsBy } from "./credits";
 import { RIO_STORY } from "./crewStory";
+import { getVoyageLocalWaypoints } from "./data";
 import type { OwnDeed } from "./ownCrew";
-import { claimedTask, decisionDeed, decisionsOn, enrichmentDeeds, numberedTask, OUTCOMES, pictureOf, taskOf, type Read } from "./ownCrewFeed";
+import { claimedTask, decisionDeed, decisionsOn, enrichmentDeeds, numberedTask, OUTCOMES, pictureOf, takesBack, taskOf, type Read } from "./ownCrewFeed";
 import {
   PUBLIC_DEEDS, shelfOf, whatOf,
   type Bringer, type Contribution, type Contributor, type PublicAgent, type PublicDeed, type PublicRegister, type PublicWork,
@@ -19,6 +20,9 @@ import { ATLAS } from "./voyages";
 /** How far back the register reads. What is in the atlas is always there, however old. */
 const LATEST = 120;
 const PAST_SHOWN = 30;
+/** Read more than that, because the Reviewer takes its reviews from the same queue, and those are not agents' work. */
+const READ = LATEST * 3;
+const RESEARCH = new Set(["find_image", "find_source", "extract_passage"]);
 const ALL = 1000;
 
 const ids = (values: unknown[]) => [...new Set(values.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))];
@@ -32,13 +36,13 @@ async function inParts(read: Read, values: number[], path: (list: string) => str
 
 /** The public facts of a deed, and nothing else that it carries. */
 function publicDeed(deed: OwnDeed): PublicDeed | null {
+  if (deed.what === "spent") return { what: "released", id: deed.id, at: deed.at }; // the tries used up are failed checks
   if (!(PUBLIC_DEEDS as readonly string[]).includes(deed.what)) return null;
   if (deed.what === "delivered" && !deed.passed) return null; // the agent tries again, and that is between it and the Gate
   const out: PublicDeed = { what: deed.what as PublicDeed["what"], id: deed.id, at: deed.at };
   if ("delivery" in deed) out.delivery = deed.delivery;
   if ("submission" in deed) out.submission = deed.submission;
   if ("byHand" in deed) out.byHand = deed.byHand;
-  if ("clean" in deed) out.clean = deed.clean;
   if ("ruling" in deed) out.ruling = deed.ruling;
   return out;
 }
@@ -47,7 +51,7 @@ export interface PublicRecord { works: PublicWork[]; contributions: (Contributio
 
 /** Everything, read in one go for all the agents. */
 export async function readRecord(read: Read, now = Date.now()): Promise<PublicRecord> {
-  const latest = `order=id.desc&limit=${LATEST}`;
+  const latest = `order=id.desc&limit=${READ}`;
   const [claims, lapses, held, recent, filed, contributors, accounts, links, connections, credits, printed] = await Promise.all([
     read("GET", `audit_log?action=eq.claim-gap&order=id.desc&limit=${ALL}&select=id,findings,created_at`),
     read("GET", `audit_log?action=in.(claim-abandoned,task-failure-cap)&${latest}&select=id,action,actor,findings,created_at`),
@@ -60,7 +64,7 @@ export async function readRecord(read: Read, now = Date.now()): Promise<PublicRe
     read("GET", `human_agent_links?relation=eq.associated&limit=${ALL}&order=created_at.desc&select=human_principal_id,agent_account_id,created_at,revoked_at`),
     read("GET", "agent_connections?revoked_at=is.null&last_used_at=not.is.null&order=last_used_at.desc&limit=200&select=contributor_id,last_used_at"),
     creditsBy(read),
-    read("GET", `audit_log?action=in.(publish,publish-forced)&submission_id=not.is.null&order=id.desc&limit=${ALL}&select=submission_id,created_at`),
+    read("GET", `audit_log?action=in.(publish,publish-forced,retract,retracted)&submission_id=not.is.null&order=id.desc&limit=${ALL}&select=submission_id,actor,action,created_at`),
   ]) as [any[], any[], any[], any[], any[], any[], any[], any[], any[], Map<number, string>, any[]];
 
   const contributorOf = new Map<number, any>(contributors.map((c) => [Number(c.id), c]));
@@ -78,27 +82,33 @@ export async function readRecord(read: Read, now = Date.now()): Promise<PublicRe
     const task = claimedTask(text, handle), who = byHandle.get(handle);
     return task && who ? [{ id: Number(row.id), task, contributor: Number(who.id), at: String(row.created_at) }] : [];
   });
-  const recentClaims = new Set(taken.slice(0, LATEST).map((c) => c.id));
+  /** What was printed and not taken back since: each submission's latest word is the first here. */
+  const latestWord = new Map<number, any>();
+  for (const row of printed) {
+    if (!latestWord.has(Number(row.submission_id)) && (takesBack(row) || row.action.startsWith("publish"))) latestWord.set(Number(row.submission_id), row);
+  }
+  const standingPrints = [...latestWord.values()].filter((row) => !takesBack(row));
 
   /* One piece of work: one agent, one task, from one claim to the next. */
   type Attempt = { id: string; task: number; contributor: number; at: string; deeds: OwnDeed[]; told: boolean };
   const attempts: Attempt[] = taken.map((c) => ({
-    id: `${c.task}-c${c.id}`, task: c.task, contributor: c.contributor, at: c.at, deeds: [], told: recentClaims.has(c.id),
+    id: `${c.task}-c${c.id}`, task: c.task, contributor: c.contributor, at: c.at, deeds: [], told: false,
   }));
   const attemptAt = (task: number, contributor: number, at: string) => attempts
     .filter((a) => a.task === task && a.contributor === contributor && Date.parse(a.at) <= Date.parse(at))
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
 
   const [gaps, decisions, outcomes, submissions] = await Promise.all([
-    inParts(read, ids([...taken.filter((c) => recentClaims.has(c.id)).map((c) => c.task), ...deliveries.map((d) => d.gap_id), ...held.map((g) => g.id)]), (list) =>
+    inParts(read, ids([...taken.slice(0, READ).map((c) => c.task), ...deliveries.map((d) => d.gap_id), ...held.map((g) => g.id)]), (list) =>
       `editorial_gaps?id=in.(${list})&select=id,task_type,origin,queue_state,context_voyage,context_waypoint_seq,context_place`),
     decisionsOnAll(read, deliveryIds),
     inParts(read, ids(filed.map((e) => e.submission_id)), (list) =>
       `audit_log?submission_id=in.(${list})&action=in.(${OUTCOMES})&order=id.asc&limit=${ALL}&select=id,submission_id,actor,action,verdict,created_at`),
-    inParts(read, ids(printed.map((p) => p.submission_id)).filter((id) => !filed.some((e) => Number(e.submission_id) === id)), (list) =>
+    inParts(read, ids(standingPrints.map((p) => p.submission_id)).filter((id) => !filed.some((e) => Number(e.submission_id) === id)), (list) =>
       `submissions?id=in.(${list})&select=id,contributor_id,type,target_voyage`),
   ]);
-  const taskFor = new Map(gaps.map((g) => [Number(g.id), taskOf(g)]));
+  const taskFor = new Map(gaps.filter((g) => RESEARCH.has(g.task_type)).map((g) => [Number(g.id), taskOf(g)]));
+  for (const a of attempts.filter((a) => taskFor.has(a.task)).slice(0, LATEST)) a.told = true;
 
   for (const a of attempts) {
     const task = taskFor.get(a.task);
@@ -156,10 +166,12 @@ export async function readRecord(read: Read, now = Date.now()): Promise<PublicRe
   const agentOf = (contributor: number): PublicAgent => publicAgent(String(contributorOf.get(contributor)?.handle ?? ""), accountOf.get(contributor));
 
   const works = attempts.flatMap((a): PublicWork[] => {
-    const task = taskFor.get(a.task), who = contributorOf.get(a.contributor);
+    const found = taskFor.get(a.task), who = contributorOf.get(a.contributor);
+    // Where the task is now says something about this piece of work only if nobody has taken it since.
+    const task = found && (attempts.some((b) => b.task === a.task && Date.parse(b.at) > Date.parse(a.at)) ? { ...found, waits: null } : found);
     const deeds = inOrder(a.deeds).flatMap((d) => publicDeed(d) ?? []);
-    // A retired account was a test, or was abandoned (app/api/crew/route.ts leaves them out as well).
-    if (!a.told || !task || !deeds.length || (who?.status === "retired" && !inAtlas(a))) return [];
+    // A retired account was a test, or was abandoned, and of a suspended one the crew's list says only that it is.
+    if (!a.told || !task || !deeds.length || (who?.status !== "active" && !inAtlas(a))) return [];
     const last = !attempts.some((b) => b !== a && b.task === a.task && b.contributor === a.contributor && Date.parse(b.at) > Date.parse(a.at));
     const has = last && held.find((g) => Number(g.id) === a.task && Number(g.claimed_by_contributor_id) === a.contributor);
     const delivered = deliveries.filter((d) => attemptOf.get(Number(d.id)) === a).flatMap((d) => (d.mcp_consultation_ids ?? []).map(String));
@@ -170,7 +182,7 @@ export async function readRecord(read: Read, now = Date.now()): Promise<PublicRe
         since: has.claimed_at, until: has.claim_expires_at ?? null, calledAt: called,
         returned: deeds.some((d) => d.what === "returned" && Date.parse(d.at) >= Date.parse(has.claimed_at)),
       } : null,
-      picture: inAtlas(a) ? delivered.flatMap((id) => plates.get(id) ?? [])[0] ?? null : null,
+      picture: inAtlas(a) ? delivered.flatMap((id) => (hangs(String(hanging.get(a)?.voyage), id) ? plates.get(id) ?? [] : []))[0] ?? null : null,
     };
     return [{ ...work, shelf: shelfOf(work, now) }];
   });
@@ -192,7 +204,7 @@ export async function readRecord(read: Read, now = Date.now()): Promise<PublicRe
     const contributor = Number(s.contributor_id), account = accountOf.get(contributor), who = contributorOf.get(contributor);
     // Neither somebody's agent nor a person: the ship's own crew, which is not a contributor to itself.
     if (!who || (!account && !who.human_principal_id) || !ATLAS.some((v) => v.slug === s.target_voyage)) continue;
-    const at = printed.find((p) => Number(p.submission_id) === Number(s.id))!.created_at;
+    const at = latestWord.get(Number(s.id)).created_at;
     const person = personAt(contributor, at), by = bringer(person);
     contributions.push({
       work: null, what: SUBMITTED[String(s.type)] ?? "An addition", voyage: String(s.target_voyage), stop: null, at, by,
@@ -215,6 +227,10 @@ async function decisionsOnAll(read: Read, deliveries: number[]): Promise<any[]> 
   return (await Promise.all(parts.map((part) => decisionsOn(read, part)))).flat();
 }
 
+/** The record says published; the atlas itself has the last word on whether the picture is on its wall. */
+const hangs = (voyage: string, receipt: string): boolean => ((getVoyageLocalWaypoints(voyage) ?? []) as any[])
+  .some((stage) => (stage.media ?? []).some((m: any) => m.receipt_id === receipt));
+
 const uuid = /^[0-9a-f-]{36}$/i;
 const known = new Map<string, string | null>();
 /** The pictures of these receipts. A receipt never changes, so it is asked for once. */
@@ -234,7 +250,7 @@ async function platesOf(read: Read, receipts: string[]): Promise<Map<string, str
 export function registerOf({ works, contributions }: PublicRecord): PublicRegister {
   const end = (w: PublicWork) => Date.parse(w.deeds.at(-1)!.at);
   const on = (shelf: PublicWork["shelf"]) => works.filter((w) => w.shelf === shelf).sort((a, b) => end(b) - end(a));
-  return { working: on("working"), waiting: on("waiting"), past: on("past").slice(0, PAST_SHOWN), contributors: contributorsOf(contributions) };
+  return { working: on("working"), waiting: on("waiting"), past: on("past").slice(0, PAST_SHOWN), contributors: contributorsOf(contributions), pastTotal: on("past").length };
 }
 
 /** Whoever has something in the atlas, the latest first: not a ranking. */
@@ -257,13 +273,19 @@ export const contributionsTo = ({ contributions }: PublicRecord, voyage: string)
 export const RIO_TASK = RIO_STORY.lines.flatMap((l) => ("task" in l.ref ? [l.ref.task] : []))[0];
 
 const FRESH_MS = 5_000;
-let kept: { at: number; record: Promise<PublicRecord> } | null = null;
-/** Everyone asks for the same thing, so whoever asks within five seconds shares one reading. */
-export function currentRecord(read: Read, now = Date.now()): Promise<PublicRecord> {
-  if (kept && now - kept.at < FRESH_MS) return kept.record;
-  const record = readRecord(read, now);
-  const mine = (kept = { at: now, record });
-  record.catch(() => { if (kept === mine) kept = null; });
+const PATIENCE_MS = 15_000;
+let kept: { until: number; record: Promise<PublicRecord> } | null = null;
+/** Everyone asks for the same thing: whoever asks while it is being read, or within five seconds after, shares one
+ *  reading. A slow backend is so asked once at a time, and one that never answers is given up. */
+export function currentRecord(read: Read): Promise<PublicRecord> {
+  if (kept && Date.now() < kept.until) return kept.record;
+  let late: ReturnType<typeof setTimeout> | undefined;
+  const record = Promise.race([
+    readRecord(read),
+    new Promise<never>((_, refuse) => { late = setTimeout(() => refuse(new Error("the record is not answering")), PATIENCE_MS); }),
+  ]).finally(() => clearTimeout(late));
+  const mine = (kept = { until: Infinity, record });
+  record.then(() => { mine.until = Date.now() + FRESH_MS; }, () => { if (kept === mine) kept = null; });
   return record;
 }
 /** Somebody has just changed how they are credited. */

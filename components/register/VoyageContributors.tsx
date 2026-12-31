@@ -2,7 +2,7 @@ import Link from "next/link";
 import Icon from "@/components/Icon";
 import { sb } from "@/lib/deskAuth";
 import { workPath, type Contribution } from "@/lib/publicWork";
-import { contributionsTo, currentRecord } from "@/lib/publicWorkFeed";
+import { contributionsTo, readRecord } from "@/lib/publicWorkFeed";
 import Bringer from "./Bringer";
 import "./voyage.css";
 
@@ -16,7 +16,8 @@ async function read(slug: string): Promise<Contribution[] | null> {
   let late: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      currentRecord(sb).then((record) => contributionsTo(record, slug)),
+      // Its own reading: this page is kept for minutes, and a name taken back must not be kept with it.
+      readRecord(sb).then((record) => contributionsTo(record, slug)),
       new Promise<null>((give) => { late = setTimeout(() => give(null), 5000); }),
     ]);
   } catch {

@@ -324,7 +324,9 @@ export function decisionDeed(d: any, task: OwnTask, picture: string | null): Own
 }
 
 /** The actions of the audit trail that say what became of an accepted delivery. */
-export const OUTCOMES = "enrichment-gate,verdict,publish,retracted";
+export const OUTCOMES = "enrichment-gate,verdict,publish,retract,retracted";
+/** The Editor-in-chief's own word (docs/AGENT_TASK_QUEUE.md, "Retraction"), or the Publisher's once it has done it. */
+export const takesBack = (row: any): boolean => row.action === "retracted" || (row.action === "retract" && row.actor === "editor-in-chief");
 
 /** From the empty place it was filed for, to the atlas or not. `outcomes`: rows of the audit trail, oldest first. */
 export function enrichmentDeeds(e: any, outcomes: readonly any[], task: OwnTask, picture: string | null): OwnDeed[] {
@@ -342,7 +344,9 @@ export function enrichmentDeeds(e: any, outcomes: readonly any[], task: OwnTask,
       byHand = o.actor !== "auto-publisher" && o.verdict === "approve";
       if (o.actor !== "auto-publisher" && isRuling(o.verdict)) deeds.push({ ...event, what: "ruled", ruling: o.verdict });
     } else if (o.action === "publish") deeds.push({ ...event, what: "published", byHand });
-    else if (o.action === "retracted") deeds.push({ ...event, what: "retracted" });
+    else if (takesBack(o)) {
+      if (deeds.at(-1)!.what !== "retracted") deeds.push({ ...event, what: "retracted" });
+    }
     else if (o === asked && String(o.verdict).startsWith("would-")) deeds.push({ ...event, what: "referred", clean: o.verdict === "would-publish" });
   }
   return deeds;

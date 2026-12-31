@@ -10,7 +10,7 @@ const CHOICES: readonly [CreditKind, string][] = [["none", "No name"], ["pen", "
 export default function CreditForm({ onSaved }: { onSaved?(words: string | null): void }) {
   const [kind, setKind] = useState<CreditKind>("none");
   const [words, setWords] = useState("");
-  const [state, setState] = useState<"reading" | "ready" | "closed" | "saving" | "saved">("reading");
+  const [state, setState] = useState<"reading" | "ready" | "closed" | "trouble" | "saving" | "saved">("reading");
   const [withheld, setWithheld] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -18,13 +18,14 @@ export default function CreditForm({ onSaved }: { onSaved?(words: string | null)
     let gone = false;
     fetch("/api/account/credit", { cache: "no-store" }).then(async (r) => {
       if (gone) return;
-      if (!r.ok) return setState("closed");
       const kept = await r.json();
+      if (gone) return;
+      if (!r.ok) return setState(kept.closed ? "closed" : "trouble");
       setKind(kept.kind);
       setWords(kept.words ?? "");
       setWithheld(kept.withheld);
       setState("ready");
-    }).catch(() => { if (!gone) setState("closed"); });
+    }).catch(() => { if (!gone) setState("trouble"); });
     return () => { gone = true; };
   }, []);
 
@@ -49,6 +50,7 @@ export default function CreditForm({ onSaved }: { onSaved?(words: string | null)
   };
 
   if (state === "closed") return <p className="credit-closed">Nobody is named here yet. You will be able to choose how you are credited on this page.</p>;
+  if (state === "trouble") return <p className="credit-closed">How you are credited cannot be read just now. Open this page again in a while.</p>;
   return (
     <form className="credit" onSubmit={save} aria-busy={state === "reading" || state === "saving"}>
       <fieldset disabled={state === "reading" || state === "saving"}>

@@ -61,6 +61,7 @@ function useMine(signedIn: boolean, on: PublicWork | null, live: boolean, newest
     if (!id) return;
     let gone = false, again: ReturnType<typeof setTimeout> | undefined;
     const ask = async () => {
+      clearTimeout(again);
       if (!document.hidden) {
         const lines = await fetch(`/api/crew/mine/work?id=${id}`, { cache: "no-store", signal: AbortSignal.timeout(9_000) })
           .then(async (r) => (r.ok ? ((await r.json()).lines as StoryLine[] | null) : null)).catch(() => null);
@@ -71,7 +72,8 @@ function useMine(signedIn: boolean, on: PublicWork | null, live: boolean, newest
       if (live) again = setTimeout(ask, MINE_MS);
     };
     void ask();
-    return () => { gone = true; clearTimeout(again); };
+    document.addEventListener("visibilitychange", ask); // a page opened in a tab nobody looks at asks when it is looked at
+    return () => { gone = true; clearTimeout(again); document.removeEventListener("visibilitychange", ask); };
   }, [id, live]);
   return { mine, asking: !!id && full?.id !== id, lines: full && full.id === id ? full.lines : null };
 }
@@ -89,10 +91,17 @@ function useWork(register: PublicRegister | null, id: string | null): { work: Pu
   const wanted = !!id && !have;
   useEffect(() => {
     if (!wanted || !id) return;
-    let gone = false;
-    fetch(`/api/crew/work?id=${id}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
-      .then((w) => { if (!gone) { if (w) setKnown(w); else setMissing(id); } });
-    return () => { gone = true; };
+    let gone = false, again: ReturnType<typeof setTimeout> | undefined;
+    const ask = async () => {
+      const r = await fetch(`/api/crew/work?id=${id}`, { cache: "no-store" }).catch(() => null);
+      const found = r?.ok ? await r.json().catch(() => null) : null;
+      if (gone) return;
+      if (found) setKnown(found);
+      else if (r?.status === 404) setMissing(id);
+      else again = setTimeout(ask, MINE_MS); // no answer is not a no
+    };
+    void ask();
+    return () => { gone = true; clearTimeout(again); };
   }, [wanted, id]);
   return { work: have, missing: !have && missing === id };
 }
@@ -154,7 +163,7 @@ export default function Register({ atlas, credit, asked, rio, rioTask }: {
   const tabs: [Tab, string, number | null][] = [
     ["working", "Working now", register?.working.length ?? null],
     ["waiting", "Waiting for a verdict", register?.waiting.length ?? null],
-    ["past", "Past work", register ? past.length + (rio ? 1 : 0) : null],
+    ["past", "Past work", register ? register.pastTotal - register.past.length + past.length + (rio ? 1 : 0) : null],
     ["people", "Contributors", register?.contributors.length ?? null],
   ];
   const canSign = !!aboard || absence === "no-agent";
@@ -223,7 +232,9 @@ export default function Register({ atlas, credit, asked, rio, rioTask }: {
               {isRio ? (<>
                 <Head title="A picture for Rio" line="A true case of 15 and 16 December 2026, told in full" live={false} />
                 {rio}
-              </>) : work ? (
+              </>) : work && live && !register ? (
+                <p className="wf-none">What this agent is doing cannot be read just now. This page keeps trying.</p>
+              ) : work ? (
                 <Played key={`${work.id}-${live}`} work={work} full={full} own={mine.has(work.id)} live={live} now={now} awake={awake} atlas={atlas}
                   toCredits={() => setTab("people")} />
               ) : missing ? <p className="wf-none">There is no such work on the register. Choose another from the list.</p>
@@ -251,7 +262,7 @@ function Played({ work, full, own, live, now, awake, atlas, toCredits }: {
   work: PublicWork; full: StoryLine[] | null; own: boolean; live: boolean; now: number; awake: boolean; atlas: OrreryAtlas; toCredits(): void;
 }) {
   const lines = useMemo(() => full ?? publicLines(work), [full, work]);
-  const story = useMemo(() => publicStory(work, lines, clock), [work, lines]);
+  const story = useMemo(() => publicStory(work, lines, awake ? clock : null), [work, lines, awake]);
   const { busy, free } = moodOf(work, now);
   const onLine = useCallback(() => {}, []);
   const watched = useMemo(() => (live ? { busy, free, from: 0, onLine } : undefined), [live, busy, free, onLine]);

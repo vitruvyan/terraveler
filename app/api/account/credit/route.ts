@@ -10,6 +10,11 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const answer = (body: object, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+/** Before supabase/contributor_credits.sql is applied PostgREST does not know the table or the function. Any other
+ *  trouble is trouble: whoever takes a name back must not hear that nobody is named. */
+const refused = (error: unknown) => /PGRST20[25]|42P01|42883/.test(String(error))
+  ? answer({ error: CLOSED, closed: true }, 503)
+  : answer({ error: "The register does not answer just now, and nothing was changed. Try again, please." }, 503);
 const CLOSED = "Credits are not open yet. Until they are, nobody is named.";
 
 export async function GET(req: Request) {
@@ -20,8 +25,8 @@ export async function GET(req: Request) {
     const principal = (await sb("GET", `human_principals?auth_sub=eq.${encodeURIComponent(user.sub)}&select=id`))?.[0];
     const row = principal && (await sb("GET", `contributor_credits?human_principal_id=eq.${Number(principal.id)}&select=kind,words,withheld`))?.[0];
     return answer(row ? { kind: row.kind, words: row.words, withheld: row.withheld === true } : { ...NO_CREDIT, withheld: false });
-  } catch {
-    return answer({ error: CLOSED }, 503);
+  } catch (error) {
+    return refused(error);
   }
 }
 
@@ -37,8 +42,8 @@ export async function POST(req: Request) {
   try {
     const { humanPrincipalId } = await ensureHumanContributor(user);
     await dataRpc("set_contributor_credit", { p_human_principal_id: humanPrincipalId, p_kind: credit.kind, p_words: credit.words });
-  } catch {
-    return answer({ error: CLOSED }, 503);
+  } catch (error) {
+    return refused(error);
   }
   forgetRecord();
   revalidatePath("/voyage/[slug]/log", "page"); // a name taken back must not wait for the next reader

@@ -4,7 +4,7 @@ import "./fixtures/backend-env";
 import "./fixtures/auth-env";
 import { publicAgent } from "../lib/agentPublicName";
 import { publicLines, publicStory, shelfOf, standing, standingWords, stepsOf, WORK_ID, type PublicWork } from "../lib/publicWork";
-import { contributionsTo, contributorsOf, forgetRecord, readRecord, registerOf } from "../lib/publicWorkFeed";
+import { contributionsTo, contributorsOf, currentRecord, forgetRecord, readRecord, registerOf } from "../lib/publicWorkFeed";
 
 /* The public register is about other people's agents, so this is first of all about what it must never say. */
 
@@ -12,7 +12,8 @@ beforeEach(() => forgetRecord());
 
 const NOW = Date.parse("2026-12-31T16:00:00Z");
 const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
-const receipt = (n: number) => `${n}1111111-1111-4111-8111-111111111111`;
+/** The first is the one that hangs in Gaspé (data/cartier-1534.json). */
+const receipt = (n: number) => (n === 1 ? "30c98c39-50bb-450f-8a1d-e0ffc18465b5" : `${n}1111111-1111-4111-8111-111111111111`);
 const PLATE = "https://upload.wikimedia.org/wikipedia/commons/";
 
 interface World { claims: any[]; lapses: any[]; held: any[]; deliveries: any[]; decisions: any[]; filed: any[]; outcomes: any[]; credits: any[]; links: any[]; submissions: any[]; asked: string[] }
@@ -47,6 +48,7 @@ const TASKS: Record<number, object> = {
   87: { task_type: "find_image", context_voyage: "cartier-1534", context_waypoint_seq: 5, queue_state: "accepted" },
   201: { task_type: "find_image", context_voyage: "drake-1577", context_waypoint_seq: 5, queue_state: "claimed" },
   202: { task_type: "find_image", context_voyage: "drake-1577", context_waypoint_seq: 9, queue_state: "in_review" },
+  204: { task_type: "review_evidence", context_voyage: "drake-1577", queue_state: "accepted" },
   203: { task_type: "find_image", context_voyage: "drake-1577", context_waypoint_seq: 7, queue_state: "rejected" },
 };
 const reading = (w: World) => async (_: "GET", path: string): Promise<any> => {
@@ -54,7 +56,7 @@ const reading = (w: World) => async (_: "GET", path: string): Promise<any> => {
   const table = path.split("?")[0], list = /[?&](?:id|delivery_id|submission_id)=in\.\(([^)]*)\)/.exec(path)?.[1].split(",") ?? [];
   if (path.includes("action=eq.claim-gap")) return w.claims;
   if (path.includes("claim-abandoned")) return w.lapses;
-  if (path.includes("publish-forced")) return [...w.outcomes.filter((o) => o.action === "publish"), ...w.submissions.map((s) => ({ submission_id: s.id, created_at: at(500) }))];
+  if (path.includes("publish-forced")) return [...w.outcomes.filter((o) => o.action === "publish"), ...w.submissions.flatMap((s) => [...(s.back ? [{ submission_id: s.id, actor: "editor-in-chief", action: "retract", created_at: at(400) }] : []), { submission_id: s.id, action: "publish-forced", created_at: at(500) }])];
   if (table === "audit_log") return w.outcomes;
   if (path.includes("claimed_by_contributor_id=not")) return w.held;
   if (table === "editorial_gaps") return list.map((id) => ({ id: Number(id), origin: "published-gap", context_place: "SECRET", ...TASKS[Number(id)] }));
@@ -69,7 +71,7 @@ const reading = (w: World) => async (_: "GET", path: string): Promise<any> => {
   if (table === "agent_connections") return [{ contributor_id: 1, last_used_at: at(2) }];
   if (table === "contributor_credits") return w.credits;
   if (table === "submissions") return w.submissions;
-  if (table === "editorial_mcp_consultations") return list.map((id) => ({ id, image_url: `${PLATE}${id[0]}.jpg`, thumb_url: null }));
+  if (table === "editorial_mcp_consultations") return list.map((id) => ({ id, image_url: `${PLATE}${id === receipt(1) ? 1 : id[0]}.jpg`, thumb_url: null }));
   throw new Error(`nobody expected ${path}`);
 };
 const register = async (w = world()) => { const record = await readRecord(reading(w), NOW); return { record, ...registerOf(record), w }; };
@@ -85,7 +87,7 @@ test("each piece of work is on the right shelf, and an agent at work counts as w
 test("no search, reading, receipt, reason, typed name or address leaves the feed, and nothing asks for searches", async () => {
   const { record, w, contributors } = await register();
   const said = JSON.stringify([record.works, contributors, contributionsTo(record, "cartier-1534")]);
-  assert.doesNotMatch(said, /SECRET|@|1111-|searched|read-|receipt|contributor_id|human_principal|person:/i);
+  assert.doesNotMatch(said, /SECRET|@|1111-|30c98c39|searched|read-|receipt|contributor_id|human_principal|person:/i);
   assert.ok(!w.asked.some((path) => /agent_searches|editorial_consultation_owners|email|auth_sub/.test(path)));
   assert.deepEqual([...new Set(record.works.flatMap((x) => Object.keys(x)))].sort(), ["agent", "by", "deeds", "id", "inHand", "picture", "shelf", "task"]);
 });
@@ -94,11 +96,22 @@ test("a picture is shown only while it hangs in the atlas", async () => {
   const hung = await register();
   assert.deepEqual(hung.record.works.filter((w) => w.picture).map((w) => [w.task.id, w.picture]), [[87, `${PLATE}1.jpg`]]);
   assert.ok(!hung.w.asked.some((p) => p.startsWith("editorial_mcp_consultations") && (p.includes(receipt(2)) || p.includes(receipt(3)))), "a picture nobody may see was read");
-  const w = world();
-  w.outcomes.push({ id: 91, submission_id: 120, actor: "editor-in-chief", action: "retracted", verdict: null, created_at: at(10) });
-  const taken = await register(w);
-  assert.ok(taken.record.works.every((x) => !x.picture));
-  assert.deepEqual(taken.contributors, []);
+  // Taken back: by the editor's word, by the Publisher's, or by both.
+  for (const words of [[["editor-in-chief", "retract"]], [["publisher", "retracted"]], [["editor-in-chief", "retract"], ["publisher", "retracted"]]]) {
+    const w = world();
+    words.forEach(([actor, action], i) => w.outcomes.push({ id: 91 + i, submission_id: 120, actor, action, verdict: null, created_at: at(10 - i) }));
+    const taken = await register(w), work = taken.record.works.find((x) => x.task.id === 87)!;
+    assert.equal(work.picture, null);
+    assert.equal(work.deeds.filter((d) => d.what === "retracted").length, 1);
+    assert.deepEqual(taken.contributors, []);
+  }
+  const forged = world();
+  forged.outcomes.push({ id: 91, submission_id: 120, actor: "contributor:x", action: "retract", verdict: null, created_at: at(10) });
+  assert.equal((await register(forged)).contributors.length, 1);
+  // The record says published, but the voyage no longer has it.
+  const gone = world();
+  gone.deliveries[2].mcp_consultation_ids = [receipt(7)];
+  assert.equal((await register(gone)).record.works.find((x) => x.task.id === 87)!.picture, null);
 });
 
 test("while an agent has a task the public hears only that it is looking", async () => {
@@ -151,6 +164,8 @@ test("work by hand counts, and the ship's own crew is no contributor to itself",
   assert.deepEqual(brought.map((c) => [c.what, c.agent?.name ?? null, c.by.is, c.checkedBy]), [["A correction", null, "unnamed", "The Editor-in-chief"], ["A picture for Gaspé", "Claude", "unnamed", "The Reviewer"]]);
   assert.ok(brought.every((c) => !("person" in c)));
   assert.equal(contributorsOf(record.contributions).length, 2);
+  const back = await register(world({ submissions: [{ id: 300, contributor_id: 4, type: "correction", target_voyage: "cartier-1534", back: true }] }));
+  assert.deepEqual(contributionsTo(back.record, "cartier-1534").map((c) => c.what), ["A picture for Gaspé"]);
 });
 
 test("a task taken twice is two pieces of work, and one that lapsed is past", async () => {
@@ -161,6 +176,67 @@ test("a task taken twice is two pieces of work, and one that lapsed is past", as
   assert.deepEqual(twice.map((x) => [x.id, x.deeds.at(-1)!.what]), [["203-c9", "expired"], ["203-c4", "rejected"]]);
   assert.deepEqual(stepsOf(twice[0]).map((s) => s.name), ["Task taken", "Time ran out"]);
   assert.deepEqual(stepsOf(twice[1]).map((s) => s.name), ["Task taken", "Handed in", "Not accepted"]);
+});
+
+test("the Reviewer's own reviews are not the work of an agent", async () => {
+  const w = world();
+  w.claims.unshift({ id: 8, findings: [["INFO", 0, "gap #204 'x' claimed by scribe-bbbbbbbbbbbb"]], created_at: at(50) });
+  w.deliveries.unshift({ id: 40, gap_id: 204, contributor_id: 2, created_at: at(49), check_passed: true, mcp_consultation_ids: [] });
+  assert.ok((await register(w)).record.works.every((x) => x.task.id !== 204));
+});
+
+test("sent back and then out of time or out of tries, the work waits for the editor, and nobody hears of failed checks", async (t) => {
+  t.after(() => { (TASKS[203] as any).queue_state = "rejected"; });
+  (TASKS[203] as any).queue_state = "delivered";
+  const sent = (lapses: any[]) => {
+    const w = world({ lapses });
+    w.decisions[1] = { ...w.decisions[1], decision: "returned" };
+    return register(w);
+  };
+  const silent = await sent([]);
+  const spent = await sent([{ id: 51, action: "task-failure-cap", actor: "contributor:scribe-cccccccccccc", findings: [["INFO", 0, "task #203: 3 failed deliveries"]], created_at: at(100) }]);
+  for (const { waiting, record } of [silent, spent]) {
+    const work = waiting.find((x) => x.task.id === 203)!;
+    assert.equal(standingWords(work, NOW, () => "then"), "With the Editor-in-chief, who decides");
+    assert.deepEqual(stepsOf(work).at(-1), { name: "The Editor-in-chief decides", at: null, is: "next" });
+    assert.doesNotMatch(JSON.stringify([record.works, publicLines(work)]), /spent|tries|fail|used up|back on the list/i);
+  }
+  // Taken by somebody else since: what the queue says now is about their work.
+  const w = world();
+  w.decisions[1] = { ...w.decisions[1], decision: "returned" };
+  w.claims.unshift({ id: 9, findings: [["INFO", 0, "gap #203 'x' claimed by scribe-bbbbbbbbbbbb"]], created_at: at(100) });
+  assert.ok((await register(w)).past.some((x) => x.id === "203-c4"));
+});
+
+test("the publisher's doubts about a submission are not told", async () => {
+  const w = world();
+  w.outcomes = [{ id: 90, submission_id: 120, actor: "auto-publisher", action: "enrichment-gate", verdict: "would-block", created_at: at(8900) }];
+  const { waiting } = await register(w), work = waiting.find((x) => x.task.id === 87)!;
+  assert.equal(publicLines(work).at(-1)!.words, "This one waits for your word.");
+  assert.ok(!JSON.stringify(work).includes("clean"));
+});
+
+test("out of time, an agent is no longer looking, and a suspended one is not shown", async () => {
+  const w = world();
+  w.held[0].claim_expires_at = at(1);
+  const late = (await register(w)).past.find((x) => x.task.id === 201)!;
+  assert.ok(publicLines(late).every((l) => !/looking/.test(l.words)));
+  assert.ok(publicStory(late, publicLines(late), null).lines.every((l) => !/\d\d:\d\d/.test(l.record)), "the server does not know the reader's clock");
+  const read = reading(world());
+  const without = await readRecord(async (m, p) => { const rows = await read(m, p); return p.startsWith("contributors?") ? rows.map((c: any) => ({ ...c, status: "suspended" })) : rows; }, NOW);
+  assert.deepEqual(without.works.map((x) => x.task.id), [87]);
+});
+
+test("a slow reading is shared until it ends", async () => {
+  let asked = 0, open = () => {};
+  const gate = new Promise<void>((go) => { open = go; }), inner = reading(world());
+  const slow = async (m: "GET", p: string) => { asked++; await gate; return inner(m, p); };
+  const first = currentRecord(slow), before = asked;
+  assert.equal(currentRecord(slow), first);
+  assert.equal(asked, before);
+  open();
+  await first;
+  assert.equal(currentRecord(slow), first);
 });
 
 test("the steps say what comes next, and a quiet or late agent is not called busy", async () => {

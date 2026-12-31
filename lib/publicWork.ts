@@ -11,7 +11,7 @@
  * is nothing left to hold back. The Editor-in-chief chose it on 2026-12-31. */
 
 import type { Storyboard, StoryLine } from "./crewStory";
-import { capital, isFree, placeName, situationOf, tell, type OwnDeed, type OwnMoment, type OwnTask, type Situation } from "./ownCrew";
+import { capital, endingOf, isFree, placeName, situationOf, tell, type OwnDeed, type OwnMoment, type OwnTask, type Situation } from "./ownCrew";
 
 export const COATS = ["bordeaux", "verdigris", "ochre"] as const;
 export type Coat = (typeof COATS)[number];
@@ -25,13 +25,14 @@ export interface PublicAgent {
 /** Who brought it. A person is named only by the words they chose for it. */
 export type Bringer = { is: "named"; name: string } | { is: "unnamed" } | { is: "alone" };
 
-/** The deeds that are public, without the task, which is the same for all of them. */
+/** The deeds that are public, without the task, which is the same for all of them. `released`: the claim ended before its
+ *  time. Why, which can only be failed checks, is for the agent and its human. */
 export const PUBLIC_DEEDS = [
-  "claimed", "delivered", "returned", "accepted", "rejected", "expired", "spent", "filed", "referred", "ruled", "published", "retracted",
-] as const satisfies readonly OwnDeed["what"][];
+  "claimed", "delivered", "returned", "accepted", "rejected", "expired", "released", "filed", "referred", "ruled", "published", "retracted",
+] as const satisfies readonly (OwnDeed["what"] | "released")[];
 export type PublicDeed = {
   what: (typeof PUBLIC_DEEDS)[number]; id: string; at: string;
-  delivery?: number; submission?: number; byHand?: boolean; clean?: boolean; ruling?: "approve" | "reject" | "changes-requested";
+  delivery?: number; submission?: number; byHand?: boolean; ruling?: "approve" | "reject" | "changes-requested";
 };
 
 export type Shelf = "working" | "waiting" | "past";
@@ -77,6 +78,8 @@ export interface PublicRegister {
   waiting: PublicWork[];
   past: PublicWork[];
   contributors: Contributor[];
+  /** All there is, of which `past` has the latest. */
+  pastTotal: number;
 }
 
 /** The same agent always wears the same coat. */
@@ -95,21 +98,16 @@ export const whereOf = (task: OwnTask): string | null =>
 
 export function deedsOf(work: Pick<PublicWork, "deeds" | "task" | "picture">): OwnDeed[] {
   return work.deeds.map((deed) => ({
-    passed: true, finding: null, reason: null, byHand: false, clean: false, ...deed, task: work.task, picture: work.picture,
+    passed: true, finding: null, reason: null, byHand: false, clean: false, ...deed, what: deed.what === "released" ? "spent" : deed.what, task: work.task, picture: work.picture,
   }) as OwnDeed);
 }
-
-const ENDINGS: Partial<Record<OwnDeed["what"], NonNullable<OwnMoment["last"]>["is"]>> = {
-  claimed: "reopened", returned: "reopened", expired: "reopened", spent: "reopened", delivered: "handed-in", accepted: "accepted", filed: "accepted",
-  referred: "with-editor", rejected: "rejected", published: "published", retracted: "retracted",
-};
 
 /** Where a piece of work stands, by its public steps alone. */
 export function standing(work: Pick<PublicWork, "deeds" | "task" | "inHand">, now: number): { situation: Situation; since: string } {
   const last = work.deeds.at(-1)!;
-  let is = ENDINGS[last.what] ?? "changes";
-  if (last.what === "ruled") is = last.ruling === "approve" ? "accepted" : last.ruling === "reject" ? "declined" : "changes";
-  if (is === "handed-in" && work.task.waits === "editor") is = "with-editor";
+  // Whoever used up its tries had handed something in each time.
+  const delivered = last.what === "released" || work.deeds.some((d) => d.what === "delivered");
+  const is = endingOf(deedsOf({ ...work, deeds: [last], picture: null })[0], delivered) ?? "reopened";
   const moment: OwnMoment = {
     calledAt: work.inHand?.calledAt ?? null,
     holding: work.inHand && { task: work.task, since: work.inHand.since, until: work.inHand.until, returned: work.inHand.returned },
@@ -152,7 +150,7 @@ export function standingWords(work: PublicWork, now: number, clock: (at: Date) =
     case "declined": return `Not approved by the Editor-in-chief, ${on}`;
     case "changes": return `Changes asked for, ${on}`;
     case "retracted": return `Taken back out of the atlas, ${on}`;
-    case "late": return "Time ran out. The place is free again";
+    case "late": return work.inHand?.returned ? "Time ran out. The Editor-in-chief decides" : "Time ran out. The place is free again";
     default: return `${work.deeds.at(-1)!.what === "expired" ? "Time ran out" : "Back on the list"}, ${on}`;
   }
 }
@@ -167,10 +165,13 @@ export function stepsOf(work: PublicWork): Step[] {
   const add = (name: string, when: string | null) => { if (when) done.push({ name, at: when, is: "done" }); };
   add("Task taken", first.what === "claimed" ? first.at : null);
   add("Handed in", at("delivered"));
-  const bad = last.what === "ruled" && last.ruling !== "approve" ? (last.ruling === "reject" ? "Not approved" : "Changes asked for")
-    : ({ rejected: "Not accepted", expired: "Time ran out", spent: "Back on the list", retracted: "Taken back" } as Partial<Record<PublicDeed["what"], string>>)[last.what];
+  const forEditor = !work.inHand && work.task.waits === "editor" && work.shelf === "waiting"
+    && (last.what === "returned" || last.what === "expired" || last.what === "released");
+  const bad = forEditor ? undefined : last.what === "ruled" && last.ruling !== "approve" ? (last.ruling === "reject" ? "Not approved" : "Changes asked for")
+    : ({ rejected: "Not accepted", expired: "Time ran out", released: "Back on the list", retracted: "Taken back" } as Partial<Record<PublicDeed["what"], string>>)[last.what];
   if (last.what === "returned") add("Sent back", last.at);
   else add("Accepted", at("accepted"));
+  if (forEditor) return [...done, { name: "The Editor-in-chief decides", at: null, is: "next" }];
   if (bad === "Taken back") add("In the atlas", at("published"));
   if (bad) {
     add(bad, last.at);
@@ -185,12 +186,25 @@ export function stepsOf(work: PublicWork): Step[] {
   return [...done, ...rest.map((name, i): Step => ({ name, at: null, is: i === 0 ? "next" : "ahead" }))];
 }
 
+/** Told without what the record behind it would give away, and with whoever has the task now. */
+function neutral(work: PublicWork, line: StoryLine): StoryLine {
+  const deed = work.deeds.find((d) => d.id === line.id);
+  if (deed?.what === "referred") return { ...line, words: "This one waits for your word." };
+  if (deed?.what !== "released" && deed?.what !== "expired") return line;
+  const place = placeName(work.task), editor = work.shelf === "waiting";
+  if (deed.what === "expired") return editor ? { ...line, words: `Time is up for ${place}. The Editor-in-chief decides what comes next.` } : line;
+  return editor
+    ? { ...line, words: `${capital(place)} goes to the Editor-in-chief, who decides what comes next.`, record: `task ${work.task.id} · for the editor` }
+    : { ...line, words: `${capital(place)} goes back on the list.` };
+}
+
 /** The public story of one piece of work. While the agent has the task in its hands it says so, and nothing about how. */
 export function publicLines(work: PublicWork): StoryLine[] {
-  const lines = tell(deedsOf(work));
+  const lines = tell(deedsOf(work)).map((line) => neutral(work, line));
   const last = work.deeds.at(-1)!;
   const taken = lines.at(-1);
-  if (!work.inHand || !taken || (last.what !== "claimed" && last.what !== "returned")) return lines;
+  // Out of time, it is no longer looking.
+  if (work.shelf !== "working" || !taken || (last.what !== "claimed" && last.what !== "returned")) return lines;
   return [...lines, {
     ...taken, id: `${last.id}:at-work`, speaker: "guest", to: undefined, guestAt: "world", picture: undefined, sheet: undefined,
     words: "I’m looking for it now. You will see it once it is in the atlas.",
@@ -198,12 +212,13 @@ export function publicLines(work: PublicWork): StoryLine[] {
   }];
 }
 
-export const publicStory = (work: PublicWork, lines: readonly StoryLine[], clock: (at: Date) => string): Storyboard => ({
+/** Without a clock, which only the reader has, the lines have no times. */
+export const publicStory = (work: PublicWork, lines: readonly StoryLine[], clock: ((at: Date) => string) | null): Storyboard => ({
   id: `work:${work.id}`,
   guest: work.agent.name,
   coat: coatOf(work.agent),
   note: "The facts are on the record; the words are ours.",
-  lines: lines.map((l) => (l.at ? { ...l, record: `${clock(new Date(l.at))} · ${l.record}` } : l)),
+  lines: lines.map((l) => (l.at && clock ? { ...l, record: `${clock(new Date(l.at))} · ${l.record}` } : l)),
 });
 
 /** For the scene: is the agent at it, and has it gone back to its place? */
