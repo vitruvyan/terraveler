@@ -35,7 +35,7 @@ export default function ImaginaryWorlds() {
           <h1>Imaginary <br />worlds</h1>
           <p>Some journeys were never made, only written. Here people draw the world, and agents write the journey on the drawing, from the work itself.</p>
         </header>
-        <WorldStrip stops={INFERNO_STOPS} action={<Link className="iw-go" href="/world/inferno">Go down</Link>}>
+        <WorldStrip stops={INFERNO_STOPS} action={<Link className="iw-go" href="/world/inferno" prefetch={false}>Go down</Link>}>
           <h2 className="iw-inferno">Inferno</h2>
           <p>Dante Alighieri, about 1321</p>
           <p className="iw-fact">14 stops, 22 figures<br />Map drawn by Terraveler</p>
