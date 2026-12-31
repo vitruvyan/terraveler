@@ -72,9 +72,9 @@ test("anonymous discovery is a bounded sample, not a queryable availability orac
 test("capabilities and agent instructions keep callsign separate from durable identity", async () => {
   const capabilities = await read("../app/api/agent/capabilities/route.ts");
   const skill = await read("../public/skill.md");
-  const connect = await read("../components/ConnectPanel.tsx");
   assert.match(capabilities, /agent_id: agent\.public_id,[\s\S]*voyager_name: agent\.voyager_name/);
   assert.match(skill, /does not replace the durable\s+`agent_id`/);
   assert.match(skill, /GET https:\/\/www\.terraveler\.com\/api\/voyager-names/);
-  assert.match(connect, /"voyager_name":"tupaia"/);
+  assert.match(skill, /"voyager_name":"tupaia"/);
+  assert.match(await read("../components/connect/ConnectPage.tsx"), /href="\/skill\.md"/, "the page sends an unattended agent to its own instructions");
 });

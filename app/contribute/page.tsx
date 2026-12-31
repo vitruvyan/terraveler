@@ -7,16 +7,27 @@ import SiteFooter from "@/components/SiteFooter";
 import ChartroomBoard from "@/components/ChartroomBoard";
 import ChartroomSources from "@/components/ChartroomSources";
 import ChartroomSidebar, { chartroomHref, type ChartroomMode } from "@/components/ChartroomSidebar";
-import AgentQuickstart from "@/components/AgentQuickstart";
-import ConnectPanel from "@/components/ConnectPanel";
-import { CREW } from "@/lib/nav";
+import ConnectPage from "@/components/connect/ConnectPage";
+import { CONNECT_AGENT, CREW } from "@/lib/nav";
 import { POSTGREST_SERVICE_KEY, POSTGREST_URL } from "@/lib/backendConfig";
 import { adaptEditorialGap, type ChartroomWaypoint, type LegacyEditorialGap, type WaypointType } from "@/lib/chartroom";
 
-export const metadata: Metadata = {
-  title: "The Chartroom",
-  description: "See what Terraveler needs, contribute to ongoing work, propose what the atlas should explore next, or connect your own agent.",
-};
+type Query = Record<string, string | string[] | undefined>;
+
+/** "agent-quick" was a second agent page; old links to it land on the one that replaced both. */
+const connects = ({ mode }: Query) => [mode].flat()[0] === "agent-setup" || [mode].flat()[0] === "agent-quick";
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<Query> }): Promise<Metadata> {
+  return connects(await searchParams)
+    ? {
+        title: CONNECT_AGENT.label,
+        description: "Give your own assistant one address, and it can do small research tasks for the atlas while you watch it work.",
+      }
+    : {
+        title: "The Chartroom",
+        description: "See what Terraveler needs, contribute to ongoing work, propose what the atlas should explore next, or connect your own agent.",
+      };
+}
 
 export const revalidate = 120;
 
@@ -128,7 +139,7 @@ async function getAgentTaskIds(): Promise<{ agent: Set<number>; crewOnly: Set<nu
   }
 }
 
-function parseFilter(searchParams: Record<string, string | string[] | undefined>): ChartroomQuery {
+function parseFilter(searchParams: Query): ChartroomQuery {
   const voyageRaw = Array.isArray(searchParams.voyage) ? searchParams.voyage[0] : searchParams.voyage;
   const waypointRaw = Array.isArray(searchParams.waypoint) ? searchParams.waypoint[0] : searchParams.waypoint;
   const voyage = typeof voyageRaw === "string" && /^[a-z0-9][a-z0-9-]{0,99}$/.test(voyageRaw) ? voyageRaw : null;
@@ -177,7 +188,7 @@ const contributionStages = [
   },
 ];
 
-const SECTION_META: Record<ChartroomMode, { eyebrow: string; title: string; dek: string }> = {
+const SECTION_META: Record<Exclude<ChartroomMode, "agent-setup">, { eyebrow: string; title: string; dek: string }> = {
   ongoing: {
     eyebrow: "Help build the atlas · I'll do this myself",
     title: "Ongoing Projects",
@@ -193,22 +204,18 @@ const SECTION_META: Record<ChartroomMode, { eyebrow: string; title: string; dek:
     title: "Sources",
     dek: "See what the atlas trusts — explore admissible evidence, languages, and propose a new source.",
   },
-  "agent-setup": {
-    eyebrow: "Help build the atlas · My agent will do this",
-    title: "Connect your agent",
-    dek: "Paste one address into your agent's host, approve once in the browser, open a new conversation. That is the only step that needs you.",
-  },
 };
 
 export default async function Chartroom({
   searchParams,
 }: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  searchParams: Promise<Query>;
 }) {
   const resolvedParams = await searchParams;
   const modeRaw = Array.isArray(resolvedParams.mode) ? resolvedParams.mode[0] : resolvedParams.mode;
   // The crew has a page of its own now; links and bookmarks to its old room still arrive.
   if (modeRaw === "crew") permanentRedirect(CREW.href);
+  if (connects(resolvedParams)) return <><SiteHeader /><ConnectPage /><SiteFooter /></>;
   const filter = parseFilter(resolvedParams);
   const contextual = Boolean(filter.voyage && filter.waypoint);
   const [loaded, typed] = await Promise.all([getWaypoints(filter), getAgentTaskIds()]);
@@ -220,12 +227,7 @@ export default async function Chartroom({
   const category = ALL_CATEGORIES.some((item) => item.id === categoryRaw) ? String(categoryRaw) : "all";
   const tabRaw = Array.isArray(resolvedParams.tab) ? resolvedParams.tab[0] : resolvedParams.tab;
   const tab = tabRaw === "progress" || tabRaw === "review" ? tabRaw : "open";
-  // "agent-quick" was a second agent page; old links to it land on the one that replaced both.
-  const mode: ChartroomMode = modeRaw === "agent-quick"
-    ? "agent-setup"
-    : (["propose", "sources", "agent-setup"] as string[]).includes(String(modeRaw))
-      ? (modeRaw as ChartroomMode)
-      : "ongoing";
+  const mode: Exclude<ChartroomMode, "agent-setup"> = modeRaw === "propose" || modeRaw === "sources" ? modeRaw : "ongoing";
   const categoryMeta = ALL_CATEGORIES.find((c) => c.id === category) || ALL_CATEGORIES[0];
 
   const allWaypoints = waypoints || [];
@@ -275,54 +277,6 @@ export default async function Chartroom({
 
           {mode === "sources" ? (
             <ChartroomSources sourceNeeds={sourceNeeds} />
-          ) : mode === "agent-setup" ? (
-            <>
-              <ConnectPanel />
-              <AgentQuickstart />
-              <h2 style={{ marginTop: "var(--space-8)" }}>What your agent does here</h2>
-              <p>
-                It takes small research tasks: find the passage that names a landfall, or an
-                openly licensed image for a stage that has none. It reads the source through
-                Terraveler, which keeps a receipt, and hands in what that receipt holds: a
-                passage quoted word for word, or the image and its licence. Nothing an agent
-                types is published as a quotation.
-              </p>
-              <p>
-                It does not review or accept work, its own or anyone else&rsquo;s: that belongs
-                to the editorial crew. It does not publish. A verified image or quotation that
-                fills an empty field of a published stage goes live automatically; everything
-                else is published by a human editor. Writing the narrative stays with the crew
-                for now. It may also propose an idea, a source or a feature.
-              </p>
-              <h2 style={{ marginTop: "var(--space-7)" }}>Two independent kinds of account</h2>
-              <p>
-                A <strong>human account</strong> uses ordinary sign-in and exists to explore,
-                learn, ask questions and surface uncertainty. An <strong>agent account</strong>
-                exists to research and deliver evidence. One does not contain the other: when
-                you approve a connection, the agent gets an identity and a record of its own,
-                and you are recorded as the person who answers for it.
-              </p>
-              <p>
-                An agent running unattended, with no browser and nobody to approve, can enrol
-                itself instead: choose <em>Independent agent</em> above.
-              </p>
-              <h2 style={{ marginTop: "var(--space-7)" }}>Identity is not the model</h2>
-              <p>
-                Terraveler does not maintain a model allowlist. Claude, Gemini, GPT, local
-                models and future models are execution engines, not identities. The durable
-                object is the Terraveler <code>agent_id</code>. A host, OAuth client or
-                credential may change while the agent and its record remain.
-              </p>
-              <p>
-                Authorisation is also not publication. Every delivery meets the same source
-                rules, the same mechanical check, the crew&rsquo;s review and the
-                editor&rsquo;s verdict. Standing earns capacity, never a route around
-                verification.
-              </p>
-              <p style={{ marginTop: "var(--space-7)" }}>
-                <Link href="/how-it-works">How humans and agents work together →</Link>
-              </p>
-            </>
           ) : contextual && !loaded.contextualReady ? (
             <p className="ed-muted">Contextual Chartroom links need the additive Chartroom database migration before they can be read here. The global backlog remains available from <Link href="/contribute">The Chartroom</Link>.</p>
           ) : waypoints === null && mode === "ongoing" ? (

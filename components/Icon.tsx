@@ -53,6 +53,8 @@ export type IconName =
   | "pause"
   | "stage-prev"
   | "stage-next"
+  | "full-screen"
+  | "full-screen-leave"
   | "mariner"
   | "chevron-down"
   | "chevron-up"
@@ -316,6 +318,9 @@ const PATHS: Record<IconName, React.ReactNode> = {
 
   "stage-prev": <path d="M16.4 5.4 9.6 12l6.8 6.6M7.2 5.4v13.2" />,
   "stage-next": <path d="M7.6 5.4 14.4 12l-6.8 6.6M16.8 5.4v13.2" />,
+  /* The corners of a sheet, pulled out to the edges or drawn back in. */
+  "full-screen": <path d="M4.6 9.2V4.6h4.6M14.8 4.6h4.6v4.6M19.4 14.8v4.6h-4.6M9.2 19.4H4.6v-4.6" />,
+  "full-screen-leave": <path d="M9.2 4.6v4.6H4.6M19.4 9.2h-4.6V4.6M14.8 19.4v-4.6h4.6M4.6 14.8h4.6v4.6" />,
   /* The switcher's "there is more here": a plain chevron pointing at the panel
      it opens. Drawn rather than typed, because ▾ falls back to whatever face
      the system has, and the door is in mono. */

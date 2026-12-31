@@ -6,6 +6,7 @@ import { VESSEL_NAME, vesselNote, vesselOf, type VesselId } from "@/lib/crewSett
 import { nameIn, type Storyboard, type StoryLine } from "@/lib/crewStory";
 import type { OrreryAtlas } from "@/lib/orreryAtlas";
 import type { Theatre, TheatreState } from "./theatre";
+import { useFullScreen } from "./fullScreen";
 
 /* The orrery, and the controls under it.
  *
@@ -57,12 +58,14 @@ export default function CrewOrrery({
   live?: Live;
 }) {
   const held = useContext(SceneHeld);
+  const figure = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const theatre = useRef<Theatre | null>(null);
   /** Playing by itself is for a reader who has not touched the controls yet. */
   const begun = useRef(false);
   const [phase, setPhase] = useState<Phase>("still");
+  const [full, toggleFull] = useFullScreen(figure);
   const [state, setState] = useState(BEFORE);
   /** Said aloud only when the reader steps by hand: a running commentary would talk over them. */
   const [aloud, setAloud] = useState("");
@@ -140,6 +143,11 @@ export default function CrewOrrery({
     };
   }, [story.id, atlas, picture, place, vessel, held]);
 
+  // With the scene goes the button that leaves the full screen, and the dialogue in writing is on the page underneath.
+  useEffect(() => {
+    if (phase === "failed" && full) toggleFull();
+  }, [phase, full, toggleFull]);
+
   const last = story.lines.length - 1;
   const line = story.lines[state.line];
   const shown = line?.id;
@@ -174,7 +182,7 @@ export default function CrewOrrery({
   const going = state.bound === "out" ? "Back out to the orrery" : state.bound === "in" && aboard ? `Going aboard the ${VESSEL_NAME[aboard]}` : null;
 
   return (
-    <figure className="orr" data-phase={phase}>
+    <figure className="orr" ref={figure} data-phase={phase} data-full={full ?? undefined}>
       <div className="orr-stage" ref={stage}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="orr-poster" src={POSTER} alt={LABEL} />
@@ -221,6 +229,9 @@ export default function CrewOrrery({
               aria-valuetext={line ? `Line ${state.line + 1} of ${last + 1}, ${nameIn(story, line.speaker)}` : `Before line 1 of ${last + 1}`}
             />
           </div>
+          <button type="button" className="orr-full" onClick={toggleFull} disabled={idle && !full} aria-label="Full screen" aria-pressed={!!full}>
+            <Icon name={full ? "full-screen-leave" : "full-screen"} size={22} />
+          </button>
         </>)}
         <p className="orr-record">
           {phase === "failed"

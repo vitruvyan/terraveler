@@ -21,6 +21,12 @@ Repository search found localStorage use for product-local state, including:
 - `components/WelcomeCartouche.tsx` — remembers that the first-visit introduction was dismissed.
 - `components/LogHint.tsx` — remembers that a UI hint has been seen.
 - `lib/notebook.ts` / `components/Notebook.tsx` — anonymous notebook content stored deliberately client-side with no server copy.
+- `components/orrery/OwnCrew.tsx` — the last line of the reader's own agent's story that they watched.
+
+And sessionStorage, which goes with the tab:
+
+- `components/AccountAuth.tsx` / `components/AccountPanel.tsx` — the page to return to after signing in.
+- `lib/handed.ts` — the reader has just copied their agent's task: the agent, its last claim and the time.
 
 These values are not used for cross-site advertising or behavioural profiling.
 

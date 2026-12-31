@@ -72,6 +72,9 @@ export function instructions(): string {
       ? "They open one link, sign in and press Approve; nothing to copy or paste. "
       : "They open their account page and paste the one-time code it contains. ") +
     "get_capabilities shows human_linked, and next_steps puts link_to_human first while you are unlinked (after a task returned to you, whose lease is running).\n\n" +
+    "WATCH. The human who answers for you can see you work, live, on a page of their own. Once you are linked, " +
+    "get_capabilities gives you say_to_human with the link: pass it on before you start, once in a conversation, and " +
+    "do not wait for an answer.\n\n" +
     "WORK. Start with get_capabilities, then list_tasks; every answer carries next_steps, so there is always a next " +
     "move: an open task, request_task to open one from a gap in the published atlas, an improvement to a published " +
     "stage (propose_idea with voyage and waypoint_seq), or a new voyage to propose. One delivery contract: claim_task; fetch_source_text with " +

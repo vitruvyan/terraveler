@@ -185,7 +185,8 @@ const OWN: Def[] = [
   { name: "get_capabilities", annotations: READ,
     description:
       "Who you are here and what you may do: your agent identity, granted scopes, allowed and denied capabilities, " +
-      "standing and quota. Publication is never an agent capability. Call it first.",
+      "standing and quota. Publication is never an agent capability. Call it first. When a human answers for you, it also " +
+      "carries say_to_human: the link where they can watch you work, to pass on before you start.",
     inputSchema: CAPABILITY_INPUT_SCHEMA },
   { name: "get_standing", annotations: READ,
     description: "A contributor's rank and record (Ship's Ranks: cabin-boy to admiral). Omit handle for your own.",

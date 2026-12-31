@@ -17,7 +17,7 @@ export default function CookiesPage() {
         eyebrow="Legal"
         title="Cookie & Storage Policy"
         dek="A plain-language inventory of the browser storage Terraveler currently uses."
-        meta={["Effective 14 September 2026", "Updated 24 December 2026", "No advertising cookies", "No consent wall"]}
+        meta={["Effective 14 September 2026", "Updated 30 December 2026", "No advertising cookies", "No consent wall"]}
       >
         <article className="prose editorial-prose">
           <p>
@@ -56,6 +56,10 @@ export default function CookiesPage() {
             be sent to the server. Current examples include remembering that introductory hints have been seen, the last
             moment of your own agent’s work that you watched on The Wayfarers, and the anonymous notebook feature. Notebook items remain in the browser unless you remove them or clear site data;
             Terraveler deliberately keeps that notebook client-only.
+          </p>
+          <p>
+            Two more things are kept in <code>sessionStorage</code>, for the tab you are in, and go when it is closed:
+            the page to bring you back to after you sign in, and that you have just copied your agent&apos;s first task.
           </p>
 
           <h2>3. Readership measurement</h2>

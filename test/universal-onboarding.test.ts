@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { AGENT_HOSTS } from "../lib/agentHosts";
 
 const read = (p: string) => readFile(new URL(p, import.meta.url), "utf8");
 
@@ -34,32 +35,28 @@ test("every browser authorization response carries the RFC 9207 issuer", async (
 });
 
 test("connect copy describes hosts rather than privileging one model vendor", async () => {
-  const panel = await read("../components/ConnectPanel.tsx");
-  // /connect folded into the Chartroom (app/contribute/page.tsx, mode=agent-setup)
-  const page = await read("../app/contribute/page.tsx");
-  assert.match(panel, /Gemini CLI/);
-  assert.match(panel, /ChatGPT \/ OpenAI/);
-  assert.match(panel, /Any MCP client/);
-  assert.match(panel, /https:\/\/www\.terraveler\.com\/api\/mcp/);
-  assert.equal(page.includes("today that is Claude"), false);
+  const page = await read("../components/connect/ConnectPage.tsx");
+  assert.deepEqual(AGENT_HOSTS.map((h) => h.label), ["Claude", "ChatGPT", "Gemini", "Claude Code", "Codex", "Antigravity", "Another one"]);
+  for (const host of AGENT_HOSTS) assert.ok(host.code.includes("https://www.terraveler.com/api/mcp"), host.label);
   assert.match(page, /does not maintain a model allowlist/);
 });
 
 test("/connect is one page: the host sign-in comes before the prompt, and the copy matches the server", async () => {
   const config = await read("../next.config.mjs");
   const page = await read("../app/contribute/page.tsx");
-  const panel = await read("../components/ConnectPanel.tsx");
-  const quick = await read("../components/AgentQuickstart.tsx");
+  const steps = await read("../components/connect/ConnectAgent.tsx");
+  const around = await read("../components/connect/ConnectPage.tsx");
+  const hosts = await read("../lib/agentHosts.ts");
   const board = await read("../components/ChartroomBoard.tsx");
   const consent = await read("../components/ConsentForm.tsx");
   assert.match(config, /source: "\/connect", destination: "\/contribute\?mode=agent-setup"/,
     "every document sends a human to /connect for the host steps, so it must land on them");
-  assert.ok(page.indexOf("<ConnectPanel />") < page.indexOf("<AgentQuickstart />"),
+  assert.ok(steps.indexOf("Give it the address") < steps.indexOf("Say yes, once") && steps.indexOf("Say yes, once") < steps.indexOf("Give it a first task"),
     "the prompt is useless before the host has signed in");
-  assert.match(page, /modeRaw === "agent-quick"\s*\?\s*"agent-setup"/, "old quick-connect links still land");
-  assert.match(panel, /Open a new conversation/);
+  assert.match(page, /\[mode\]\.flat\(\)\[0\] === "agent-quick"/, "old quick-connect links still land");
+  for (const host of AGENT_HOSTS) assert.match(host.fresh, /new (chat|conversation|session)/, `${host.label}: the tools appear only in a conversation begun after the sign-in`);
   assert.match(consent, /open a new conversation/, "the consent page says what to do after approving");
-  for (const [name, text] of [["page", page], ["panel", panel], ["quickstart", quick]] as const) {
+  for (const [name, text] of [["page", page], ["steps", steps], ["questions", around], ["hosts", hosts]] as const) {
     assert.doesNotMatch(text, /peer review|submit(s)? a draft|API key|review knowledge/i,
       `${name}: external agents deliver evidence; they do not draft, review or hold keys`);
   }

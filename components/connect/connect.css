@@ -1,0 +1,181 @@
+/* CONNECTING AN AGENT — one engraving in three moments, and the steps under it.
+   Arrangement by [data-layout], beside the rule it replaces (lib/layout.ts).
+   One thing goes by the sheet's own width instead: whether the engraving is
+   shown whole or cut in three, because below 56rem its figures are too small to
+   carry their balloons, and a tablet is there while its layout is still wide. */
+
+/* ---- the opening: the title and what it means, side by side -------------- */
+
+.tp-page:has(.cx) .tp-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  gap: var(--space-4) var(--space-7);
+  width: min(74rem, 100%);
+  padding: var(--space-6) var(--space-5) var(--space-5);
+  text-align: start;
+}
+.tp-page:has(.cx) .tp-eyebrow { grid-column: 1 / -1; margin: 0; letter-spacing: 0; text-transform: none; font-size: var(--step--1); }
+.tp-page:has(.cx) .tp-eyebrow a { color: inherit; }
+.tp-page:has(.cx) .tp-title { margin: 0; white-space: nowrap; }
+.tp-page:has(.cx) .tp-dek { margin: 0; max-width: var(--measure-narrow); font-size: var(--step-1); font-style: normal; }
+.tp-page:has(.cx) .tp-rule { display: none !important; } /* the ornament sets its display inline */
+.tp-page:has(.cx) .ed-body { width: min(74rem, 100%); padding-inline: var(--space-5); padding-top: 0; }
+[data-layout="phone"] .tp-page:has(.cx) .tp-head { display: block; padding: var(--space-5) var(--space-4) var(--space-4); }
+[data-layout="phone"] .tp-page:has(.cx) .tp-title { margin-block: var(--space-3); white-space: normal; }
+[data-layout="phone"] .tp-page:has(.cx) .tp-dek { font-size: var(--step-0); }
+[data-layout="phone"] .tp-page:has(.cx) .ed-body { padding-inline: var(--space-4); }
+
+/* ---- which program ------------------------------------------------------- */
+
+.cx { container: connect / inline-size; font-size: var(--step-0); line-height: 1.5; }
+.cx p, .cx ol, .cx h2 { margin: 0; }
+.cx .tp-action { min-height: var(--tap-min); cursor: pointer; }
+.cx .tp-action:disabled { opacity: 0.6; cursor: default; }
+.cx .tp-action.is-secondary { border-color: var(--rule-mid); }
+@media (hover: hover) {
+  .cx .tp-action.is-secondary:hover { border-color: var(--brass); }
+}
+.cx-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-bottom: var(--space-4); }
+.cx-pick > span { margin-inline-end: var(--space-3); font-size: var(--step-1); font-style: italic; }
+[data-layout="phone"] .cx-pick > span { flex: 1 0 100%; margin: 0; }
+.cx-pick .tp-action { padding-inline: var(--space-4); }
+[data-layout="phone"] .cx-pick .tp-action { padding-inline: var(--space-3); }
+.cx .cx-pick .tp-action[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--parchment); }
+
+/* ---- the engraving ------------------------------------------------------- */
+
+.cx-panorama, .cx-plate { position: relative; overflow: hidden; border: 1px solid var(--ink); background: var(--parchment-deep); }
+.cx-panorama { aspect-ratio: 1160 / 410; }
+.cx-plate { display: none; aspect-ratio: 350 / 270; }
+.cx-panorama img, .cx-plate img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+/* The colour reaches as far as the reader has got. */
+.cx-panorama .cx-colour { clip-path: inset(0 65.4% 0 0); transition: clip-path 1.1s var(--ease); }
+.cx[data-stage="1"] .cx-panorama .cx-colour { clip-path: inset(0 34.6% 0 0); }
+.cx:is([data-stage="2"], [data-stage="3"]) .cx-panorama .cx-colour { clip-path: inset(0); }
+.cx-plate:not([data-moment="quay"]) .cx-colour { opacity: 0; transition: opacity 0.9s var(--ease); }
+.cx:not([data-stage="0"]) [data-moment="gate"] .cx-colour,
+.cx:is([data-stage="2"], [data-stage="3"]) [data-moment="aboard"] .cx-colour { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .cx .cx-colour { transition: none !important; }
+}
+
+.cx-balloon { position: absolute; }
+.cx-balloon svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.cx-balloon path { fill: var(--parchment-raised); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+.cx-balloon p {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-inline: var(--space-4);
+  font-family: var(--font-balloon), "Comic Sans MS", cursive;
+  font-weight: 480;
+  font-size: var(--step--1);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.cx-balloon b { font-family: var(--font-ui); font-style: italic; font-weight: 500; font-size: var(--step--1); color: var(--accent); }
+
+/* ---- the three steps ----------------------------------------------------- */
+
+.cx-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0; border: 1px solid var(--ink); border-top: 0; list-style: none; }
+.cx-steps > li { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); min-width: 0; padding: var(--space-5); }
+.cx-steps > li + li { border-inline-start: 1px solid var(--rule-mid); }
+.cx-steps h2 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  width: 100%;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: var(--step-3);
+  line-height: 1.05;
+}
+.cx-steps h2 i { font-style: normal; font-variant-numeric: lining-nums; color: var(--accent); }
+.cx-steps h2 em { margin-inline-start: auto; font-family: var(--font-mono); font-style: normal; font-weight: 400; font-size: var(--step--1); color: var(--state-ok); }
+.cx-soft { color: var(--ink-soft); }
+.cx-way { display: flex; flex-wrap: wrap; gap: var(--space-1) 0; padding: 0; font-weight: 500; list-style: none; }
+.cx-way li { white-space: nowrap; }
+.cx-way li:not(:last-child)::after { content: "\203A"; margin-inline: var(--space-2); font-weight: 400; color: var(--brass-text); }
+.cx-code {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: stretch;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 1px solid var(--rule-mid);
+  border-radius: var(--radius-2);
+  background: var(--parchment-raised);
+}
+.cx-code code { font-family: var(--font-mono); font-size: var(--step--1); line-height: 1.5; overflow-wrap: anywhere; user-select: all; }
+
+/* What the reader is about to meet, shown as a figure: nothing on it can be pressed. */
+.cx-slip { align-self: stretch; margin: 0; padding: var(--space-3) var(--space-4) var(--space-4); border: 1px solid var(--rule-firm); color: var(--ink-soft); }
+.cx-slip figcaption { padding-bottom: var(--space-2); font-family: var(--font-mono); font-size: var(--step--1); }
+.cx-slip strong { display: block; font-family: var(--font-display); font-weight: 500; font-size: var(--step-2); line-height: 1.1; color: var(--ink); }
+.cx-slip-name { display: flex; align-items: baseline; gap: var(--space-3); padding-block: var(--space-3) var(--space-4); }
+.cx-slip-name b { flex: 1; border-bottom: 1px solid var(--ink-soft); font-weight: 400; font-style: italic; color: var(--ink); }
+.cx-slip-choice { display: flex; align-items: center; gap: var(--space-4); }
+.cx-slip-choice b { padding: 0 var(--space-3); border: 1px solid var(--accent); font-weight: 500; color: var(--accent); }
+
+.cx details { align-self: stretch; }
+.cx summary { min-height: var(--tap-min); padding-block: var(--space-2); cursor: pointer; }
+.cx-words {
+  max-height: 14rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3);
+  border: 1px solid var(--rule-hair);
+  background: var(--parchment-raised);
+  font-family: var(--font-mono);
+  font-size: var(--step--2);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  user-select: all;
+}
+
+/* ---- where things stand -------------------------------------------------- */
+
+.cx-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--ink);
+  border-top: 0;
+  background: var(--parchment-raised);
+}
+.cx-now p { flex: 1 1 24rem; font-size: var(--step-1); font-style: italic; line-height: 1.35; }
+
+.cx :focus-visible, .cx-ask :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---- a sheet too narrow for the whole engraving: one cut to each step ----- */
+
+@container connect (max-width: 56rem) {
+  .cx-panorama { display: none; }
+  .cx-plate { display: block; align-self: stretch; }
+  .cx-steps { display: flex; flex-direction: column; gap: var(--space-7); border: 0; }
+  .cx-steps > li { padding: 0; }
+  .cx-steps > li + li { border: 0; }
+  .cx-now { margin-top: var(--space-6); border-top: 1px solid var(--ink); }
+  /* A tablet has room for the plate beside its step. */
+  [data-layout="wide"] .cx-steps > li { position: relative; min-height: 38cqi; padding-inline-start: calc(50% + var(--space-3)); }
+  [data-layout="wide"] .cx-plate { position: absolute; inset: 0 auto auto 0; width: calc(50% - var(--space-3)); }
+}
+
+/* ---- the questions ------------------------------------------------------- */
+
+.cx-ask { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); padding-top: var(--space-8); }
+[data-layout="phone"] .cx-ask { display: block; padding-top: var(--space-7); }
+.cx-ask h2 { margin: 0 0 var(--space-4); font-family: var(--font-display); font-weight: 400; font-size: var(--step-4); line-height: 1.05; }
+.cx-ask details { border-top: 1px solid var(--rule-mid); }
+.cx-ask details:last-of-type { border-bottom: 1px solid var(--rule-mid); }
+.cx-ask summary { min-height: var(--tap-min); padding: var(--space-3) 0 var(--space-3) var(--space-5); text-indent: calc(-1 * var(--space-5)); font-size: var(--step-1); cursor: pointer; }
+.cx-ask p { max-width: var(--measure); margin: 0; font-size: var(--step-0); line-height: 1.5; padding: 0 0 var(--space-4) var(--space-5); color: var(--ink-soft); }
+.cx-ask code { font-family: var(--font-mono); font-size: 0.86em; }
+.cx-ask > div > p:last-child { padding: var(--space-4) 0 0; }

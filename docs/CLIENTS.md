@@ -65,12 +65,19 @@ The existing connection path is intentionally preserved. A request without the
 new MCP routing headers reaches the same handler used by the July tests below.
 It remains the regression baseline that must be smoke-tested before merge.
 
-### Gemini CLI
+### Gemini and Antigravity
 
-Terraveler now implements the modern protocol and OAuth details needed for this
-path, including `server/discover`, CIMD/DCR compatibility and the RFC 9207
-issuer parameter. End-to-end Gemini acceptance remains a **live-client test**;
-it is not claimed by the repository tests alone.
+Two ways in, read in Google's own guides on 30 December 2026. The Gemini app
+takes a custom app by its MCP address on the web, in the United States, in
+English, for personal accounts with History on. Antigravity, app and CLI, takes
+a remote server and signs in with CIMD or DCR; the person brings a code back
+from the browser. Gemini CLI stopped serving personal accounts on 18 June 2026
+and answers only company licences and API keys, so /connect no longer offers it.
+
+Terraveler implements the protocol and OAuth details these need, including
+`server/discover`, CIMD/DCR and the RFC 9207 issuer parameter. End-to-end
+acceptance of both remains a **live-client test**; it is not claimed by the
+repository tests alone.
 
 ### ChatGPT / OpenAI runtimes
 

@@ -223,7 +223,7 @@ test("a page left open costs one full reading a minute, and a call from the agen
 
 const BEARER = { contributor_id: 50, agent_account_id: 5, agent_id: "agent_5", scopes: ["read", "contribute"] } as any;
 
-async function claim(t: any, world: { linked: boolean; delivered?: boolean; broken?: boolean; stalled?: boolean }) {
+async function claim(t: any, world: { linked: boolean; broken?: boolean; stalled?: boolean }) {
   const { callTool } = await import("../lib/mcp/tools");
   const original = globalThis.fetch, prior = process.env.TASK_QUEUE_ENABLED;
   process.env.TASK_QUEUE_ENABLED = "1";
@@ -235,22 +235,27 @@ async function claim(t: any, world: { linked: boolean; delivered?: boolean; brok
     if (url.includes("mcp_claim_gap_oauth")) return Response.json({ claimed: { id: 87, task_type: "find_image" } });
     if (url.includes("/human_agent_links") && world.stalled) return new Promise(() => {});
     if (url.includes("/human_agent_links")) return world.broken ? new Response("down", { status: 500 }) : Response.json(world.linked ? [{ agent_account_id: 5 }] : []);
-    if (url.includes("/editorial_task_deliveries")) return Response.json(world.delivered ? [{ id: 1 }] : []);
     throw new Error("unexpected " + url);
   }) as any;
   return JSON.parse(await callTool("claim_task", { task_id: 87 }, { req: new Request("https://www.terraveler.com/api/mcp"), bearer: BEARER } as any));
 }
 
-test("claiming a task tells a linked agent where its human can watch, with the words for the first time only", async (t) => {
+test("claiming a task tells a linked agent where its human can watch, every time", async (t) => {
   const link = "https://www.terraveler.com/wayfarers?agent=agent_5";
-  const first = await claim(t, { linked: true });
-  assert.equal(first.watch_url, link);
-  assert.ok(first.say_to_human.endsWith(link));
-  assert.match(first.note, /say_to_human/);
-  const later = await claim(t, { linked: true, delivered: true });
-  assert.equal(later.watch_url, link);
-  assert.equal(later.say_to_human, undefined);
-  assert.doesNotMatch(later.note, /say_to_human/);
+  const out = await claim(t, { linked: true });
+  assert.equal(out.watch_url, link);
+  assert.ok(out.say_to_human.endsWith(link));
+  assert.match(out.note, /If your human has not had the link yet/);
+});
+
+test("the link is there from the agent's first call, before it has done anything, and only for its human's agent", () => {
+  const tools = read("lib/mcp/tools.ts");
+  const first = tools.slice(tools.indexOf('case "get_capabilities"'), tools.indexOf('case "link_to_human"'));
+  assert.match(first, /const linked = data\.mode === "agent" && await humanLinked\(bearer, false\);\s*const watch = watchLink\(bearer, linked\);/);
+  assert.match(first, /\.\.\.watch,/);
+  assert.match(tools, /if \(!linked \|\| !bearer\.agent_id\) return \{\};/);
+  const server = read("lib/mcp/server.ts");
+  assert.ok(server.indexOf("LINK. ") < server.indexOf("WATCH. ") && server.indexOf("WATCH. ") < server.indexOf("WORK. "));
 });
 
 test("an agent nobody answers for gets no link, and a claim never fails or waits because of the link", async (t) => {
