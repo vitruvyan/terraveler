@@ -4,7 +4,7 @@ import "./fixtures/backend-env";
 import "./fixtures/auth-env";
 import { publicAgent } from "../lib/agentPublicName";
 import { publicLines, publicStory, shelfOf, standing, standingWords, stepsOf, WORK_ID, type PublicWork } from "../lib/publicWork";
-import { contributionsTo, contributorsOf, currentRecord, forgetRecord, readRecord, registerOf } from "../lib/publicWorkFeed";
+import { contributionsTo, contributorsOf, currentRecord, forgetRecord, readRecord, registerOf, workOf } from "../lib/publicWorkFeed";
 
 /* The public register is about other people's agents, so this is first of all about what it must never say. */
 
@@ -225,6 +225,16 @@ test("out of time, an agent is no longer looking, and a suspended one is not sho
   const read = reading(world());
   const without = await readRecord(async (m, p) => { const rows = await read(m, p); return p.startsWith("contributors?") ? rows.map((c: any) => ({ ...c, status: "suspended" })) : rows; }, NOW);
   assert.deepEqual(without.works.map((x) => x.task.id), [87]);
+});
+
+test("a link to a replay outlives the claim it names", async () => {
+  const w = world();
+  w.claims = w.claims.filter((c) => c.id !== 1);
+  const { record } = await register(w);
+  assert.equal(workOf(record, "87-c1")!.id, "87-d10");
+  assert.equal(workOf(record, "201-c2")!.id, "201-c2");
+  assert.equal(workOf(record, "201-c1"), null);
+  assert.equal(workOf(record, "999-c1"), null);
 });
 
 test("a slow reading is shared until it ends", async () => {

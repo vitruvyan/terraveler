@@ -96,7 +96,7 @@ function useWork(register: PublicRegister | null, id: string | null): { work: Pu
       const r = await fetch(`/api/crew/work?id=${id}`, { cache: "no-store" }).catch(() => null);
       const found = r?.ok ? await r.json().catch(() => null) : null;
       if (gone) return;
-      if (found) setKnown(found);
+      if (found) setKnown({ ...found, id });
       else if (r?.status === 404) setMissing(id);
       else again = setTimeout(ask, MINE_MS); // no answer is not a no
     };

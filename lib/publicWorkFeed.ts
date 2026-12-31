@@ -253,6 +253,14 @@ export function registerOf({ works, contributions }: PublicRecord): PublicRegist
   return { working: on("working"), waiting: on("waiting"), past: on("past").slice(0, PAST_SHOWN), contributors: contributorsOf(contributions), pastTotal: on("past").length };
 }
 
+/** One piece of work by its number. A claim older than the claims that are read gives its work the number of the delivery
+ *  instead, so a link made before that still leads there, as long as there is only one it can mean. */
+export function workOf({ works }: PublicRecord, id: string): PublicWork | null {
+  const [task, claim] = id.split("-c");
+  const same = claim ? works.filter((w) => w.id.startsWith(`${task}-d`)) : [];
+  return works.find((w) => w.id === id) ?? (same.length === 1 && !works.some((w) => w.id.startsWith(`${task}-c`)) ? same[0] : null);
+}
+
 /** Whoever has something in the atlas, the latest first: not a ranking. */
 export function contributorsOf(contributions: PublicRecord["contributions"]): Contributor[] {
   const people = new Map<string, Contributor>();

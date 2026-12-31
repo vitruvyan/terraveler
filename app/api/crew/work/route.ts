@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { sb } from "@/lib/deskAuth";
 import { WORK_ID } from "@/lib/publicWork";
-import { currentRecord, registerOf } from "@/lib/publicWorkFeed";
+import { currentRecord, registerOf, workOf } from "@/lib/publicWorkFeed";
 
 /**
  * The register as everyone may open it: who has a task in hand, what waits for a verdict, what is done and who
@@ -19,7 +19,7 @@ export async function GET(req: Request) {
     // Short enough for a name taken back to be gone at once, long enough for a crowd to cost one reading.
     const headers = { "Cache-Control": "public, max-age=0, s-maxage=5" };
     if (id === null) return NextResponse.json(registerOf(record), { headers });
-    const work = record.works.find((w) => w.id === id);
+    const work = workOf(record, id);
     return work ? NextResponse.json(work, { headers }) : NextResponse.json({ error: "no such work" }, { status: 404, headers });
   } catch {
     // The backend's own words may quote a query, and a query names people.
