@@ -46,6 +46,16 @@ as $$
   end;
 $$;
 
+-- Carta 3.3 names four confidences; the stages' own table was created with three, and would refuse a published
+-- voyage that marks a stage 'contested'.
+do $$ declare c text; begin
+  for c in select conname from pg_constraint where conrelid = to_regclass('public.waypoints') and contype = 'c'
+            and pg_get_constraintdef(oid) like '%reconstructed%' and pg_get_constraintdef(oid) not like '%contested%' loop
+    execute format('alter table public.waypoints drop constraint %I', c);
+    alter table public.waypoints add constraint waypoints_confidence_known check (confidence in ('certain','approximate','reconstructed','contested'));
+  end loop;
+end $$;
+
 -- 1. Tables.
 create table if not exists public.editorial_voyage_drafts (
   id bigint generated always as identity primary key,
@@ -261,6 +271,11 @@ begin
     raise exception 'topic % has no approved proposal', p_topic_id;
   end if;
   if exists (select 1 from public.voyages v where v.slug = p_voyage) then raise exception 'voyage % is already published', p_voyage; end if;
+  -- A voyage already accepted and on its way to publication keeps its address.
+  if exists (select 1 from public.editorial_voyage_drafts x left join public.submissions sb on sb.id = x.submission_id
+              where x.voyage = p_voyage and x.state = 'accepted' and coalesce(sb.status, '') not in ('rejected', 'curator-rejected')) then
+    raise exception 'voyage % already has an accepted draft', p_voyage;
+  end if;
   -- The first approved proposal by an agent a human answers for. A crew proposal reserves nothing.
   select sb.contributor_id into proposer from public.editorial_topic_submissions ts join public.submissions sb on sb.id = ts.submission_id
    where ts.topic_id = p_topic_id and sb.status = 'approved' and public.editorial_contributor_anchored(sb.contributor_id)

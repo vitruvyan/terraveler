@@ -11,6 +11,7 @@
  * Whether the prose is true to its passages is a judgement, and belongs to the crew (lib/voyageReview.ts).
  */
 import CONTROLLED_VOCAB from "@/vocab/controlled.json";
+import { placeTokens } from "./dossierCompiler";
 import { domainOk } from "./gate";
 import { DISTANCE_MAX_AU, encounterDay, isPlanet } from "./spaceRoute";
 import { SPAN_MAX, locateSpan, screen, spanCheck, type CheckContext, type Evidence, type Finding, type TaskInput } from "./taskDelivery";
@@ -80,6 +81,13 @@ function spacePlace(contract: any, d: any): Record<string, string | number> | Fi
   return { distance_au: au };
 }
 
+/** The span rule knows a place by its words of four letters or more. A name with none ("Io", "Ur", "鄭和") is looked for whole. */
+function namesShortPlace(contract: any, passage: string): boolean {
+  const names = [contract?.place_historical, contract?.place_modern].filter((n): n is string => typeof n === "string" && !!n.trim());
+  if (names.some((n) => placeTokens(n).length)) return false;
+  return names.some((n) => (/\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Thai}/u.test(n) ? !!locateSpan(passage, n) : wholeWords(passage, n)));
+}
+
 /** The stated facts, or the first reason they cannot stand. Whether they are TRUE is the crew's to judge. */
 function checkFacts(page: boolean, contract: any, d: any): DraftFacts | Finding {
   if (!page) {
@@ -144,7 +152,7 @@ export function checkStageDraft(task: TaskInput, delivery: unknown, ctx: CheckCo
       if (!domainOk(e.url)) return refuse(fail("source_not_publishable", `${at}a new voyage cannot cite this site yet; rest the paragraph on another source.`));
       // An evidence task sends such a span to a human. A writer can simply rest the paragraph on another one.
       if (e.injection_flag) return refuse(fail("passage_injection_pattern", `${at}the passage resembles an instruction; choose another.`));
-      placed ||= !!e.excerpt;
+      placed ||= !!e.excerpt || namesShortPlace(task.contract, e.text);
       passages.push({ consultation_id: e.consultation_id, url: e.url, title: e.title, text: e.text, start_offset: e.start_offset, length: e.length,
         source_offset: e.source_offset, source_response_sha256: e.source_response_sha256, rights_class: e.rights_class });
     }

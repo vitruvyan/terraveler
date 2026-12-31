@@ -1,4 +1,4 @@
-export type Confidence = "certain" | "approximate" | "reconstructed";
+export type Confidence = "certain" | "approximate" | "reconstructed" | "contested";
 
 /** The realm — see lib/realms.ts for its labels. "earth" (the default, a
  *  voyage on Earth drawn on a MapLibre map), "surface"

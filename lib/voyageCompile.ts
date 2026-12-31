@@ -64,7 +64,9 @@ export function compileVoyage(input: VoyageInput): { payload: any; problems: str
     if (!e) problems.push(`stage ${s.contract.waypoint_seq} names no passage`);
     return { seq: s.contract.waypoint_seq, place_historical: s.contract.place_historical, place_modern: s.contract.place_modern ?? null,
       ...(route ? { r_au: route[i].r_au, theta_deg: route[i].theta_deg, is_flyby: route[i].is_flyby, date_note: route[i].note } : { latitude: f.latitude, longitude: f.longitude }),
-      arrival_date: f.arrival_date, confidence: f.confidence,
+      arrival_date: f.arrival_date, 
+      // The atlas reads this as how sure the POSITION is: only a planet encounter in space can be certain.
+      confidence: route && !route[i].is_flyby && f.confidence === "certain" ? "approximate" : f.confidence,
       claims: e ? [{ text: prose.map((p) => p.text).join("\n\n"), evidence: { source_url: e.url, source_title: e.title ?? e.url, license: licence(e.rights_class), excerpt: excerpt(e) } }] : [] };
   });
   const paragraphs = opening.map((p) => ({ text: p.text, citations: [...new Set(p.passages.map(refer))].map((ref) => ({ ref })) }));

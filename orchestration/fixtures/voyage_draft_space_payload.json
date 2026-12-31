@@ -49,7 +49,7 @@
    "is_flyby": false,
    "date_note": "Its place on the map is interpolated between its neighbours, not a measured position.",
    "arrival_date": "1972-07",
-   "confidence": "certain",
+   "confidence": "approximate",
    "claims": [
     {
      "text": "It crossed the belt.",
@@ -93,7 +93,7 @@
    "is_flyby": false,
    "date_note": "Its direction on the map is approximate, not a measured position.",
    "arrival_date": "2003-01-23",
-   "confidence": "certain",
+   "confidence": "approximate",
    "claims": [
     {
      "text": "It fell silent.",

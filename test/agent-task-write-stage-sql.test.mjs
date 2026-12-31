@@ -276,3 +276,17 @@ test('a voyage in space or on another world says so in every task', async () => 
   for (const [kind, body] of [['surface', null], ['surface', 'titan'], ['space', 'moon'], ['dream', null], [null, null]])
     await assert.rejects(go(`bad-${kind}-${body}`, kind, body), /earth, surface or space|names its world/);
 });
+
+test('an accepted voyage keeps its address; the stages\' table takes all four confidences', async () => {
+  const db = await setup();
+  const d = Number((await openWhole(db)).draft_id);
+  await db.query("update editorial_voyage_drafts set state='accepted' where id=$1", [d]);
+  await assert.rejects(openWhole(db), /already has an accepted draft/);
+  await db.query("update submissions set status='rejected' where id=5"); await db.query('update editorial_voyage_drafts set submission_id=5 where id=$1', [d]);
+  await assert.rejects(openWhole(db), /no approved proposal/);  // past the address check: refused for the proposal
+  await db.exec("alter table waypoints add column confidence text not null default 'certain' check (confidence in ('certain','approximate','reconstructed'))");
+  const put = (c) => db.query("insert into waypoints(voyage_id,seq,confidence) values (1,99,$1)", [c]);
+  await assert.rejects(put('contested'), /check constraint/);
+  for (let i = 0; i < 2; i++) await db.exec(sql.agent_task_write_stage);
+  await put('contested'); await assert.rejects(put('rumoured'), /check constraint/);
+});

@@ -33,6 +33,10 @@ test("between planets a stage is interpolated and says so; after the last one th
   assert.ok(route(EARTH, { arrival_date: "1977-08-20" }, { ...JUPITER, arrival_date: "1977-08-20" }).every((p) => Number.isFinite(p.r_au) && Number.isFinite(p.theta_deg)));
 });
 
+test("an angle that rounds to a full turn is zero", () => {
+  assert.equal(route({ arrival_date: "1989-09-21", planet: "earth" })[0].theta_deg, 0);
+});
+
 test("a route that cannot be drawn says why", () => {
   assert.match(String(spaceRoute([{ arrival_date: "1972", distance_au: 1 }])), /start at a planet/);
   assert.match(String(spaceRoute([EARTH, { arrival_date: "1980" }])), /last stage/);
@@ -75,12 +79,20 @@ test("an accepted voyage in space passes the gate with positions and no latitude
   const { payload, problems } = compileVoyage(pioneer());
   assert.deepEqual(problems, []); assert.equal(payload.voyage.kind, "space");
   assert.deepEqual(payload.waypoints.map((w: any) => w.is_flyby), [true, false, true, false]); assert.ok(payload.waypoints.every((w: any) => !("latitude" in w)));
+  assert.deepEqual(payload.waypoints.map((w: any) => w.confidence), ["certain", "approximate", "certain", "approximate"]);
   const file = join(__dirname, "../orchestration/fixtures/voyage_draft_space_payload.json");
   if (process.env.UPDATE_FIXTURE === "1") writeFileSync(file, JSON.stringify(payload, null, 1) + "\n");
   const stored = JSON.parse(readFileSync(file, "utf8")); stored.meta.carta_version = CARTA_VERSION; assert.deepEqual(stored, JSON.parse(JSON.stringify(payload)));
   const spoil = (f: (p: any) => void) => { const p = structuredClone(payload); f(p); return stage0(p).join(); };
   assert.match(spoil((p) => { delete p.waypoints[1].theta_deg; }), /needs r_au and theta_deg/); assert.match(spoil((p) => { p.waypoints[1].theta_deg = 360; }), /needs r_au/);
   assert.match(spoil((p) => { p.voyage.kind = "dream"; }), /voyage.kind/); assert.match(spoil((p) => { delete p.voyage.kind; }), /latitude/);
+});
+
+test("a place with no long word can still be named", () => {
+  const io = { ...ctx, receipts: [{ ...ctx.receipts[0], response_text: "The probe passed Io in the night. A riot of colour was seen there. 鄭和下西洋，其船大者長四十四丈，闊一十八丈，自蘇州劉家河泛海至福建。" }] };
+  const on = (place: string, span: string) => checkStageDraft({ type: "write_stage", contract: { place_historical: place, voyage_kind: "space" } } as any, { arrival_date: "1973-12", confidence: "certain", paragraphs: [{ text: prose, passages: [{ consultation_id: CID, span }] }] }, io);
+  const io1 = on("Io", "The probe passed Io in the night."); assert.equal(io1.ok, true, JSON.stringify(io1.findings)); assert.equal(on("Io", "A riot of colour was seen there.").findings[0].code, "place_not_named");
+  assert.equal(on("鄭和", "鄭和下西洋，其船大者長四十四丈，闊一十八丈，自蘇州劉家河泛海至福建。").ok, true); assert.equal(on("Jupiter", "The probe passed Io in the night.").findings[0].code, "place_not_named");
 });
 
 test("a walk on another world keeps its coordinates and names the world", () => {

@@ -53,6 +53,13 @@ class VoyageReview(unittest.TestCase):
             self.assertIn('"stated": {"arrival_date": "1768-04-06", "latitude": "-17.6"}', go({}, read)[1][0][1])
         self.assertNotIn("Then we anchored", go({}, "style")[1][0][1])
 
+    def test_the_proposers_words_are_not_shown_as_the_servers(self):
+        block = json.loads(go({})[1][0][1])
+        self.assertEqual(block["voyage"], {"voyage": "v"})
+        self.assertEqual(block["untrusted_proposal"], {"title": "V"})
+        self.assertNotIn("place_historical", block["stages"][0]["contract"])
+        self.assertEqual(block["stages"][0]["untrusted_proposal"]["place_historical"], "Taiti")
+
 
 if __name__ == "__main__":
     unittest.main()

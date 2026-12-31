@@ -56,7 +56,8 @@ Migration first, flag after.
 7. **Not built.** Finishing a voyage the ship has taken over (a `crew` draft can only be
    closed: `scripts/voyage_draft.ts close --draft N --reason "..."`); opening a voyage by
    itself when its idea is approved; voyages in imagined places, which need a map of their own. A new voyage carries no diary quotation and no image yet: they
-   come afterwards, as evidence tasks on the published stages.
+   come afterwards, as evidence tasks on the published stages. Off Earth those tasks do not
+   exist yet, so a voyage in space or on another world stays without images.
 
 ## Amendment, December 2026: span-only delivery, crew-only review, one server
 

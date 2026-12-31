@@ -43,7 +43,7 @@ export function spaceRoute(stages: SpaceStage[]): SpacePosition[] | string {
   };
   return stages.map((s, i) => {
     const here = fixed[i];
-    if (here) return { r_au: round(here.r), theta_deg: round(here.theta), is_flyby: true, note: "Drawn at the planet's own mean position that day (JPL approximate elements)." };
+    if (here) return { r_au: round(here.r), theta_deg: round(here.theta) % 360, is_flyby: true, note: "Drawn at the planet's own mean position that day (JPL approximate elements)." };
     const before = fixed.findLastIndex((f, k) => k < i && f !== null), after = fixed.findIndex((f, k) => k > i && f !== null);
     const from = fixed[before]!.theta;
     const theta = after < 0 ? from : from + (((fixed[after]!.theta - from + 540) % 360) - 180) * share(before, i, after);
