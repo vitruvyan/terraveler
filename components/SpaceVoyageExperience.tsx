@@ -18,6 +18,7 @@ import MapNote from "@/components/map/MapNote";
 import OrreryControls from "@/components/map/OrreryControls";
 import TransportBar from "@/components/map/TransportBar";
 import { type MilestonePoint, type ScaleMode } from "@/lib/orrery-scale";
+import { moonVisits } from "@/lib/moon-ephemeris";
 import type { OrreryView } from "@/lib/orrery-camera";
 import type { CameraMode } from "@/components/SolarSystem3D";
 import { voyageLogPath } from "@/lib/voyages";
@@ -123,6 +124,8 @@ export default function SpaceVoyageExperience({
     [legs]
   );
   const flybyLegs = useMemo(() => legs.filter((l) => l.wp.is_flyby === true), [legs]);
+
+  const visits = useMemo(() => moonVisits(voyage.slug), [voyage.slug]);
 
   // Waypoints with images, in voyage order — feeds the Imagery lens.
   const plateWaypoints = useMemo(
@@ -439,6 +442,7 @@ export default function SpaceVoyageExperience({
             onBodyClick={lookAt}
             playing={playing}
             probeName={navigator.name}
+            moonVisits={visits}
             onFlat={() => setFlat(true)}
           />
         </div>
@@ -458,7 +462,7 @@ export default function SpaceVoyageExperience({
           Flyby positions are computed from J2000 mean-longitude orbital elements; the path
           between them is interpolated, not measured. Distances are compressed (the Orrery
           lens has the linear scale), planets are larger than scale, and the route is lifted
-          over each one.{!flat && " Outer circle: heliocentric ecliptic longitude, J2000."}
+          over each one.{!flat && " Outer circle: heliocentric ecliptic longitude, J2000. Moons: circular orbits fitted to JPL Horizons, right to within 10°, drawn nearer and larger than scale. While the clock runs, only their orbits show."}
         </MapNote>
 
         {current && panelOpen && (
