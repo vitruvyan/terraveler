@@ -46,6 +46,8 @@ export type DispatchOptions = {
   commission?: boolean;
   /** Pipelines the dispatcher may start in any 24 hours. */
   dailyDrafts?: number;
+  /** Only these projects may start a draft (a trial on one project). Absent or null: every project. Empty: none. */
+  onlyTopics?: number[] | null;
   carta?: string;
   model?: string;
 };
@@ -226,7 +228,7 @@ async function chooseOrientation(model: ModelCall, voyage: string, candidates: {
  * in progress, a published voyage behind it), then orientation + plan + independent review, then dispatch of the
  * reviewed plan. A plan the reviewer does not pass, or a preparation that cannot succeed, goes to the Desk once.
  */
-async function startCommissions(ports: DispatchPorts & { rpc: Rpc }, opts: Required<Pick<DispatchOptions, "dailyDrafts" | "carta">>) {
+async function startCommissions(ports: DispatchPorts & { rpc: Rpc }, opts: Required<Pick<DispatchOptions, "dailyDrafts" | "carta">> & Pick<DispatchOptions, "onlyTopics">) {
   const rows = await ports.read("GET", "editorial_idea_dispatch?decision=eq.commission&select=submission_id&order=submission_id.asc&limit=5000");
   const ids = (Array.isArray(rows) ? rows : []).map((r: any) => Number(r.submission_id)).filter((n: number) => Number.isSafeInteger(n) && n > 0);
   if (!ids.length) return [];
@@ -235,6 +237,7 @@ async function startCommissions(ports: DispatchPorts & { rpc: Rpc }, opts: Requi
   const topics = [...new Set(links.map((l) => Number(l.topic_id)).filter((n) => Number.isSafeInteger(n) && n > 0))];
   const out: unknown[] = [];
   for (const t of topics) {
+    if (opts.onlyTopics && !opts.onlyTopics.includes(t)) { out.push({ topic_id: t, started: false, reason: "outside_trial" }); continue; }
     try { out.push({ topic_id: t, ...(await startTopic(ports, t, opts)) }); }
     catch (e: any) { out.push({ topic_id: t, error: String(e?.message ?? e).slice(0, 120) }); }
   }
@@ -359,11 +362,22 @@ export function answeredReferrals(
   return out;
 }
 
+/**
+ * IDEA_DISPATCH_COMMISSION_TOPICS: a comma-separated list of project ids. Unset or blank means every project (null).
+ * A value with anything else in it starts nothing: a mistyped trial must not open every waiting draft.
+ */
+export function parseTrialTopics(raw: string | undefined): number[] | null {
+  const text = (raw ?? "").trim();
+  if (!text) return null;
+  const ids = text.split(",").map((s) => s.trim());
+  return ids.every((s) => /^[1-9][0-9]{0,14}$/.test(s)) ? [...new Set(ids.map(Number))] : [];
+}
+
 export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = {}): Promise<DispatchItem[]> {
   const limit = Math.min(500, Math.max(1, opts.limit ?? 100));
   const apply = !!opts.apply;
   if (apply && !ports.rpc) throw new Error("apply needs an rpc port");
-  const run = { commission: !!opts.commission, dailyDrafts: Math.min(20, Math.max(0, opts.dailyDrafts ?? 2)), carta: opts.carta ?? "unknown" };
+  const run = { commission: !!opts.commission, dailyDrafts: Math.min(20, Math.max(0, opts.dailyDrafts ?? 2)), carta: opts.carta ?? "unknown", onlyTopics: opts.onlyTopics ?? null };
   const log = ports.log ?? (() => {});
   const atlas = atlasRefs();
   const published = new Set(atlas.map((a) => a.slug));
