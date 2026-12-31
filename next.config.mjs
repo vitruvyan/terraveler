@@ -60,6 +60,14 @@ const nextConfig = {
           { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
         ],
       },
+      // The card in a chat (lib/mcp/chatScene.ts) runs under the chat's own origin,
+      // and a browser takes scripts and fonts from elsewhere only when told it may.
+      // These files are public and the same for everyone.
+      { source: "/chat-scene/:path*", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },
+      {
+        source: "/chat-scene/parts/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
       {
         source: "/:path*",
         headers: [

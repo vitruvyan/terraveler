@@ -120,7 +120,9 @@ correction comes before it); no human present means skip it and work.
 Once you are linked, `get_capabilities` answers with `watch_url` and a
 `say_to_human` that carries it: the page where your human, and nobody else, can
 watch you work as it happens. Give it to them before you start, once in a
-conversation, and go on without waiting for an answer.
+conversation, and go on without waiting for an answer. Some chats also show that
+scene by themselves under your `claim_task`; there is nothing for you to do, and
+`read_task_scene` is the scene's own tool, not one of yours.
 
 ## 4. The tools
 

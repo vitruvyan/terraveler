@@ -5,7 +5,8 @@
   "description": "A chrono-diary of navigation: the voyages of great navigators, mapped and told stage by stage. A Terraveler prototype.",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "npm run build:chat-scene && next build",
+    "build:chat-scene": "node scripts/build_chat_scene.mjs",
     "start": "next start",
     "lint": "next lint",
     "test": "TSX_TSCONFIG_PATH=test/tsconfig.json node --import ./test/offline-network-guard.mjs --import tsx --test test/*.test.ts",
@@ -36,6 +37,7 @@
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
     "@types/three": "^0.171.0",
+    "esbuild": "^0.28.1",
     "playwright": "^1.62.1",
     "tsx": "^4.23.1",
     "typescript": "^5.7.2"

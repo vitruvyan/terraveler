@@ -46,6 +46,7 @@ export default function CrewOrrery({
   place,
   vessel = null,
   live,
+  poster = POSTER,
 }: {
   story: Storyboard;
   atlas: OrreryAtlas;
@@ -56,6 +57,8 @@ export default function CrewOrrery({
   /** What the crew works in while it tells this story, unless a line says otherwise. */
   vessel?: VesselId | null;
   live?: Live;
+  /** Where the still is, for a page that is not on this site. */
+  poster?: string;
 }) {
   const held = useContext(SceneHeld);
   const figure = useRef<HTMLElement>(null);
@@ -185,7 +188,7 @@ export default function CrewOrrery({
     <figure className="orr" ref={figure} data-phase={phase} data-full={full ?? undefined}>
       <div className="orr-stage" ref={stage}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="orr-poster" src={POSTER} alt={LABEL} />
+        <img className="orr-poster" src={poster} alt={LABEL} />
         <canvas ref={canvas} className="orr-sheet" role="img" aria-label={LABEL} />
         {atlas.realms.map((realm) => (
           <a key={realm.id} className="orr-world" data-world={realm.id} href={realm.href}>
