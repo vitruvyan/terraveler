@@ -34,7 +34,7 @@ from orchestration.motus.nodes.proposal_triage import clean_text, sha256
 
 RECORDED = EffectClass.RECORDED_EFFECT
 MAX_COMPLETION_TOKENS, TIMEOUT = 12000, 300
-MAX_STAGES, MAX_CODES = 40, 4
+MAX_STAGES, MAX_CODES = 41, 4  # 40 stages and the opening page
 
 # MUST match VOYAGE_REVIEW_CODES in lib/voyageReview.ts (test/voyage-review.test.ts asserts the parity).
 CODES = {
@@ -62,9 +62,9 @@ SYSTEM = {
         "something its passages do not support), passage_misread (it says other than what the passage says, or quotes it so selectively that the sense changes, "
         "for example by leaving out a negation), wrong_source (the passage is about another voyage, traveller or time than "
         "this one: look at its source and context), "
-        "wrong_date, wrong_place (against the passages or the contract), unmarked_quotation (a passage's words are "
+        "wrong_date, wrong_place (against the passages; the contract's date is only what the proposal claimed), unmarked_quotation (a passage's words are "
         "taken over at length without quotation marks). When a claim cannot be found in the passages, flag it: "
-        "your own knowledge that it is true does not count.") + _FORMAT,
+        "your own knowledge that it is true does not count. Check \"stated\" too: arrival_date against the passages; latitude and longitude with your general knowledge, flagging wrong_place only when they are clearly not where that place is; the stage whose contract part is \"voyage\" is the opening page, and its navigator, ships, sponsor, evidence_basis and what_was_lost (what the surviving record does not hold) must agree with the passages of the whole voyage.") + _FORMAT,
     "style": _COMMON + (
         "This is the STYLE AND COHERENCE read. Facts were checked elsewhere. Read the stages in order as one text. "
         "Codes: contradicts_other_stage, repeats_other_stage, broken_continuity (the reader cannot tell how the "
@@ -88,8 +88,9 @@ def data_block(voyage: dict, stages: list[dict], read: str) -> str:
         "stages": [{
             "task_id": s["task_id"],
             "contract": {k: clean_text(str((s.get("contract") or {}).get(k) or ""), 200) or None
-                         for k in ("waypoint_seq", "place_historical", "place_modern", "arrival_date")},
-            "untrusted_draft": [paragraph(p) for p in s.get("paragraphs") or []],
+                         for k in ("part", "waypoint_seq", "place_historical", "place_modern", "arrival_date")},
+            "untrusted_draft": {"stated": {clean_text(str(k), 40): clean_text(str(v), 700) for k, v in (s.get("stated") or {}).items()},
+                                "paragraphs": [paragraph(p) for p in s.get("paragraphs") or []]},
         } for s in stages]}, ensure_ascii=True, sort_keys=True)
 
 
@@ -216,7 +217,7 @@ def main() -> int:
     model, read, stages = str(req.get("model") or ""), req.get("read"), req.get("stages")
     if not model or read not in CODES or not isinstance(stages, list) or not 1 <= len(stages) <= MAX_STAGES \
             or any(not isinstance(s, dict) or type(s.get("task_id")) is not int for s in stages):
-        print("voyage_review: the request needs model, read (facts|style) and 1 to 40 stages", file=sys.stderr)
+        print("voyage_review: the request needs model, read (facts|style) and 1 to 41 stages", file=sys.stderr)
         return 2
     sink = None
     if os.getenv("CREW_REVIEW_TRACE_DIR"):

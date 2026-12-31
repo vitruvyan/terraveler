@@ -15,7 +15,7 @@ import { locateSpan } from "./taskDelivery";
 import { contextWindow, type CrewReviewer, type OwnReceipt } from "./crewReviewRunner";
 import { normUrl } from "./taskReviewTool";
 import type { RpcFn, Sb } from "./taskDeliveryTool";
-import type { DraftParagraph } from "./stageDraft";
+import { factsOf, isParagraph, type DraftItem } from "./stageDraft";
 
 /** MUST match CODES in orchestration/motus/nodes/voyage_review.py. */
 export const VOYAGE_REVIEW_CODES = Object.freeze({
@@ -25,7 +25,7 @@ export const VOYAGE_REVIEW_CODES = Object.freeze({
 export const PASSAGE_NOT_IN_SOURCE = "passage_not_in_source";
 type Read = keyof typeof VOYAGE_REVIEW_CODES;
 type Flag = { task_id: number; codes: string[] };
-type Stage = { task_id: number; delivery_id: number; contract: Record<string, unknown>; evidence: { items: DraftParagraph[] } };
+type Stage = { task_id: number; delivery_id: number; contract: Record<string, unknown>; evidence: { items: DraftItem[] } };
 export type ReadyDraft = { draft_id: number; voyage: string; title: string; returns: number; stages: Stage[] };
 
 export type VoyagePorts = {
@@ -68,7 +68,7 @@ async function openSources(ports: VoyagePorts, draft: ReadyDraft, dryRun: boolea
   for (const s of draft.stages) {
     let missing = false;
     const paragraphs = [];
-    for (const p of s.evidence.items) {
+    for (const p of s.evidence.items.filter(isParagraph)) {
       const passages = [];
       for (const q of p.passages) {
         const cid = String(q.consultation_id);
@@ -93,7 +93,7 @@ async function openSources(ports: VoyagePorts, draft: ReadyDraft, dryRun: boolea
       paragraphs.push({ text: p.text, passages });
     }
     if (missing) flags.push({ task_id: s.task_id, codes: [PASSAGE_NOT_IN_SOURCE] });
-    stages.push({ task_id: s.task_id, contract: s.contract, paragraphs });
+    stages.push({ task_id: s.task_id, contract: s.contract, stated: factsOf(s.evidence.items), paragraphs });
   }
   return { flags, stages };
 }

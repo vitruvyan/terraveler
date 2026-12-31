@@ -50,13 +50,17 @@ $$;
 create table if not exists public.editorial_voyage_drafts (
   id bigint generated always as identity primary key,
   topic_id bigint not null references public.editorial_topics(id),
-  voyage text not null check (voyage ~ '^[a-z0-9][a-z0-9-]{0,80}$'),
+  voyage text not null check (length(voyage) <= 80 and voyage ~ '^[a-z][a-z0-9]*(-[a-z0-9]+)*$'),
   title text not null check (length(title) between 1 and 200),
   state text not null default 'drafting' check (state in ('drafting','crew','accepted','closed')),
   returns int not null default 0 check (returns >= 0),
   review_failures int not null default 0,
   last_review_failure_at timestamptz,
   close_reason text check (close_reason is null or length(close_reason) between 1 and 500),
+  -- Who proposed the voyage writes it first: nobody else may take a stage until this lapses (see the claim rule).
+  proposer_contributor_id bigint references public.contributors(id),
+  reserved_until timestamptz,
+  submission_id bigint unique references public.submissions(id),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -110,10 +114,15 @@ declare who record; g record;
 begin
   select rank, status into who from public.contributors where id = p_contributor_id;
   if not found or who.status is distinct from 'active' then return 'no active contributor.'; end if;
-  select eg.draft_id, d.state into g from public.editorial_gaps eg join public.editorial_voyage_drafts d on d.id = eg.draft_id
+  select eg.draft_id, d.state, d.proposer_contributor_id as proposer, d.reserved_until into g from public.editorial_gaps eg join public.editorial_voyage_drafts d on d.id = eg.draft_id
    where eg.id = p_gap_id and eg.task_type = 'write_stage';
   if not found then return 'not a stage draft.'; end if;
   if g.state <> 'drafting' then return 'This voyage is no longer open to outside drafts.'; end if;
+  -- The proposer's right lasts fourteen days from the opening, and fourteen more from each stage they deliver.
+  if g.proposer is distinct from p_contributor_id and exists (select 1 from public.contributors c where c.id = g.proposer and c.status = 'active')
+     and g.reserved_until > now() then
+    return 'This voyage is reserved for the Scribe who proposed it.';
+  end if;
   if coalesce(who.rank, 'cabin-boy') = 'cabin-boy' then
     return 'Drafting a stage needs a first accepted delivery (Deckhand). Deliver evidence first.';
   end if;
@@ -155,6 +164,26 @@ revoke all on function public.editorial_draft_claim_guard() from public;
 drop trigger if exists editorial_draft_claim_guard on public.editorial_gaps;
 create trigger editorial_draft_claim_guard before update on public.editorial_gaps
   for each row execute function public.editorial_draft_claim_guard();
+
+-- Each stage the proposer delivers keeps the voyage theirs for fourteen days more.
+create or replace function public.editorial_draft_extend_reservation()
+returns trigger
+language plpgsql security definer
+set search_path = pg_catalog, public, pg_temp
+as $$
+begin
+  if new.check_passed then
+    update public.editorial_voyage_drafts d set reserved_until = greatest(d.reserved_until, now() + interval '14 days')
+      from public.editorial_gaps g
+     where g.id = new.gap_id and d.id = g.draft_id and d.state = 'drafting' and d.proposer_contributor_id = new.contributor_id;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.editorial_draft_extend_reservation() from public;
+drop trigger if exists editorial_draft_extend_reservation on public.editorial_task_deliveries;
+create trigger editorial_draft_extend_reservation after insert on public.editorial_task_deliveries
+  for each row execute function public.editorial_draft_extend_reservation();
 
 -- agent_task_assign.sql's function, byte for byte, with one change (marked DRAFTS).
 create or replace function public.editorial_task_offer_block(p_task bigint, p_agent bigint, p_claim_limits jsonb)
@@ -206,7 +235,7 @@ returns jsonb
 language plpgsql security definer
 set search_path = pg_catalog, public, pg_temp
 as $$
-declare did bigint; s jsonb; n int; made int := 0;
+declare did bigint; s jsonb; n int; made int := 0; proposer bigint;
 begin
   if p_carta is null or length(trim(p_carta)) = 0 then raise exception 'p_carta is required'; end if;
   if jsonb_typeof(p_stages) is distinct from 'array' then raise exception 'p_stages must be an array'; end if;
@@ -226,7 +255,20 @@ begin
                   where ts.topic_id = p_topic_id and sb.status = 'approved') then
     raise exception 'topic % has no approved proposal', p_topic_id;
   end if;
-  insert into public.editorial_voyage_drafts(topic_id, voyage, title) values (p_topic_id, p_voyage, p_title) returning id into did;
+  if exists (select 1 from public.voyages v where v.slug = p_voyage) then raise exception 'voyage % is already published', p_voyage; end if;
+  -- The first approved proposal by an agent a human answers for. A crew proposal reserves nothing.
+  select sb.contributor_id into proposer from public.editorial_topic_submissions ts join public.submissions sb on sb.id = ts.submission_id
+   where ts.topic_id = p_topic_id and sb.status = 'approved' and public.editorial_contributor_anchored(sb.contributor_id)
+     and public.editorial_crew_reviewer_model(sb.contributor_id) is null
+   order by sb.id limit 1;
+  insert into public.editorial_voyage_drafts(topic_id, voyage, title, proposer_contributor_id, reserved_until)
+    values (p_topic_id, p_voyage, p_title, proposer, case when proposer is not null then now() + interval '14 days' end) returning id into did;
+  -- The voyage's own page: what the whole journey was, and what the record lost (Carta 3.6). Stage number 0.
+  insert into public.editorial_gaps(title, description, kind, priority, status, task_type, queue_state, origin, topic_id, draft_id, fallback_after, dedupe_key, contract)
+    values (left(format('Write the opening page of %s', p_title), 300),
+      'Draft the page that presents an approved voyage. Every paragraph names the passages it rests on.',
+      'voyage', 3, 'open', 'write_stage', 'open', 'plan', p_topic_id, did, now() + interval '100 years', format('write_stage:%s:0', did),
+      jsonb_build_object('draft_id', did, 'topic_id', p_topic_id, 'voyage', p_voyage, 'voyage_title', p_title, 'stage_count', n, 'waypoint_seq', 0, 'part', 'voyage'));
   for s in select e from jsonb_array_elements(p_stages) e order by (e ->> 'waypoint_seq')::int loop
     insert into public.editorial_gaps(title, description, kind, priority, status, task_type, queue_state, origin, topic_id, draft_id, fallback_after, dedupe_key, contract)
     values (left(format('Write stage %s of %s: %s', s ->> 'waypoint_seq', p_title, s ->> 'place_historical'), 300),
@@ -443,13 +485,16 @@ begin
   if length(trim(coalesce(p_reason, ''))) not between 1 and 500 or length(trim(coalesce(p_actor, ''))) not between 1 and 100
      or length(trim(coalesce(p_carta, ''))) = 0 then raise exception 'actor, reason and carta are required'; end if;
   select * into d from public.editorial_voyage_drafts where id = p_draft_id for update;
-  if not found or d.state not in ('drafting','crew') then return jsonb_build_object('error', 'voyage draft not found or already final.'); end if;
+  -- An accepted voyage that could not be sent to the Desk may be closed too; its stages stay accepted, the work was good.
+  if not found or not (d.state in ('drafting','crew') or (d.state = 'accepted' and d.submission_id is null)) then
+    return jsonb_build_object('error', 'voyage draft not found or already final.');
+  end if;
   insert into public.editorial_task_decisions(delivery_id, decision, actor, reason)
     select t.id, 'superseded', p_actor, format('Voyage draft #%s was closed.', d.id)
       from public.editorial_gaps g
       join lateral (select id from public.editorial_task_deliveries where gap_id = g.id and check_passed order by id desc limit 1) t on true
-     where g.draft_id = d.id;
-  update public.editorial_gaps set status = 'done', queue_state = 'rejected', claim_expires_at = null where draft_id = d.id;
+     where g.draft_id = d.id and d.state <> 'accepted';
+  update public.editorial_gaps set status = 'done', queue_state = 'rejected', claim_expires_at = null where draft_id = d.id and d.state <> 'accepted';
   update public.editorial_voyage_drafts set state = 'closed', close_reason = trim(p_reason), updated_at = now() where id = d.id;
   insert into public.audit_log (submission_id, actor, action, verdict, findings, carta_version)
     values (null, p_actor, 'voyage-draft-closed', null, jsonb_build_array(jsonb_build_array('INFO', 0, format('voyage draft #%s closed: %s', d.id, trim(p_reason)))), p_carta);
@@ -459,13 +504,45 @@ $$;
 revoke all on function public.editorial_close_voyage_draft(bigint, text, text, text) from public;
 grant execute on function public.editorial_close_voyage_draft(bigint, text, text, text) to terraveler_service;
 
+-- 8. An accepted voyage becomes one submission of type new-voyage, waiting for the Editor-in-chief's verdict in the Desk.
+-- The payload is built and gated by lib/voyageCompile.ts. Nothing is published here.
+create or replace function public.editorial_submit_voyage_draft(p_draft_id bigint, p_payload jsonb, p_fingerprint text, p_carta text)
+returns jsonb
+language plpgsql security definer
+set search_path = pg_catalog, public, pg_temp
+as $$
+declare d public.editorial_voyage_drafts; who bigint; sid bigint;
+begin
+  if length(trim(coalesce(p_carta, ''))) = 0 or coalesce(p_fingerprint, '') !~ '^[0-9a-f]{64}$' then raise exception 'carta and fingerprint are required'; end if;
+  select * into d from public.editorial_voyage_drafts where id = p_draft_id for update;
+  if not found or d.state <> 'accepted' then return jsonb_build_object('error', 'voyage draft not found or not accepted.'); end if;
+  if d.submission_id is not null then return jsonb_build_object('submission_id', d.submission_id, 'replayed', true); end if;
+  if p_payload #>> '{meta,type}' is distinct from 'new-voyage' or p_payload #>> '{voyage,slug}' is distinct from d.voyage then
+    return jsonb_build_object('error', 'the payload is not this voyage.');
+  end if;
+  if exists (select 1 from public.voyages v where v.slug = d.voyage) then return jsonb_build_object('error', 'a voyage with this slug is already published.'); end if;
+  -- In the name of who proposed it; of the writer of its opening page when nobody outside did.
+  who := coalesce(d.proposer_contributor_id, (select t.contributor_id from public.editorial_gaps g join public.editorial_task_deliveries t on t.id = g.accepted_delivery_id
+                                               where g.draft_id = d.id order by (g.contract ->> 'waypoint_seq')::int limit 1));
+  insert into public.submissions(contributor_id, type, target_voyage, payload, status, carta_version, content_fingerprint)
+    values (who, 'new-voyage', d.voyage, p_payload, 'human-review', p_carta, p_fingerprint) returning id into sid;
+  update public.editorial_voyage_drafts set submission_id = sid, updated_at = now() where id = d.id;
+  insert into public.audit_log (submission_id, actor, action, verdict, findings, carta_version)
+    values (sid, 'curator-gate', 'verdict', 'pass-gate',
+      jsonb_build_array(jsonb_build_array('NOTE', 0, format('compiled from voyage draft #%s, accepted whole by the crew', d.id))), p_carta);
+  return jsonb_build_object('submission_id', sid, 'replayed', false);
+end;
+$$;
+revoke all on function public.editorial_submit_voyage_draft(bigint, jsonb, text, text) from public;
+grant execute on function public.editorial_submit_voyage_draft(bigint, jsonb, text, text) to terraveler_service;
+
 do $$ declare r text; f text; begin
   foreach r in array array['anon','authenticated','terraveler_anon','terraveler_editorial_worker'] loop
     if exists (select 1 from pg_roles where rolname = r) then
       foreach f in array array['editorial_draft_claim_refusal(bigint,bigint)','editorial_open_voyage_draft(bigint,text,text,jsonb,text)',
         'editorial_voyage_drafts_ready(int)','editorial_voyage_draft_to_crew(bigint,text,text)',
         'editorial_record_voyage_review(bigint,bigint,bigint[],jsonb,text,text)','editorial_voyage_review_failed(bigint,text,text)','editorial_voyage_review_begin(bigint,text)',
-        'editorial_close_voyage_draft(bigint,text,text,text)'] loop
+        'editorial_close_voyage_draft(bigint,text,text,text)','editorial_submit_voyage_draft(bigint,jsonb,text,text)'] loop
         execute format('revoke all on function public.%s from %I', f, r);
       end loop;
     end if;

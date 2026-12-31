@@ -903,6 +903,45 @@ class UpdateAtlasRefusalRoutes(unittest.TestCase):
             self.assertIn("already holds", " ".join(r.reason for r in result.state.rejections))
 
 
+class VoyageDraftedByScribes(unittest.TestCase):
+    """lib/voyageCompile.ts's payload (test/voyage-compile.test.ts keeps the fixture equal to it)
+    through the whole create path: no quotation to verify, sources and credits printed."""
+
+    def _payload(self):
+        import json
+        return json.loads((Path(__file__).resolve().parent / "fixtures" / "voyage_draft_payload.json").read_text(encoding="utf-8"))
+
+    def test_it_is_published_with_its_sources_opening_page_and_credits(self):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _scratch_repo(Path(tmp))
+            with _sandbox(FakeDb(_submission(target_voyage="test-voyage-1768", payload=self._payload()))) as (_git, nodes_run):
+                result = P.run_publish(P.PublishConfig(pg={}, carta="0.11", dry_run=False, repo_root=repo), 1, run_id="test-voyage-draft")
+            self.assertEqual([r.reason for r in result.state.rejections], [])
+            self.assertIn("commit_push", nodes_run)
+            bundle = json.loads((repo / "data" / "test-voyage-1768.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(bundle["waypoints"]), 2)
+        self.assertIsNone(bundle["waypoints"][1]["diary_excerpt"])
+        self.assertEqual(len(bundle["references"]), 1)
+        self.assertEqual(len(bundle["editorial"]["paragraphs"]), 2)
+        self.assertEqual(bundle["provenance"][0]["ideator"], "anna")
+        self.assertEqual(bundle["provenance"][0]["agents"][0]["agent_key"], "ag_1")
+
+    def test_a_quotation_still_needs_its_verified_span_and_a_bad_reference_is_refused(self):
+        for change, why in ((lambda p: p["waypoints"][0]["claims"][0]["evidence"].update(quote="we left Brest"), "verified_spans"),
+                            (lambda p: p["references"][0].update(url="https://blog.example.com/x"), "whitelist")):
+            payload = self._payload()
+            change(payload)
+            with tempfile.TemporaryDirectory() as tmp:
+                repo = _scratch_repo(Path(tmp))
+                before = _tree(repo)
+                with _sandbox(FakeDb(_submission(target_voyage="test-voyage-1768", payload=payload))) as (_git, nodes_run):
+                    result = P.run_publish(P.PublishConfig(pg={}, carta="0.11", dry_run=False, repo_root=repo), 1, run_id="test-voyage-draft-refused")
+                self.assertEqual(_tree(repo), before)
+            self.assertEqual(nodes_run[-1], "refuse")
+            self.assertIn(why, " ".join(r.reason for r in result.state.rejections))
+
+
 # --------------------------------------------------------------------------
 # waypoint-enrichment through the whole graph: the published La Pérouse
 # bundle, the dossier-shaped contribution, and the order of effects

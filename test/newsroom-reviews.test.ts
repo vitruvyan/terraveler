@@ -77,3 +77,12 @@ test("the verdict guard counts newsroom reviews: two change requests block appro
   assert.equal((r as any).refutations, 2);
   assert.equal(patched.length, 0, "nothing written when the dossier blocks");
 });
+
+test("a voyage drafted by Scribes carries the crew's whole-voyage review, found from the database alone", async () => {
+  const read = (drafts: any[]) => async (_m: "GET", p: string): Promise<any> =>
+    p.startsWith("editorial_voyage_drafts?") ? drafts : p.startsWith("editorial_voyage_draft_reviews?") ? [{ id: 9, draft_id: 3, model: "gpt-5.5", created_at: "2027-01-01" }] : [];
+  const sub = { id: 44, contributor_id: 1, payload: { meta: { type: "new-voyage" }, provenance: { reviews: [{ task_id: "voyage-draft-review-9", verdict: "accepted" }] } } };
+  assert.equal((await newsroomReviewsFor(read([{ id: 3, submission_id: 44 }]), [sub])).get(44)![0].verdict, "confirm");
+  assert.equal((await newsroomReviewsFor(read([]), [sub])).size, 0, "what the payload claims is not a review");
+  assert.equal((await newsroomReviewsFor(async () => { throw new Error("no such table"); }, [sub])).size, 0);
+});

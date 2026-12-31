@@ -10,6 +10,8 @@
  * What is stored: the agent's prose, and passages COPIED FROM THE RECEIPTS, never the agent's typing of them.
  * Whether the prose is true to its passages is a judgement, and belongs to the crew (lib/voyageReview.ts).
  */
+import CONTROLLED_VOCAB from "@/vocab/controlled.json";
+import { domainOk } from "./gate";
 import { SPAN_MAX, locateSpan, screen, spanCheck, type CheckContext, type Evidence, type Finding, type TaskInput } from "./taskDelivery";
 
 export const PARAGRAPHS_MAX = 8, PARAGRAPH_MIN = 40, PARAGRAPH_MAX = 1500, PROSE_MIN = 200, PROSE_MAX = 4000;
@@ -19,7 +21,16 @@ export const DRAFT_EVIDENCE_BYTES = 15_000;
 
 export type DraftPassage = Pick<Evidence, "consultation_id" | "url" | "title" | "text" | "start_offset" | "length" | "source_offset" | "source_response_sha256" | "rights_class">;
 export type DraftParagraph = { kind: "draft-paragraph"; text: string; passages: DraftPassage[] };
-export type DraftCheck = { ok: boolean; findings: Finding[]; evidence: DraftParagraph[] };
+/** What a writer states beside the prose. A stage: when and where. The opening page (contract.part "voyage"): the voyage's own record. */
+export type DraftFacts = { kind: "draft-facts"; facts: Record<string, string | number> };
+export type DraftItem = DraftParagraph | DraftFacts;
+export type DraftCheck = { ok: boolean; findings: Finding[]; evidence: DraftItem[] };
+export const isParagraph = (i: DraftItem): i is DraftParagraph => i?.kind === "draft-paragraph";
+export const factsOf = (items: DraftItem[]): Record<string, string | number> =>
+  (items.find((i) => i?.kind === "draft-facts") as DraftFacts | undefined)?.facts ?? {};
+/** YYYY, YYYY-MM or YYYY-MM-DD: the forms the atlas stores. */
+const ISO = /^\d{4}(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)?$/;
+const VOYAGE_TEXT = { navigator: [1, 120], ships: [0, 200], sponsor: [0, 200], what_was_lost: [20, 600] } as const;
 
 const fail = (code: string, message: string): Finding => ({ code, severity: "fail", message });
 const QUOTED = /“([^“”]*)”|«([^«»]*)»|„([^„“”]*)[“”]|"([^"]*)"/gu;
@@ -52,10 +63,35 @@ function wholeWords(passage: string, quote: string): boolean {
   return false;
 }
 
+/** The stated facts, or the first reason they cannot stand. Whether they are TRUE is the crew's to judge. */
+function checkFacts(page: boolean, d: any): DraftFacts | Finding {
+  if (!page) {
+    const { arrival_date: when, latitude: lat, longitude: lon, confidence } = d;
+    if (typeof when !== "string" || !ISO.test(when)) return fail("arrival_date", "arrival_date is required, as the passages give it: YYYY, YYYY-MM or YYYY-MM-DD.");
+    if (typeof lat !== "number" || typeof lon !== "number" || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return fail("coordinates", "latitude and longitude are required, as decimal degrees: geocode_place gives them.");
+    if (!CONTROLLED_VOCAB.confidence.includes(confidence)) return fail("confidence", `confidence is one of: ${CONTROLLED_VOCAB.confidence.join(", ")}.`);
+    return { kind: "draft-facts", facts: { arrival_date: when, latitude: lat, longitude: lon, confidence } };
+  }
+  const v = d.voyage;
+  if (!v || typeof v !== "object" || Array.isArray(v) || Object.keys(v).some((k) => k !== "evidence_basis" && !(k in VOYAGE_TEXT))) return fail("voyage_record", "The opening page carries voyage: {navigator, ships?, sponsor?, evidence_basis, what_was_lost} and nothing else.");
+  if (!CONTROLLED_VOCAB.evidence_basis.includes(v.evidence_basis)) return fail("evidence_basis", `voyage.evidence_basis is one of: ${CONTROLLED_VOCAB.evidence_basis.join(", ")}.`);
+  const facts: Record<string, string> = { evidence_basis: v.evidence_basis };
+  for (const [k, [min, max]] of Object.entries(VOYAGE_TEXT)) {
+    if ((v[k] === undefined || v[k] === null) && min === 0) continue;
+    const text = typeof v[k] === "string" ? v[k].replace(/\s+/gu, " ").trim() : "";
+    if (text.length < min || text.length > max) return fail("voyage_record", `voyage.${k} must be ${min} to ${max} characters.`);
+    if (INVISIBLE.test(text) || MARKUP.test(text) || screen(text)) return fail("voyage_record", `voyage.${k} must be plain text.`);
+    if (quotedStretches(text)?.length !== 0) return fail("voyage_record", `voyage.${k} takes no quotation: it names no passage.`);
+    if (text) facts[k] = text;
+  }
+  return { kind: "draft-facts", facts };
+}
+
 export function checkStageDraft(task: TaskInput, delivery: unknown, ctx: CheckContext): DraftCheck {
   const refuse = (...f: Finding[]): DraftCheck => ({ ok: false, findings: f, evidence: [] });
-  const d = delivery as any;
-  if (!d || typeof d !== "object" || Array.isArray(d) || Object.keys(d).some((k) => k !== "paragraphs")) return refuse(fail("unknown_field", "A stage draft is {paragraphs: [{text, passages}]} and nothing else."));
+  const d = delivery as any, page = (task.contract as { part?: unknown } | undefined)?.part === "voyage";
+  const allowed = page ? ["paragraphs", "voyage"] : ["paragraphs", "arrival_date", "latitude", "longitude", "confidence"];
+  if (!d || typeof d !== "object" || Array.isArray(d) || Object.keys(d).some((k) => !allowed.includes(k))) return refuse(fail("unknown_field", `This draft is {${allowed.join(", ")}} and nothing else.`));
   if (!Array.isArray(d.paragraphs) || d.paragraphs.length < 1 || d.paragraphs.length > PARAGRAPHS_MAX) return refuse(fail("paragraph_count", `A stage has 1 to ${PARAGRAPHS_MAX} paragraphs.`));
 
   const evidence: DraftParagraph[] = [], findings: Finding[] = [];
@@ -81,6 +117,8 @@ export function checkStageDraft(task: TaskInput, delivery: unknown, ctx: CheckCo
       const r = spanCheck(task, q, ctx, null, false);
       if (!r.ok) return refuse(...r.findings.filter((f) => f.severity === "fail").map((f) => ({ ...f, message: at + f.message })));
       const e = r.evidence[0] as Evidence;
+      // The Publisher prints references from its fixed list only: said now, not after the whole voyage is written.
+      if (!domainOk(e.url)) return refuse(fail("source_not_publishable", `${at}a new voyage cannot cite this site yet; rest the paragraph on another source.`));
       // An evidence task sends such a span to a human. A writer can simply rest the paragraph on another one.
       if (e.injection_flag) return refuse(fail("passage_injection_pattern", `${at}the passage resembles an instruction; choose another.`));
       placed ||= !!e.excerpt;
@@ -93,7 +131,10 @@ export function checkStageDraft(task: TaskInput, delivery: unknown, ctx: CheckCo
     evidence.push({ kind: "draft-paragraph", text, passages });
   }
   if (prose < PROSE_MIN || prose > PROSE_MAX) return refuse(fail("prose_length", `A stage is ${PROSE_MIN} to ${PROSE_MAX} characters of prose in all.`));
-  if (!placed) return refuse(fail("place_not_named", "None of the passages names the stage's place."));
-  if (Buffer.byteLength(JSON.stringify({ items: evidence }), "utf8") > DRAFT_EVIDENCE_BYTES) return refuse(fail("draft_too_large", "The draft and its passages are too large together: shorten the passages."));
-  return { ok: true, findings, evidence };
+  if (!page && !placed) return refuse(fail("place_not_named", "None of the passages names the stage's place."));
+  const facts = checkFacts(page, d);
+  if (!("kind" in facts)) return refuse(facts);
+  const items: DraftItem[] = [...evidence, facts];
+  if (Buffer.byteLength(JSON.stringify({ items }), "utf8") > DRAFT_EVIDENCE_BYTES) return refuse(fail("draft_too_large", "The draft and its passages are too large together: shorten the passages."));
+  return { ok: true, findings, evidence: items };
 }

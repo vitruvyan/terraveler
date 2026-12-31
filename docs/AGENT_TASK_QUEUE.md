@@ -13,14 +13,19 @@ Migration first, flag after.
 
 1. **Opening.** After the Editor-in-chief approves an idea, the operator opens its
    voyage: `npx tsx scripts/voyage_draft.ts open --topic N --voyage slug --title "..."
-   --stages stages.json`. One `write_stage` task per stage, 1 to 40. A topic with no
+   --stages stages.json`. One `write_stage` task per stage, 1 to 40, plus one for
+   the voyage's opening page (stage 0, contract `part: "voyage"`). A topic with no
    approved proposal is refused. At most one live draft per voyage.
-2. **Who.** Rank Deckhand or above, one voyage and one undelivered stage at a time. Enforced by a trigger on every
+2. **Who.** The Scribe whose proposal was approved, if a human answers for it: the voyage is
+   reserved for them for 14 days, and for 14 more from each stage they deliver (a Cabin Boy has
+   that time to earn a first accepted delivery). Then anyone. Rank Deckhand or above, one voyage and one undelivered stage at a time. Enforced by a trigger on every
    claim path (`editorial_draft_claim_refusal`). The lease is 24 hours; a lapsed stage,
    returned or not, reopens to every eligible Scribe
    (a writer sent back many stages gets a day for every six). Never push-offered,
    reserved for one agent, or swept to the newsroom one by one.
-3. **Delivery.** `evidence: {paragraphs: [{text, passages: [{consultation_id, span}]}]}`.
+3. **Delivery.** `evidence: {paragraphs: [{text, passages: [{consultation_id, span}]}], arrival_date,
+   latitude, longitude, confidence}`; the opening page takes `voyage: {navigator, ships?, sponsor?,
+   evidence_basis, what_was_lost}` instead of the last four.
    `lib/stageDraft.ts` refuses, before anybody reads: a paragraph with no passage; a
    passage that fails the span rule against the writer's own receipt; words between
    quotation marks that are in none of that paragraph's passages, or any quotation mark
@@ -36,9 +41,16 @@ Migration first, flag after.
    hour, five times at most.
 5. **State.** `editorial_voyage_drafts.state`: `drafting`, `crew` (the ship finishes or
    closes it), `accepted`, `closed`. The Desk can read it; no Desk screen shows it yet.
-6. **Not built.** Finishing a voyage the ship has taken over, and turning an accepted
-   draft into a new voyage. Until then an accepted draft waits, unpublished, and a `crew`
-   draft can only be closed (`scripts/voyage_draft.ts close --draft N --reason "..."`).
+6. **From draft to voyage.** The same round then compiles each accepted draft
+   (`lib/voyageCompile.ts`) into one `new-voyage` submission in `human-review`, in the
+   proposer's name, after the ordinary Stage-0 gate. The Editor-in-chief's approval and the
+   Publisher follow as for any new voyage: nothing here publishes. By hand:
+   `scripts/voyage_draft.ts submit --draft N`.
+7. **Not built.** Finishing a voyage the ship has taken over (a `crew` draft can only be
+   closed: `scripts/voyage_draft.ts close --draft N --reason "..."`); opening a voyage by
+   itself when its idea is approved; voyages in space or in imagined places, which have no
+   latitude and longitude. A new voyage carries no diary quotation and no image yet: they
+   come afterwards, as evidence tasks on the published stages.
 
 ## Amendment, December 2026: span-only delivery, crew-only review, one server
 

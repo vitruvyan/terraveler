@@ -236,6 +236,8 @@ async function taskViewer(c: Contributor, bearer: Bearer) {
     draftIds: voyageDraftingEnabled()
       ? ((await sb("GET", `editorial_gaps?task_type=eq.write_stage&claimed_by_contributor_id=eq.${c.id}&queue_state=in.(claimed,in_review)` +
           "&editorial_voyage_drafts.state=eq.drafting&select=draft_id,editorial_voyage_drafts!inner(state)").catch(() => [])) ?? []).map((r: any) => Number(r.draft_id)) : [],
+    reservedDraftIds: voyageDraftingEnabled()
+      ? ((await sb("GET", `editorial_voyage_drafts?state=eq.drafting&proposer_contributor_id=neq.${c.id}&reserved_until=gt.${new Date().toISOString()}&contributors.status=eq.active&select=id,contributors!inner(status)`).catch(() => [])) ?? []).map((r: any) => Number(r.id)) : [],
     // Tasks the crew sent back to this agent for correction (fails soft before the migration).
     returned: await returnedTasks(sb, c.id),
   };

@@ -18,7 +18,7 @@ import {
   checkDelivery,
   type CheckResult, type CommonsReceipt, type Delivery, type Receipt, type RegistryEntry, type TaskInput,
 } from "./taskDelivery";
-import { checkStageDraft, PASSAGES_MAX, type DraftCheck } from "./stageDraft";
+import { checkStageDraft, isParagraph, PASSAGES_MAX, type DraftCheck } from "./stageDraft";
 import { parseWindows } from "./sourceTextWindows";
 
 export type Sb = (method: string, path: string, body?: unknown) => Promise<any>;
@@ -61,7 +61,8 @@ export const TASK_DELIVERY_TOOLS = [
       "file (that read is your receipt), then evidence {consultation_id}. The server copies the file, its licence, " +
       "author and date from that receipt; Commons must state an author, a licence (public domain, CC0, CC BY or CC BY-SA) and a date. " +
       "A write_stage task (the prose of one stage, open from Deckhand when a voyage is being drafted) takes evidence " +
-      "{paragraphs: [{text, passages: [{consultation_id, span}]}]}; a paragraph that names no passage is refused.",
+      "{paragraphs: [{text, passages: [{consultation_id, span}]}], arrival_date, latitude, longitude, confidence}, and the voyage's opening page " +
+      "{paragraphs, voyage: {navigator, ships?, sponsor?, evidence_basis, what_was_lost}}; a paragraph that names no passage is refused.",
     inputSchema: {
       type: "object", required: ["task_id", "request_id", "evidence"],
       properties: {
@@ -247,7 +248,7 @@ export async function deliverTask(
     ...(draft && recorded.check_passed ? { next_action: "The crew reads the voyage whole once every stage is in. Take the next stage of the same voyage from list_tasks." } : {}),
     findings: recorded.replayed ? undefined : publicFindings(result as CheckResult),
     stored_draft: draft && !recorded.replayed && result.ok
-      ? { paragraphs: result.evidence.length, passages: (result as DraftCheck).evidence.flatMap((p) => p.passages.map((x) => ({ url: x.url, text: x.text }))) } : undefined,
+      ? { paragraphs: (result as DraftCheck).evidence.filter(isParagraph).length, passages: (result as DraftCheck).evidence.filter(isParagraph).flatMap((p) => p.passages.map((x) => ({ url: x.url, text: x.text }))) } : undefined,
     stored_span: !draft && !recorded.replayed && result.ok
       ? (result as CheckResult).evidence.filter((e) => e.kind === "span").map((e: any) => ({
           consultation_id: e.consultation_id, url: e.url, text: e.text, start_offset: e.start_offset, source_offset: e.source_offset, length: e.length,

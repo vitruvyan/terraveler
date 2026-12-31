@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from orchestration.motus.nodes import voyage_review as V  # noqa: E402
 
-STAGES = [{"task_id": i, "contract": {"waypoint_seq": i, "place_historical": "Taiti"},
+STAGES = [{"task_id": i, "contract": {"waypoint_seq": i, "place_historical": "Taiti"}, "stated": {"arrival_date": "1768-04-06", "latitude": -17.6},
            "paragraphs": [{"text": "They anchored.", "passages": [{"text": "we anchored at Taiti", "context": "Then we anchored at Taiti."}]}]}
           for i in (1, 2)]
 
@@ -49,6 +49,8 @@ class VoyageReview(unittest.TestCase):
 
     def test_passages_go_to_the_facts_read_only(self):
         self.assertIn("Then we anchored", go({}, "facts")[1][0][1])
+        for read in ("facts", "style"):
+            self.assertIn('"stated": {"arrival_date": "1768-04-06", "latitude": "-17.6"}', go({}, read)[1][0][1])
         self.assertNotIn("Then we anchored", go({}, "style")[1][0][1])
 
 

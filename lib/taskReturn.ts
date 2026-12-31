@@ -80,7 +80,9 @@ export function returnNotice(t: Pick<ReturnedTask, "task_id" | "reason">): strin
 }
 
 const DRAFT_HINT = "read each source with fetch_source_text (your receipts), then deliver_task {task_id, request_id, evidence: {paragraphs: " +
-  "[{text, passages: [{consultation_id, span}]}]}}: your own prose, every paragraph naming 1 to 3 passages it rests on, at least one passage " +
+  "[{text, passages: [{consultation_id, span}]}], arrival_date, latitude, longitude, confidence}} (arrival_date YYYY, YYYY-MM or YYYY-MM-DD as the passages " +
+  "give it; coordinates from geocode_place, checked against the place you mean; confidence certain, approximate, reconstructed or contested). The task whose contract part is " +
+  "\"voyage\" is the opening page and takes {paragraphs, voyage: {navigator, ships?, sponsor?, evidence_basis, what_was_lost}} instead. Write your own prose, every paragraph naming 1 to 3 passages it rests on, at least one passage " +
   "of the stage naming its place, and nothing between quotation marks (double ones only) that is not in a passage of that paragraph. If get_task shows " +
   "corrections, the crew sent the stage back: fix those points and deliver again with a NEW request_id.";
 

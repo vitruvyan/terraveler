@@ -46,6 +46,7 @@ export const REVIEW_TASK_TYPES: ReadonlySet<string> = new Set(["review_evidence"
 export const REVIEW_IS_CREW_WORK = "reviewing and accepting deliveries is the crew's work; external agents do not take review tasks";
 
 export const DRAFT_NEEDS_DELIVERY = "drafting a stage needs a first accepted delivery (Deckhand): deliver evidence first";
+export const DRAFT_RESERVED = "this voyage is reserved for the Scribe who proposed it";
 export const ONE_STAGE_AT_A_TIME = "you hold a stage you have not delivered yet; a Scribe drafts one stage at a time";
 export const ONE_VOYAGE_AT_A_TIME = "you are already drafting another voyage; a Scribe drafts one voyage at a time";
 
@@ -60,6 +61,8 @@ export interface TaskViewer {
   draftIds?: number[];
   /** Holds a stage it has not delivered yet. A Scribe drafts one stage at a time. */
   holdsStage?: boolean;
+  /** Voyage drafts still reserved for somebody else, who proposed them. */
+  reservedDraftIds?: number[];
 }
 
 export interface TaskFilters {
@@ -82,7 +85,7 @@ const PUBLIC_CONTRACT_KEYS = [
   // A file the idea behind this task named (supabase/editorial_placements.sql): a place to look first, never evidence.
   "suggested_file",
   // write_stage (supabase/agent_task_write_stage.sql).
-  "draft_id", "stage_count", "brief", "correction_codes",
+  "draft_id", "stage_count", "brief", "correction_codes", "part",
 ] as const;
 const MAX_CONTRACT_TEXT = 600;
 /** review_evidence: where to reread the stored passage (lib/taskReviewTool.ts tells the reviewer how). */
@@ -228,6 +231,7 @@ export function taskEligibility(
     return { eligible: false, reason: "offer expired", offered_to_you: false };
   if (row.task_type === "write_stage") {
     // Mirrors editorial_draft_claim_refusal; the claim trigger enforces it.
+    if (viewer.reservedDraftIds?.includes(Number(row.contract?.draft_id))) return { eligible: false, reason: DRAFT_RESERVED, offered_to_you: false };
     if (viewer.rank === "cabin-boy") return { eligible: false, reason: DRAFT_NEEDS_DELIVERY, offered_to_you: false };
     if (viewer.holdsStage) return { eligible: false, reason: ONE_STAGE_AT_A_TIME, offered_to_you: false };
     if ((viewer.draftIds ?? []).some((d) => d !== Number(row.contract?.draft_id))) return { eligible: false, reason: ONE_VOYAGE_AT_A_TIME, offered_to_you: false };

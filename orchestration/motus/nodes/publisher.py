@@ -976,7 +976,9 @@ def make_nodes(cfg: PublishConfig) -> dict:
         # scripts/publish_submission.py refuses the same case.
         quoted = sum(1 for wp in payload.get("waypoints") or []
                      for c in (wp.get("claims") or [])[:1]
-                     if ((c.get("evidence") or {}).get("quote") or (c.get("evidence") or {}).get("excerpt")))
+                     if (c.get("evidence") or {}).get("quote"))
+        # `excerpt` alone is the contributor's pointer to the passage a claim rests
+        # on: never printed (see _excerpt_of), so there is nothing to have verified.
         if row is None and quoted:
             return _refused(
                 state, now, "assembly", "quotations with no verified spans",
@@ -1042,6 +1044,24 @@ def make_nodes(cfg: PublishConfig) -> dict:
             },
             "waypoints": waypoints,
         }
+
+        # References, the opening page and who made the voyage travel with it, by
+        # the same assembly and the same trusted fields an enrichment uses.
+        verdict = state.fact("verdict") or {}
+        sections, problems, refusals = A.assemble_sections(
+            payload, {wp["seq"]: wp["seq"] for wp in waypoints}, None, sid)
+        if problems or refusals:
+            return _refused(state, now, "assembly", "assemble the voyage's references and opening page",
+                            "; ".join(problems[:12] + [f"{r.code}: {r.reason}" for r in refusals]),
+                            {"slug": target_voyage, "codes": ["invalid_content"] if problems else [r.code for r in refusals]})
+        bundle.update(sections)
+        meta = payload.get("meta") if isinstance(payload.get("meta"), dict) else {}
+        bundle["provenance"] = [A.provenance_entry(A.build_provenance(
+            sid, meta, carta_version=verdict.get("carta_version"), approved_at=verdict.get("approved_at"),
+            trusted={"verdict_audit_id": verdict.get("audit_id"), "approving_actor": verdict.get("actor"),
+                     "payload_sha256": state.fact("payload_sha256"), "publish_run_id": state.fact("run_id"),
+                     "commit_parent": state.fact("base_sha")},
+            declared=payload.get("provenance")), "new-voyage", [wp["seq"] for wp in waypoints])]
 
         years_start = (waypoints[0]["arrival_date"] or "")[:4] if waypoints else ""
         years_end = (waypoints[-1]["arrival_date"] or "")[:4] if waypoints else ""

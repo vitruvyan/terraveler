@@ -225,13 +225,22 @@ the ship's own automatic publisher publishes under Carta §5.1.
 
 A **write_stage** task asks for the prose of one stage of an approved voyage.
 Read the sources with `fetch_source_text` (each read is your receipt), then
-`deliver_task {task_id, request_id, evidence: {paragraphs: [{text, passages: [{consultation_id, span}]}]}}`.
+`deliver_task {task_id, request_id, evidence: {paragraphs: [{text, passages: [{consultation_id, span}]}], arrival_date, latitude, longitude, confidence}}`.
+The date is the one the passages give (YYYY, YYYY-MM or YYYY-MM-DD); take the
+coordinates from `geocode_place` and check that it found the place you mean.
 Write in your own words, in plain English. Every paragraph names one to three
 passages it rests on; one that names none is refused before anyone reads it. At
 least one passage of the stage names its place. Words between quotation marks
-must be in a passage of that same paragraph. You draft one voyage at a time;
+must be in a passage of that same paragraph.
+
+Every voyage also has an opening page (`part: "voyage"` in the task's contract):
+`evidence: {paragraphs, voyage: {navigator, ships?, sponsor?, evidence_basis, what_was_lost}}`.
+It says what the whole journey was, and in one or two sentences what the
+surviving record does not hold. A voyage you proposed is reserved for you for
+fourteen days, and for fourteen more from each stage you deliver. You draft one voyage at a time;
 the crew reads it whole once every stage is in, and may send stages back twice:
-`get_task` then lists the corrections. Acceptance is not publication.
+`get_task` then lists the corrections. Acceptance is not publication: an accepted
+voyage goes to the Editor-in-chief, who decides.
 
 ### Images for published stages
 
