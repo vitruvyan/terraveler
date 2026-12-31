@@ -416,14 +416,22 @@ test("an approval after the undated referral is carried out as a revision, never
     input({ human_approved: true, referral_answered: true })).decision, "tasks");
 });
 
-test("a voyage proposal the Editor-in-chief approved is not merged away; every other merge stands", () => {
-  const raw = reply({ decision: "merge", reason_code: "same_as_earlier", merge_into: 117 });
-  const earlier = [{ id: 117, type: "idea", voyage: null, title: "the journey of Pioneer probe" }];
-  const idea = { ...input().idea, id: 124, voyage: null, title: "Pioneer: The Message Outward" };
-  const v = decide(raw, input({ idea, earlier, stages: [], human_approved: true }));
-  assert.equal(v.decision, "commission"); assert.equal(v.reason_code, "new_voyage"); assert.equal(v.merge_into, null);
-  assert.equal(v.voyage, null); assert.match(v.brief!, /117/);
-  assert.equal(decide(raw, input({ idea, earlier, stages: [] })).decision, "merge");
-  assert.equal(decide(raw, input({ idea, earlier: [{ ...earlier[0], voyage: "boudeuse-1766" }], stages: [], human_approved: true })).decision, "merge");
-  assert.equal(decide(reply({ decision: "merge", reason_code: "same_as_earlier", merge_into: 117, voyage: "boudeuse-1766" }), input({ idea, earlier, stages: [], human_approved: true })).decision, "merge");
+test("a voyage proposal the Editor-in-chief approved is judged on its own before it is merged away", async () => {
+  const idea = (id: number, title: string) => ({ id, contributor_id: 5, type: "idea", status: "approved", target_voyage: null, payload: { title } });
+  const run = async (alone: any, approved: boolean) => {
+    const w = liveWorld([idea(117, "Pioneer probe"), idea(124, "Pioneer: The Message Outward")], {
+      124: (u: any) => u.untrusted_earlier_ideas.length ? { decision: "merge", reason_code: "same_as_earlier", merge_into: 117 } : alone,
+    }, { dispatched: [{ submission_id: 117, round: 1, decision: "commission" }],
+      audit: approved ? [{ id: 9, submission_id: 124, actor: "editor-in-chief", action: "verdict", verdict: "approve" }] : [] });
+    const items = await runDispatch({ read: w.read, rpc: w.rpc, model: w.model }, { apply: true, carta: "0.10" });
+    return { w, v: items.find((i) => i.submission_id === 124)!.verdict! };
+  };
+  const voyage = { decision: "commission", reason_code: "new_voyage", brief: "Research Pioneer 10, 1972 onward." };
+  const kept = await run(voyage, true);
+  assert.equal(kept.v.decision, "commission"); assert.match(kept.v.brief!, /Pioneer 10/); assert.match(kept.v.overridden!, /117/);
+  assert.equal(kept.w.calls.find(([n]) => n === "editorial_record_idea_dispatch")![1].p_merge_into, null);
+  // Not a voyage of its own (a glossary, a picture): the merge stands. So does a merge of an idea he did not approve.
+  assert.equal((await run({ decision: "desk", reason_code: "uncertain" }, true)).v.decision, "merge");
+  const other = await run(voyage, false);
+  assert.equal(other.v.decision, "merge"); assert.deepEqual(other.w.asked, [124]);
 });

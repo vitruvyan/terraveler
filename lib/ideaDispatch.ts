@@ -246,14 +246,7 @@ function decideReply(raw: string, input: DispatchInput): DispatchVerdict {
 
   if (decision === "merge") {
     const target = Number(d.merge_into);
-    const earlier = input.earlier.find((e) => e.id === target);
-    if (!earlier) return { ...desk("invalid_reply", "Merge named an idea that is not an earlier open idea.", voyage) };
-    // Merging closes the later proposal, and a later proposal for a new voyage is often the fuller one (stages, dates,
-    // sources). One the Editor-in-chief approved himself keeps standing, and its brief names the idea it overlaps.
-    if (input.human_approved && !voyage && !input.idea.voyage && !earlier.voyage && input.idea.type === "idea" && earlier.type === "idea")
-      return { ...base, decision: "commission", reason_code: "new_voyage", voyage: null,
-        brief: `Prepare the new voyage proposed in idea ${input.idea.id}. Idea ${target} proposes the same journey: read both proposals and develop them as one voyage, keeping the stages, dates and sources that either one names.`,
-        overridden: `the Editor-in-chief approved this voyage proposal: it is not closed into idea ${target}` };
+    if (!input.earlier.some((e) => e.id === target)) return { ...desk("invalid_reply", "Merge named an idea that is not an earlier open idea.", voyage) };
     return { ...base, merge_into: target };
   }
 

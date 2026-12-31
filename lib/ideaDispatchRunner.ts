@@ -407,10 +407,10 @@ export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = 
     if (judged >= limit) { out.push({ ...item, action: "skipped", skipped: "left for the next run (limit)" }); stands(); continue; }
     judged++;
     try {
-      const ask = async (v: string | null): Promise<{ input: DispatchInput; user: string; raw: string; verdict: DispatchVerdict }> => {
+      const ask = async (v: string | null, earlier: EarlierIdea[] = [...standing].reverse().slice(0, MAX_EARLIER)): Promise<{ input: DispatchInput; user: string; raw: string; verdict: DispatchVerdict }> => {
         const input: DispatchInput = {
           idea: { id: row.id, type: row.type, voyage: v, waypoint: ideaWaypoint(row), title, text: ideaText(row) },
-          atlas, stages: await stagesOf(v), earlier: [...standing].reverse().slice(0, MAX_EARLIER), human_approved: humanApproved.has(row.id),
+          atlas, stages: await stagesOf(v), earlier, human_approved: humanApproved.has(row.id),
           placed: placement ? { voyage: placement.voyage, seq: placement.seq, field: placement.field, mode: placement.mode } : null,
           ...(round > 1 ? { referral_answered: true } : {}),
         };
@@ -425,6 +425,17 @@ export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = 
         if (!voyage && r.verdict.voyage && published.has(r.verdict.voyage) && r.verdict.decision === "desk") {
           const second = await ask(r.verdict.voyage);
           r = second; item.second_pass = true; item.voyage = second.input.idea.voyage;
+        }
+        // Merging closes the later idea, and a later proposal for a new voyage is often the fuller one. When the
+        // Editor-in-chief approved it himself, the model judges it once more on its own, with nothing to merge into:
+        // if it is a new voyage, it is commissioned with the model's own brief. Any other answer, and the merge stands.
+        const into = r.verdict.decision === "merge" ? standing.find((e) => e.id === r.verdict.merge_into) : undefined;
+        if (into && row.type === "idea" && !r.verdict.voyage && !voyage && !into.voyage && humanApproved.has(row.id)) {
+          const alone = await ask(voyage, []);
+          if (alone.verdict.decision === "commission" && alone.verdict.reason_code === "new_voyage") {
+            alone.verdict.overridden = `approved by the Editor-in-chief: not closed into idea ${into.id}, which proposes the same voyage`;
+            r = alone; item.second_pass = true;
+          }
         }
       } catch (e: any) {
         log(`idea #${row.id}: model call failed: ${String(e?.message ?? e).slice(0, 120)}`);
