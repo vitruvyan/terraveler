@@ -73,11 +73,15 @@ test("Escape reaches the surface on top: layer first, then the last opened", asy
   assert.equal(topOf([]), undefined);
 });
 
-test("one menu shape: every shell draws MENU, five entries, a branded name always glossed", async () => {
+test("one menu shape: every shell draws MENU, four plain doors, each told in a sentence", async () => {
   const { MENU } = await import("../lib/nav");
-  assert.deepEqual(MENU.map((e) => e.label), ["Atlas", "The Wayfarers", "How it works", "The Chartroom", "About"]);
-  assert.equal(MENU.find((e) => e.label === "The Chartroom")?.descriptor, "Contribute");
-  assert.equal(MENU.find((e) => e.label === "The Wayfarers")?.descriptor, "Agents at work");
+  assert.deepEqual(MENU.map((e) => e.label), ["Explore the atlas", "Watch the crew", "About", "Contribute"]);
+  assert.deepEqual(MENU.filter((e) => e.action).map((e) => e.label), ["Contribute"]);
+  assert.ok(MENU.find((e) => e.label === "About")?.items?.some((d) => d.href === "/how-it-works"));
+  for (const e of MENU) {
+    assert.ok(e.told.length > 0 && e.told.length <= 60, `${e.label}: its sentence must fit one line of a phone`);
+    if (e.short) assert.ok(e.label.startsWith(e.short), `${e.label} is cut to "${e.short}" in a narrow bar`);
+  }
   for (const f of ["components/SiteHeader.tsx", "components/map/MapDoors.tsx", "components/SiteFooter.tsx"]) {
     const src = readFileSync(join(ROOT, f), "utf8");
     assert.match(src, /MENU\.(map|filter)\(/, `${f} must draw the shared MENU`);
