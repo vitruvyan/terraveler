@@ -121,74 +121,6 @@
   gap: 8px;
 }
 
-/* The Chartroom becomes one composed editorial frame rather than a wide rail
-   attached to the edge of the page. */
-.tv-page-shell {
-  width: min(1120px, calc(100% - 48px));
-  margin: var(--space-5) auto 0;
-  grid-template-columns: 11.25rem minmax(0, 1fr);
-  gap: clamp(2rem, 4vw, 4.25rem);
-}
-
-.tv-page-main {
-  min-width: 0;
-}
-
-/* Operational pages should reveal the work immediately. The shared TitlePage
-   still supports large editorial plates elsewhere, but the Chartroom hides its
-   frontispiece entirely so tabs and contribution work begin in the first view. */
-.tv-page-main .tp-plate {
-  display: none;
-}
-
-.tv-fork {
-  top: calc(var(--space-7) + 52px);
-  gap: var(--space-5);
-  padding: var(--space-2) var(--space-5) var(--space-6) 0;
-  border-right: 1px solid var(--rule-hair);
-}
-
-.tv-fork-group + .tv-fork-group {
-  padding-top: var(--space-4);
-}
-
-.tv-fork-title {
-  font-family: var(--font-ui);
-  font-size: var(--step--3);
-  font-weight: 600;
-  letter-spacing: 0.13em;
-  line-height: 1.35;
-  text-transform: uppercase;
-  color: var(--ink-faint);
-  margin-bottom: var(--space-2);
-}
-
-.tv-fork-link {
-  font-family: var(--font-ui);
-  font-size: var(--step--1);
-  line-height: 1.35;
-  padding: 7px 0 7px 10px;
-  color: var(--ink-soft);
-}
-
-.tv-fork-link[aria-current="true"] {
-  font-weight: 500;
-}
-
-.tv-fork-badge {
-  font-family: var(--font-mono);
-  font-size: var(--step--3);
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  display: inline-grid;
-  place-items: center;
-  border: 1px solid var(--rule-hair);
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--brass-text);
-}
-
 /* -------------------------------------------------------------------------
    The Wayfarers — a watch room in the specimen register, not a SaaS dashboard.
    The palette stays on parchment / ink / brass / bordeaux; status uses the
@@ -531,16 +463,6 @@
 
 /* Mobile: the rail disappears from document flow. Global navigation becomes
    a proper off-canvas paper drawer opened by the header hamburger. */
-[data-layout="phone"] .tv-page-shell {
-  display: block;
-  width: 100%;
-  margin-top: 0;
-}
-
-[data-layout="phone"] .tv-fork {
-  display: none;
-}
-
 [data-layout="phone"] .sh-inner {
   min-height: 60px;
   padding: 8px max(14px, var(--safe-r)) 8px max(14px, var(--safe-l));

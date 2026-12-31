@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { outline } from "@/components/orrery/balloons";
+import Balloon, { type Sheet } from "@/components/engraving/Balloon";
 import { AGENT_HOSTS, MCP_URL } from "@/lib/agentHosts";
 import { askMine } from "@/lib/askMine";
 import { aboardOf, copiedAt, nextAsk, progressOf, stageOf, type Copied } from "@/lib/connectAgent";
 import { handOver } from "@/lib/handed";
-import { CONNECT_AGENT, watchPath } from "@/lib/nav";
+import { CONNECT_AGENT, connectFor, watchPath } from "@/lib/nav";
 import type { OwnCrewAnswer } from "@/lib/ownCrew";
 import { copyText, useFirstTask } from "./firstTask";
 import "./connect.css";
@@ -20,7 +20,9 @@ import "./connect.css";
  *
  * What the page knows of the reader's progress is in lib/connectAgent.ts. */
 
-export default function ConnectAgent({ story }: {
+export default function ConnectAgent({ story, task }: {
+  /** The task the reader chose before they had anybody to send, if they did. */
+  task?: number;
   /** A finished case to look at meanwhile, if one is on show. */
   story: string | null;
 }) {
@@ -33,7 +35,7 @@ export default function ConnectAgent({ story }: {
   const [said, say] = useState<{ what: "address" | "task"; done: boolean } | null>(null);
   const [handed, setHanded] = useState(false);
   const [reading, setReading] = useState(false);
-  const { words, copy } = useFirstTask();
+  const { words, copy } = useFirstTask(true, task);
   const mayRenew = useRef(true);
 
   useEffect(() => {
@@ -98,7 +100,7 @@ export default function ConnectAgent({ story }: {
   };
 
   return (
-    <div className="cx" data-stage={stage}>
+    <div className="cx engraved" data-stage={stage}>
       <div className="cx-pick" role="group" aria-labelledby="cx-which">
         <span id="cx-which">Which one do you use?</span>
         {AGENT_HOSTS.map((h) => (
@@ -167,8 +169,10 @@ export default function ConnectAgent({ story }: {
             )}
           {said?.what === "task" && !said.done && <p role="status">Your browser would not copy it. Select the words below and copy them by hand.</p>}
           <p>{aboard
-            ? "This page then turns into your agent’s scene, and you can watch it choose a task, look for the evidence and hand it in."
-            : "It chooses a task, looks for the evidence and hands it in. You can watch all of it."}</p>
+            ? "This page then turns into your agent’s scene, and you can watch it take a task, look for the evidence and hand it in."
+            : task
+              ? "It takes the task you chose, looks for the evidence and hands it in. You can watch all of it."
+              : "It chooses a task, looks for the evidence and hands it in. You can watch all of it."}</p>
           {words && (
             <details open={reading} onToggle={(e) => setReading(e.currentTarget.open)}>
               <summary>Read the words before you paste them</summary>
@@ -184,7 +188,7 @@ export default function ConnectAgent({ story }: {
             ? "The first task is copied. Paste it once your agent is connected."
             : progressOf(aboard, copied, host.code, now, clock)}
           {answer && !answer.signed_in && !copied && !handed && (
-            <> Is it aboard already? <Link href={`/login?next=${encodeURIComponent(CONNECT_AGENT.href)}`}>Sign in</Link> to see it here.</>
+            <> Is it aboard already? <Link href={`/login?next=${encodeURIComponent(task ? connectFor(task) : CONNECT_AGENT.href)}`}>Sign in</Link> to see it here.</>
           )}
         </p>
         {scene
@@ -203,26 +207,7 @@ function Heading({ n, done, children }: { n: number; done: boolean; children: Re
 
 /* --------------------------------------------------------------- the engraving */
 
-type Sheet = readonly [width: number, height: number];
 const PANORAMA: Sheet = [1160, 410], PLATE: Sheet = [350, 270];
-/** The balloons are drawn in the sheet's own units, and set in rem so that they grow with the reader's type. */
-const rem = (units: number) => `${units / 16}rem`;
-
-function Balloon({ sheet, box: [x, y, w, h], tail, who, children }: {
-  sheet: Sheet;
-  box: readonly [x: number, y: number, width: number, height: number];
-  /** Where its tail points: the head of whoever speaks. */
-  tail: readonly [x: number, y: number];
-  who: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="cx-balloon" style={{ left: `${(100 * x) / sheet[0]}%`, top: `${(100 * y) / sheet[1]}%`, width: rem(w), height: rem(h) }}>
-      <svg aria-hidden="true" viewBox={`0 0 ${w} ${h}`}><path d={outline(w, h, tail[0] - x, tail[1] - y)} /></svg>
-      <p><b>{who}</b>{children}</p>
-    </div>
-  );
-}
 
 function Panorama() {
   return (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { ChartroomWaypoint } from "@/lib/chartroom";
 import {
@@ -21,11 +21,7 @@ type ProposalDraft = {
 interface ChartroomBoardProps {
   initial: ChartroomWaypoint[];
   category: string;
-  tab: string;
   mode: "ongoing" | "propose";
-  openCount: number;
-  progressCount: number;
-  reviewCount?: number;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -82,12 +78,6 @@ const PROPOSAL_GUIDANCE: Record<string, { headline: string; body: string; exampl
   },
 };
 
-function isGoodFirstContribution(wp: ChartroomWaypoint): boolean {
-  if (!wp.title || !wp.description) return false;
-  const text = `${wp.title} ${wp.description}`.toLowerCase();
-  return text.includes("portrait") || text.includes("coordinates for") || text.includes("public-domain");
-}
-
 function formatVoyage(slug: string): string {
   if (!slug) return "";
   return slug
@@ -103,11 +93,7 @@ function proposalText(category: string, draft: ProposalDraft) {
 export default function ChartroomBoard({
   initial,
   category,
-  tab,
   mode,
-  openCount,
-  progressCount,
-  reviewCount = 0,
 }: ChartroomBoardProps) {
   const [waypoints, setWaypoints] = useState(initial);
   const [following, setFollowing] = useState<Set<number>>(new Set());
@@ -115,7 +101,6 @@ export default function ChartroomBoard({
   const [message, setMessage] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [showAiModal, setShowAiModal] = useState<number | "proposal" | null>(null);
-  const [sortByPriority, setSortByPriority] = useState(false);
   const [showWizard, setShowWizard] = useState(false);
   const [wizardStep, setWizardStep] = useState(1);
   const [draft, setDraft] = useState<ProposalDraft>({ title: "", why: "", context: "", evidence: "" });
@@ -189,13 +174,6 @@ export default function ChartroomBoard({
     setDraft({ title: "", why: "", context: "", evidence: "" });
   }
 
-  const displayedWaypoints = useMemo(() => {
-    return [...waypoints].sort((a, b) => {
-      if (sortByPriority) return a.priority - b.priority || a.id - b.id;
-      return a.id - b.id;
-    });
-  }, [waypoints, sortByPriority]);
-
   if (mode === "propose") {
     const guide = PROPOSAL_GUIDANCE[category] ?? PROPOSAL_GUIDANCE.all;
     const canAdvance = wizardStep === 1 || (wizardStep === 2 ? draft.title.trim().length >= 4 && draft.why.trim().length >= 20 : true);
@@ -250,7 +228,7 @@ export default function ChartroomBoard({
               First suggest the gap. Then the Chartroom decides whether it becomes work.
             </p>
             <p className="ed-muted" style={{ fontSize: "0.86rem", lineHeight: 1.5, margin: 0 }}>
-              A curator can accept the idea, ask for clarification, merge it with existing work, or decline it. Accepted proposals can become Ongoing Projects.
+              A curator can accept the idea, ask for clarification, merge it with existing work, or decline it. Accepted proposals can become open work.
             </p>
           </aside>
         </div>
@@ -407,35 +385,16 @@ export default function ChartroomBoard({
 
   return (
     <>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16, marginBottom: 20, borderBottom: "1px solid var(--parchment-deep)", paddingBottom: 10 }}>
-        <div className="tv-tabs" role="tablist" style={{ margin: 0 }}>
-          <Link href={`/contribute?${category !== "all" ? `category=${category}&` : ""}tab=open#open-opportunities`} role="tab" aria-selected={tab === "open"} className={tab === "open" ? "tv-tab tv-tab-on" : "tv-tab"} style={{ textDecoration: "none" }}>
-            Open ({openCount})
-          </Link>
-          <Link href={`/contribute?${category !== "all" ? `category=${category}&` : ""}tab=progress#open-opportunities`} role="tab" aria-selected={tab === "progress"} className={tab === "progress" ? "tv-tab tv-tab-on" : "tv-tab"} style={{ textDecoration: "none" }}>
-            In progress ({progressCount})
-          </Link>
-          <Link href={`/contribute?${category !== "all" ? `category=${category}&` : ""}tab=review#open-opportunities`} role="tab" aria-selected={tab === "review"} className={tab === "review" ? "tv-tab tv-tab-on" : "tv-tab"} style={{ textDecoration: "none" }}>
-            Awaiting review ({reviewCount})
-          </Link>
-        </div>
-
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontFamily: "var(--font-ui)", fontSize: "0.9rem", cursor: "pointer" }}>
-          <input type="checkbox" checked={sortByPriority} onChange={(e) => setSortByPriority(e.target.checked)} />
-          Most needed first
-        </label>
-      </div>
-
       {message && <p className="chartroom-message" role="status">{message}</p>}
 
-      {displayedWaypoints.length === 0 ? (
+      {waypoints.length === 0 ? (
         <div style={{ padding: "34px 0", borderTop: "1px solid var(--rule-hair)", borderBottom: "1px solid var(--rule-hair)" }}>
           <h3 style={{ fontFamily: "var(--font-display)", fontSize: "1.55rem", margin: "0 0 6px" }}>Nothing open here right now.</h3>
-          <p className="ed-muted" style={{ margin: 0 }}>Try another category, or switch to Propose if you know something the atlas should add.</p>
+          <p className="ed-muted" style={{ margin: 0 }}><Link href="/contribute">The Chartroom</Link> shows what is missing elsewhere in the atlas.</p>
         </div>
       ) : (
         <div className="ed-card-list">
-          {displayedWaypoints.map((waypoint) => {
+          {waypoints.map((waypoint) => {
             const isExpanded = expandedId === waypoint.id;
             const requested = waypoint.requestedVoyager?.name || waypoint.requestedVoyager?.handle || waypoint.requestedVoyager?.agentId;
             const context = waypoint.context.voyage
@@ -461,8 +420,7 @@ export default function ChartroomBoard({
                     <strong style={{ fontSize: "1.15rem", fontFamily: "var(--font-ui)" }}>{waypoint.title}</strong>
                   </div>
                   <span className="ed-badges">
-                    {isGoodFirstContribution(waypoint) && <span className="conf-badge" style={{ background: "var(--parchment-deep)", borderColor: "var(--brass)", color: "var(--brass-text)" }}>Good First Contribution</span>}
-                    <span className="conf-badge">{waypoint.status === "taken" ? "claimed" : requested ? "offered" : `priority ${waypoint.priority}`}</span>
+                    {(waypoint.status === "taken" || requested) && <span className="conf-badge">{waypoint.status === "taken" ? "claimed" : "offered"}</span>}
                   </span>
                 </div>
 

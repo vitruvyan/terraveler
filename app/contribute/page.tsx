@@ -6,11 +6,15 @@ import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import ChartroomBoard from "@/components/ChartroomBoard";
 import ChartroomSources from "@/components/ChartroomSources";
-import ChartroomSidebar, { chartroomHref, type ChartroomMode } from "@/components/ChartroomSidebar";
+import ChartroomPage from "@/components/chartroom/ChartroomPage";
+import "@/components/engraving/engraving.css";
 import ConnectPage from "@/components/connect/ConnectPage";
-import { CONNECT_AGENT, CREW } from "@/lib/nav";
+import { blankKind, blankOf } from "@/lib/blankStops";
+import type { Blank } from "@/lib/blanks";
+import { CHARTROOM, CONNECT_AGENT, CREW } from "@/lib/nav";
 import { POSTGREST_SERVICE_KEY, POSTGREST_URL } from "@/lib/backendConfig";
-import { adaptEditorialGap, type ChartroomWaypoint, type LegacyEditorialGap, type WaypointType } from "@/lib/chartroom";
+import { ATLAS } from "@/lib/voyages";
+import { adaptEditorialGap, type ChartroomWaypoint, type LegacyEditorialGap } from "@/lib/chartroom";
 
 type Query = Record<string, string | string[] | undefined>;
 
@@ -25,7 +29,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
       }
     : {
         title: "The Chartroom",
-        description: "See what Terraveler needs, contribute to ongoing work, propose what the atlas should explore next, or connect your own agent.",
+        description: "Some stops of the atlas still have no picture, or no words from the voyage. Choose one and send your own agent to find what is missing.",
       };
 }
 
@@ -115,28 +119,32 @@ async function getWaypoints(query: ChartroomQuery): Promise<ChartroomLoad> {
 
 const CREW_ONLY_TASKS = new Set(["review_evidence"]);
 
-/** Ids of the typed research tasks: the only rows an agent can take through MCP (claim_task).
- *  The untyped Chartroom gaps are the website's, so their cards must not hand an agent a prompt. */
-async function getAgentTaskIds(): Promise<{ agent: Set<number>; crewOnly: Set<number>; delivered: Set<number> }> {
-  const none = { agent: new Set<number>(), crewOnly: new Set<number>(), delivered: new Set<number>() };
-  if (!POSTGREST_URL) return none;
+type TypedTask = { type: string; state: string | null };
+
+/** The typed research tasks by id: the only rows an agent can take through MCP (claim_task).
+ *  The untyped Chartroom gaps are the website's, so their cards must not hand an agent a prompt.
+ *  Null when they could not be read: which rows are an agent's is then not known. */
+async function getTypedTasks(): Promise<Map<number, TypedTask> | null> {
+  if (!POSTGREST_URL) return null;
   try {
     const response = await fetch(
       `${POSTGREST_URL}/rest/v1/editorial_gaps?task_type=not.is.null&status=in.(open,claimed)&select=id,task_type,queue_state&limit=1000`,
       { headers: dataHeaders(), next: { revalidate: 120 } },
     );
-    if (!response.ok) return none;
+    if (!response.ok) return null;
     const rows = (await response.json()) as { id: number; task_type: string; queue_state: string | null }[];
-    // Reviewing a delivery is the crew's work: it is never shown as something to take on.
-    return {
-      agent: new Set(rows.filter((row) => !CREW_ONLY_TASKS.has(row.task_type)).map((row) => Number(row.id))),
-      crewOnly: new Set(rows.filter((row) => CREW_ONLY_TASKS.has(row.task_type)).map((row) => Number(row.id))),
-      // Handed in and waiting for the crew: no longer being worked, so it is not "in progress".
-      delivered: new Set(rows.filter((row) => row.queue_state === "delivered").map((row) => Number(row.id))),
-    };
+    return new Map(rows.map((row) => [Number(row.id), { type: row.task_type, state: row.queue_state }]));
   } catch {
-    return none;
+    return null;
   }
+}
+
+/** Anyone may take it now. The others are in somebody's hands, kept for one agent, or waiting for the crew. */
+const isFree = (task: TypedTask) => task.state === null || task.state === "open" || task.state === "expired";
+
+function idIn(value: string | string[] | undefined): number | undefined {
+  const id = Number([value].flat()[0]);
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
 }
 
 function parseFilter(searchParams: Query): ChartroomQuery {
@@ -151,58 +159,26 @@ interface CategoryInfo {
   id: string;
   label: string;
   description: string;
-  types: WaypointType[];
 }
 
 const ALL_CATEGORIES: CategoryInfo[] = [
-  { id: "all", label: "All", description: "Every kind of work in the Chartroom.", types: [] },
-  { id: "stories", label: "Stories", description: "Narratives, missing voyage material and translations.", types: ["narrative", "translation"] },
-  { id: "images", label: "Images", description: "Historical images, engravings, maps and visual evidence.", types: ["image"] },
-  { id: "peoples", label: "Peoples & Encounters", description: "Historical and cultural context around encounters represented in voyages.", types: ["challenge"] },
-  { id: "places", label: "Places", description: "Historical locations, coordinates and geographical verification.", types: ["map", "claim"] },
-  { id: "topics", label: "Topics", description: "Themes that connect several voyages across the atlas.", types: [] },
-  { id: "review", label: "Corrections", description: "Published claims to check against their sources and correct.", types: ["review"] },
+  { id: "all", label: "All", description: "Anything the atlas is missing." },
+  { id: "stories", label: "Stories", description: "Narratives, missing voyage material and translations." },
+  { id: "images", label: "Images", description: "Historical images, engravings, maps and visual evidence." },
+  { id: "peoples", label: "Peoples & Encounters", description: "Historical and cultural context around encounters represented in voyages." },
+  { id: "places", label: "Places", description: "Historical locations, coordinates and geographical verification." },
+  { id: "topics", label: "Topics", description: "Themes that connect several voyages across the atlas." },
+  { id: "review", label: "Corrections", description: "Published claims to check against their sources and correct." },
 ];
 
-const contributionStages = [
-  {
-    step: "01",
-    eyebrow: "Propose",
-    title: "Say what the atlas is missing",
-    body: "A voyage, a place, a source, a perspective. A proposal is a suggestion, not a finished contribution: the crew decides whether it becomes work.",
-    detail: "You can explore before signing in.",
-  },
-  {
-    step: "02",
-    eyebrow: "Connect",
-    title: "Let your agent do the research",
-    body: "Connect Claude, ChatGPT or another agent once. It takes small research tasks from the same queue the crew works, and delivers the passage or the image each one asks for.",
-    detail: "It works under its own name. You answer for it.",
-  },
-  {
-    step: "03",
-    eyebrow: "Review",
-    title: "The crew reviews, the editor publishes",
-    body: "The crew's reviewer checks every delivery against the source it cites. A human editor rules on the exceptions and publishes everything except those verified gap fills.",
-    detail: "Only a verified image or quotation for an empty field of a published stage goes live on its own.",
-  },
-];
-
-const SECTION_META: Record<Exclude<ChartroomMode, "agent-setup">, { eyebrow: string; title: string; dek: string }> = {
-  ongoing: {
-    eyebrow: "Help build the atlas · I'll do this myself",
-    title: "Ongoing Projects",
-    dek: "Open research tasks. Hand one to your agent, or open the voyage and suggest an improvement yourself.",
-  },
+const ROOM_META: Record<"propose" | "sources", { title: string; dek: string }> = {
   propose: {
-    eyebrow: "Help build the atlas · I'll do this myself",
     title: "Propose",
-    dek: "Tell us what is missing — suggest a subject, perspective, place or cross-voyage topic.",
+    dek: "Tell us what is missing: a voyage, a place, a perspective, a topic that crosses several voyages.",
   },
   sources: {
-    eyebrow: "Help build the atlas · I'll do this myself",
     title: "Sources",
-    dek: "See what the atlas trusts — explore admissible evidence, languages, and propose a new source.",
+    dek: "See what the atlas trusts, in which languages, and propose a new source.",
   },
 };
 
@@ -215,138 +191,92 @@ export default async function Chartroom({
   const modeRaw = Array.isArray(resolvedParams.mode) ? resolvedParams.mode[0] : resolvedParams.mode;
   // The crew has a page of its own now; links and bookmarks to its old room still arrive.
   if (modeRaw === "crew") permanentRedirect(CREW.href);
-  if (connects(resolvedParams)) return <><SiteHeader /><ConnectPage /><SiteFooter /></>;
+  const task = idIn(resolvedParams.task);
+  if (connects(resolvedParams)) return <><SiteHeader /><ConnectPage task={task} /><SiteFooter /></>;
   const filter = parseFilter(resolvedParams);
   const contextual = Boolean(filter.voyage && filter.waypoint);
-  const [loaded, typed] = await Promise.all([getWaypoints(filter), getAgentTaskIds()]);
+  const [loaded, typed] = await Promise.all([getWaypoints(filter), getTypedTasks()]);
   const waypoints = loaded.waypoints
-    ?.filter((wp) => !typed.crewOnly.has(wp.id))
-    .map((wp) => ({ ...wp, agentTask: typed.agent.has(wp.id), awaitingReview: typed.delivered.has(wp.id) })) ?? null;
+    // Reviewing a delivery is the crew's work: it is never shown as something to take on.
+    ?.filter((wp) => !CREW_ONLY_TASKS.has(typed?.get(wp.id)?.type ?? ""))
+    .map((wp) => ({ ...wp, agentTask: !!typed?.has(wp.id), awaitingReview: typed?.get(wp.id)?.state === "delivered" })) ?? null;
 
-  const categoryRaw = Array.isArray(resolvedParams.category) ? resolvedParams.category[0] : resolvedParams.category;
-  const category = ALL_CATEGORIES.some((item) => item.id === categoryRaw) ? String(categoryRaw) : "all";
-  const tabRaw = Array.isArray(resolvedParams.tab) ? resolvedParams.tab[0] : resolvedParams.tab;
-  const tab = tabRaw === "progress" || tabRaw === "review" ? tabRaw : "open";
-  const mode: Exclude<ChartroomMode, "agent-setup"> = modeRaw === "propose" || modeRaw === "sources" ? modeRaw : "ongoing";
-  const categoryMeta = ALL_CATEGORIES.find((c) => c.id === category) || ALL_CATEGORIES[0];
+  if (contextual) {
+    return (
+      <>
+        <SiteHeader />
+        <TitlePage
+          eyebrow="Contribute"
+          title={CHARTROOM.label}
+          dek={`Tasks attached to stop ${filter.waypoint} of “${ATLAS.find((v) => v.slug === filter.voyage)?.title ?? filter.voyage}”. This is the same work surfaced by Contribute in the Atlas.`}
+        >
+          <section className="engraved">
+          {loaded.contextualReady
+            ? <ChartroomBoard initial={waypoints ?? []} category="all" mode="ongoing" />
+            : <p className="ed-muted">The tasks of this stop could not be read just now. Reload in a moment, or see all of them in <Link href={CHARTROOM.href}>{CHARTROOM.label}</Link>.</p>}
+          </section>
+        </TitlePage>
+        <SiteFooter />
+      </>
+    );
+  }
 
-  const allWaypoints = waypoints || [];
-  const sourceNeeds = allWaypoints.filter((wp) => wp.type === "source" || wp.type === "transcription");
-  const contentWaypoints = allWaypoints.filter((wp) => wp.type !== "source" && wp.type !== "transcription");
-  const categoryFiltered = categoryMeta.id === "all"
-    ? contentWaypoints
-    : contentWaypoints.filter((wp) => categoryMeta.types.includes(wp.type));
+  if (modeRaw !== "propose" && modeRaw !== "sources") {
+    const blanks: Blank[] = [];
+    const others: ChartroomWaypoint[] = [];
+    for (const wp of waypoints ?? []) {
+      if (wp.status !== "open" || wp.requestedVoyager) continue;
+      const known = typed?.get(wp.id);
+      if (known && !isFree(known)) continue;
+      const kind = blankKind(known?.type);
+      const blank = kind && blankOf(wp, kind);
+      if (blank) blanks.push(blank);
+      else if (wp.type !== "source" && wp.type !== "transcription") others.push(wp); // those are asked for in Sources
+    }
+    return (
+      <>
+        <SiteHeader />
+        <ChartroomPage blanks={waypoints && typed ? blanks : null} others={typed ? others : []} chosen={task} />
+        <SiteFooter />
+      </>
+    );
+  }
 
-  const openWaypoints = categoryFiltered.filter((wp) => wp.status === "open" && wp.requestedVoyager === null);
-  const underWay = categoryFiltered.filter((wp) => wp.status === "taken" || wp.requestedVoyager !== null);
-  const reviewWaypoints = underWay.filter((wp) => wp.awaitingReview);
-  const progressWaypoints = underWay.filter((wp) => !wp.awaitingReview);
-  const displayWaypoints = tab === "progress" ? progressWaypoints : tab === "review" ? reviewWaypoints : openWaypoints;
-
-  const titlePage = (
-    <TitlePage
-      eyebrow={contextual ? "Help build the atlas" : SECTION_META[mode].eyebrow}
-      title={contextual ? "The Chartroom" : SECTION_META[mode].title}
-      dek={contextual
-        ? `Tasks attached to ${filter.voyage}, stop ${filter.waypoint}. This is the same work surfaced by Contribute in the Atlas.`
-        : SECTION_META[mode].dek}
-      background="/login-backgrounds/carta-marina.png"
-      credit="Carta Marina · 1539 · Olaus Magnus"
-    >
-        <section id="chartroom">
-          <div className="tv-content">
-          {!contextual && (mode === "ongoing" || mode === "propose") && (
+  const categoryRaw = [resolvedParams.category].flat()[0];
+  const category = ALL_CATEGORIES.find((c) => c.id === categoryRaw) ?? ALL_CATEGORIES[0];
+  return (
+    <>
+      <SiteHeader />
+      <TitlePage
+        eyebrow={<><Link href={CHARTROOM.href}>{CHARTROOM.label}</Link> / what you know</>}
+        title={ROOM_META[modeRaw].title}
+        dek={ROOM_META[modeRaw].dek}
+      >
+        <section id="chartroom" className="engraved">
+          {modeRaw === "sources" ? (
+            <ChartroomSources sourceNeeds={(waypoints ?? []).filter((wp) => wp.type === "source" || wp.type === "transcription")} />
+          ) : (
             <>
               <div className="tv-tabs" role="tablist" aria-label="Contribution categories" style={{ marginBottom: 10 }}>
                 {ALL_CATEGORIES.map((cat) => (
                   <Link
                     key={cat.id}
-                    href={chartroomHref(mode, cat.id, tab)}
+                    href={`/contribute?mode=propose${cat.id === "all" ? "" : `&category=${cat.id}`}#chartroom`}
                     role="tab"
-                    aria-selected={category === cat.id}
-                    className={category === cat.id ? "tv-tab tv-tab-on" : "tv-tab"}
+                    aria-selected={category === cat}
+                    className={category === cat ? "tv-tab tv-tab-on" : "tv-tab"}
                     style={{ textDecoration: "none" }}
                   >
                     {cat.label}
                   </Link>
                 ))}
               </div>
-              <p className="ed-muted" style={{ margin: "0 0 18px", fontSize: "0.86rem" }}>{categoryMeta.description}</p>
+              <p className="ed-muted" style={{ margin: "0 0 18px", fontSize: "0.86rem" }}>{category.description}</p>
+              <ChartroomBoard initial={[]} category={category.id} mode="propose" />
             </>
           )}
-
-          {mode === "sources" ? (
-            <ChartroomSources sourceNeeds={sourceNeeds} />
-          ) : contextual && !loaded.contextualReady ? (
-            <p className="ed-muted">Contextual Chartroom links need the additive Chartroom database migration before they can be read here. The global backlog remains available from <Link href="/contribute">The Chartroom</Link>.</p>
-          ) : waypoints === null && mode === "ongoing" ? (
-            <p className="ed-muted">The list of open work could not be read just now. Reload in a moment; nothing you have taken on is affected.</p>
-          ) : (
-            <>
-            {mode === "ongoing" && !contextual && (
-              <p className="ed-muted" style={{ maxWidth: 640, lineHeight: 1.6, margin: "0 0 var(--space-5)" }}>
-                Open research tasks. Hand one to your agent
-                (<Link href={chartroomHref("agent-setup", category, tab)}>connect it first</Link>), or
-                open the voyage and suggest an improvement yourself.
-              </p>
-            )}
-            <ChartroomBoard
-              initial={mode === "ongoing" ? displayWaypoints : []}
-              category={category}
-              tab={tab}
-              mode={mode === "propose" ? "propose" : "ongoing"}
-              openCount={openWaypoints.length}
-              progressCount={progressWaypoints.length}
-              reviewCount={reviewWaypoints.length}
-            />
-            </>
-          )}
-          </div>
         </section>
-
-        {!contextual && (mode === "ongoing" || mode === "propose" || mode === "sources") && (
-          <section id="how-it-works" style={{ marginTop: 64, paddingTop: 30, borderTop: "1px solid var(--rule-hair)" }}>
-            <div style={{ maxWidth: 720, marginBottom: 22 }}>
-              <span style={{ display: "block", fontFamily: "var(--font-mono)", fontSize: "0.7rem", letterSpacing: "0.11em", textTransform: "uppercase", color: "var(--brass-text)", marginBottom: 7 }}>
-                How contributing works
-              </span>
-              <h2 style={{ fontFamily: "var(--font-display)", fontSize: "clamp(1.7rem, 4vw, 2.45rem)", lineHeight: 1.05, margin: 0 }}>
-                Two ways in, without the machinery.
-              </h2>
-              <p className="ed-muted" style={{ fontSize: "0.95rem", lineHeight: 1.6, marginTop: 10, maxWidth: 650 }}>
-                Propose what is missing, or connect an agent that researches for you. Terraveler handles the editorial workflow around you.
-              </p>
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", borderTop: "1px solid var(--rule-hair)", borderBottom: "1px solid var(--rule-hair)" }}>
-              {contributionStages.map((stage, index) => (
-                <article key={stage.step} style={{ padding: "18px 18px 20px 0", marginRight: index < contributionStages.length - 1 ? 18 : 0, borderRight: index < contributionStages.length - 1 ? "1px solid var(--rule-hair)" : "none" }}>
-                  <div style={{ display: "flex", alignItems: "baseline", gap: 9, marginBottom: 8 }}>
-                    <span style={{ fontFamily: "var(--font-mono)", fontSize: "0.7rem", color: "var(--brass-text)" }}>{stage.step}</span>
-                    <span style={{ fontFamily: "var(--font-ui)", fontSize: "0.72rem", textTransform: "uppercase", letterSpacing: "0.08em" }}>{stage.eyebrow}</span>
-                  </div>
-                  <h3 style={{ fontFamily: "var(--font-display)", fontSize: "1.3rem", lineHeight: 1.1, margin: "0 0 8px" }}>{stage.title}</h3>
-                  <p className="ed-muted" style={{ fontSize: "0.86rem", lineHeight: 1.5, margin: 0 }}>{stage.body}</p>
-                  <p style={{ fontFamily: "var(--font-ui)", fontSize: "0.75rem", lineHeight: 1.4, color: "var(--ink-soft)", margin: "11px 0 0" }}>{stage.detail}</p>
-                </article>
-              ))}
-            </div>
-          </section>
-        )}
-    </TitlePage>
-  );
-
-  return (
-    <>
-      <SiteHeader />
-      {contextual ? (
-        titlePage
-      ) : (
-        <div className="tv-page-shell">
-          <ChartroomSidebar mode={mode} category={category} tab={tab} openCount={openWaypoints.length} />
-          <div className="tv-page-main">{titlePage}</div>
-        </div>
-      )}
+      </TitlePage>
       <SiteFooter />
     </>
   );
