@@ -71,8 +71,8 @@ Said on the map, in its note, and to be kept true:
 
 ## A flyby
 
-The first thing a voyage lights up in full is Voyager 2 past Saturn. It is opened
-from the **published stage** that tells it, in the Mission Log or on the voyage's
+What a voyage lights up in full is a planet flown past: the four of Voyager 2. A
+flyby is opened from the **published stage** that tells it, in the Mission Log or on the voyage's
 page of text, and closes back onto that stage. The stage's account, its quotation
 and its source stay beside it. The neutral map has no way in, except the door that
 leads to the voyage.
@@ -85,8 +85,9 @@ leads to the voyage.
   ellipse. The route of the whole voyage is put away and the true path drawn in its
   place (`components/solar/flyby-path.ts`), with a dot every six hours. The craft is
   larger than scale, and the note on the map says so.
-- **The clock** runs slower the nearer the craft is, about a minute in all. It is a
-  clock of its own: the voyage's stays at the stage.
+- **The clock** runs slower the nearer the craft is: in a second it covers a fifth of
+  its distance from the planet, and the whole lasts about a minute. It is a clock of
+  its own: the voyage's stays at the stage.
 - **The address** is `/voyage/<slug>?at=<day of the stage>&flyby`.
 
 To add one: a line in the script, the file in `lib/flybys.ts`, and a stage marked
@@ -95,6 +96,6 @@ the two. Where there is no WebGL the way in is not offered.
 
 ## Later
 
-The guide that tells an outside agent how to prepare a flyby goes in the MCP once
-the shape above has held for a second planet. Pictures taken on the way belong to
+The guide that tells an outside agent how to prepare a flyby goes in the MCP
+next: the shape above has held for four planets. Pictures taken on the way belong to
 the stage, with their rights settled first.

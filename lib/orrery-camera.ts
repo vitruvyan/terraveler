@@ -269,23 +269,29 @@ export interface Pass {
 
 /**
  * Riding with the craft: behind it and to one side, with the planet ahead. The
- * camera stands off by as much as the two are apart, so the planet is a spark
- * with days to go and fills the frame on the night itself.
+ * camera stands off just far enough for both to be in view, so the planet is a
+ * spark with days to go and fills the frame on the night itself.
  */
 export function rideShot({ planet, radius, craft }: Pass, aspect: number, sway: number): Shot {
-  const apart = Math.hypot(craft.x, craft.y, craft.z);
-  // Half way: the two stand either side of the middle, with room for a name.
-  const lean = 0.5;
+  // A narrow screen has no room for the two side by side: more from behind.
+  const azimuth = Math.atan2(craft.z, craft.x) + rad(16 + 28 * Math.min(1, aspect / 1.5)) + sway * rad(5);
+  const elevation = rad(17);
+  const dot = (x: number, y: number, z: number) => craft.x * x + craft.y * y + craft.z * z;
+  const [ca, sa, ce, se] = [Math.cos(azimuth), Math.sin(azimuth), Math.cos(elevation), Math.sin(elevation)];
+  const across = Math.abs(dot(-sa, 0, ca)) / 2;
+  const up = Math.abs(dot(-se * ca, ce, -se * sa)) / 2;
+  const toward = Math.abs(dot(ce * ca, se, ce * sa)) / 2;
+  // Two thirds of the half-frame: the rest is for the names and the controls.
+  const half = Math.tan(rad(CAMERA_FOV / 2)) * 0.66;
+  // On a phone the sheet of instruments lies over the foot of the sky as well.
+  const tall = aspect < 1 ? half * 0.7 : half;
+  const fit = toward + Math.max((across + radius) / (half * aspect), (up + radius) / tall);
   return {
-    target: {
-      x: planet.x + craft.x * lean,
-      y: planet.y + craft.y * lean,
-      z: planet.z + craft.z * lean,
-    },
-    distance: (apart * 1.15 + radius * 3.4) * standBack(aspect, 1.7),
-    // A narrow screen has no room for the two side by side: more from behind.
-    azimuth: Math.atan2(craft.z, craft.x) + rad(16 + 28 * Math.min(1, aspect / 1.5)) + sway * rad(5),
-    elevation: rad(17),
+    // Half way: the two stand either side of the middle.
+    target: { x: planet.x + craft.x / 2, y: planet.y + craft.y / 2, z: planet.z + craft.z / 2 },
+    distance: Math.max(fit, radius * 4.5),
+    azimuth,
+    elevation,
   };
 }
 

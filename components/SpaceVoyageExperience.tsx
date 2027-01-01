@@ -3,7 +3,7 @@
 import Icon from "@/components/Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useEdgeStack } from "@/lib/useEdgeStack";
-import { useLayoutMode } from "@/lib/layout";
+import { isPhoneNow, useLayoutMode } from "@/lib/layout";
 import dynamic from "next/dynamic";
 import type { MediaItem, Navigator, Voyage, VoyageKind, SpaceWaypoint } from "@/lib/types";
 import spaceEventsData from "@/data/space_events.json";
@@ -266,7 +266,7 @@ export default function SpaceVoyageExperience({
     setChosen((c) => ({ view: still ? "system" : "probe", seq: c.seq + 1 }));
     setCameraMode("cinematic");
     setLens("log");
-    if (isMobile) setPanelOpen(false); // the sky is what was asked for
+    if (isPhoneNow()) setPanelOpen(false); // the sky is what was asked for
     setPlaying(!still);
     addressFlyby(stage.arrival, true);
   }

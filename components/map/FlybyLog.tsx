@@ -71,8 +71,9 @@ export function FlybyLog({
         </div>
       </div>
       <p>
-        The craft came at {came.toFixed(1)} km/s round the Sun and went on at {left.toFixed(1)}. {planet}’s
-        pull turned its path and carried it along, and the gain cost no fuel.
+        Round the Sun the craft went at {came.toFixed(1)} km/s on {DAY.format(flyby.start)} and at{" "}
+        {left.toFixed(1)} on {DAY.format(flyby.end)}. {planet}’s pull turned its path and{" "}
+        {left > came ? "carried it along, and the gain cost no fuel." : "this time held it back."}
       </p>
       <ol className="flyby-moments">
         {flyby.moments.map((m) => {

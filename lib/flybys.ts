@@ -48,7 +48,12 @@ interface Raw {
 }
 
 const FILES: Record<string, Partial<Record<PlanetName, () => Promise<{ default: unknown }>>>> = {
-  "voyager-2": { saturn: () => import("@/data/flybys/voyager-2-saturn.json") },
+  "voyager-2": {
+    jupiter: () => import("@/data/flybys/voyager-2-jupiter.json"),
+    saturn: () => import("@/data/flybys/voyager-2-saturn.json"),
+    uranus: () => import("@/data/flybys/voyager-2-uranus.json"),
+    neptune: () => import("@/data/flybys/voyager-2-neptune.json"),
+  },
 };
 
 export const hasFlyby = (slug: string, planet: PlanetName | null): planet is PlanetName =>
@@ -117,10 +122,12 @@ export function nearestMoon(flyby: Flyby, moons: MoonName[], t: number): { moon:
 
 /**
  * Hours of the flyby to a second of watching. Days of approach hold little but
- * a growing planet; everything else happens in one night, and the clock slows
- * down for it. The whole lasts about a minute.
+ * a growing planet, and the clock slows as it nears: at any moment the craft
+ * covers a fifth of its distance from the planet in a second. So Neptune,
+ * rounded in an hour, takes as long to see as Jupiter, passed in a day. The
+ * whole lasts about a minute.
  */
 export function flybyPace(flyby: Flyby, t: number): number {
-  const away = (t - flyby.closest.t) / (11 * HOUR);
-  return 0.45 + 4.6 * (1 - Math.exp(-away * away));
+  const hours = Math.hypot(...flyby.craftAt(t)) / flyby.speedsAt(t).planet / 3600;
+  return Math.min(5, hours / 5);
 }

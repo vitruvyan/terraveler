@@ -93,7 +93,7 @@ import {
   visitOn,
   type MoonName,
 } from "@/lib/moon-ephemeris";
-import { moonExtent, MOONS_FROM_PX, MOONS_FULL_PX } from "@/lib/orrery-moons";
+import { moonExtent, MOONS_FROM_PX, MOONS_FULL_PX, PLANET_RADIUS_KM } from "@/lib/orrery-moons";
 import { bodyRadiusAt, orbitAt, reachAt, stretchAt } from "@/lib/orrery-truth";
 import { ALL_PLANETS, planetPositionAu } from "@/lib/planet-ephemeris";
 import { apart, nearestMoon, type Flyby } from "@/lib/flybys";
@@ -818,9 +818,11 @@ export default function SolarSystem3D(props: Props) {
         const home = homeOf(flown);
         const planet = home.pivot.position;
         const pass = { planet, radius: home.radius, craft: new THREE.Vector3().subVectors(probeAt, planet) };
-        if (view === "probe") return rideShot(pass, aspect, sway);
+        // Of the width, only what no panel lies over.
+        const clear = (widthOf() - (propsRef.current.covered ?? 0)) / heightOf();
+        if (view === "probe") return rideShot(pass, clear, sway);
         // A little beyond the sixth of the large moons, where the pass is decided.
-        return passShot(pass, reachAt(flown.planet, moonsWithin(flown), truth) * 1.12, aspect, sway);
+        return passShot(pass, reachAt(flown.planet, moonsWithin(flown), truth) * 1.12, clear, sway);
       }
       if (view === "probe" && layer) {
         const near = prefersReducedMotion ? { amount: 0, at: null } : flybyCloseness(p.t, layer.flybys);
@@ -851,11 +853,10 @@ export default function SolarSystem3D(props: Props) {
       return raised(planetShot(near, PLANET_REACH[entry.key] ?? 1, aspect, sway));
     }
     const homeOf = (f: Flyby) => planetEntries.find((e) => e.key === f.planet)!;
-    /** How far out the whole pass is shown, km: to the last moon but one. */
-    const moonsWithin = (f: Flyby) => {
-      const out = moonsOf(f.planet).map((key) => MOONS[key].a_km);
-      return out.at(-2) ?? out.at(-1) ?? 0;
-    };
+    /** How far out the whole pass is shown, km: to the last of the planet's
+     *  moons, unless it goes round as far out as Iapetus. */
+    const moonsWithin = (f: Flyby) =>
+      Math.max(...moonsOf(f.planet).map((key) => MOONS[key].a_km).filter((km) => km < 30 * PLANET_RADIUS_KM[f.planet]));
     /** Where the planet of a flyby stood a frame ago, and how large. */
     const homeWas = { at: new THREE.Vector3(), radius: 0 };
     /** The planet covers eighty of its own radii during a flyby, and shrinks a

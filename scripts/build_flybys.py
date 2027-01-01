@@ -17,7 +17,10 @@ import json, math, re, time
 from fit_moon_elements import CENTRES, MOONS, ROOT, dot, vectors
 
 # voyage, Horizons id, planet, first day, last day
-FLYBYS = [("voyager-2", -32, "saturn", "1981-08-23", "1981-08-29")]
+FLYBYS = [("voyager-2", -32, "jupiter", "1979-07-06", "1979-07-13"),
+          ("voyager-2", -32, "saturn", "1981-08-23", "1981-08-29"),
+          ("voyager-2", -32, "uranus", "1986-01-22", "1986-01-27"),
+          ("voyager-2", -32, "neptune", "1989-08-23", "1989-08-28")]
 
 # Where the planet's rings lie: the pole of its equator, ecliptic J2000.
 RING_POLE = {"saturn": (0.085478, 0.462463, 0.882508)}
@@ -72,9 +75,11 @@ def main():
         fine = vectors(probe, centre, first, last, "5m")
         start = utc(coarse[0][0])
         middle, km = nearest(fine)
-        # Every half hour while the path bends, every two hours on the way.
-        rows = [r for i, r in enumerate(fine) if i % 24 == 0 or (i % 6 == 0 and abs(utc(r[0]) - middle) < 18 * 3600)]
-        solar = {round(jd, 6): math.hypot(*v) for jd, _, v in vectors(probe, 10, first, last, "30m")}
+        # Every two hours on the way, every half hour while the path bends, and
+        # every ten minutes where it bends most: Neptune was rounded in an hour.
+        rows = [r for i, r in enumerate(fine)
+                if i % next(n for n, hours in ((2, 3), (6, 18), (24, 1e9)) if abs(utc(r[0]) - middle) < hours * 3600) == 0]
+        solar = {round(jd, 6): math.hypot(*v) for jd, _, v in vectors(probe, 10, first, last, "10m")}
         craft = [[round(utc(jd) - start, 3), *(round(x, 1) for x in r), *(round(x, 5) for x in v),
                   round(solar[round(jd, 6)], 3)] for jd, r, v in rows]
         errors = [worst(craft, fine, start)]
