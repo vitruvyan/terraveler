@@ -3,7 +3,7 @@
 import Icon from "@/components/Icon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useEdgeStack } from "@/lib/useEdgeStack";
-import { useLayoutMode } from "@/lib/layout";
+import { isPhoneNow, useLayoutMode } from "@/lib/layout";
 import dynamic from "next/dynamic";
 import type { MediaItem, Navigator, Voyage, VoyageKind, SpaceWaypoint } from "@/lib/types";
 import spaceEventsData from "@/data/space_events.json";
@@ -18,7 +18,10 @@ import MapNote from "@/components/map/MapNote";
 import OrreryControls from "@/components/map/OrreryControls";
 import TransportBar from "@/components/map/TransportBar";
 import { type MilestonePoint, type ScaleMode } from "@/lib/orrery-scale";
-import { moonVisits } from "@/lib/moon-ephemeris";
+import { isMoon, moonVisits, MOONS } from "@/lib/moon-ephemeris";
+import { planetOf } from "@/components/solar/voyage-layer";
+import { FlybyDoor, FlybyLog, flybyClock, momentName } from "@/components/map/FlybyLog";
+import { flybyPace, hasFlyby, loadFlyby, type Flyby } from "@/lib/flybys";
 import type { OrreryView } from "@/lib/orrery-camera";
 import type { CameraMode } from "@/components/SolarSystem3D";
 import { voyageLogPath } from "@/lib/voyages";
@@ -184,10 +187,20 @@ export default function SpaceVoyageExperience({
      clock, and pressing play goes back to the one thing the clock is about. */
   const isBody = (v: OrreryView | null) => v !== null && v !== "system" && v !== "probe";
   function lookAt(next: OrreryView) {
-    if (isBody(next)) setPlaying(false);
+    // At a flyby's pace a moon can be ridden with, and the rest of the solar
+    // system is too far off to be worth the journey.
+    if (flyby) {
+      const home = isMoon(next as string) ? MOONS[next as keyof typeof MOONS].planet : next;
+      if (isBody(next) && home !== flyby.planet) return;
+    } else if (isBody(next)) setPlaying(false);
     setChosen((c) => ({ view: next, seq: c.seq + 1 }));
     setCameraMode("cinematic");
   }
+  /* One stage told hour by hour. It is opened from that stage's record, runs on
+     a clock of its own, and closes back onto the same record: `t` stays at the
+     stage all the while. */
+  const [flyby, setFlyby] = useState<Flyby | null>(null);
+  const [hour, setHour] = useState(0);
   const [autopause, setAutopause] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [stripHover, setStripHover] = useState(false);
@@ -235,9 +248,60 @@ export default function SpaceVoyageExperience({
     const stage = milestoneLegs.find((l) => Math.abs(l.arrival - at) <= 2 * DAY);
     if (stage) openLog(stage.arrival);
     else setT(at);
+    if (stage && new URLSearchParams(window.location.search).has("flyby")) void openFlyby(stage);
     // Once, when the page opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /** Fly the stage in view. `playing` is how it starts. */
+  async function openFlyby(stage: MotionLeg<SpaceWaypoint>) {
+    const planet = planetOf(stage.wp.body);
+    const next = hasFlyby(voyage.slug, planet) ? await loadFlyby(voyage.slug, planet).catch(() => null) : null;
+    if (!next) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setT(stage.arrival);
+    setHour(next.start);
+    setFlyby(next);
+    setScaleMode("log"); // the proportions open out from the drawn ones
+    setChosen((c) => ({ view: still ? "system" : "probe", seq: c.seq + 1 }));
+    setCameraMode("cinematic");
+    setLens("log");
+    if (isPhoneNow()) setPanelOpen(false); // the sky is what was asked for
+    setPlaying(!still);
+    addressFlyby(stage.arrival, true);
+  }
+  function leaveFlyby() {
+    setFlyby(null);
+    setPlaying(false);
+    setChosen((c) => ({ view: "probe", seq: c.seq + 1 }));
+    setCameraMode("cinematic");
+    setLens("log");
+    setPanelOpen(true);
+    addressFlyby(t, false);
+  }
+  // A flat drawing has nothing to fly past: the stage's record is all there is.
+  useEffect(() => {
+    if (flat && flyby) leaveFlyby();
+  }, [flat, flyby]);
+  /** The address says what is on the map, so that a flyby can be passed on. */
+  function addressFlyby(arrival: number, open: boolean) {
+    const day = new Date(arrival).toISOString().slice(0, 10);
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}?at=${day}${open ? "&flyby" : ""}`);
+  }
+  useEffect(() => {
+    if (!playing || !flyby) return;
+    let last = performance.now();
+    const id = setInterval(() => {
+      const now = performance.now();
+      const dt = Math.min(now - last, 250) / 1000; // a hidden tab misses no moons
+      last = now;
+      setHour((h) => Math.min(flyby.end, h + flybyPace(flyby, h) * 3_600_000 * dt));
+    }, PLAYBACK_TICK_MS);
+    return () => clearInterval(id);
+  }, [playing, flyby]);
+  useEffect(() => {
+    if (playing && flyby && hour >= flyby.end) setPlaying(false);
+  }, [playing, flyby, hour]);
 
   /* Having stopped, the phone shows WHY it stopped. Without this the mission
      halts on a starfield with no explanation, which is worse than the checkbox
@@ -252,7 +316,7 @@ export default function SpaceVoyageExperience({
   // Earth experience; autopause stops at milestones only (real flybys + the
   // heliopause), not at the invisible cruise-phase filler points.
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || flyby) return;
     const span = maxTime - minTime || 1;
     /* The step is whatever time really passed, not whatever the timer was
        asked for — see PLAYBACK_SECONDS. */
@@ -285,7 +349,7 @@ export default function SpaceVoyageExperience({
       });
     }, PLAYBACK_TICK_MS);
     return () => clearInterval(id);
-  }, [playing, minTime, maxTime, autopause, milestoneLegs, events]);
+  }, [playing, flyby, minTime, maxTime, autopause, milestoneLegs, events]);
 
   useEffect(() => {
     if (playing && t >= maxTime) setPlaying(false);
@@ -338,6 +402,11 @@ export default function SpaceVoyageExperience({
   }
 
   function togglePlay() {
+    if (flyby) {
+      if (!playing && hour >= flyby.end) setHour(flyby.start);
+      setPlaying(!playing);
+      return;
+    }
     setPanelOpen(true);
     if (!playing) {
       if (t >= maxTime) setT(minTime);
@@ -404,7 +473,7 @@ export default function SpaceVoyageExperience({
 
       {/* Wide only: on a phone this band encodes the same axis as the bar at
           the other end of the screen, and moves into the bar’s switch. */}
-      {!isMobile && (
+      {!isMobile && (!flyby && (
         <div
           className="world-strip"
           onMouseEnter={() => setStripHover(true)}
@@ -442,7 +511,7 @@ export default function SpaceVoyageExperience({
             </div>
           )}
         </div>
-      )}
+      ))}
 
       <div style={{ position: "absolute", inset: 0 }}>
         <div style={{ position: "absolute", inset: 0 }}>
@@ -456,11 +525,14 @@ export default function SpaceVoyageExperience({
               onWaypointClick: openLog,
               probeName: navigator.name,
               moonVisits: visits,
+              flyby,
             }}
             scale={scaleMode}
             showOrbits={showOrbits}
             showLabels={showLabels}
-            t={t}
+            t={flyby ? hour : t}
+            slow={!!flyby}
+            covered={flyby && panelOpen && !isMobile ? 384 : 0}
             view={view}
             viewSeq={chosen.seq}
             cameraMode={cameraMode}
@@ -478,16 +550,26 @@ export default function SpaceVoyageExperience({
             free={cameraMode === "free"}
             probeName={navigator.name}
             phone={isMobile}
+            flyby={flyby?.planet}
+            onLeave={leaveFlyby}
             onView={lookAt}
             onZoom={(factor) => setZoom((z) => ({ seq: z.seq + 1, factor }))}
           />
         )}
 
-        <MapNote className="orbit-note" ref={noteRef} label="How these positions were got" short="J2000">
+        <MapNote className="orbit-note" ref={noteRef} label="How these positions were got" short={flyby ? "JPL" : "J2000"}>
+          {flyby ? (
+            <>
+              Path and moons: JPL Horizons, hour by hour. Distances and globes are on one
+              scale; the craft is drawn larger. A dot every six hours. Times are UTC, at
+              the craft.
+            </>
+          ) : (<>
           Flyby positions are computed from J2000 mean-longitude orbital elements; the path
           between them is interpolated, not measured. Distances are compressed (the Orrery
           lens has the linear scale), planets are larger than scale, and the route is lifted
           over each one.{!flat && " Outer circle: heliocentric ecliptic longitude, J2000. Moons: circular orbits fitted to JPL Horizons, right to within 10°, drawn nearer and larger than scale. While the clock runs, only their orbits show. Stars: Hipparcos catalogue."}
+          </>)}
         </MapNote>
 
         {current && panelOpen && (
@@ -495,6 +577,7 @@ export default function SpaceVoyageExperience({
             title={panelTitle}
             onClose={() => setPanelOpen(false)}
             initial={{ right: "var(--aim-clear)", top: 72 }}
+            className={flyby && lens === "log" ? "is-flyby" : undefined}
           >
             {lens === "ask" ? (
               <PigafettaChat convo={pigafetta} />
@@ -606,6 +689,24 @@ export default function SpaceVoyageExperience({
                     </div>
                     {current.event && <p style={{ margin: "8px 0", lineHeight: 1.5 }}>{current.event}</p>}
 
+                    {flyby ? (
+                      <FlybyLog
+                        flyby={flyby}
+                        t={hour}
+                        onMoment={(at) => {
+                          setPlaying(false);
+                          setHour(at);
+                        }}
+                        onLeave={leaveFlyby}
+                      />
+                    ) : (
+                      !flat &&
+                      current.is_flyby &&
+                      hasFlyby(voyage.slug, planetOf(current.body)) && (
+                        <FlybyDoor body={current.body} onOpen={() => void openFlyby(milestoneLegs[missionIdx])} />
+                      )
+                    )}
+
                     {current.diary_excerpt ? (
                       <>
                         <blockquote
@@ -678,7 +779,7 @@ export default function SpaceVoyageExperience({
                 it is where you already are when the mission stops — which
                 makes it the home for stepping between flybys and the only
                 honest place for the one that carries on. */}
-            {isMobile && lens === "log" && (
+            {isMobile && lens === "log" && !flyby && (
               <div className="log-actions">
                 <button className="vt-step" onClick={() => stepStop(-1)} aria-label="Previous flyby">
                   <Icon name="stage-prev" size={18} />
@@ -705,8 +806,24 @@ export default function SpaceVoyageExperience({
         head={isMobile ? instruments : undefined}
         playing={playing}
         onTogglePlay={togglePlay}
-        dateLabel={dateLabel}
-        tracks={[
+        dateLabel={flyby ? flybyClock(hour) : dateLabel}
+        tail={flyby ? (
+          <button type="button" className="flyby-leave" onClick={leaveFlyby}>
+            <Icon name="stage-prev" size={16} />
+            Back to the voyage
+          </button>
+        ) : undefined}
+        tracks={flyby ? [{
+          key: "flyby",
+          tab: "Flyby",
+          plain: true,
+          caption: `Past ${bodyName}`,
+          marks: flyby.moments.map((m) => ({ id: m.t, at: m.t, label: momentName(m, flyby.planet) })),
+          onMark: (at) => {
+            setPlaying(false);
+            setHour(at);
+          },
+        }] : [
           {
             key: "voyage",
             tab: "Mission",
@@ -736,18 +853,19 @@ export default function SpaceVoyageExperience({
         ]}
         activeTrack={track}
         onTrack={setTrack}
-        t={t}
-        min={minTime}
-        max={maxTime}
-        step={DAY}
+        t={flyby ? hour : t}
+        min={flyby ? flyby.start : minTime}
+        max={flyby ? flyby.end : maxTime}
+        step={flyby ? 60_000 : DAY}
         onScrub={(next) => {
           setPlaying(false);
-          setT(next);
+          if (flyby) setHour(next);
+          else setT(next);
         }}
         autopause={autopause}
         onAutopause={setAutopause}
         lexicon={{
-          timeline: "Mission timeline",
+          timeline: flyby ? "Flyby timeline" : "Mission timeline",
           autopause: "Pause at each flyby & event",
         }}
         phone={isMobile}

@@ -45,7 +45,7 @@ opened on a day in the same way, `/voyage/<slug>?at=1981-08-26`; a door does so.
 ## Two sets of places
 
 Under a voyage the planets go round on circles at their mean longitude, because the
-voyage's own stages were placed by that law and the route has to meet its planets.
+voyage's own stages were placed by that law and the route has to meet its planets. A flyby is told on the true places.
 On the neutral map, where the day is the reader's, they follow their true ellipses,
 tilted as they are. Under a voyage there are no dwarf planets and no belt. Bringing
 a voyage onto the true ellipses means giving it its true trajectory first.
@@ -69,9 +69,33 @@ Said on the map, in its note, and to be kept true:
   in another ink than the orbits.
 - **How a globe is turned** on a given day is not worked out. Its tilt is.
 
+## A flyby
+
+What a voyage lights up in full is a planet flown past: the four of Voyager 2. A
+flyby is opened from the **published stage** that tells it, in the Mission Log or on the voyage's
+page of text, and closes back onto that stage. The stage's account, its quotation
+and its source stay beside it. The neutral map has no way in, except the door that
+leads to the voyage.
+
+- **The data** is `data/flybys/<voyage>-<planet>.json`, written by
+  `scripts/build_flybys.py` from JPL Horizons: the craft's path and speeds, the true
+  place of each moon, the moments of nearest approach. Nobody edits it by hand.
+  `lib/flybys.ts` reads it, and fetches it only when a reader opens it.
+- **The map** goes to true proportions round that planet, and the planet to its true
+  ellipse. The route of the whole voyage is put away and the true path drawn in its
+  place (`components/solar/flyby-path.ts`), with a dot every six hours. The craft is
+  larger than scale, and the note on the map says so.
+- **The clock** runs slower the nearer the craft is: in a second it covers a fifth of
+  its distance from the planet, and the whole lasts about a minute. It is a clock of
+  its own: the voyage's stays at the stage.
+- **The address** is `/voyage/<slug>?at=<day of the stage>&flyby`.
+
+To add one: a line in the script, the file in `lib/flybys.ts`, and a stage marked
+`is_flyby` whose day is the day of closest approach. `test/flybys.test.ts` compares
+the two. Where there is no WebGL the way in is not offered.
+
 ## Later
 
-When a voyage brings the data of an encounter (true trajectory, speed, pictures),
-they go in that voyage's data and are drawn by the voyage layer. The guide that
-tells an agent how to prepare them goes in the MCP then, with the first real
-example, and not before.
+The guide that tells an outside agent how to prepare a flyby goes in the MCP
+next: the shape above has held for four planets. Pictures taken on the way belong to
+the stage, with their rights settled first.

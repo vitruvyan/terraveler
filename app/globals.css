@@ -4050,7 +4050,8 @@ main.prose {
 .sky-year { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
 .sky-year button { display: grid; place-items: center; width: 34px; }
 .sky-year-track { flex: 1 1 0; min-width: 0; }
-.sky-year-track input.scrubber { display: block; width: 100%; background-size: var(--done) 100%; }
+.sky-year-track input.scrubber,
+.voyage-track.plain input.scrubber { display: block; width: 100%; background-size: var(--done) 100%; }
 .sky-months {
   display: flex;
   justify-content: space-between;
@@ -4067,7 +4068,8 @@ main.prose {
 /* Under a finger the rule is drawn here: on a voyage's bar the chain of legs
    does it, and the input gives up its own track and thumb. */
 @media (pointer: coarse) {
-  .sky-year-track input[type="range"].scrubber {
+  .sky-year-track input[type="range"].scrubber,
+  .voyage-track.plain input[type="range"].scrubber {
     background-image:
       linear-gradient(var(--brass), var(--brass)),
       linear-gradient(var(--ink-faint), var(--ink-faint));
@@ -4076,12 +4078,14 @@ main.prose {
     background-clip: border-box;
   }
 }
-[data-layout="phone"] .sky-year-track input[type="range"].scrubber::-webkit-slider-thumb {
+[data-layout="phone"] .sky-year-track input[type="range"].scrubber::-webkit-slider-thumb,
+[data-layout="phone"] .voyage-track.plain input[type="range"].scrubber::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
   background: var(--brass);
 }
-[data-layout="phone"] .sky-year-track input[type="range"].scrubber::-moz-range-thumb {
+[data-layout="phone"] .sky-year-track input[type="range"].scrubber::-moz-range-thumb,
+[data-layout="phone"] .voyage-track.plain input[type="range"].scrubber::-moz-range-thumb {
   width: 14px;
   height: 14px;
   background: var(--brass);
@@ -4148,12 +4152,89 @@ main.prose {
 .body-doors a:focus-visible,
 .body-moons button:focus-visible { outline: 2px solid var(--brass); outline-offset: 1px; }
 /* The card stands beside the body it is about, and may use the height there is. */
+.win.is-flyby .win-body,
 .win.is-body .win-body { box-sizing: border-box; max-height: calc(100dvh - 72px - 46px - var(--edge, 14px) - var(--tv-bar-h, 96px) - 24px); }
+[data-layout="phone"] .win.is-flyby .win-body,
 [data-layout="phone"] .win.is-body .win-body { max-height: none; }
 /* On a phone the card takes less of the screen than a log does, and the map
    keeps to what is left: the body it is about stays in the middle of that. */
 [data-layout="phone"] .win.is-sheet.is-body { height: 40dvh; }
 [data-layout="phone"] .sky-stage.has-sheet { bottom: calc(var(--edge) + var(--tv-bar-h, 96px) + 40dvh - 1px); }
+
+/* A stage flown hour by hour: the door in its log, and the log while it runs. */
+.flyby-door {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--tap-min);
+  margin: var(--space-4) 0;
+  padding: 10px 12px;
+  background: transparent;
+  border: 1px solid var(--brass);
+  border-radius: var(--radius-2);
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: var(--step--1);
+  text-align: left;
+  cursor: pointer;
+}
+.flyby-door > span { flex: 1; }
+.flyby-door > svg { flex: 0 0 auto; color: var(--brass); }
+.flyby-door strong { display: block; font-size: var(--step-0); font-weight: 500; color: var(--ink); }
+.flyby-log { margin: var(--space-4) 0; }
+.flyby-log > p { margin: var(--space-3) 0; font-family: var(--font-ui); font-size: var(--step-0); line-height: 1.5; }
+.flyby-log .instruments strong { font-family: var(--font-mono); font-size: var(--step-0); font-weight: 500; font-variant-numeric: tabular-nums lining-nums; }
+.flyby-moments { margin: 0 0 var(--space-4); padding: 0; list-style: none; }
+.flyby-moments h3 { margin: var(--space-3) 0 var(--space-1); font-family: var(--font-ui); font-size: var(--step--1); font-weight: 600; }
+.flyby-moments button {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 34px;
+  padding: 6px;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--parchment-deep);
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: var(--step--1);
+  text-align: left;
+  cursor: pointer;
+}
+[data-layout="phone"] .flyby-moments button { min-height: var(--tap-min); align-items: center; }
+.flyby-moments button > span:nth-child(2) { flex: 1; }
+.flyby-moments button[data-past] { color: var(--ink); }
+.flyby-moments button[aria-current] { color: var(--brass-text); }
+.flyby-moments time,
+.flyby-km { font-family: var(--font-mono); font-size: var(--step--2); font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+.flyby-leave {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: 0 12px 0 8px;
+  background: transparent;
+  border: 1px solid var(--parchment-deep);
+  border-radius: var(--radius-2);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--step--1);
+  white-space: nowrap;
+  cursor: pointer;
+}
+[data-layout="phone"] .flyby-leave { min-height: var(--tap-min); }
+@media (hover: hover) {
+  .flyby-door:hover strong,
+  .flyby-moments button:hover,
+  .flyby-leave:hover { color: var(--brass-text); }
+  .flyby-leave:hover { border-color: var(--brass); }
+}
+.flyby-door:focus-visible,
+.flyby-moments button:focus-visible,
+.flyby-leave:focus-visible { outline: 2px solid var(--brass); outline-offset: 1px; }
 
 /* The phone's one button stands on the note's line, at the other end of it. */
 .aim-one {

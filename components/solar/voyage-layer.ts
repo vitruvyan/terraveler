@@ -10,6 +10,8 @@ import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { buildCircle, buildProbe } from "@/components/solar/bodies";
+import { buildFlybyPath, type FlybyPath } from "@/components/solar/flyby-path";
+import type { Flyby } from "@/lib/flybys";
 import type { MoonVisit } from "@/lib/moon-ephemeris";
 import { bodyScale, PLANET_RADII, routeLift, type Encounter } from "@/lib/orrery-camera";
 import { moonExtent } from "@/lib/orrery-moons";
@@ -32,6 +34,9 @@ export interface VoyageDrawing {
   probeName: string;
   /** When the craft met each planet, and how near it passed the moons. */
   moonVisits?: MoonVisit[];
+  /** The stage being flown hour by hour. While there is one the map is at true
+   *  proportions round its planet, and the schematic route is put away. */
+  flyby?: Flyby | null;
 }
 
 const ROUTE_STEPS = 72; // per leg: enough that the rise over a planet is a curve
@@ -84,6 +89,10 @@ export interface VoyageLayer {
   flybys: Encounter[];
   /** Brings every line and mark up to date, redrawing only what changed. */
   draw(voyage: VoyageDrawing, scale: ScaleMode): void;
+  /** The true path past a planet, drawn only while a flyby is open. */
+  path: FlybyPath;
+  /** The route and its marks: put away while a flyby is open. */
+  showRoute(on: boolean): void;
   /** Where the craft is, raised over a planet it is passing. */
   probeAt(voyage: VoyageDrawing, scale: ScaleMode, out: THREE.Vector3): THREE.Vector3;
 }
@@ -108,7 +117,8 @@ export function buildVoyageLayer(
   fullLine.frustumCulled = false;
   doneLine.frustumCulled = false;
   const probe = buildProbe();
-  scene.add(fullLine, doneLine, probe);
+  const path = buildFlybyPath(colors);
+  scene.add(fullLine, doneLine, probe, path.group);
 
   const marks = waypoints.map((mp): Mark => {
     const key = planetOf(mp.wp.body);
@@ -152,11 +162,11 @@ export function buildVoyageLayer(
       samplePath(coords, ROUTE_STEPS).map(([x, y]) => onRoute(x, y, scale))
     );
     fullLine.computeLineDistances();
-    fullLine.visible = coords.length > 1;
+    fullLine.visible = routeShown && coords.length > 1;
   }
   function redrawDone(coords: [number, number][], scale: ScaleMode) {
-    doneLine.visible = coords.length > 1;
-    if (!doneLine.visible) return;
+    doneLine.visible = routeShown && coords.length > 1;
+    if (coords.length < 2) return;
     const flat: number[] = [];
     const v = new THREE.Vector3();
     for (const [x, y] of samplePath(coords, ROUTE_STEPS)) {
@@ -168,9 +178,17 @@ export function buildVoyageLayer(
     doneLine.geometry.setPositions(flat);
   }
 
+  let routeShown = true;
   const layer: VoyageLayer = {
     marks,
     probe,
+    path,
+    showRoute(on) {
+      routeShown = on;
+      fullLine.visible = on && (drawnFull?.length ?? 0) > 1;
+      doneLine.visible = on && (drawnDone?.length ?? 0) > 1;
+      for (const mark of marks) mark.ring.visible = on;
+    },
     encounters: [],
     flybys: [],
     draw(voyage, scale) {

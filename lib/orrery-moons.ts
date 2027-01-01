@@ -12,7 +12,7 @@ import { PLANET_RADII } from "@/lib/orrery-camera";
 import type { PlanetName } from "@/lib/planet-ephemeris";
 
 /** Equatorial radii, km (IAU 2015). */
-const PLANET_RADIUS_KM: Record<PlanetName, number> = {
+export const PLANET_RADIUS_KM: Record<PlanetName, number> = {
   mercury: 2440.5,
   venus: 6051.8,
   earth: 6378.1,
@@ -32,8 +32,11 @@ export function moonOrbitRadii(key: MoonName): number {
   // Alone out there, and Venus passes within ten units of Earth.
   if (key === "moon") return 3;
   const { planet, a_km } = MOONS[key];
-  return 1.95 + 0.42 * Math.log(a_km / PLANET_RADIUS_KM[planet]);
+  return drawnRadii(planet, a_km);
 }
+
+/** The same law for anything else that far from a planet's centre. */
+export const drawnRadii = (planet: PlanetName, km: number) => 1.95 + 0.42 * Math.log(km / PLANET_RADIUS_KM[planet]);
 
 /** Drawn distance in world units, before bodyScale. */
 export const moonOrbit = (key: MoonName) => moonOrbitRadii(key) * PLANET_RADII[MOONS[key].planet];
