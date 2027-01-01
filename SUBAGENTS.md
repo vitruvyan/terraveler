@@ -19,8 +19,8 @@ work, pick the agent below (each is a real definition in `.claude/agents/`).
 - **Parallelize** independent recon/implementation across scouts/implementers when the work is separable.
 
 ## Not here
-The **product** agents — Oculus (harvest), Curator (gpt-4.1), Pigafetta (gpt-4.1),
+The **product** agents — Oculus (harvest), Curator, Pigafetta,
 and future Extractor/Orthodoxy — are not development subagents. They run inside
-Motus on the VPS and follow their own model policy (see AGENTS.md): gpt-4o-mini for
-high-volume classification, gpt-4.1 for once-per-item judgment, a reasoning model
+Motus on the VPS and follow their own model policy (see AGENTS.md): gpt-5.4-mini for
+high-volume classification, gpt-5.5 for once-per-item judgment, a reasoning model
 reserved for the high-risk voyage-map extraction.
