@@ -13,7 +13,7 @@ test("a person suggests a source", async (t) => {
   process.env.SUPABASE_AUTH_KEY = "mock-auth-key";
   const { POST } = await import("../app/api/chartroom/source/route");
 
-  async function send(body: unknown, { signedIn = true, waiting = [] as string[], duplicate = false, broken = false, mine = 0, audit = true } = {}) {
+  async function send(body: unknown, { signedIn = true, waiting = [] as string[], duplicate = false, broken = false, mine = 0, audit = true, registry = true } = {}) {
     const calls: Call[] = [];
     globalThis.fetch = (async (input: any, init: any) => {
       const url = String(typeof input === "string" ? input : input.url ?? input);
@@ -22,6 +22,7 @@ test("a person suggests a source", async (t) => {
       if (url.includes("human_principals?")) return json([{ id: 42 }]);
       if (url.includes("contributors?")) return json([{ id: 7, handle: "traveler-abc123", rank: "cabin-boy", status: "active" }]);
       if (url.includes("agent_accounts?")) return json([]);
+      if (url.includes("source_endpoints?")) return registry ? json([["www.gutenberg.org", "domain_trusted"], [".wikisource.org", "domain_trusted"], ["archive.org", "item_verified"]].map(([host_pattern, trust_mode]) => ({ host_pattern, trust_mode, institution_id: null }))) : json({}, 503);
       if (url.includes("source_proposals?") && url.includes("proposed_by_actor_id=eq.7")) return json(Array.from({ length: mine }, (_, id) => ({ id })));
       if (url.includes("source_proposals?")) return json(waiting.map((target_url) => ({ target_url })));
       if (url.includes("rpc/mcp_propose_source")) return broken ? json({ message: "secret detail" }, 500) : json({ id: 31, is_new: true, status: "submitted" });
@@ -60,6 +61,8 @@ test("a person suggests a source", async (t) => {
   await t.test("a known archive, a waiting one and a shelf mark are notes to the editor", async () => {
     for (const [body, options] of [
       [{ ...book, where: "https://www.gutenberg.org/ebooks/1" }, {}],
+      [{ ...book, where: "https://archive.org/details/someBook" }, {}], // read item by item, but read
+      [{ ...book, where: "https://la.wikisource.org/wiki/Aeneis" }, {}],
       [book, { waiting: ["https://digi.vatlib.it/other"] }],
       [{ ...book, where: "Vat. lat. 3225" }, {}],
     ] as const) {
@@ -76,6 +79,12 @@ test("a person suggests a source", async (t) => {
     const flood = await send(book, { mine: 10 });
     assert.equal(flood.status, 429);
     assert.equal(flood.to("rpc/mcp_propose_source"), undefined);
+  });
+
+  await t.test("when the registry cannot be read, nothing is filed in the wrong place", async () => {
+    const { status, to } = await send(book, { registry: false });
+    assert.equal(status, 500);
+    assert.equal(to("rpc/mcp_propose_source"), undefined);
   });
 
   await t.test("the same note twice is said so, and a fault keeps its details to itself", async () => {

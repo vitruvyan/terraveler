@@ -61,6 +61,11 @@ export function shelvesOf(rows: readonly RegistryRow[]): Shelf[] {
   return shelves.filter((s) => s.items.length > 0);
 }
 
+/** Whether the atlas reads this host already, wholesale or item by item. */
+export function readsHost(host: string, shelves: readonly Shelf[]): boolean {
+  return shelves.some(({ items }) => items.some(({ hosts }) => hosts.some((h) => (h.startsWith(".") ? host.endsWith(h) : host === h))));
+}
+
 /** The library somebody is naming, if the atlas reads it already. */
 export function libraryIn(text: string, shelves: readonly Shelf[]): string | null {
   const said = text.toLowerCase();

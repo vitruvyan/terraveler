@@ -4,7 +4,8 @@ import { DuplicateSubmissionError } from "@/lib/contentFingerprint";
 import { dataApi, rpc } from "@/lib/deskAuth";
 import { signedInHuman } from "@/lib/humanContributor";
 import { recordIdea } from "@/lib/recordIdea";
-import { sourceRegistryEntry } from "@/lib/sourceSearch";
+import { readsHost } from "@/lib/sourceShelf";
+import { readShelves } from "@/lib/sourceShelfRead";
 import { addressOf, missingIn, noteOf, readSuggestion, reasonOf } from "@/lib/sourceSuggestion";
 
 export const runtime = "nodejs";
@@ -64,9 +65,10 @@ export async function POST(req: Request) {
 }
 
 /** An archive the atlas already reads, or one that is already waiting for the editor's verdict. */
-async function alreadyKnown({ url, host }: { url: string; host: string }): Promise<boolean> {
-  const entry = await sourceRegistryEntry(url);
-  if (entry?.whitelisted) return true;
+async function alreadyKnown({ host }: { host: string }): Promise<boolean> {
+  const shelves = await readShelves();
+  if (!shelves) throw new Error("the source registry could not be read");
+  if (readsHost(host, shelves)) return true;
   const waiting = await dataApi("GET", `source_proposals?status=eq.submitted&target_url=like.*${encodeURIComponent(`://${host}/`)}*&select=target_url&limit=50`);
   return (waiting ?? []).some((row: any) => addressOf(String(row.target_url))?.host === host);
 }
