@@ -66,11 +66,11 @@ function namedPictures(raw: unknown): string[] {
 export async function checkMapDelivery(
   d: { repo: string; commit: string; path?: string; sample?: boolean }, fetchImpl: typeof fetch = fetch,
   { fault = pictureFault, keep }: { fault?: typeof pictureFault; keep?: { manifest?: unknown; files: MapFile[] } } = {},
-): Promise<MapCheck | { error: string }> {
+): Promise<MapCheck | { error: string; /** The host failed, not the map. */ again?: true }> {
   const at = rawFileUrl(d, MANIFEST);
   if (!at) return { error: "Give the https address of a public repository on github.com, gitlab.com or codeberg.org, the full 40-character commit hash, and optionally the folder that holds the map." };
   const signal = AbortSignal.timeout(TIME_MS);
-  const slow = { error: "The repository did not answer in time. Nothing is wrong with your map as far as we know: try again shortly." };
+  const slow = { again: true as const, error: "The repository did not answer in time. Nothing is wrong with your map as far as we know: try again shortly." };
   try {
     const m = await readFile(at, MAP_LIMITS.manifest_bytes, signal, fetchImpl);
     if ("status" in m) return m.status === 429 || m.status >= 500 ? slow

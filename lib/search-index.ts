@@ -139,7 +139,7 @@ function imagined(): IndexEntry[] {
         ...(s.figures ?? [])
           /* A stop named after its figure is one line, not two. */
           .filter((f) => normalize(f.name) !== normalize(s.name))
-          .map((f) => ({ type, label: f.name, sublabel: [w.title, written.figures[f.id].where ?? s.where, f.subtitle].filter(Boolean).join(" · "), href: `${w.href}#${f.id}`, key: normalize(`${f.name} ${f.subtitle ?? ""}`) })),
+          .map((f) => ({ type, label: f.name, sublabel: [w.title, written.figures[f.id]?.where ?? s.where, f.subtitle].filter(Boolean).join(" · "), href: `${w.href}#${f.id}`, key: normalize(`${f.name} ${f.subtitle ?? ""}`) })),
       ]),
     ];
   });
