@@ -365,8 +365,9 @@ def _run_git(repo_root: Path, *args: str) -> str:
 
 
 # Jenkins shares its two build places with other repositories: a build takes
-# about 20 minutes alone, 45 next to another one, and may queue first. Giving
-# up early leaves an open PR behind, and the next hourly run opens another.
+# about 20 minutes alone, 45 next to another one, and may queue for hours. A
+# run that gives up leaves its PR open, and the next one resumes it (see
+# _resumable_pr), so the PR keeps its place in the queue.
 # The run holds the bridge's lock while it waits, so runs never overlap.
 CHECKS_TIMEOUT_SECONDS = 7200
 
@@ -435,27 +436,112 @@ def _merge_when_current(repo_root: Path, pr: str, pr_url: str, sha: str) -> None
             return
         except RuntimeError as exc:
             if attempt == MERGE_ATTEMPTS - 1 or not any(m in str(exc).lower() for m in BEHIND_MARKERS):
-                raise RuntimeError(f"merge of {pr_url} failed — nothing merged into main; close "
-                                   f"that PR before a rerun. {exc}") from exc
+                raise RuntimeError(f"merge of {pr_url} failed — nothing merged into main; the "
+                                   f"next run resumes or replaces that PR. {exc}") from exc
         try:
             _run_gh(repo_root, "pr", "update-branch", pr)
             head = _run_gh(repo_root, "pr", "view", pr, "--json", "headRefOid", "-q", ".headRefOid")
         except RuntimeError as exc:
             raise RuntimeError(f"could not bring {pr_url} up to date with main (a conflict?) — "
-                               f"nothing merged into main; close that PR before a rerun. {exc}") from exc
+                               f"nothing merged into main; the next run replaces that PR. {exc}") from exc
         try:
             _wait_for_required_checks(repo_root, pr)
             _run_gh(repo_root, "pr", "checks", pr, "--watch", "--required", "--fail-fast", "-i", "20",
                     timeout=CHECKS_TIMEOUT_SECONDS)
         except RuntimeError as exc:
             raise RuntimeError(f"required checks did not pass on {pr_url} after catching up with "
-                               f"main — nothing merged into main; close that PR before a rerun. "
+                               f"main — nothing merged into main; the next run resumes or replaces that PR. "
                                f"{exc}") from exc
 
 
 # What a voyage crosses, and the renderer the site draws it with (lib/voyages.ts, resolveRender).
 RENDER_OF_KIND = {"earth": "earth", "surface": "surface", "space": "orbital"}
 SURFACE_BODIES = ("moon", "mars")
+
+
+def _comparable(text: str, sid) -> object:
+    """A published bundle without the two provenance fields that differ between
+    two runs of the same publication: the run id and the commit it started from."""
+    data = json.loads(text)
+    for entry in data.get("provenance") or []:
+        if isinstance(entry, dict) and entry.get("submission_id") == sid:
+            entry.pop("publish_run_id", None)
+            entry.pop("commit_parent", None)
+    return data
+
+
+def _content_commit(repo_root: Path, head: str, trailers: list[str]) -> str | None:
+    """The PR's one content commit, if it publishes exactly this verdict and
+    payload. Merges of main into the branch are not content."""
+    commits = _run_git(repo_root, "log", "origin/main.." + head, "--no-merges", "--format=%H").split()
+    if len(commits) != 1:
+        return None
+    lines = _run_git(repo_root, "log", "-1", "--format=%B", commits[0]).splitlines()
+    return commits[0] if all(t in lines for t in trailers) else None
+
+
+def _same_result(repo_root: Path, head: str, sha: str, files: list[str], sid) -> bool:
+    """True when merging the PR into today's main gives what this run built.
+    The merge is only tried in the publish checkout, then thrown away."""
+    try:
+        _run_git(repo_root, "checkout", "--detach", "origin/main")
+        _run_git(repo_root, "merge", "--no-ff", "--no-commit", head)
+        changed = _run_git(repo_root, "diff", "--cached", "--name-only", "origin/main").splitlines()
+        if sorted(changed) != sorted(files):
+            return False
+        for rel in files:
+            theirs = (Path(repo_root) / rel).read_text(encoding="utf-8")
+            ours = _run_git(repo_root, "show", f"{sha}:{rel}")
+            if rel == GAZETTEER_REL:
+                if theirs.strip() != ours.strip():
+                    return False
+            elif _comparable(theirs, sid) != _comparable(ours, sid):
+                return False
+        return True
+    except (RuntimeError, OSError, ValueError):
+        return False                                  # a conflict, or not a bundle: not resumable
+    finally:
+        _run_git(repo_root, "reset", "--hard", "origin/main")
+        _run_git(repo_root, "checkout", "--detach", sha)
+
+
+def _checks_failed(repo_root: Path, pr: str) -> bool:
+    """True when a required check of the PR has failed (not merely pending)."""
+    try:
+        _run_gh(repo_root, "pr", "checks", pr, "--required")
+    except RuntimeError as exc:
+        return any(f"\t{word}\t" in str(exc) for word in ("fail", "cancel"))
+    return False
+
+
+def _resumable_pr(repo_root: Path, sid, sha: str, files: list[str],
+                  trailers: list[str]) -> tuple[dict | None, list[dict]]:
+    """(the open PR an earlier run left for this publication, the other open
+    PRs of the same submission).
+
+    A run that gives up waiting leaves its PR open. Opening another would send
+    the publication to the back of the CI queue and leave a duplicate, so the
+    PR is taken up again when it carries the same verdict and payload, gives
+    the same result on today's main, and its checks have not failed."""
+    listed = json.loads(_run_gh(
+        repo_root, "pr", "list", "--state", "open", "--base", "main", "--limit", "200",
+        "--json", "number,url,headRefName,headRefOid,isCrossRepository") or "[]")
+    mine = sorted((p for p in listed if not p["isCrossRepository"]
+                   and p["headRefName"].startswith(f"publish/submission-{sid}-")),
+                  key=lambda p: p["number"])
+    chosen = None
+    for pr in mine:                                   # the oldest has waited longest
+        head = pr["headRefOid"]
+        try:
+            _run_git(repo_root, "fetch", "origin", f"refs/heads/{pr['headRefName']}")
+            content = _content_commit(repo_root, head, trailers)
+        except RuntimeError:
+            continue
+        if (content and not _checks_failed(repo_root, str(pr["number"]))
+                and _same_result(repo_root, head, sha, files, sid)):
+            chosen = {**pr, "content": content}
+            break
+    return chosen, [p for p in mine if chosen is None or p["number"] != chosen["number"]]
 
 
 def _refused(state: State, now, decision: str, what: str, reason: str, evidence: dict) -> State:
@@ -1429,24 +1515,39 @@ def make_nodes(cfg: PublishConfig) -> dict:
         # checks, merge with a merge commit — the content commit and its
         # trailers land on main unchanged, which is what prepare_clone's
         # idempotency check greps for. A failed check raises: nothing reaches
-        # main, the database is untouched, and the PR stays open for the
-        # editor to read.
+        # main, the database is untouched, and the PR stays open for the next
+        # run to resume, or for the editor to read.
+        resumed, leftovers = None, []
+        if state.decision("mode") == "enrich":
+            resumed, leftovers = _resumable_pr(root, sid, sha, files, [
+                f"Submission-Id: {sid}", f"Publisher-Verdict: {verdict.get('audit_id')}",
+                f"Payload-Sha256: {state.fact('payload_sha256')}"])
         stamp = re.sub(r"[^0-9A-Za-z]", "", str(state.fact("run_id") or sha[:12]))[-20:]
         branch = f"publish/submission-{sid}-{stamp}"
-        _run_git(root, "push", "origin", f"HEAD:refs/heads/{branch}")
-        pr_url = _run_gh(root, "pr", "create", "--base", "main", "--head", branch,
-                         "--title", message.splitlines()[0],
-                         "--body", message + "\n\nOpened by the Publisher; merged automatically "
-                                             "once the required checks pass.")
-        pr = pr_url.strip().rstrip("/").rsplit("/", 1)[-1]
+        if resumed:
+            branch, pr_url, pr = resumed["headRefName"], resumed["url"], str(resumed["number"])
+            sha, head = resumed["content"], resumed["headRefOid"]
+        else:
+            head = sha
+            _run_git(root, "push", "origin", f"HEAD:refs/heads/{branch}")
+            pr_url = _run_gh(root, "pr", "create", "--base", "main", "--head", branch,
+                             "--title", message.splitlines()[0],
+                             "--body", message + "\n\nOpened by the Publisher; merged automatically "
+                                                 "once the required checks pass.")
+            pr = pr_url.strip().rstrip("/").rsplit("/", 1)[-1]
+        for old in leftovers:                         # one open PR per submission
+            try:
+                _run_gh(root, "pr", "close", str(old["number"]))
+            except RuntimeError:
+                pass                                  # a leftover PR merges nothing by itself
         try:
             _wait_for_required_checks(root, pr)
             _run_gh(root, "pr", "checks", pr, "--watch", "--required", "--fail-fast", "-i", "20",
                     timeout=CHECKS_TIMEOUT_SECONDS)
         except RuntimeError as exc:
             raise RuntimeError(f"required checks did not pass on {pr_url} — nothing merged, the "
-                               f"database is untouched; close that PR before a rerun. {exc}") from exc
-        _merge_when_current(root, pr, pr_url, sha)
+                               f"database is untouched; the next run resumes or replaces that PR. {exc}") from exc
+        _merge_when_current(root, pr, pr_url, head)
         try:
             _run_gh(root, "api", "-X", "DELETE", f"repos/{{owner}}/{{repo}}/git/refs/heads/{branch}")
         except RuntimeError:
@@ -1454,7 +1555,8 @@ def make_nodes(cfg: PublishConfig) -> dict:
 
         ctx.record_effect(EffectDescriptor(
             effect_class=RECORDED,
-            description=f"committed {sha[:8]}, merged into main via {pr_url}"))
+            description=f"committed {sha[:8]}, merged into main via {pr_url}"
+                        + (" (opened by an earlier run)" if resumed else "")))
         return (state
                 .with_fact(Fact("commit_sha", sha, "commit_push", now))
                 .with_fact(Fact("pushed", True, "commit_push", now)))
