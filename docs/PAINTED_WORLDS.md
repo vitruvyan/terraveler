@@ -24,6 +24,23 @@ They are apart so that a map can be replaced without touching a word, and a page
 written without touching the map. Pictures are in `public/worlds/<slug>/`: `img/`
 belongs to the map, `stage/` to the staging.
 
+### A stop painted by somebody else
+
+A map may arrive with stops our own files know nothing about. `completed` in
+`lib/paintedMap.ts` fills in what is missing before the page is drawn: the stop takes
+the parchment of the one above it and has no caption, its figures show the verse of the
+stop, the small Earth gets a place between its neighbours, and a canto the road now
+passes through leaves the list of the missing ones. The painter's name (`drawn_by`)
+stands beside the stop, and at the foot of the page with how it was made. A caption and a
+parchment of its own can follow later, in `staging.json`.
+
+Pictures that are not in `public/worlds/<slug>/` come with the map, as `pictures`: the
+address of each file, by the name the map gives it.
+
+Five stops of the Inferno are drawn on or moved by our own files: the first, Minos,
+Geryon and the last two. `heldStops` lists them, and a delivery that changes one needs our
+hand too. `unshowable` says why a map cannot be drawn at all; then the last good one stays.
+
 Coordinates are in the units of the painting, which is 1072 wide. The files are
 1.5 times that.
 
@@ -83,4 +100,9 @@ painted worlds and nowhere else.
   the database: both list the bases a *voyage* may have, and a world is not one. The
   check of a figure's page asks for verses of the work instead.
 - Six cantos have no stop, and twelve that the road passes through have no figure:
-  the aim is a complete *Inferno*. New stops are painted by Terraveler for now.
+  the aim is a complete *Inferno*. New stops are painted by Terraveler for now. When
+  others can take one, put the address of the repository in `staging.json` under
+  `repository`: the sheet behind the "?" then invites readers to it.
+- The search index and the pages agents write (`lib/search-index.ts`,
+  `lib/figurePage.ts`) read the map from our files, when the site is built. A figure
+  on a stop that came later is on the page, but not yet in either.

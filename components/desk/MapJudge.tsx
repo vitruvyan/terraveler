@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import type { MapStatus, StopView } from "@/lib/mapDeliveries";
+import type { MapStatus, StopView, WordChange } from "@/lib/mapDeliveries";
 import type { MapAnswer, MapLetter, MapQuestion, MapVerdict } from "@/lib/mapQuestions";
 import "./MapJudge.css";
 
@@ -18,6 +18,16 @@ export interface MapJudgeProps {
   missing: string[];
   /** A version of this map has been looked at before. */
   again: boolean;
+  /** The world in our repository this map belongs to, and the proposal it came with. */
+  world: string | null; pull: number | null;
+  /** Why the page of the world could not show this map. */
+  problems: string[];
+  /** Stops this map changes that hold something only the site's own files know: lettering, movement. */
+  ours: string[];
+  /** What moved since the editor last opened this proposal. */
+  since: { changed: string[]; missing: string[]; words: number } | null;
+  /** Everything a reader can read that differs from what they read now: an author or a licence changes no picture. */
+  words: WordChange[];
   letter: MapLetter | null; facts: MapFacts;
 }
 
@@ -31,7 +41,15 @@ const END: Record<Exclude<MapStatus, "waiting">, { title: string; what: string }
   replaced: { title: "There is a newer version.", what: "The author sent this map again before you answered. The new one waits under Today." },
 };
 
-export default function MapJudge({ id, status, kind, sheet, title, questions, stops, missing, again, letter, facts }: MapJudgeProps) {
+/** In our repository one yes does everything, and the answers travel as a comment. */
+const WORLD_END: Partial<Record<MapStatus, { title: string; what: string }>> = {
+  accepted: { title: "Map accepted.", what: "It is in the repository, and readers see it from now on." },
+  changes: { title: "Suggestions sent.", what: "The painter reads them in the proposal. When it changes, it comes back here." },
+  rejected: { title: "Map rejected.", what: "The painter reads your reason in the proposal, which is now closed." },
+  replaced: { title: "This proposal moved on.", what: "It was changed or closed before you answered. If there is a newer version, it waits under Today." },
+};
+
+export default function MapJudge({ id, status, kind, sheet, title, questions, stops, missing, again, world, pull, problems, ours, since, words, letter, facts }: MapJudgeProps) {
   const router = useRouter();
   const [at, setAt] = useState(0);
   const [seen, setSeen] = useState(() => Math.max(0, stops.findIndex((s) => s.change)));
@@ -40,6 +58,7 @@ export default function MapJudge({ id, status, kind, sheet, title, questions, st
   const [why, setWhy] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [warning, setWarning] = useState("");
 
   const src = (s: StopView) => `/api/desk/maps/${id}/picture?file=${encodeURIComponent(s.picture.file)}`;
   const question = questions[at], answer = answers[question.id] ?? {}, stop = stops[seen];
@@ -54,24 +73,24 @@ export default function MapJudge({ id, status, kind, sheet, title, questions, st
     try {
       const r = await fetch(`/api/desk/maps/${id}`, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ verdict, reason: why, answers: questions.flatMap((q) => answers[q.id]?.yes === undefined ? [] : [{ question: q.id, ...answers[q.id] }]) }) });
-      if (r.ok) { router.refresh(); return; }
+      if (r.ok) { setWarning((await r.json().catch(() => null))?.warning ?? ""); router.refresh(); return; }
       setError((await r.json().catch(() => null))?.error ?? "The Desk did not answer. Load the page again before you retry.");
     } catch { setError("The Desk did not answer. Load the page again before you retry."); }
     setSending(false);
   }
 
   if (status !== "waiting") {
-    const end = kind === "sample" && status === "accepted" ? { title: "First stop accepted.", what: "The author can now paint the rest." } : END[status];
+    const end = kind === "sample" && status === "accepted" ? { title: "First stop accepted.", what: "The author can now paint the rest." } : (world && WORLD_END[status]) || END[status];
     return <main className="mj"><section className="mj-end">
       <p className="mj-label">{title}</p>
       <h1 className="mj-title">{end.title}</h1>
-      <p className="mj-lede">{end.what}</p>
+      <p className="mj-lede">{warning || end.what}</p>
       {letter && <div className="mj-letter">
-        <h2>What the author reads</h2>
+        <h2>{world && !pull ? "Your notes" : "What the author reads"}</h2>
         <p>{letter.opening}</p>
         {letter.notes.map((n) => <div key={n.question}><h3>{n.question}</h3><p className="mj-letter-at">{n.stops.join(", ")}</p><p className="mj-lines">{n.note}</p></div>)}
       </div>}
-      <p><a className="mj-link" href="/desk/today">Back to Today</a></p>
+      <p><a className="mj-link" href="/desk/today">Back to Today</a>{world && <> <a className="mj-link" href={`/desk/worlds/${world}`}>Versions of this world</a></>}</p>
     </section></main>;
   }
 
@@ -104,8 +123,14 @@ export default function MapJudge({ id, status, kind, sheet, title, questions, st
       <h1 className="mj-title"><i>Help us </i>improve this map</h1>
       <p className="mj-lede">{kind === "sample" ? `It is the start of ${title}` : `It is ${title}, ${stops.length} stops`}, drawn by {facts.author}. Answer {NUMBER[questions.length]} questions and tell the author what would make it better.</p>
       <p className="mj-soft">Files and sizes are already in order. The licence and the verses are the author’s word: the links to check them are below.</p>
-      {again && <p className="mj-news">{changed.length ? `New or changed since the last version: ${changed.map((s) => s.name).join(", ")}.` : "No stop changed since the last version."}
+      {world && !pull && <p className="mj-news">This map reached the repository without a proposal you accepted here. Readers see it only if you accept it.</p>}
+      {problems.length > 0 && <p className="mj-error">The page of this world cannot show this map yet, so it cannot be accepted: {problems.join(" ")}</p>}
+      {ours.length > 0 && <p className="mj-news">It changes {ours.join(", ")}, where the site adds its own lettering or movement. Ask for a check of the page after you accept it.</p>}
+      {since && <p className="mj-news">{since.changed.length || since.missing.length ? `Changed since you last looked: ${[...since.changed, ...since.missing.map((m) => `${m}, removed`)].join("; ")}.` : since.words ? "Only words changed since you last looked. Compare them below." : "The map is the same as when you last looked."}</p>}
+      {again && <p className="mj-news">{changed.length ? `${world ? "New or changed compared with what readers see" : "New or changed since the last version"}: ${changed.map((s) => s.name).join(", ")}.` : world ? "No stop differs from what readers see." : "No stop changed since the last version."}
         {missing.length > 0 && ` No longer there: ${missing.join(", ")}.`}</p>}
+      {words.length > 0 && <section className="mj-words"><h2>{words.length === 1 ? "One text changes" : `${words.length} texts change`}</h2><dl>
+        {words.map((w) => <div key={w.where}><dt>{w.where}</dt><dd>{w.was ? <del>{w.was}</del> : "Nothing before"}{" "}{w.now ? <ins>{w.now}</ins> : "Removed"}</dd></div>)}</dl></section>}
       <details className="mj-facts"><summary>Author, licence and files</summary><dl>
         <dt>Author</dt><dd>{facts.authorUrl ? <a href={facts.authorUrl} target="_blank" rel="noopener noreferrer nofollow">{facts.author}</a> : facts.author}</dd>
         <dt>Work</dt><dd>{facts.work}</dd><dt>Licence</dt><dd>{facts.license}</dd><dt>Made with</dt><dd>{facts.madeWith}</dd>
@@ -151,7 +176,7 @@ export default function MapJudge({ id, status, kind, sheet, title, questions, st
           <p className="mj-soft">{left === questions.length ? `Answer the ${NUMBER[left]} questions first.` : left === 1 ? "One question left." : left ? `${left} questions left.`
             : toImprove ? "The author gets your suggestions and can send a better version."
             : kind === "sample" ? "Nothing to improve: the author can paint the rest." : "Nothing to improve: the map is ready for Terraveler."}</p>
-          {!left && !rejecting && <button type="button" className="mj-btn mj-btn-main" disabled={sending} onClick={() => send(toImprove ? "changes" : "accepted")}>
+          {!left && !rejecting && <button type="button" className="mj-btn mj-btn-main" disabled={sending || (!toImprove && problems.length > 0)} onClick={() => send(toImprove ? "changes" : "accepted")}>
             {sending ? "Sending" : toImprove ? "Send your suggestions" : `Accept the ${thing}`}</button>}
           {!rejecting ? <button type="button" className="mj-reject" onClick={() => setRejecting(true)}>Reject this {thing}</button> : <>
             <label className="mj-field">Why? The author reads this.<textarea rows={3} maxLength={2000} value={why} onChange={(e) => setWhy(e.target.value)} /></label>

@@ -81,14 +81,49 @@ test('a rejected or abandoned map gives the name back', async () => {
  } finally { await db.close(); }
 });
 
-test('a replaced version leaves no pictures behind', async () => {
- const { db, submit, decide, keep } = await setup();
+const T = (c) => c.repeat(40);
+const world = (db) => ({
+ send: async (pull, tree, commit = tree) => (await db.query(`select submit_world_delivery('inferno','Inferno','https://github.com/o/w',$1,$2,$3,$4,$5,$6,$7,$8) r`,
+  [T(commit), JSON.stringify({ stops: [] }), JSON.stringify(files), pull, 'painter', T('0'), T('1'), T(tree)])).rows[0].r,
+ publish: async (id) => (await db.query(`select publish_world_version('inferno',$1,$2) r`, [id, T('9')])).rows[0].r,
+ status: async () => (await db.query('select id, status from map_deliveries order by id')).rows.map((r) => r.status),
+});
+
+test('in our repository the same tree is the same map, and a newer one replaces it', async () => {
+ const { db, decide } = await setup();
+ const w = world(db);
  try {
-  await decide((await submit(1)).id, 'accepted');
-  const whole = await submit(1, { kind: 'whole' });
-  await keep(whole.id, 0, bytes);
-  await submit(1, { kind: 'whole' });
-  assert.equal((await db.query('select count(*)::int n from map_pictures')).rows[0].n, 0);
+  const a = await w.send(4, 'a');
+  await db.query('select see_map_delivery($1)', [a.id]);
+  assert.deepEqual(await w.send(4, 'a', 'b'), { id: a.id, status: 'waiting', already: true });
+  assert.equal((await db.query('select commit_sha c from map_deliveries')).rows[0].c, T('b'), 'read from the newer commit');
+  const b = await w.send(4, 'c');
+  assert.equal((await db.query('select looked_id l from map_deliveries where id=$1', [b.id])).rows[0].l, a.id, 'the editor is told against what was seen');
+  await w.send(5, 'c'); await w.send(null, 'c');
+  assert.deepEqual(await w.status(), ['replaced', 'waiting', 'waiting', 'waiting'], 'each proposal stands alone');
+  await decide(b.id, 'changes');
+  await w.send(4, 'd');
+  assert.equal((await w.send(4, 'c')).status, 'changes', 'an answer stays given');
+  assert.deepEqual(await w.status(), ['replaced', 'changes', 'waiting', 'waiting', 'replaced']);
+ } finally { await db.close(); }
+});
+
+test('readers get only what was accepted, and its pictures', async () => {
+ const { db, decide, keep } = await setup();
+ const w = world(db), pic = async () => (await db.query('select world_picture($1) p', [files[0].sha256])).rows[0].p;
+ try {
+  const a = await w.send(4, 'a');
+  assert.equal((await w.publish(a.id)).error, 'not_accepted');
+  await keep(a.id, 0, bytes);
+  assert.deepEqual(await keep(a.id, 0, Buffer.from('x')), { ok: true, held: true }, 'a whole picture never changes');
+  await decide(a.id, 'accepted');
+  assert.equal(await pic(), null, 'accepted is not yet online');
+  assert.ok((await w.publish(a.id)).id); assert.deepEqual(await w.publish(a.id), { already: true });
+  assert.equal(Buffer.from(await pic(), 'base64').equals(bytes), true);
+  const b = await w.send(5, 'b');
+  assert.equal((await decide(b.id, 'accepted')).status, 'accepted', 'a picture we hold is not asked again');
+  await w.publish(b.id); await w.publish(a.id);
+  assert.deepEqual((await db.query('select delivery_id::int d from world_versions order by id')).rows.map((r) => r.d), [a.id, b.id, a.id]);
  } finally { await db.close(); }
 });
 

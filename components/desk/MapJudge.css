@@ -98,3 +98,21 @@
 [data-layout="phone"] .mj-pair { flex-direction: column; }
 [data-layout="phone"] .mj .mj-pair > div { flex: none; width: 100%; box-sizing: border-box; }
 [data-layout="phone"] .mj-facts dl { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+
+/* -- what readers would read that they do not read now */
+.mj-words { margin-top: var(--space-4); max-width: 46rem; max-height: 22rem; overflow: auto; border-block: 1px solid var(--rule-hair); }
+.mj-words h2 { font: 500 var(--step-1)/1.3 var(--font-display); margin-top: var(--space-3); }
+.mj-words div { padding-block: var(--space-2); }
+.mj-words dt { color: var(--ink-soft); }
+.mj-words dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.mj-words ins { text-decoration: none; display: block; }
+.mj-words del { color: var(--ink-faint); }
+
+/* -- the versions of a world painted in our repository */
+.mjw { max-width: 46rem; }
+.mjw .mj-head .mj-btn { width: auto; padding-inline: var(--space-5); margin-top: var(--space-4); }
+.mjw section { margin-top: var(--space-6); }
+.mjw section h2 { font: 500 var(--step-2)/1.2 var(--font-display); }
+.mjw ul { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
+.mjw li { padding-block: var(--space-3); border-top: 1px solid var(--rule-hair); }
+.mjw li .mj-yesno { margin-top: var(--space-3); }
