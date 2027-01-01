@@ -5,7 +5,7 @@ import Icon, { type IconName } from "@/components/Icon";
 import AtlasSearch from "@/components/AtlasSearch";
 import DraggableWindow from "@/components/DraggableWindow";
 import { ATLAS, voyageLogPath } from "@/lib/voyages";
-import { ATLAS as ATLAS_PAGE } from "@/lib/nav";
+import { ATLAS as ATLAS_PAGE, SOLAR_SYSTEM } from "@/lib/nav";
 import { IMAGINED, natureOf, naturesOnOffer, realmOf, type Nature } from "@/lib/realms";
 import { listTitle, listYears } from "@/lib/atlasIndex";
 import { choices, shelves, worldBySlug, type Shelf } from "@/lib/worlds";
@@ -38,10 +38,11 @@ export default function AtlasBrowser({
   voyage,
 }: {
   onClose: () => void;
-  voyage: Voyage;
+  /** The voyage on the map. None on the solar system by itself, which is a map. */
+  voyage?: Voyage;
 }) {
   const worlds = useMemo(() => shelves(), []);
-  const [activeShelf, setActiveShelf] = useState<Shelf["id"]>(() => realmOf(voyage).id);
+  const [activeShelf, setActiveShelf] = useState<Shelf["id"]>(() => (voyage ? realmOf(voyage).id : "space"));
   const natures = useMemo(() => naturesOnOffer(ATLAS), []);
   const [activeNature, setActiveNature] = useState<Nature | null>(null);
   const [isSearching, setIsSearching] = useState(false);
@@ -161,18 +162,18 @@ export default function AtlasBrowser({
                 {picture && <img src={picture.url} width={picture.width} height={picture.height} alt={picture.alt} />}
                 <p className="vm-only-facts">
                   <span className="vm-years">{listYears(only.years)}</span>
-                  {only.slug === voyage.slug && <span className="vm-here">On the map now</span>}
+                  {only.slug === voyage?.slug && <span className="vm-here">On the map now</span>}
                 </p>
                 <h2>{listTitle(only.title)}</h2>
                 <p className="vm-by">{only.by}</p>
                 <p className="vm-blurb">{only.blurb}</p>
-                <a className="vm-go" href={only.href} onClick={only.slug === voyage.slug ? stay : undefined}>
-                  {only.slug === voyage.slug ? "Back to the voyage" : painted ? "Open the map" : "Start this voyage"}
+                <a className="vm-go" href={only.href} onClick={only.slug === voyage?.slug ? stay : undefined}>
+                  {only.slug === voyage?.slug ? "Back to the voyage" : painted ? "Open the map" : "Start this voyage"}
                 </a>
               </div>
             ) : (
               rows.map((v) => {
-                const here = v.slug === voyage.slug;
+                const here = v.slug === voyage?.slug;
                 return (
                   <a
                     key={v.slug}
@@ -189,15 +190,32 @@ export default function AtlasBrowser({
                 );
               })
             )}
+            {activeShelf === "space" && (
+              <a
+                className="vm-map"
+                href={SOLAR_SYSTEM.href}
+                aria-current={voyage ? undefined : "page"}
+                onClick={voyage ? undefined : stay}
+              >
+                <Icon name="system" size={22} />
+                <span>
+                  <strong>{SOLAR_SYSTEM.label}</strong>
+                  <span className="vm-by">The map by itself, on any day from 1800 to 2050</span>
+                </span>
+                {!voyage && <span className="vm-here">On the map now</span>}
+              </a>
+            )}
           </nav>
         )}
 
         <div className="vm-foot">
           <a href={ATLAS_PAGE.href}>Open the full Atlas →</a>
-          <a href={voyageLogPath(voyage.slug)}>
-            <Icon name="scroll" size={18} />
-            Current voyage as text
-          </a>
+          {voyage && (
+            <a href={voyageLogPath(voyage.slug)}>
+              <Icon name="scroll" size={18} />
+              Current voyage as text
+            </a>
+          )}
         </div>
       </section>
     </DraggableWindow>

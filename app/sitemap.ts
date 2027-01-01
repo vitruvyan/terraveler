@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { mapDrawingEnabled } from "@/lib/agentCapabilities";
-import { CREW } from "@/lib/nav";
+import { CREW, SOLAR_SYSTEM } from "@/lib/nav";
 import { rioStoryPath } from "@/lib/publishedStory";
 import { ATLAS, voyageLogPath, voyageMapPath } from "@/lib/voyages";
 import { PAINTED_WORLDS } from "@/lib/worlds";
@@ -17,6 +17,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${BASE}/about`, changeFrequency: "monthly", priority: 0.5 },
     { url: `${BASE}/contribute`, changeFrequency: "monthly", priority: 0.6 },
     { url: `${BASE}${CREW.href}`, changeFrequency: "daily", priority: 0.7 },
+    { url: `${BASE}${SOLAR_SYSTEM.href}`, changeFrequency: "monthly", priority: 0.8 },
     { url: `${BASE}/how-it-works`, changeFrequency: "monthly", priority: 0.6 },
     ...(story ? [{ url: `${BASE}${story}`, changeFrequency: "monthly" as const, priority: 0.6 }] : []),
     ...(mapDrawingEnabled() ? ["/worlds", "/worlds/draw"].map((p) => ({ url: `${BASE}${p}`, changeFrequency: "monthly" as const, priority: 0.6 })) : []),

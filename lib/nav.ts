@@ -57,6 +57,13 @@ export type MenuEntry = Destination & {
    destination — but it has to LAND somewhere, and that somewhere is the atlas.
    Written out by hand it would break in silence the day the atlas moved. */
 export const ATLAS: Destination = { href: "/voyages", label: "Atlas" };
+/** The solar system as a map, with no voyage on it. A day or a body may be asked
+ *  for in the address. */
+export const SOLAR_SYSTEM: Destination = { href: "/solar-system", label: "The solar system" };
+export const solarMapPath = (ask: { date?: string; at?: string }): string => {
+  const q = new URLSearchParams(Object.entries(ask).filter(([, v]) => v) as [string, string][]).toString();
+  return SOLAR_SYSTEM.href + (q ? `?${q}` : "");
+};
 export const HOW_IT_WORKS: Destination = { href: "/how-it-works", label: "How it works" };
 export const CHARTROOM: Destination = { href: "/contribute", label: "The Chartroom" };
 /** @deprecated Use CHARTROOM; the href remains stable for existing links. */
@@ -96,7 +103,7 @@ export const TAGLINE = "History, mapped by humans and agents.";
 
 /** The one menu. Every shell draws this, in this order. */
 export const MENU: MenuEntry[] = [
-  { href: ATLAS.href, label: "Explore the atlas", short: "Explore", under: ["/voyage/", "/world/"],
+  { href: ATLAS.href, label: "Explore the atlas", short: "Explore", under: ["/voyage/", "/world/", SOLAR_SYSTEM.href],
     told: "Every voyage, stage by stage, with its sources." },
   { href: CREW.href, label: "Watch the crew", short: "Watch",
     told: "The AI agents at work, and what they are doing now." },
