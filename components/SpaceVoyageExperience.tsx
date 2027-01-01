@@ -22,6 +22,7 @@ import { moonVisits } from "@/lib/moon-ephemeris";
 import type { OrreryView } from "@/lib/orrery-camera";
 import type { CameraMode } from "@/components/SolarSystem3D";
 import { voyageLogPath } from "@/lib/voyages";
+import { solarMapPath } from "@/lib/nav";
 import AtlasBrowser from "@/components/AtlasBrowser";
 import {
   DAY,
@@ -225,6 +226,18 @@ export default function SpaceVoyageExperience({
     setLens("log");
     setPanelOpen(true);
   }
+
+  /* The solar map opens a voyage on the day it passed the body the reader was
+     looking at: ?at=1981-08-26. A pass and its stage may be dated a day apart. */
+  useEffect(() => {
+    const at = Date.parse(new URLSearchParams(window.location.search).get("at") ?? "");
+    if (!(at >= minTime && at <= maxTime)) return;
+    const stage = milestoneLegs.find((l) => Math.abs(l.arrival - at) <= 2 * DAY);
+    if (stage) openLog(stage.arrival);
+    else setT(at);
+    // Once, when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /* Having stopped, the phone shows WHY it stopped. Without this the mission
      halts on a starfield with no explanation, which is worse than the checkbox
@@ -434,15 +447,19 @@ export default function SpaceVoyageExperience({
       <div style={{ position: "absolute", inset: 0 }}>
         <div style={{ position: "absolute", inset: 0 }}>
           <SolarSystem3D
-            fullPath={fullPath}
-            donePath={donePath}
-            shipAu={{ x: shipNow.x, y: shipNow.y }}
-            waypoints={dotPoints}
-            activeArrival={milestoneLegs[missionIdx]?.arrival ?? -1}
+            voyage={{
+              fullPath,
+              donePath,
+              shipAu: { x: shipNow.x, y: shipNow.y },
+              waypoints: dotPoints,
+              activeArrival: milestoneLegs[missionIdx]?.arrival ?? -1,
+              onWaypointClick: openLog,
+              probeName: navigator.name,
+              moonVisits: visits,
+            }}
             scale={scaleMode}
             showOrbits={showOrbits}
             showLabels={showLabels}
-            onWaypointClick={openLog}
             t={t}
             view={view}
             viewSeq={chosen.seq}
@@ -451,8 +468,6 @@ export default function SpaceVoyageExperience({
             zoom={zoom}
             onBodyClick={lookAt}
             playing={playing}
-            probeName={navigator.name}
-            moonVisits={visits}
             onFlat={() => setFlat(true)}
           />
         </div>
@@ -472,7 +487,7 @@ export default function SpaceVoyageExperience({
           Flyby positions are computed from J2000 mean-longitude orbital elements; the path
           between them is interpolated, not measured. Distances are compressed (the Orrery
           lens has the linear scale), planets are larger than scale, and the route is lifted
-          over each one.{!flat && " Outer circle: heliocentric ecliptic longitude, J2000. Moons: circular orbits fitted to JPL Horizons, right to within 10°, drawn nearer and larger than scale. While the clock runs, only their orbits show."}
+          over each one.{!flat && " Outer circle: heliocentric ecliptic longitude, J2000. Moons: circular orbits fitted to JPL Horizons, right to within 10°, drawn nearer and larger than scale. While the clock runs, only their orbits show. Stars: Hipparcos catalogue."}
         </MapNote>
 
         {current && panelOpen && (
@@ -521,6 +536,11 @@ export default function SpaceVoyageExperience({
                     Linear scale
                   </button>
                 </div>
+                <p style={{ fontSize: 13, lineHeight: 1.5, color: "var(--ink-soft)", margin: "12px 0 0" }}>
+                  <a href={solarMapPath({ date: new Date(t).toISOString().slice(0, 10) })}>
+                    The solar system on this day, without the voyage →
+                  </a>
+                </p>
               </>
             ) : lens === "plates" ? (
               <>

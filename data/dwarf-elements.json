@@ -1,0 +1,46 @@
+{
+ "_source": "Keplerian elements and rates per century, ecliptic J2000, fitted to JPL Horizons heliocentric vectors, 1800 to 2050, by scripts/fit_dwarf_elements.py. Order: semi-major axis (au), eccentricity, inclination, mean longitude, longitude of perihelion, longitude of the node (degrees).",
+ "_error": "Largest angle seen from the Sun, and largest share of the distance, over those years.",
+ "bodies": {
+  "ceres": {
+   "elements": [
+    2.7672901,
+    0.07779146,
+    10.59437577,
+    160.79714317,
+    153.12820048,
+    80.55990812
+   ],
+   "per_century": [
+    -1.5e-06,
+    -0.00046334,
+    -0.01649586,
+    7819.53191471,
+    1.75258805,
+    -1.49118259
+   ],
+   "error_deg": 0.6,
+   "error_distance": 0.003
+  },
+  "pluto": {
+   "elements": [
+    39.4810329,
+    0.24879227,
+    17.13943783,
+    238.93326235,
+    224.07059375,
+    110.30585085
+   ],
+   "per_century": [
+    -0.00192751,
+    1.885e-05,
+    -0.00027181,
+    145.21625746,
+    -0.04872426,
+    -0.00996657
+   ],
+   "error_deg": 0.1,
+   "error_distance": 0.001
+  }
+ }
+}

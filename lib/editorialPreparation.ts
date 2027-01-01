@@ -32,7 +32,7 @@ const safeModel = (value: unknown): string | undefined => typeof value === "stri
   /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/.test(value) && !/^(sk-|Bearer)/i.test(value) ? value : undefined;
 const safeRequestId = (value: unknown): string | undefined => typeof value === "string" &&
   /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/.test(value) && !/^sk-/i.test(value) ? value : undefined;
-function articleUrl(value: unknown): string | null {
+export function articleUrl(value: unknown): string | null {
   if (typeof value!=="string" || value.length>2000) return null;
   try {
     const url=new URL(value);

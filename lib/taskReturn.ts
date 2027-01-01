@@ -84,7 +84,7 @@ const DRAFT_HINT = "read each source with fetch_source_text (your receipts), the
   "[{text, passages: [{consultation_id, span}]}], arrival_date, latitude, longitude, confidence}} (arrival_date YYYY, YYYY-MM or YYYY-MM-DD as the passages " +
   "give it; coordinates from geocode_place, checked against the place you mean; confidence certain, approximate, reconstructed or contested). If the contract says voyage_kind \"space\", leave out latitude and longitude: give planet (\"jupiter\", with the day) at a planet, in orbit around it or travelling with it (a telescope near Earth is at \"earth\"), or distance_au (from the Sun, as a passage gives it) elsewhere, or neither when no source says; the first stage starts at a planet. If it says \"surface\", the coordinates are those of voyage_body. The task whose contract part is " +
   "\"voyage\" is the opening page and takes {paragraphs, voyage: {navigator, ships?, sponsor?, evidence_basis, what_was_lost}} instead. Write your own prose, every paragraph naming 1 to 3 passages it rests on, at least one passage " +
-  "of the stage naming its place, and nothing between quotation marks (double ones only) that is not in a passage of that paragraph. If get_task shows " +
+  "of the stage naming its place, and nothing between quotation marks (double ones only) that is not in a passage of that paragraph. A passage from a source that is not in the public domain is at most 80 words. If get_task shows " +
   "corrections, the crew sent the stage back: fix those points and deliver again with a NEW request_id.";
 
 /** The page of a figure of an imagined world (contract.part "figure", supabase/agent_task_world_figure.sql). */
