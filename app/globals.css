@@ -2015,13 +2015,10 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   letter-spacing: 0;
   text-transform: none;
 }
-/* In the one-line bar the gloss follows the name; wherever a menu has lines
-   to spare it sits under the name instead of wrapping beside it. */
-.sh-nav .nav-desc { margin-left: 0.45em; }
+/* Where a menu has lines to spare the gloss sits under the name instead of
+   wrapping beside it. */
 .tr-menu-group .nav-desc,
-.sf-col h4 .nav-desc,
-.sh-mobile-group .nav-desc { display: block; margin-top: 1px; }
-.sh-mobile-group { display: flex; flex-direction: column; }
+.sf-col h4 .nav-desc { display: block; margin-top: 1px; }
 .tr-menu-foot {
   margin-top: 6px;
   padding: 8px 10px 4px;
@@ -2214,27 +2211,10 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   color: var(--ink);
   font-size: 1.5rem;
 }
-.sh-tagline { font-size: var(--step--2); color: var(--ink-soft); font-style: italic; }
-.sh-nav { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
-.sh-nav a {
-  font-family: var(--font-ui);
-  font-size: var(--step-0);
-  color: var(--ink);
-  text-decoration: none;
-  border-bottom: 2px solid transparent;
-  padding-bottom: 2px;
-}
-@media (hover: hover) {
-  .sh-nav a:hover { color: var(--ink); border-bottom-color: var(--brass); }
-}
 .sh-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.sh-menu-toggle,
-.sh-mobile-menu {
-  display: none;
 }
 .sh-acct { box-shadow: none; }
 
@@ -2927,38 +2907,7 @@ main.prose {
     flex-wrap: nowrap;
   }
   .sh-brand { min-width: 0; }
-  .sh-tagline {
-    font-size: var(--step--3);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .sh-nav { display: none; }
-  .sh-menu-toggle { display: flex; box-shadow: none; }
   .sh-actions { flex: 0 0 auto; }
-  .sh-mobile-menu {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 6px 14px 12px;
-    border-top: 1px solid rgba(169, 119, 47, 0.26);
-    background: var(--parchment);
-    box-shadow: 0 8px 16px rgba(43, 33, 23, 0.12);
-  }
-  .sh-mobile-menu a {
-    min-height: 40px;
-    display: flex;
-    align-items: center;
-    padding: 8px 10px;
-    border-radius: var(--radius-2);
-    color: var(--ink);
-    text-decoration: none;
-    font-family: var(--font-ui);
-    font-size: var(--step-0);
-  }
-  @media (hover: hover) {
-    .sh-mobile-menu a:hover { background: rgba(43, 33, 23, 0.08); }
-  }
   .ed-hero {
     min-height: 390px;
     align-items: end;
@@ -3317,82 +3266,294 @@ main.prose {
 .atlas-chip.cur { border-color: var(--brass); color: var(--ink); background: rgba(169, 119, 47, 0.12); }
 .atlas-chip.off { opacity: 0.55; }
 
-/* --- The voyage switcher's panel (components/AtlasBrowser.tsx) --- */
-.switcher-now {
-  margin-bottom: var(--space-4);
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--parchment-deep);
+/* --- The voyage switcher's panel (components/AtlasBrowser.tsx) ---
+ *
+ * Worlds on the left, their voyages on the right, search in the title bar. The
+ * three are laid out by one grid. AtlasSearch keeps its field and its answers in
+ * one wrapper; `display: contents` lets the field sit in the bar and the answers
+ * take the list's place, without teaching the search about this panel. */
+/* Under the door that opened it, and up over that door when the screen is too
+   short to leave the panel a useful height above the transport bar. */
+.win.is-switcher { --vm-top: clamp(8px, calc(100dvh - 500px), 118px); }
+/* Opaque: the instruments lie under it, and at 0.96 their names read through. */
+.win.is-switcher { max-width: calc(100vw - 20px); background: var(--parchment); }
+.is-switcher .win-bar { min-height: 64px; padding: var(--space-2) var(--space-3) var(--space-2) var(--space-5); }
+.is-switcher .win-title {
+  font-family: var(--font-display);
+  font-size: var(--step-3);
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.1;
 }
-.switcher-now .log-full-link {
+.is-switcher .win-btn { width: 36px; height: 44px; font-size: var(--step-1); }
+.is-switcher .win-body { padding: 0; max-height: none; overflow: hidden; }
+.vm {
+  /* The world that is open. A block of the starfield's cyan this size would be
+     the brightest thing on the screen, so there it is a raised plate. */
+  --choice: var(--accent);
+  --choice-ink: var(--parchment);
+  font-family: var(--font-ui);
+  /* What is left between the switcher's door and the transport bar, so the bar
+     stays in view and in reach. */
+  height: min(528px, calc(100dvh - var(--vm-top) - 64px - 24px - var(--tv-bar-h, 96px)));
+  display: grid;
+  grid-template: "worlds list" minmax(0, 1fr) "foot foot" auto / minmax(0, 316fr) minmax(0, 604fr);
+}
+.space .vm { --choice: var(--parchment-deep); --choice-ink: var(--ink); }
+.vm .atlas-search { display: contents; }
+.vm .atlas-search-input {
+  position: absolute;
+  top: 10px;
+  right: 96px;
+  width: min(300px, 42%);
+  height: var(--tap-min);
+  margin: 0;
+  padding-left: 40px;
+  border-color: var(--ink-soft);
+  font-family: var(--font-ui);
+}
+.vm-clear {
+  position: absolute;
+  z-index: 1;
+  top: 10px;
+  right: 96px;
+  display: grid;
+  place-items: center;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.vm[data-searching] .atlas-search-input { padding-right: var(--tap-min); }
+.vm-lens {
+  position: absolute;
+  z-index: 1;
+  top: 22px;
+  right: calc(96px + min(300px, 42%) - 32px);
+  color: var(--ink-soft);
+  pointer-events: none;
+}
+.vm .atlas-search-input::placeholder { color: var(--ink-soft); opacity: 1; }
+.vm .atlas-search-results {
+  grid-area: list;
+  max-height: none;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  overscroll-behavior: contain;
+}
+.vm .atlas-search-hit { padding: var(--space-2); font-size: var(--step-0); }
+.vm .atlas-search-sub { font-size: var(--step--1); }
+.vm .atlas-search-grouphead { font-size: var(--step--2); }
+
+.vm-worlds {
+  grid-area: worlds;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-4) 14px;
+  border-right: 1px solid var(--rule-hair);
+  overflow-y: auto;
+}
+.vm-world {
+  display: flex;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-2);
+  background: none;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.vm-world svg { flex: none; }
+.vm-world-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--space-2);
+}
+.vm-world-name { font-size: var(--step-1); font-weight: 500; line-height: 1.2; }
+.vm-world-count, .vm-world-told { font-size: 1rem; line-height: 1.3; color: var(--ink-soft); }
+.vm-world-told { flex: 1 0 100%; margin-top: 3px; }
+.vm-world[aria-pressed="true"] { background: var(--choice); border-color: var(--accent); color: var(--choice-ink); }
+.vm-world[aria-pressed="true"] :is(.vm-world-count, .vm-world-told) { color: inherit; }
+
+.vm-list {
+  grid-area: list;
+  position: relative;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  container-type: size;
+  scrollbar-width: thin;
+  scrollbar-color: var(--brass) transparent;
+}
+.vm-natures { margin: 0; padding: var(--space-3) var(--space-4); }
+.vm-years {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 24px;
+  color: var(--brass-text);
+  white-space: nowrap;
+}
+.vm-by { font-size: 1rem; line-height: 1.3; color: var(--ink-soft); }
+.vm-here {
+  padding: 3px 9px;
+  border-radius: var(--radius-1);
+  background: var(--accent);
+  color: var(--parchment);
+  font-size: var(--step--1);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.vm-row {
+  display: grid;
+  grid-template: "years title here" auto "years by here" auto / 96px minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  padding: 9px 20px 10px;
+  border-bottom: 1px solid var(--rule-hair);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  text-decoration: none;
+}
+.vm-row .vm-years { grid-area: years; }
+.vm-row strong { grid-area: title; font-size: 1.1875rem; font-weight: 500; line-height: 24px; }
+.vm-row .vm-by { grid-area: by; }
+.vm-row .vm-here { grid-area: here; align-self: center; }
+.vm-row[aria-current="page"] { background: var(--parchment-deep); }
+/* On the deeper paper the soft inks fall under 4.5:1. */
+.vm-row[aria-current="page"] :is(.vm-years, .vm-by) { color: var(--ink); }
+.vm-only { display: flex; flex-direction: column; align-items: flex-start; padding: 22px var(--space-5); font-family: var(--font-ui); }
+.vm-only:has(img) { height: 100%; }
+.vm-only > * { flex: none; }
+.vm-only p { margin: 0; }
+/* The picture is what gives way on a short screen, so that the button under it
+   stays in view; below a strip it goes altogether. */
+.vm-only > img {
+  flex: 0 1 180px;
+  min-height: 0;
+  width: 100%;
+  margin-bottom: var(--space-4);
+  background: var(--parchment-deep);
+  object-fit: cover;
+  object-position: 50% 68%;
+}
+.vm-only-facts { display: flex; align-items: center; gap: var(--space-3); min-height: 26px; }
+.vm-only h2 {
+  margin: var(--space-1) 0 2px;
+  font-family: var(--font-display);
+  font-size: var(--step-4);
+  font-weight: 500;
+  font-variant-numeric: lining-nums;
+  line-height: 1.08;
+}
+.vm-only .vm-blurb { max-width: 32em; margin: var(--space-3) 0 18px; font-size: 1.125rem; line-height: 1.42; }
+.vm-go {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
-  margin-top: var(--space-2);
+  min-height: var(--tap-min);
+  padding: 0 20px;
+  border-radius: var(--radius-2);
+  background: var(--accent);
+  color: var(--parchment);
+  font-size: 1.125rem;
+  text-decoration: none;
 }
-.realm-explanation {
-  font-size: var(--step--2);
-  color: var(--ink-soft);
-  font-style: italic;
-  line-height: 1.4;
-  margin: 0 0 var(--space-3);
+.vm-foot {
+  grid-area: foot;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: var(--space-3);
+  padding: 4px var(--space-5);
+  border-top: 1px solid var(--rule-hair);
 }
-.current-voyage-title {
+.vm-foot a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  min-height: var(--tap-min);
+  color: var(--accent);
   font-family: var(--font-ui);
   font-size: var(--step-0);
-  font-weight: 600;
-  color: var(--ink);
-  margin-top: 2px;
-  line-height: 1.35;
+  text-decoration: none;
 }
-.current-voyage-nav {
-  font-size: var(--step--2);
-  color: var(--ink-soft);
-  margin-top: 2px;
+@container (max-height: 365px) { .vm-only > img { display: none; } }
+/* The ring is drawn inside each control, so its ink is the one that reads on
+   that control's own ground. */
+:is(.vm-world, .vm-row, .vm-go, .vm-foot a, .vm-clear):focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+.vm-world[aria-pressed="true"]:focus-visible { outline-color: var(--choice-ink); }
+.vm-go:focus-visible { outline-color: var(--parchment); }
+@media (max-height: 700px) { .vm-world { padding-block: 7px; } }
+@media (hover: hover) {
+  .vm-world:not([aria-pressed="true"]):hover, .vm-row:hover { background: var(--parchment-deep); }
+  .vm-world:not([aria-pressed="true"]):hover :is(.vm-world-count, .vm-world-told), .vm-row:hover :is(.vm-years, .vm-by) { color: var(--ink); }
+  .vm-go:hover { background: var(--accent-deep); }
+  .vm-foot a:hover { color: var(--ink); }
 }
-.switcher-list { margin-top: var(--space-3); }
-.switcher-group + .switcher-group { margin-top: var(--space-3); }
-/* The century is the margin speaking: a running head, not a title. */
-.switcher-group-head {
-  margin: 0 0 var(--space-1);
-  padding-bottom: 2px;
+
+/* On a phone the panel is a page: field, worlds two by two, the line of the
+   world that is open, then its voyages. The page itself scrolls only when the
+   screen is too short to leave the list a useful height. */
+[data-layout="phone"] .is-switcher .win-bar { min-height: 60px; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); }
+[data-layout="phone"] .win.is-switcher { max-width: 100%; }
+[data-layout="phone"] .is-switcher .win-btn { width: var(--tap-min); }
+[data-layout="phone"] .is-switcher .win-body { padding: 0; overflow-y: auto; display: flex; }
+[data-layout="phone"] .vm {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  grid-template: "search" auto "worlds" auto "list" minmax(200px, 1fr) "foot" auto / minmax(0, 1fr);
+}
+[data-layout="phone"] .vm .atlas-search-input { position: static; grid-area: search; width: auto; margin: 14px var(--space-4) 0; }
+[data-layout="phone"] .vm-clear { top: 14px; right: var(--space-4); }
+[data-layout="phone"] .vm-lens { top: 26px; right: auto; left: 28px; }
+[data-layout="phone"] .vm[data-searching] .vm-worlds { display: none; }
+[data-layout="phone"] .vm-worlds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: 14px var(--space-4) 44px;
+  position: relative;
+  border-right: 0;
   border-bottom: 1px solid var(--rule-hair);
-  font-family: var(--font-mono);
-  font-size: var(--step--3);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  overflow: visible;
+}
+[data-layout="phone"] .vm-world { align-items: center; gap: var(--space-2); min-height: 66px; padding: var(--space-2); }
+[data-layout="phone"] .vm-world:not([aria-pressed="true"]) { border-color: var(--rule-hair); }
+[data-layout="phone"] .vm-world svg { width: 24px; height: 24px; }
+[data-layout="phone"] .vm-world-text { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; }
+[data-layout="phone"] .vm-world-name { font-size: 1.0625rem; }
+[data-layout="phone"] .vm-world-count { font-size: 0.9375rem; }
+/* The open world's line, moved out of its button to the foot of the block. */
+[data-layout="phone"] .vm-world-told { display: none; }
+[data-layout="phone"] .vm-world[aria-pressed="true"] .vm-world-told {
+  display: block;
+  position: absolute;
+  left: var(--space-4);
+  bottom: 11px;
+  margin: 0;
   color: var(--ink-soft);
 }
-.switcher-item {
-  display: block;
-  padding: 6px 8px 6px 10px;
-  border-left: 2px solid transparent;
-  border-radius: var(--radius-1);
-  text-decoration: none;
-  color: var(--ink);
-  font-size: var(--step--1);
-  line-height: 1.35;
-}
-.switcher-item strong { display: block; font-weight: 600; font-family: var(--font-ui); }
-.switcher-item span { display: block; font-size: var(--step--2); color: var(--ink-soft); }
-/* The voyage on the map, marked with the brass rule "current" wears elsewhere. */
-.switcher-item[aria-current="page"] { border-left-color: var(--brass); background: rgba(169, 119, 47, 0.08); }
-@media (hover: hover) {
-  .switcher-item:hover { background: rgba(255, 255, 255, 0.55); }
-  .space .switcher-item:hover { background: rgba(255, 255, 255, 0.08); }
-}
-.switcher-item:focus-visible { outline: 2px solid var(--brass); outline-offset: 1px; }
-.switcher-full {
-  display: inline-block;
-  margin-top: var(--space-4);
-  font-family: var(--font-ui);
-  font-size: var(--step--1);
-  font-weight: 600;
-  color: var(--accent);
-  text-decoration: none;
-  border-bottom: 1px solid var(--parchment-deep);
-}
-@media (hover: hover) {
-  .switcher-full:hover { color: var(--ink); border-bottom-color: var(--brass); }
+[data-layout="phone"] .vm-row { grid-template: "years here" auto "title title" auto "by by" auto / 1fr auto; padding: 11px var(--space-4) 12px; }
+[data-layout="phone"] .vm-row strong { line-height: 1.22; }
+[data-layout="phone"] .vm-only { padding: var(--space-4); }
+[data-layout="phone"] .vm-only h2 { font-size: var(--step-3); }
+[data-layout="phone"] .vm-foot { padding: 4px var(--space-4) calc(4px + var(--safe-b)); }
+/* Too short for a list inside a page (a phone on its side): one scroll, the
+   page's own. */
+@media (max-height: 520px) {
+  [data-layout="phone"] .vm { grid-template-rows: auto auto auto auto; }
+  [data-layout="phone"] .vm-list { container-type: normal; overflow: visible; }
+  [data-layout="phone"] .vm-only > img { display: none; }
 }
 
 /* --- Pigafetta suggested questions --- */
@@ -3435,6 +3596,7 @@ main.prose {
      These are the same hues taken back up to AA against #10141f. */
   color-scheme: dark;
   --paper-rgb: 16, 20, 31;
+  --rule-hair: rgba(232, 236, 245, 0.18);
   --field: rgba(255, 255, 255, 0.05);
   /* Ink at a tenth is invisible on a starfield; the flash has to be the light
      that this ground is missing, not the dark it already is. */
@@ -5930,62 +6092,8 @@ a.dk-demand:focus-visible { outline: 2px solid var(--accent); outline-offset: va
 }
 
 /* ============================================================================
-   THE NAVBAR — hierarchy, where you are, and search as an action
+   THE NAVBAR — search as an action (the doors: app/editorial-shell.css)
    ========================================================================= */
-
-/* The page you are on, marked with the brass rule the site uses for "current"
-   everywhere else. Nothing said this before. */
-.sh-nav a[aria-current="page"],
-.sh-nav-btn[aria-current="page"] {
-  color: var(--ink);
-  border-bottom-color: var(--brass);
-}
-
-.sh-nav-btn {
-  appearance: none;
-  background: none;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  padding: 0 0 2px;
-  cursor: pointer;
-  font-family: var(--font-ui);
-  font-size: var(--step-0);
-  color: var(--ink);
-}
-@media (hover: hover) {
-  .sh-nav-btn:hover { border-bottom-color: var(--brass); }
-}
-
-/* The three project pages, folded behind one word. Same mechanics as the
-   account panel — a disclosure, not a hover menu: a menu that opens because
-   the pointer passed over it opens by accident. */
-.sh-disclosure { position: relative; display: inline-flex; }
-.sh-submenu {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 10px);
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  min-width: 12rem;
-  padding: var(--space-2);
-  border: 1px solid var(--parchment-deep);
-  border-radius: var(--radius-2);
-  background: var(--parchment);
-  box-shadow: var(--elev-1);
-}
-.sh-submenu a {
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-2);
-  border-bottom: 0;
-  font-size: var(--step-0);
-  color: var(--ink);
-  text-decoration: none;
-}
-@media (hover: hover) {
-  .sh-submenu a:hover { background: var(--parchment-deep); }
-}
-.sh-submenu a[aria-current="page"] { color: var(--brass-text); }
 
 /* Search opens in the bar and takes the nav's place, because the two are
    alternatives: you are either navigating or looking for something. */
@@ -6025,8 +6133,6 @@ a.dk-demand:focus-visible { outline: 2px solid var(--accent); outline-offset: va
 @media (hover: hover) {
   .sh-search-close:hover { color: var(--ink); }
 }
-
-.sh-mobile-menu a[aria-current="page"] { color: var(--brass-text); }
 
 @media (max-width: 900px) {
   .sh-search { max-width: none; }

@@ -15,8 +15,12 @@ import { getVoyageBundle } from "./data";
 import { voyageLogPath, voyagePath } from "./voyages";
 import { placeForStop, searchNames } from "./gazetteer";
 import type { SpaceWaypoint, Waypoint } from "./types";
+import { PAINTED_WORLDS } from "./worlds";
+import { WORLD_FILES } from "./worldFiles";
 
-export type EntryType = "voyage" | "navigator" | "place";
+/** "imagined" is its own type, and says so to an agent reading the results: a
+ *  figure in a poem must never be taken for a landfall. */
+export type EntryType = "voyage" | "navigator" | "place" | "imagined";
 
 export interface IndexEntry {
   type: EntryType;
@@ -116,9 +120,29 @@ export async function searchIndex(): Promise<IndexEntry[]> {
     }
   }
 
+  entries.push(...imagined());
+
   cached = entries;
   cachedEras = eras;
   return entries;
+}
+
+/** The painted worlds: each one, its stops, and the figures a reader can touch. */
+function imagined(): IndexEntry[] {
+  return PAINTED_WORLDS.flatMap((w) => {
+    const { map, written } = WORLD_FILES[w.slug];
+    const type = "imagined" as const;
+    return [
+      { type, label: w.title, sublabel: `${w.author} · ${w.years}`, href: w.href, key: normalize(`${w.title} ${w.author} ${w.work} ${w.blurb}`) },
+      ...map.stops.flatMap((s) => [
+        { type, label: s.name, sublabel: [w.title, s.where, s.locus].filter(Boolean).join(" · "), href: `${w.href}#${s.id}`, key: normalize(`${s.name} ${s.where ?? ""} ${s.locus}`) },
+        ...(s.figures ?? [])
+          /* A stop named after its figure is one line, not two. */
+          .filter((f) => normalize(f.name) !== normalize(s.name))
+          .map((f) => ({ type, label: f.name, sublabel: [w.title, written.figures[f.id].where ?? s.where, f.subtitle].filter(Boolean).join(" · "), href: `${w.href}#${f.id}`, key: normalize(`${f.name} ${f.subtitle ?? ""}`) })),
+      ]),
+    ];
+  });
 }
 
 export interface SearchHit extends IndexEntry {
@@ -130,7 +154,7 @@ export interface SearchHit extends IndexEntry {
 export function rank(entries: IndexEntry[], q: string, limit = 24): SearchHit[] {
   const nq = normalize(q);
   if (!nq) return [];
-  const TYPE_BONUS: Record<EntryType, number> = { voyage: 3, navigator: 2, place: 1 };
+  const TYPE_BONUS: Record<EntryType, number> = { voyage: 3, navigator: 2, place: 1, imagined: 1 };
   const hits: SearchHit[] = [];
   for (const e of entries) {
     const at = e.key.indexOf(nq);

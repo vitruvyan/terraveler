@@ -44,6 +44,22 @@ function startYear(v: AtlasEntry): number {
   return Number.isFinite(y) ? y : Infinity;
 }
 
+/** A title as a list prints it beside a column of years: without the years it
+ *  repeats at its end. "The Rihla of Ibn Battuta (1325-1354)" keeps its dates
+ *  everywhere the title stands alone. */
+export function listTitle(title: string): string {
+  return title.replace(/\s*\((?:c\.\s*)?\d{3,4}(?:\s*[-–]\s*\d{0,4})?\s*\)$/, "");
+}
+
+/** The years as a column prints them: one year when both ends are the same, and
+ *  "since 1977" rather than a dash with nothing after it. */
+export function listYears(years: string): string {
+  const m = years.match(/^(\d{3,4})\s*[-–]\s*(\d{3,4})?$/);
+  if (!m) return years;
+  if (!m[2]) return `since ${m[1]}`;
+  return m[1] === m[2] ? m[1] : years;
+}
+
 /** Groups in reading order; voyages inside a group by their start year. */
 export function groupByEra(entries: readonly AtlasEntry[]): { key: number; label: string; items: AtlasEntry[] }[] {
   const groups = new Map<number, { key: number; label: string; items: AtlasEntry[] }>();
