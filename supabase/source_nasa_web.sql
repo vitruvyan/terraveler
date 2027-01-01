@@ -47,7 +47,7 @@ select e.id, 'approve', 'item_verified', 'mixed', 'per-page (signed by a NASA fi
     'rights_class', 'mixed', 'rights_scope_type', 'endpoint', 'host', e.host_pattern,
     'rule', 'vocab/nasa_web.json', 'verification_strategy', 'nasa_page',
     'scope', 'text only; images are not in scope (Wikimedia Commons)'),
-  'human-v1', 'human-v1', '0.10', 'human', current_setting('terraveler.nasa_editor_id')::bigint,
+  'human-v1', 'human-v1', '0.11', 'human', current_setting('terraveler.nasa_editor_id')::bigint,
   'Editor-in-chief approves articles on NASA''s own website as item_verified (rights mixed) so space voyages can be '
   'quoted from NASA itself. Carta 3.2 admits only public domain or CC: NASA states its content is generally not subject '
   'to copyright in the United States, while work written by its contractors may be. So a page is admitted only when its '
