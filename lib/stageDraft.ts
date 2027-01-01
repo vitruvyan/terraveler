@@ -52,8 +52,8 @@ const QUOTE_MARK = /["“”„«»]/u;
 const OTHER_QUOTES = /[‹›「」『』〈〉《》＂＇〝〞❝❞❛❜‟‚‛`´]|(?<!\p{N})[″′]/u;
 /** A single mark that OPENS: at the start of a word. Inside or after a word it is an apostrophe. */
 const SINGLE_OPENING = /(?<![\p{L}\p{N}\p{M}])['‘’](?=\S)/u;
-const INVISIBLE = /[\p{Cc}\p{Cf}]/u;
-const MARKUP = /[<>]|https?:\/\/|www\.|\]\(|```/iu;
+export const INVISIBLE = /[\p{Cc}\p{Cf}]/u;
+export const MARKUP = /[<>]|https?:\/\/|www\.|\]\(|```/iu;
 
 /** Every stretch between double quotation marks, or null when one has no partner or another kind of mark is used. */
 export function quotedStretches(text: string): string[] | null {

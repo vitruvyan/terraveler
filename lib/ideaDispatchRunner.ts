@@ -60,6 +60,8 @@ export type DispatchItem = {
   verdict?: DispatchVerdict; prompt_sha256?: string; reply_sha256?: string; detail?: string;
   /** The model named a published voyage the idea did not, and was asked again with its stages. */
   second_pass?: boolean;
+  /** Kept apart from this idea, which proposes the same voyage: only one of the two may open (lib/voyageOpening.ts). */
+  same_voyage_as?: number;
   /** Set from 2 on: the idea was left to the Desk before and the Editor-in-chief has approved it since. */
   round?: number;
   effects?: Record<string, unknown>;
@@ -451,7 +453,7 @@ export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = 
           const alone = await ask(voyage, []);
           if (alone.verdict.decision === "commission" && alone.verdict.reason_code === "new_voyage") {
             alone.verdict.overridden = `approved by the Editor-in-chief: not closed into idea ${into.id}, which proposes the same voyage`;
-            r = alone; item.second_pass = true;
+            r = alone; item.second_pass = true; item.same_voyage_as = into.id;
           }
         }
       } catch (e: any) {
@@ -468,7 +470,8 @@ export async function runDispatch(ports: DispatchPorts, opts: DispatchOptions = 
           p_reason: sanitise(verdict.reason, 300), p_confidence: verdict.confidence, p_merge_into: verdict.merge_into,
           p_voyage: verdict.decision === "commission" && verdict.reason_code === "new_voyage" ? null : verdict.voyage,
           p_tasks: verdict.tasks, p_brief: verdict.brief,
-          p_dispatcher: { ...DISPATCHER, model: opts.model ?? null, prompt_sha256: decided.prompt_sha256, reply_sha256: decided.reply_sha256, second_pass: !!item.second_pass },
+          p_dispatcher: { ...DISPATCHER, model: opts.model ?? null, prompt_sha256: decided.prompt_sha256, reply_sha256: decided.reply_sha256, second_pass: !!item.second_pass,
+            ...(item.same_voyage_as && { same_voyage_as: item.same_voyage_as }) },
           // Round 1 keeps its original request id, so a replay of an earlier run stays idempotent.
           p_request_id: `idea-dispatch:${row.id}:v${DISPATCHER.version}${round > 1 ? `:r${round}` : ""}`, p_carta: run.carta,
         });

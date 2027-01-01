@@ -11,6 +11,7 @@
  * A project that ever had a draft is left alone, whatever became of it: reopening is a person's decision.
  */
 import { SURFACE_BODIES } from "./gate";
+import { INVISIBLE, MARKUP } from "./stageDraft";
 import { readItinerary, type VoyageItinerary } from "./voyageItinerary";
 import type { RpcFn, Sb } from "./taskDeliveryTool";
 
@@ -46,6 +47,9 @@ export function planOpening(title: string, given: unknown): OpeningPlan | string
   if (typeof route === "string") return `the route cannot be read: ${route}`;
   // A stage states a year of four digits; the atlas has no way to write a year before the common era yet.
   if (route.stops.some((s) => s.date?.startsWith("-"))) return "a stop is dated before the common era: the atlas cannot store that yet";
+  // These words become titles and place names in the atlas, and no writer's check ever reads them.
+  const odd = [title, ...route.stops.flatMap((s) => [s.place, s.modern_name ?? ""])].findIndex((n) => INVISIBLE.test(n) || MARKUP.test(n));
+  if (odd >= 0) return odd ? `the name of stop ${Math.ceil(odd / 2)} is not plain text` : "the title is not plain text";
   const body = route.kind === "surface" ? (route.body ?? "").toLowerCase().replace(/^the /, "") : null;
   if (body !== null && !SURFACE_BODIES.includes(body)) return `the atlas has no map of ${route.body ?? "an unnamed world"}`;
   return {
@@ -72,13 +76,17 @@ export async function openApprovedVoyages(
 ): Promise<OpeningItem[]> {
   if (opts.topics && !opts.topics.length) return [];
   const { sb } = deps, out: OpeningItem[] = [];
-  const decided = await rows(sb, "editorial_idea_dispatch?decision=eq.commission&reason_code=eq.new_voyage&voyage=is.null&select=submission_id&order=submission_id.asc&limit=1000");
+  const decided = await rows(sb, "editorial_idea_dispatch?decision=eq.commission&reason_code=eq.new_voyage&voyage=is.null&select=submission_id,same:dispatcher->same_voyage_as&order=submission_id.asc&limit=1000");
   if (!decided.length) return [];
-  const links = (await rows(sb, `editorial_topic_submissions?submission_id=in.(${list(decided.map((d) => d.submission_id))})&select=submission_id,topic_id&order=submission_id.asc`))
-    .filter((l) => !opts.topics || opts.topics.includes(Number(l.topic_id)));
-  if (!links.length) return [];
+  const links = await rows(sb, `editorial_topic_submissions?submission_id=in.(${list(decided.map((d) => d.submission_id))})&select=submission_id,topic_id&order=submission_id.asc`);
+  const named = links.filter((l) => !opts.topics || opts.topics.includes(Number(l.topic_id)));
+  if (!named.length) return [];
   const drafted = new Set((await rows(sb, `editorial_voyage_drafts?topic_id=in.(${list(links.map((l) => l.topic_id))})&select=topic_id`)).map((d) => Number(d.topic_id)));
-  const waiting = links.filter((l, i) => !drafted.has(Number(l.topic_id)) && links.findIndex((x) => Number(x.topic_id) === Number(l.topic_id)) === i);
+  // Two ideas the dispatcher recognised as one voyage and kept apart: the first to open is the voyage.
+  const same = new Map(decided.filter((d) => Number(d.same) > 0).map((d) => [Number(d.submission_id), Number(d.same)]));
+  const first = (id: number): number => { for (let n = 0; same.has(id) && n < 100; n++) id = same.get(id)!; return id; };
+  const begun = new Map(links.filter((l) => drafted.has(Number(l.topic_id))).map((l) => [first(Number(l.submission_id)), Number(l.topic_id)]));
+  const waiting = named.filter((l, i) => !drafted.has(Number(l.topic_id)) && named.findIndex((x) => Number(x.topic_id) === Number(l.topic_id)) === i);
   if (!waiting.length) return [];
   // The same voyage proposed again by the same Scribe is one project: a route given only in the later proposal still counts.
   const merged = await rows(sb, `editorial_idea_dispatch?decision=eq.merge&merge_into=in.(${list(waiting.map((l) => l.submission_id))})&select=submission_id,merge_into&order=submission_id.desc`);
@@ -101,11 +109,13 @@ export async function openApprovedVoyages(
     const plan = planOpening(String(own.title ?? "").replace(/\s+/g, " ").trim() || `Voyage ${id}`, route);
     if (typeof plan === "string") { item.waiting = plan; continue; }
     Object.assign(item, { voyage: plan.voyage, stages: plan.stages.length });
+    const twin = begun.get(first(id));
+    if (twin !== undefined) { item.waiting = `project ${twin} already has this voyage, proposed twice`; continue; }
     if (left <= 0) { item.waiting = "the daily number of new voyages is reached"; continue; }
-    if (opts.dryRun) { left--; continue; }
+    if (opts.dryRun) { left--; begun.set(first(id), item.topic_id); continue; }
     try {
       const r = await deps.rpc("editorial_open_voyage_draft", { p_topic_id: item.topic_id, p_voyage: plan.voyage, p_title: plan.title, p_stages: plan.stages, p_carta: deps.carta, p_kind: plan.kind, p_body: plan.body });
-      if (r?.draft_id) { item.draft_id = Number(r.draft_id); left--; } else item.waiting = String(r?.error ?? "no answer").slice(0, 200);
+      if (r?.draft_id) { item.draft_id = Number(r.draft_id); left--; begun.set(first(id), item.topic_id); } else item.waiting = String(r?.error ?? "no answer").slice(0, 200);
     } catch (e: any) { item.waiting = String(e?.message ?? e).slice(0, 200); }
   }
   return out;

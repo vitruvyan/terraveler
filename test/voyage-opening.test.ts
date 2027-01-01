@@ -34,12 +34,12 @@ test("the route becomes stages, marked as proposed; what cannot be drawn waits w
 function world(o: any = {}) {
   const calls: any[] = [];
   const sb = async (_m: string, q: string): Promise<any> => {
-    if (q.startsWith("editorial_idea_dispatch?decision=eq.commission")) return [{ submission_id: 117 }, { submission_id: 118 }];
+    if (q.startsWith("editorial_idea_dispatch?decision=eq.commission")) return [{ submission_id: 117, same: null }, { submission_id: 118, same: o.same ?? null }];
     if (q.startsWith("editorial_topic_submissions?")) return [{ submission_id: 117, topic_id: 21 }, { submission_id: 118, topic_id: 22 }];
     if (q.startsWith("editorial_voyage_drafts?topic_id")) return (o.drafted ?? []).map((topic_id: number) => ({ topic_id }));
     if (q.startsWith("editorial_voyage_drafts?created_at")) return Array.from({ length: o.today ?? 0 }, (_, id) => ({ id }));
     if (q.startsWith("editorial_idea_dispatch?decision=eq.merge")) return [{ submission_id: 124, merge_into: 117 }];
-    if (q.startsWith("submissions?")) return [{ id: 117, contributor_id: 1, status: o.status ?? "approved", title: "Pioneer 10", itinerary: null }, { id: 124, contributor_id: o.other ?? 1, status: "rejected", title: "Pioneer 10", itinerary: ROUTE }, { id: 118, contributor_id: 2, status: "approved", title: "Ibn Fadlan", itinerary: null }];
+    if (q.startsWith("submissions?")) return [{ id: 117, contributor_id: 1, status: o.status ?? "approved", title: "Pioneer 10", itinerary: null }, { id: 124, contributor_id: o.other ?? 1, status: "rejected", title: "Pioneer 10", itinerary: ROUTE }, { id: 118, contributor_id: 2, status: "approved", title: "Ibn Fadlan", itinerary: o.second ?? null }];
     if (q.startsWith("audit_log?")) return (o.ruled ?? [[117, "approve"], [124, "approve"], [118, "approve"]]).map(([submission_id, verdict]: any) => ({ submission_id, verdict }));
     throw new Error(q);
   };
@@ -58,4 +58,20 @@ test("an approved voyage opens once, from its own route or a merged proposal's",
   w = world({ other: 9 }); r = await run(w); assert.equal(w.calls.length, 0); assert.match(r[0].waiting!, /no route/);
   w = world({ ruled: [[124, "approve"]] }); await run(w); assert.equal(w.calls.length, 1);
   w = world({ fail: true }); r = await run(w); assert.match(r[0].waiting!, /already published/);
+});
+
+test("one voyage kept as two ideas opens once, whichever opens first", async () => {
+  const two = { same: 117, second: ROUTE };
+  let w = world(two), r = await run(w);
+  assert.equal(w.calls.length, 1); assert.deepEqual([r[0].draft_id, r[1].draft_id], [7, undefined]); assert.match(r[1].waiting!, /project 21 already has this voyage/);
+  w = world({ ...two, drafted: [21] }); await run(w, { topics: [22] }); assert.equal(w.calls.length, 0, "the other project counts even when the switch does not name it");
+  w = world({ ...two, other: 9 }); r = await run(w); assert.deepEqual(w.calls.map((c) => c[1].p_topic_id), [22], "a first idea with no route does not hold back the second");
+  w = world({ second: ROUTE }); await run(w); assert.equal(w.calls.length, 2, "two different voyages");
+});
+
+test("a title or a stop that is not plain text waits for a person", () => {
+  const at = (place: string, modern_name?: string) => planOpening("x", { kind: "earth", stops: [{ place: "a" }, { place, ...(modern_name && { modern_name }) }] });
+  for (const bad of ["Rome \u202Ex", "<b>Rome</b>", "Rome www.evil.example"]) { assert.equal(at(bad), "the name of stop 2 is not plain text"); assert.equal(at("b", bad), "the name of stop 2 is not plain text"); }
+  assert.equal(planOpening("<i>x</i>", { kind: "earth", stops: [{ place: "a" }] }), "the title is not plain text");
+  assert.equal(typeof at("Rio de la Plata", "鄭和"), "object");
 });

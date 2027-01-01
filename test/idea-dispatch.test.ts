@@ -448,6 +448,7 @@ test("a voyage proposal the Editor-in-chief approved is judged on its own before
   const kept = await run(voyage, true);
   assert.equal(kept.v.decision, "commission"); assert.match(kept.v.brief!, /Pioneer 10/); assert.match(kept.v.overridden!, /117/);
   assert.equal(kept.w.calls.find(([n]) => n === "editorial_record_idea_dispatch")![1].p_merge_into, null);
+  assert.equal(kept.w.calls.find(([n]) => n === "editorial_record_idea_dispatch")![1].p_dispatcher.same_voyage_as, 117);
   // Not a voyage of its own (a glossary, a picture): the merge stands. So does a merge of an idea he did not approve.
   assert.equal((await run({ decision: "desk", reason_code: "uncertain" }, true)).v.decision, "merge");
   const other = await run(voyage, false);

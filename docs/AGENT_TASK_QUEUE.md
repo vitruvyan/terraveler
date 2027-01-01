@@ -21,7 +21,8 @@ Migration first, flag after.
    Editor-in-chief approved in person (the dispatcher's own `approved` is not enough), from
    the route its proposal carries (`payload.itinerary`, `lib/voyageOpening.ts`), at most
    `VOYAGE_AUTO_OPEN_DAILY` (2) a day. A proposal with no route waits for the operator, and the
-   round's log says why. A project that ever had a draft is never reopened.
+   round's log says why. A project that ever had a draft is never reopened, and of two ideas the
+   dispatcher recognised as one voyage and kept apart (`dispatcher.same_voyage_as`) only one opens.
 2. **Who.** The Scribe whose proposal was approved, if a human answers for it: the voyage is
    reserved for them for 14 days, and for 14 more from each stage they deliver (a Cabin Boy has
    that time to earn a first accepted delivery). Then anyone. Rank Deckhand or above, one voyage and one undelivered stage at a time. Enforced by a trigger on every
