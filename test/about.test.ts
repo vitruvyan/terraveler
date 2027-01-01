@@ -47,6 +47,12 @@ test("what it says was left and lost is what the voyages declare", () => {
   assert.match(lost("cabot-1497"), /four documents[\s\S]*two despatches[\s\S]*four centuries/);
 });
 
+test("the README keeps its developer half out of what Pigafetta reads", () => {
+  const [reader, developer] = readFileSync(join(ROOT, "README.md"), "utf8").split("<!-- ABOUT-PAGE-ENDS");
+  assert.ok(developer?.includes("## For developers"));
+  assert.doesNotMatch(reader, /VPS|Vercel|POSTGREST/);
+});
+
 test("every shelf of the atlas has its words and its picture", () => {
   for (const { id } of shelves()) {
     assert.ok(WORLDS[id], id);

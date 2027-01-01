@@ -83,6 +83,8 @@ export async function loadIdeas(read: Read, limit: number, now: Date = new Date(
     for (const r of rows) {
       const id = Number(r?.id);
       if (!Number.isSafeInteger(id) || id <= 0 || out.length >= limit) continue;
+      // A source somebody suggested (lib/sourceSuggestion.ts) is a note for the editor: no decision here fits it.
+      if (r.payload?.kind === "source") continue;
       if (r.status === "changes-requested") {
         const t = Date.parse(r.updated_at ?? r.created_at ?? "");
         if (!Number.isFinite(t) || t > cutoff) continue;

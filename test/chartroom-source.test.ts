@@ -13,7 +13,7 @@ test("a person suggests a source", async (t) => {
   process.env.SUPABASE_AUTH_KEY = "mock-auth-key";
   const { POST } = await import("../app/api/chartroom/source/route");
 
-  async function send(body: unknown, { signedIn = true, waiting = [] as string[], duplicate = false, broken = false } = {}) {
+  async function send(body: unknown, { signedIn = true, waiting = [] as string[], duplicate = false, broken = false, mine = 0, audit = true } = {}) {
     const calls: Call[] = [];
     globalThis.fetch = (async (input: any, init: any) => {
       const url = String(typeof input === "string" ? input : input.url ?? input);
@@ -22,10 +22,12 @@ test("a person suggests a source", async (t) => {
       if (url.includes("human_principals?")) return json([{ id: 42 }]);
       if (url.includes("contributors?")) return json([{ id: 7, handle: "traveler-abc123", rank: "cabin-boy", status: "active" }]);
       if (url.includes("agent_accounts?")) return json([]);
+      if (url.includes("source_proposals?") && url.includes("proposed_by_actor_id=eq.7")) return json(Array.from({ length: mine }, (_, id) => ({ id })));
       if (url.includes("source_proposals?")) return json(waiting.map((target_url) => ({ target_url })));
       if (url.includes("rpc/mcp_propose_source")) return broken ? json({ message: "secret detail" }, 500) : json({ id: 31, is_new: true, status: "submitted" });
       if (url.endsWith("/submissions")) return duplicate ? json({ code: "23505" }, 409) : json([{ id: 501 }]);
       if (url.includes("submissions?")) return json([{ id: 77 }]);
+      if (url.endsWith("/audit_log") && !audit) return json({}, 500);
       if (url.endsWith("/audit_log")) return json([{ id: 1 }]);
       return json([]);
     }) as typeof fetch;
@@ -67,6 +69,13 @@ test("a person suggests a source", async (t) => {
       assert.equal(to("/submissions")!.body.status, "human-review");
       assert.equal(to("rpc/mcp_propose_source"), undefined, "a second intent would block the editor's verdict");
     }
+  });
+
+  await t.test("a recorded proposal is never asked for again, and nobody floods the editor", async () => {
+    assert.equal((await send(book, { audit: false })).status, 200);
+    const flood = await send(book, { mine: 10 });
+    assert.equal(flood.status, 429);
+    assert.equal(flood.to("rpc/mcp_propose_source"), undefined);
   });
 
   await t.test("the same note twice is said so, and a fault keeps its details to itself", async () => {

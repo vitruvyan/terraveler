@@ -66,16 +66,16 @@ export default function About() {
             <div className="ab-stop">
               <figure>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/about/tahiti.avif" width={1010} height={650} loading="lazy" alt="A hand-drawn view of Tahiti with two ships at anchor, 1768." />
+                <img src="/about/tahiti.avif" width={1010} height={650} loading="lazy" alt="A hand-drawn view of Tahiti with two ships at anchor." />
                 <figcaption className="eng-credit">
-                  View of Tahiti, 1768 · <a href={view.source_url ?? undefined}>Bibliothèque nationale de France</a> · public domain
+                  View of Tahiti, visit of 1768 · <a href={view.source_url ?? undefined}>Bibliothèque nationale de France</a> · public domain
                 </figcaption>
               </figure>
               <ol>
                 <li><h3>The voyager’s own words, or none</h3><blockquote>“{STOP.words}…”</blockquote></li>
                 <li><h3>Where they come from</h3><p>Bougainville, <cite>A Voyage Round the World</cite>, 1772. <a href={stop.diary_source_url ?? undefined}>Read the page yourself</a></p></li>
                 <li><h3>How sure we are of the place</h3><p>Certain. Elsewhere it may say approximate, reconstructed or contested.</p></li>
-                <li><h3>What the picture is, and when it was made</h3><p>A view drawn in the year of the visit.</p></li>
+                <li><h3>What the picture is, and when it was made</h3><p>A hand-drawn view of the visit of 1768. The sheet does not say when it was drawn.</p></li>
               </ol>
             </div>
             <p className="ab-after">When we have no passage for a stop, the stop says so. We never write one in the voyager’s voice.</p>

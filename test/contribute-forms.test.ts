@@ -28,7 +28,7 @@ test("the sources are shown by name, one line a library, and never with the edit
     row("archive.org", "item_verified"), row("www.example-archive.org", "item_verified"), row("new.example.org", "item_verified", "A New Archive"),
   ]);
   assert.deepEqual(shelves.map((s) => s.items.map((i) => i.name)), [
-    ["Project Gutenberg"], ["Portal de Archivos Españoles"], ["Internet Archive", "www.example-archive.org", "A New Archive"],
+    ["Project Gutenberg"], ["Portal de Archivos Españoles", "Internet Archive", "www.example-archive.org", "A New Archive"],
   ]);
   assert.doesNotMatch(JSON.stringify(shelves), /nota interna/);
   assert.equal(libraryIn("a herbal on Project Gutenberg", shelves), "Project Gutenberg");
@@ -40,7 +40,7 @@ test("the sources are shown by name, one line a library, and never with the edit
 test("an address is told from a shelf mark, and carries no secrets", () => {
   assert.deepEqual(addressOf("https://Digi.Vatlib.it/view/MSS?token=abc#p"), { url: "https://digi.vatlib.it/view/MSS", host: "digi.vatlib.it" });
   assert.equal(addressOf("digi.vatlib.it/view")!.url, "https://digi.vatlib.it/view");
-  for (const mark of ["Vat. lat. 3225", "Reg.lat.1283", "https://user:pw@example.org/", "http://127.0.0.1/", "http://localhost:3000/", "ftp://example.org", "javascript:alert(1)", "see www.example.org please"])
+  for (const mark of ["Vat. lat. 3225", "Reg.lat.1283", "Cod.Pal.germ", "http://example.org:8080/a", "https://user:pw@example.org/", "http://127.0.0.1/", "http://localhost:3000/", "ftp://example.org", "javascript:alert(1)", "see www.example.org please"])
     assert.equal(addressOf(mark), null, mark);
 });
 
@@ -49,14 +49,15 @@ test("the editor reads everything that was written", () => {
   assert.equal(missingIn(s), null);
   assert.ok(missingIn(readSuggestion({ name: "Codex" })));
   assert.ok(missingIn(readSuggestion(null)));
-  assert.equal(reasonOf(s), "Codex\nLanguage: Latin\nFor Virgil.");
+  assert.equal(reasonOf({ ...s, where: "https://example.org/a" }), "Codex\nLanguage: Latin\nFor Virgil.");
+  assert.match(reasonOf({ ...s, where: "https://example.org/a?id=12" }), /^Where: https:\/\/example\.org\/a\?id=12$/m, "governance keeps no query, the editor needs it");
   assert.equal(noteOf(s).payload.kind, "source");
   assert.match(noteOf(s).payload.description, /For Virgil\.\nWhere: Vat\. lat\. 3225\nLanguage: Latin/);
 });
 
 test("what was written waits while its author signs in, and only then", () => {
   const kept = readFileSync(new URL("../components/contribute/useKept.ts", import.meta.url), "utf8");
-  assert.match(kept, /removeItem[\s\S]*restore\(kept\)/, "taken out of the browser as it is given back");
+  assert.match(kept, /removeItem[\s\S]*restore\(draft\)/, "taken out of the browser as it is given back");
   assert.match(kept, /\/login\?next=[\s\S]*safeReturnPath/);
   for (const form of ["ProposeForm", "SourceForm"]) {
     const source = readFileSync(new URL(`../components/contribute/${form}.tsx`, import.meta.url), "utf8");

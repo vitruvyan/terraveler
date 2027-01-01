@@ -275,7 +275,8 @@ function defaultForm(p: PendingProposal, ctx?: EndpointContext): { trustMode: st
     // and no standing there is no default at all, so the widest mode is never chosen by not choosing.
     trustMode: ctx?.trust_mode ?? intent?.suggested_trust_mode ?? "",
     rightsClass: intent?.suggested_rights_class ?? RIGHTS_CLASSES[4].value,
-    reason: intent?.reason ?? "",
+    // The reason is published with the decision (/api/sources). A reader's own words were written to the editor only.
+    reason: p.proposed_by_actor_type === "human" ? "" : intent?.reason ?? "",
   };
 }
 

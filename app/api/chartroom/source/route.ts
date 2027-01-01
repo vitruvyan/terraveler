@@ -10,6 +10,9 @@ import { addressOf, missingIn, noteOf, readSuggestion, reasonOf } from "@/lib/so
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/** New archives one person may have waiting: each one alerts the editor. */
+const MOST_WAITING = 10;
+
 /** A person suggests a source. lib/sourceSuggestion.ts says where each kind of suggestion goes. */
 export async function POST(req: Request) {
   try {
@@ -23,6 +26,9 @@ export async function POST(req: Request) {
 
     const address = addressOf(suggestion.where);
     if (address && !(await alreadyKnown(address))) {
+      const waiting = await dataApi("GET", `source_proposals?status=eq.submitted&proposed_by_actor_type=eq.human&proposed_by_actor_id=eq.${contributor.id}&select=id&limit=${MOST_WAITING}`);
+      if (waiting?.length >= MOST_WAITING)
+        return NextResponse.json({ error: `You have ${MOST_WAITING} archives waiting for the editor. Send more when some are answered.` }, { status: 429 });
       const proposal = await rpc("mcp_propose_source", {
         p_target_url: address.url, p_canonical_url: address.url,
         p_proposed_by_actor_type: "human", p_proposed_by_actor_id: contributor.id,
@@ -32,7 +38,7 @@ export async function POST(req: Request) {
         p_suggested_trust_mode: null, p_suggested_rights_class: null,
       });
       // scripts/notify_source_proposals.py reads PROPOSAL_ID from this row to tell the editor.
-      await dataApi("POST", "audit_log", {
+      const told = {
         actor: `contributor:${contributor.handle}`,
         action: proposal.is_new ? "propose_source" : "propose_source_additional",
         findings: [
@@ -40,7 +46,10 @@ export async function POST(req: Request) {
           ["PROPOSAL_ID", 0, String(proposal.id)],
         ],
         carta_version: CARTA_VERSION,
-      });
+      };
+      // The proposal is recorded by now: a fault here must not ask the person to send it again.
+      await dataApi("POST", "audit_log", told).catch(() => dataApi("POST", "audit_log", told))
+        .catch((error) => console.error(`source proposal ${proposal.id} has no audit row, the editor was not alerted`, error));
       return NextResponse.json({ ok: true, proposal_id: Number(proposal.id) });
     }
 
@@ -48,7 +57,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, submission_id: await recordIdea(contributor, note.payload, note.fingerprint) });
   } catch (error) {
     if (error instanceof DuplicateSubmissionError)
-      return NextResponse.json({ error: "You have already sent us this one. It is with the editor." }, { status: 409 });
+      return NextResponse.json({ error: "You have already sent us this one." }, { status: 409 });
     console.error("source suggestion failed", error);
     return NextResponse.json({ error: "We could not record it just now. Try again in a moment." }, { status: 500 });
   }
@@ -58,6 +67,6 @@ export async function POST(req: Request) {
 async function alreadyKnown({ url, host }: { url: string; host: string }): Promise<boolean> {
   const entry = await sourceRegistryEntry(url);
   if (entry?.whitelisted) return true;
-  const waiting = await dataApi("GET", "source_proposals?status=eq.submitted&select=target_url&limit=1000");
+  const waiting = await dataApi("GET", `source_proposals?status=eq.submitted&target_url=like.*${encodeURIComponent(`://${host}/`)}*&select=target_url&limit=50`);
   return (waiting ?? []).some((row: any) => addressOf(String(row.target_url))?.host === host);
 }

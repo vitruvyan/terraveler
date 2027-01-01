@@ -21,6 +21,7 @@ Repository search found localStorage use for product-local state, including:
 - `components/WelcomeCartouche.tsx` — remembers that the first-visit introduction was dismissed.
 - `components/LogHint.tsx` — remembers that a UI hint has been seen.
 - `lib/notebook.ts` / `components/Notebook.tsx` — anonymous notebook content stored deliberately client-side with no server copy.
+- `components/contribute/useKept.ts` — what somebody wrote in the Propose or Suggest a source form, kept only while they sign in, removed when they are back and never restored after a day.
 - `components/orrery/OwnCrew.tsx` — the last line of the reader's own agent's story that they watched.
 
 And sessionStorage, which goes with the tab:

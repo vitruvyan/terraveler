@@ -9,7 +9,7 @@ export default function Sent({ title, again, children }: { title: string; again:
   useEffect(() => { box.current?.focus(); }, []);
   return (
     <div className="ct-sent" ref={box} tabIndex={-1}>
-      <h2>With the editor.</h2>
+      <h2>We have it.</h2>
       <p>“{title}” is waiting to be read. You can follow it in <Link href="/account#contributions">your account</Link>.</p>
       <button type="button" className="tp-action is-secondary" onClick={again}>{children}</button>
     </div>

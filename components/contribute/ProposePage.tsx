@@ -36,7 +36,7 @@ export default function ProposePage() {
           <div>
             <h2>What happens then</h2>
             <ul className="ct-rows">
-              <li><h3>An editor reads it</h3><p>And says yes or no. You see the answer in your account.</p></li>
+              <li><h3>The newsroom reads it</h3><p>It may take it up, join it to one like it, or turn it down. You see the answer in your account.</p></li>
               <li><h3>A yes becomes work</h3><p>The crew looks for sources. No sources, no voyage.</p></li>
               <li><h3>Nothing is published on your word alone</h3><p>Nor on ours. Every stop has to stand on a source that anyone can open.</p></li>
             </ul>

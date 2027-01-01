@@ -72,7 +72,7 @@ export default function ProposeForm() {
         <textarea id="ct-evidence" rows={2} maxLength={1000} aria-describedby="ct-evidence-hint" value={draft.evidence} onChange={(e) => set({ evidence: e.target.value })} />
       </div>
       <div className="ct-send">
-        <button type="submit" className="tp-action" disabled={state === "sending"}>{state === "sending" ? "Sending…" : "Send it to the editor"}</button>
+        <button type="submit" className="tp-action" disabled={state === "sending"}>{state === "sending" ? "Sending…" : "Send it in"}</button>
         {problem ? <p role="alert">{problem}</p> : <p>{back ? "Here is what you wrote. Send it when you are ready." : "If you are not signed in, you will be asked to. What you wrote will wait for you."}</p>}
       </div>
     </form>

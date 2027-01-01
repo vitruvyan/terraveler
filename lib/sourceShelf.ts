@@ -6,14 +6,13 @@
  * registry, so an archive approved this morning is on the page; the words are
  * ours, and an archive nobody has described yet still shows, by its own name. */
 
-export type Trust = "domain_trusted" | "collection_trusted" | "item_verified";
+export type Trust = "domain_trusted" | "item_verified";
 export type RegistryRow = { host_pattern: string; trust_mode: string | null; institution?: { name?: string | null } | null };
 export type ShelfItem = { name: string; href: string; holds: string | null; hosts: string[] };
 export type Shelf = { trust: Trust; title: string; told: string; items: ShelfItem[] };
 
 const SHELVES: readonly Omit<Shelf, "items">[] = [
   { trust: "domain_trusted", title: "The whole library", told: "Everything in them is free to use, or says plainly when it is not." },
-  { trust: "collection_trusted", title: "One collection", told: "We read a part of the archive whose terms we know." },
   { trust: "item_verified", title: "Item by item", told: "Rights differ from page to page, so each item is checked before we use it." },
 ];
 
@@ -38,9 +37,11 @@ const KNOWN: readonly { name: string; href: string; holds: string; hosts: readon
 /** The registry's hosts, one line per library, on the shelf of the widest trust any of its hosts has. */
 export function shelvesOf(rows: readonly RegistryRow[]): Shelf[] {
   const placed = new Set<string>();
+  // One trusted collection never vouches for its host: lib/source-governance.ts checks it item by item, and so do we here.
+  const shelfFor = (mode: string | null) => (mode === "collection_trusted" ? "item_verified" : mode);
   const shelves = SHELVES.map((shelf) => {
     const items: ShelfItem[] = [];
-    const here = rows.filter((r) => r.trust_mode === shelf.trust);
+    const here = rows.filter((r) => shelfFor(r.trust_mode) === shelf.trust);
     const has = (hosts: readonly string[]) => here.some((r) => hosts.includes(r.host_pattern));
     for (const k of KNOWN) {
       if (placed.has(k.name) || !has(k.hosts)) continue;

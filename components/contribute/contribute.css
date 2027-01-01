@@ -70,8 +70,8 @@
 .ct :is(.ct-counts, .ct-shelves) h3 { padding-bottom: var(--space-3); font-family: var(--font-display); font-weight: 500; font-size: var(--step-3); line-height: 1.1; }
 .ct-counts ul { display: grid; gap: var(--space-2); margin: 0; padding-inline-start: 1.2em; }
 .ct .ct-library { aspect-ratio: 1160 / 330; margin-bottom: var(--space-6); object-fit: cover; }
-.ct-shelves { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); }
-.ct-shelves > div > p { min-height: 4.5em; }
+.ct-shelves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6) var(--space-7); }
+.ct-shelves > div > p { min-height: 3em; }
 .ct-shelves .ct-rows li { padding-block: var(--space-3); }
 
 @container contribute (max-width: 56rem) {

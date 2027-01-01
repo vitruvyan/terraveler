@@ -35,22 +35,23 @@ export function missingIn(s: SourceSuggestion): string | null {
   return s.name.length < 4 || s.where.length < 4 ? "We need at least its name and where to find it." : null;
 }
 
-/** The public address of a page, without credentials, query or fragment; null for a shelf mark. */
+/** The public address of a page, without query or fragment; null for a shelf mark ("Cod.Pal.germ" has dots too) and for
+ *  what governance cannot hold: a port, a password. */
 export function addressOf(where: string): { url: string; host: string } | null {
-  const raw = /^https?:\/\//i.test(where) ? where : /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(\/\S*)?$/i.test(where) ? `https://${where}` : "";
+  const raw = /^https?:\/\//i.test(where) ? where : /^(www\.\S+|[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}\/\S*)$/i.test(where) ? `https://${where}` : "";
   if (!raw || /\s/.test(raw)) return null;
   try {
     const u = new URL(raw);
-    if (u.username || u.password || !/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z][a-z0-9-]*$/.test(u.hostname)) return null;
+    if (u.username || u.password || u.port || !/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z][a-z0-9-]*$/.test(u.hostname)) return null;
     return { url: `${u.protocol}//${u.hostname}${u.pathname}`, host: u.hostname };
   } catch {
     return null;
   }
 }
 
-/** What the editor reads beside an archive. */
+/** What the editor reads beside an archive. The whole address is here when governance keeps less of it. */
 export function reasonOf(s: SourceSuggestion): string {
-  return [s.name, s.language && `Language: ${s.language}`, s.why].filter(Boolean).join("\n");
+  return [s.name, addressOf(s.where)?.url !== s.where && `Where: ${s.where}`, s.language && `Language: ${s.language}`, s.why].filter(Boolean).join("\n");
 }
 
 /** The same suggestion as a note to the editor, in the shape of an idea. */
