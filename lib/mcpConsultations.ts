@@ -1,5 +1,5 @@
 import { dataRpc } from "@/lib/deskAuth";
-import { archiveTextRef, itemRetentionAllowed, ntrsRetentionAllowed, sourceTextRetentionAllowed } from "@/lib/sourceSearch";
+import { archiveTextRef, itemRetentionAllowed, nasaRetentionAllowed, ntrsRetentionAllowed, sourceTextRetentionAllowed } from "@/lib/sourceSearch";
 import { ACCEPTED_LICENCE_CLASSES } from "@/lib/commonsImages";
 export type MCPConsultationReceipt = { id: string; response_sha256: string; arguments_sha256: string; created_at: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -23,7 +23,9 @@ export async function recordMCPConsultation(
     const itemRef = tool === "fetch_source_text" && env.ITEM_RECEIPTS_ENABLED === "1" && response.kind === "archive" && typeof url === "string" ? archiveTextRef(url) : null;
     // NTRS: per-record rights, checked by the very fetch that produced this text (lib/sourceSearch.ts::fetchNtrsCitation).
     const ntrsOk = tool === "fetch_source_text" && response.kind === "ntrs" && typeof url === "string" && await ntrsRetentionAllowed(url);
-    if (typeof url !== "string" || !(ntrsOk || await mayRetain(url) || (itemRef !== null && url === itemRef.text_url && await itemRetentionAllowed(url, itemRef.identifier, rpc))))
+    // A NASA web page: per-page rights, likewise checked by the fetch that produced this text (fetchNasaPage).
+    const nasaOk = tool === "fetch_source_text" && response.kind === "nasa" && typeof url === "string" && await nasaRetentionAllowed(url);
+    if (typeof url !== "string" || !(ntrsOk || nasaOk || await mayRetain(url) || (itemRef !== null && url === itemRef.text_url && await itemRetentionAllowed(url, itemRef.identifier, rpc))))
       throw Error("This source is not authorized for raw-text receipt storage. Per-item verification or link-only handling is required.");
     // The receipt RPC requires arguments.url to equal the snapshot url. An archive.org details page is read
     // as that item's own OCR text file, so the receipt records the file actually read — only when the

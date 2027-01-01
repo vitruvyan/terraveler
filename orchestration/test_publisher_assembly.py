@@ -674,6 +674,14 @@ class Drift(unittest.TestCase):
                     "https://wikimedia.org:8443/x", "ftp://wikimedia.org/x", "javascript:alert(1)", "", None):
             self.assertFalse(A.domain_ok(bad), bad)
 
+    def test_text_only_hosts_never_supply_a_plate_and_match_gate_ts(self):
+        text = (ROOT / "lib" / "gate.ts").read_text()
+        block = re.search(r"export const TEXT_ONLY_DOMAINS = \[(.*?)\];", text, re.S).group(1)
+        self.assertEqual(tuple(re.findall(r'"([^"]+)"', block)), A.TEXT_ONLY_DOMAINS)
+        self.assertTrue(A.domain_ok("https://www.nasa.gov/history/a/"))
+        self.assertFalse(A.image_domain_ok("https://www.nasa.gov/wp-content/uploads/x.jpg"))
+        self.assertTrue(A.image_domain_ok("https://upload.wikimedia.org/x.jpg"))
+
 
 class Purity(unittest.TestCase):
 

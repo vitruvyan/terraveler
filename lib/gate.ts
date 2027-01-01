@@ -41,7 +41,7 @@ export const DOMAINS = [
   "davidrumsey.com", "biodiversitylibrary.org", "europeana.eu",
   "gallica.bnf.fr", "persee.fr", "manioc.org",
   "bne.es", "cervantesvirtual.com", "pares.cultura.gob.es", "pares.mcu.es",
-  "ntrs.nasa.gov",
+  "ntrs.nasa.gov", "www.nasa.gov", "science.nasa.gov",
   "memoriachilena.gob.cl",
   "purl.pt", "arquivos.pt", "bn.gov.br",
   "internetculturale.it", "liberliber.it",
@@ -148,6 +148,12 @@ export function domainOk(url: string): boolean {
   const host = parsed.hostname.toLowerCase();
   return DOMAINS.some((d) => host === d || host.endsWith("." + d));
 }
+
+/** Approved for their text only (supabase/source_nasa_web.sql): NASA images come from Wikimedia Commons, with a checked licence. */
+export const TEXT_ONLY_DOMAINS = ["www.nasa.gov", "science.nasa.gov"];
+/** Where a plate may come from: the whitelist, without the hosts approved for text only. */
+export const imageDomainOk = (url: string): boolean =>
+  domainOk(url) && !TEXT_ONLY_DOMAINS.includes(plainUrl(url)!.hostname.toLowerCase());
 
 // Magna Carta 3.2: material whose licence is not open "may be linked and
 // briefly quoted with attribution — never ingested". "Briefly" is one number,
@@ -273,8 +279,8 @@ export function stage0(sub: any, opts: { governedHost?: (url: string) => boolean
         fails.push(`${ptag}: NC/ND cannot be republished under CC BY-SA (Carta 3.2, 8) — link and quote it instead`);
       // Plates stay on the broad list only: a brief quotation means nothing for
       // an image, and a plate's licence is only ever the contributor's word.
-      if (p?.url && !domainOk(p.url)) fails.push(`${ptag}: image domain not whitelisted`);
-      if (p?.source_url && !domainOk(p.source_url)) fails.push(`${ptag}: source domain not whitelisted`);
+      if (p?.url && !imageDomainOk(p.url)) fails.push(`${ptag}: image domain not whitelisted`);
+      if (p?.source_url && !imageDomainOk(p.source_url)) fails.push(`${ptag}: source domain not whitelisted`);
       if (!p?.date) fails.push(`${ptag}: field 'date' missing — say when the image was MADE, which is not always when the stage happened`);
     }
   }

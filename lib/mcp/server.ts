@@ -208,7 +208,9 @@ const BUSY = "ERROR: Terraveler could not complete this just now. Try again shor
  */
 export function errorText(e: unknown, name: string): string {
   const message = String((e as Error)?.message ?? e);
-  console.error(`mcp ${name} failed:`, message.slice(0, 300));
+  // "fetch failed" alone names nothing: the real reason (reset, DNS, certificate) is in `cause`. Logged, never echoed.
+  const cause = (e as { cause?: { code?: unknown; message?: unknown } })?.cause;
+  console.error(`mcp ${name} failed:`, message.slice(0, 300), cause ? String(cause.code ?? cause.message ?? "").slice(0, 120) : "");
   const http = /^(?:rpc [^:]+|backend): ?(\d{3})\b[: ]*(.*)$/s.exec(message) ?? /^backend (\d{3}): (.*)$/s.exec(message);
   if (http) {
     const status = Number(http[1]);

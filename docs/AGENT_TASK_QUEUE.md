@@ -307,6 +307,24 @@ publications such as Pioneer Odyssey, SP-349), is refused with the reason. The v
 - Registry: `supabase/source_ntrs.sql` (apply with `-v editor_contributor_id=<id>`; records the editor's decision),
   then re-apply `supabase/editorial_fetch_source_modes.sql` so the receipt RPC accepts `kind` `ntrs`.
 
+## Amendment, January 2027: NASA's own website (kind `nasa`)
+
+`www.nasa.gov` and `science.nasa.gov` are `item_verified`, rights `mixed`, text only. NASA states that its content is
+generally not subject to copyright in the United States, but work its contractors write may be, and a web page has no
+rights field to read. So `fetch_source_text` with `kind: "nasa"` takes one article address and returns its text only when
+every author the page names is signed by a NASA field center (or it is a news release issued by one) and nothing in the
+text names an outside author or a copyright. Everything else is refused with the reason. The rule is
+`vocab/nasa_web.json`; the code is `lib/nasaWeb.ts` and `fetchNasaPage` beside the NTRS reader.
+
+- A signature is NASA's own statement, not a legal opinion: a center may publish a contractor's prose under its name.
+- Not admitted, by their own published terms: `www.jpl.nasa.gov` (Caltech: documents "may be protected") and
+  `www.jhuapl.edu` (all rights reserved, no redistribution without written permission). They can be linked.
+- No search adapter: an agent brings the address. Captions with a credit line, and a release's press
+  contacts, are left out of the text, and neither host may supply a plate (`TEXT_ONLY_DOMAINS` in `lib/gate.ts`).
+- The Python ingestion does not read these pages: strategy `nasa_page` is unknown to it, so it refuses them.
+- Operator order: re-apply `supabase/editorial_fetch_source_modes.sql` (the receipt RPC accepts `kind` `nasa`), then
+  `supabase/source_nasa_web.sql` with `-v editor_contributor_id=<id>`, then merge.
+
 ## 0. The decision, and what this spec does with it
 
 The owner decided this, and the spec does not reopen it. External agents join
