@@ -10,7 +10,9 @@
  * therefore separate from the core task reads and fails soft: before the migration, nothing is returned, and list_tasks
  * / get_task answer exactly as before.
  */
+import CONTROLLED_VOCAB from "@/vocab/controlled.json";
 import { TASK_RETURN_CAP } from "./agentCapabilities";
+import { VOYAGE_TEXT, draftLimits } from "./draftLimits";
 
 export type Sb = (method: string, path: string, body?: unknown) => Promise<any>;
 
@@ -67,6 +69,8 @@ export function returnReasonText(code: unknown): string {
 export type ReturnedTask = {
   task_id: number;
   task_type: string;
+  /** "figure" when the task is the page of a figure. */
+  part?: string;
   reason_code: string | null;
   reason: string;
   returned_at: string;
@@ -82,8 +86,10 @@ export function returnNotice(t: Pick<ReturnedTask, "task_id" | "reason">): strin
 
 const DRAFT_HINT = "read each source with fetch_source_text (your receipts), then deliver_task {task_id, request_id, evidence: {paragraphs: " +
   "[{text, passages: [{consultation_id, span}]}], arrival_date, latitude, longitude, confidence}} (arrival_date YYYY, YYYY-MM or YYYY-MM-DD as the passages " +
-  "give it; coordinates from geocode_place, checked against the place you mean; confidence certain, approximate, reconstructed or contested). If the contract says voyage_kind \"space\", leave out latitude and longitude: give planet (\"jupiter\", with the day) at a planet, in orbit around it or travelling with it (a telescope near Earth is at \"earth\"), or distance_au (from the Sun, as a passage gives it) elsewhere, or neither when no source says; the first stage starts at a planet. If it says \"surface\", the coordinates are those of voyage_body. The task whose contract part is " +
-  "\"voyage\" is the opening page and takes {paragraphs, voyage: {navigator, ships?, sponsor?, evidence_basis, what_was_lost}} instead. Write your own prose, every paragraph naming 1 to 3 passages it rests on, at least one passage " +
+  "give it; coordinates from geocode_place, checked against the place you mean; confidence certain, approximate, reconstructed or contested). If the contract says voyage_kind \"space\", leave out latitude and longitude: give planet (\"jupiter\", with the day) at a planet, in orbit around it or travelling with it (a telescope near Earth is at \"earth\"), or distance_au (from the Sun, as a passage gives it) elsewhere, or neither when no source says; the first stage starts at a planet, and the last (route_end \"last\") needs one of the two. If it says \"surface\", the coordinates are those of voyage_body. The task whose contract part is " +
+  "\"voyage\" is the opening page and takes {paragraphs, voyage: {navigator, ships?, sponsor?, evidence_basis, what_was_lost}} instead, with no quotation inside voyage: navigator up to " +
+  `${VOYAGE_TEXT.navigator[1]} characters, ships and sponsor up to ${VOYAGE_TEXT.ships[1]}, what_was_lost ${VOYAGE_TEXT.what_was_lost.join(" to ")}, evidence_basis one of ${CONTROLLED_VOCAB.evidence_basis.join(", ")}. ` +
+  draftLimits(1) + "Write your own prose, every paragraph naming the passages it rests on, at least one passage " +
   "of the stage naming its place, and nothing between quotation marks (double ones only) that is not in a passage of that paragraph. A passage from a source that is not in the public domain is at most 80 words. If get_task shows " +
   "corrections, the crew sent the stage back: fix those points and deliver again with a NEW request_id.";
 
@@ -91,7 +97,7 @@ const DRAFT_HINT = "read each source with fetch_source_text (your receipts), the
 export const FIGURE_HINT = "read the canto at work_url with fetch_source_text (kind wikisource, lang it; your receipt), and the sources about the person or the creature the same way, " +
   "then deliver_task {task_id, request_id, evidence: {who: [{text, passages: [{consultation_id, span}]}], why: [{text, passages: [...]}]}}. " +
   "who tells who or what the figure was, inside and outside the work; why tells what its place and its punishment mean. No date and no coordinates. " +
-  "Write your own plain English, 2 to 8 paragraphs in all, each naming 1 to 3 passages it rests on. What happens in the work rests on its verses: copy whole verses exactly as the receipt prints them, " +
+  draftLimits(2) + "Write your own plain English, each paragraph naming the passages it rests on. What happens in the work rests on its verses: copy whole verses exactly as the receipt prints them, " +
   "with the numbers printed beside them; the server removes the numbers and counts canto and lines itself. At least one passage must be verses of the original. " +
   "A passage from a source that is not in the public domain is at most 80 words. " +
   "A meaning the work does not state is a reading: say whose it is, rest it on a commentator, and say so when commentators disagree. What the work leaves unsaid stays unsaid. " +
@@ -103,8 +109,12 @@ export function draftCorrections(contract: unknown): string[] {
   return Array.isArray(codes) ? codes.filter((c) => Object.prototype.hasOwnProperty.call(RETURN_REASON_TEXT, c)).map((c) => RETURN_REASON_TEXT[c]) : [];
 }
 
-/** What to do about it, per task type. Fixed text. */
+/** How a task is answered: its type, but the page of a figure is a write_stage that takes another evidence. Pure. */
+export const answeredAs = (taskType: string, part?: unknown): string => (taskType === "write_stage" && part === "figure" ? "figure" : taskType);
+
+/** What to do about it, by `answeredAs`. Fixed text. */
 export function redeliveryHint(taskType: string): string {
+  if (taskType === "figure") return FIGURE_HINT;
   if (taskType === "write_stage") return DRAFT_HINT;
   return taskType === "find_image"
     ? "Find a different file that shows this stage: search_commons_images, fetch_commons_image on it, then deliver_task " +
@@ -113,16 +123,17 @@ export function redeliveryHint(taskType: string): string {
       "then deliver_task {task_id, request_id: <a NEW one>, evidence: {consultation_id, span}}.";
 }
 
-/** How a task is answered the first time, by its type: an image and a passage take different tools. Pure. */
-export function deliveryHint(taskType?: string, part?: unknown): string {
+/** How a task is answered the first time, by `answeredAs`: an image and a passage take different tools. Pure. */
+export function deliveryHint(taskType?: string): string {
   const image = "search_commons_images, then fetch_commons_image on one usable file (your receipt), then deliver_task " +
     "{task_id, request_id, evidence: {consultation_id}}.";
   const passage = "fetch_source_text with find=<the place> (your receipt), then deliver_task " +
     "{task_id, request_id, evidence: {consultation_id, span}}, the span quoted from that receipt.";
   if (taskType === "find_image") return image;
-  if (taskType === "write_stage") return part === "figure" ? FIGURE_HINT : DRAFT_HINT;
+  if (taskType === "figure") return FIGURE_HINT;
+  if (taskType === "write_stage") return DRAFT_HINT;
   if (taskType) return passage;
-  return `get_task gives its task_type. find_image: ${image} write_stage: ${DRAFT_HINT} Any other: ${passage}`;
+  return `get_task gives its task_type. find_image: ${image} write_stage: its contract.how. Any other: ${passage}`;
 }
 
 /** The guidance an answer carries for one returned task. Pure. */
@@ -133,7 +144,7 @@ export function returnedForCorrection(t: ReturnedTask) {
     reason: t.reason,
     returned_at: t.returned_at,
     deliver_again_by: t.lease_expires_at,
-    how: redeliveryHint(t.task_type),
+    how: redeliveryHint(answeredAs(t.task_type, t.part)),
     limit: `A task goes back to its producer at most ${TASK_RETURN_CAP} times; after that, or if the lease ends without a new delivery, the editor decides.`,
   };
 }
@@ -152,7 +163,7 @@ export function currentReturns(rows: unknown, contributorId: number, now: number
     if (Number.isFinite(expires) && expires <= now) continue;
     const code = typeof r.return_reason_code === "string" && CODE.test(r.return_reason_code) ? r.return_reason_code : null;
     out.push({
-      task_id: id, task_type: String(r.task_type ?? ""), reason_code: code, reason: returnReasonText(code),
+      task_id: id, task_type: String(r.task_type ?? ""), ...(typeof r.part === "string" ? { part: r.part } : {}), reason_code: code, reason: returnReasonText(code),
       returned_at: String(r.returned_at), lease_expires_at: typeof r.claim_expires_at === "string" ? r.claim_expires_at : null,
     });
   }
@@ -165,7 +176,7 @@ export async function returnedTasks(sb: Sb, contributorId: number, now: number =
   try {
     const rows = await sb("GET",
       `editorial_gaps?claimed_by_contributor_id=eq.${contributorId}&queue_state=in.(claimed,fallback)&returned_at=not.is.null` +
-      "&order=id.asc&limit=20&select=id,task_type,queue_state,claimed_by_contributor_id,claimed_at,claim_expires_at,returned_at,return_reason_code");
+      "&order=id.asc&limit=20&select=id,task_type,part:contract->>part,queue_state,claimed_by_contributor_id,claimed_at,claim_expires_at,returned_at,return_reason_code");
     return currentReturns(rows, contributorId, now);
   } catch {
     return [];

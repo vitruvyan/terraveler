@@ -306,13 +306,18 @@ test("get_capabilities fallback: the task list when the queue is on, never when 
   assert.doesNotMatch(JSON.stringify(off.map((s) => [s.call, s.then])), /list_tasks|request_task|claim_task/);
 });
 
-test("propose_idea and suggest_feature refuse an email address as the ideator", async () => {
+test("propose_idea and suggest_feature refuse an email address or an unfilled blank as the ideator", async () => {
+  const { ideatorRefusal } = await import("../lib/mcp/tools");
   for (const tool of ["propose_idea", "suggest_feature"]) {
     const w: World = {};
     const text = await run(tool, { title: "The Manila galleon", description: "Acapulco to Manila, 1565-1815.", ideator: "someone@example.org" }, w);
     assert.match(text, /^ERROR: ideator .* never an email address/, tool);
     assert.equal(w.recorded!.length, 0, tool);
   }
+  for (const ideator of ["[NAME]", "<your name>", "{{ideator}}", "Your name", "the human", "n/a", "TBD", "Your Name Here", "insert name"])
+    assert.match(ideatorRefusal(ideator) ?? "", /placeholder/, ideator);
+  for (const ideator of [undefined, "", "Marta", "vitruvyan", "O'Name", "Nome Cognome", "Handley Page", "Human Rossi", "N. A. Bianchi", "Na", "Éna", "Null"])
+    assert.equal(ideatorRefusal(ideator), null, String(ideator));
   assert.ok((await SUPPLY).PROPOSAL_GUARDRAILS.some((g) => /Never invent one/.test(g)));
 });
 

@@ -6,7 +6,10 @@ import SiteFooter from "@/components/SiteFooter";
 import { getVoyageBundle, getVoyageLocalWaypoints, getVoyageProvenance, knownVoyages } from "@/lib/data";
 import { voyagePath, voyageLogPath } from "@/lib/voyages";
 import type { SpaceWaypoint, Waypoint } from "@/lib/types";
-import { contributorCredits } from "@/lib/attributionCredits";
+import { contributorCredits, isAgentHandle } from "@/lib/attributionCredits";
+import Bringer from "@/components/register/Bringer";
+import { sb } from "@/lib/deskAuth";
+import { readFor, sendersOf } from "@/lib/publicWorkFeed";
 
 /** Carta §3.5's provenance chain, made visible: who asked for this voyage,
  *  what drafted it and every waypoint-enrichment after it, in order — the
@@ -78,6 +81,9 @@ export default async function VoyageAttribution({
   const { navigator, voyage, waypoints } = await getVoyageBundle(slug);
   const wps = waypoints as (Waypoint | SpaceWaypoint)[];
   const entries = getVoyageProvenance(slug);
+  // A voyage that an agent proposed records the agent's handle. Its human is named here if they asked to be, by the
+  // words they chose, read now and never written into the record: a name can be changed or taken back.
+  const senders = entries.some((e) => isAgentHandle(e.ideator)) ? await readFor(sb, (record) => sendersOf(record, slug)) : null;
   // The provenance lists and the checked-in bundle are written together, so
   // they always share a numbering; Postgres takes a renumbering only when the
   // voyage is reloaded. Name the stages from the bundle, not from the rows.
@@ -111,7 +117,9 @@ export default async function VoyageAttribution({
           </p>
         ) : (
           <ol className="tv-attribution-list" style={{ listStyle: "none", padding: 0, margin: "0 0 30px" }}>
-            {entries.map((entry, i) => (
+            {entries.map((entry, i) => {
+              const sender = isAgentHandle(entry.ideator) ? senders?.get(entry.submission_id) : undefined;
+              return (
               <li key={`${entry.submission_id}-${i}`} className="tv-attribution-entry">
                 <div className="tv-attribution-type">
                   {TYPE_LABEL[entry.type] ?? entry.type}
@@ -119,7 +127,7 @@ export default async function VoyageAttribution({
                 <dl className="tv-attribution-facts">
                   <div>
                     <dt>Ideator</dt>
-                    <dd>{entry.ideator ?? "not recorded"}</dd>
+                    <dd>{sender ? <Bringer by={sender.by} agent={sender.agent} /> : entry.ideator ?? "not recorded"}</dd>
                   </div>
                   <div>
                     <dt>Scribe</dt>
@@ -152,7 +160,8 @@ export default async function VoyageAttribution({
                   </dl>
                 )}
               </li>
-            ))}
+              );
+            })}
           </ol>
         )}
 

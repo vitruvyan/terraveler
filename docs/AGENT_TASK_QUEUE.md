@@ -834,7 +834,7 @@ Changes to existing tools:
    hints return at least one governed PD/CC candidate, or does the proposal
    cite a governed URL?), and for scope (kind and dates). The results go to
    `checks`.
-2. **Judgment by an LLM, once per item** (gpt-4.1, the Curator's tier;
+2. **Judgment by an LLM, once per item** (gpt-5.5, the Curator's tier;
    Principle 5). It runs only when step 1 passes, through the existing
    coordinator agent configuration. It is a Motus node with a trace. Output:
    `accepted | rejected | needs_sources` plus reasons.
