@@ -149,7 +149,7 @@ class CommitPushTargetsMainExplicitly(unittest.TestCase):
         # ever reached by merging the PR.
         self.assertIn('_run_git(root, "push", "origin", f"HEAD:refs/heads/{branch}")', source)
         self.assertIn('"pr", "merge", pr, "--merge", "--match-head-commit", head', source)
-        self.assertIn("_merge_when_current(root, pr, pr_url, sha)", source)
+        self.assertIn("_merge_when_current(root, pr, pr_url, head)", source)
         self.assertNotIn('"--force"', source)
         self.assertNotRegex(source, r'_run_git\(root,\s*"push"\)\s*$',
                             "a bare `git push` with no explicit refspec must never reappear")
@@ -474,7 +474,7 @@ class AtlasEntryIsComplete(unittest.TestCase):
         self.assertEqual(len(push), 1)
         self.assertEqual(push[0][:2], ("push", "origin"))
         self.assertTrue(push[0][2].startswith("HEAD:refs/heads/publish/submission-1-"), push[0])
-        verbs = [c[:3] for c in calls if c[0] == "gh"]
+        verbs = [c[:3] for c in calls if c[0] == "gh" and c[2] != "list"]
         self.assertEqual([v[1:3] for v in verbs[:4]],
                          [("pr", "create"), ("pr", "checks"), ("pr", "checks"), ("pr", "merge")])
         merge = next(c for c in calls if c[:3] == ("gh", "pr", "merge"))
@@ -1443,6 +1443,178 @@ class MergeWhenCurrent(unittest.TestCase):
     def test_gives_up_after_the_attempt_limit(self):
         with self.assertRaises(RuntimeError):
             self._run(["head branch is not up to date"] * P.MERGE_ATTEMPTS)
+
+
+class ResumeTheOpenPullRequest(unittest.TestCase):
+    """With real git: a run that gave up waiting left its PR open, and the
+    next run takes it up again instead of opening another."""
+
+    TRAILERS = ["Submission-Id: 1", "Publisher-Verdict: 9", "Payload-Sha256: abc"]
+    REL = "data/x.json"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name)
+        self.repo = base / "clone"
+        self._sh(base, "init", "-q", "--bare", "-b", "main", "origin.git")
+        self._sh(base, "clone", "-q", str(base / "origin.git"), "clone")
+        for k, v in (("user.name", "t"), ("user.email", "t@example.invalid")):
+            self._sh(self.repo, "config", k, v)
+        self._sh(self.repo, "checkout", "-q", "-B", "main")
+        (self.repo / "data").mkdir()
+        self._write(self._bundle())
+        self._commit("base")
+        self._sh(self.repo, "push", "-q", "origin", "main")
+        self._sh(self.repo, "checkout", "-q", "--detach", "origin/main")
+        self.prs, self.checks, self.calls = [], {}, []
+        real = P._run_gh
+        self.addCleanup(setattr, P, "_run_gh", real)
+        P._run_gh = self._gh
+
+    def _sh(self, cwd, *args):
+        import subprocess
+        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True,
+                              text=True).stdout.strip()
+
+    def _bundle(self, image=None, run=None, parent=None, title="X"):
+        provenance = [{"submission_id": 1, "publish_run_id": run, "commit_parent": parent}] if image else []
+        return {"voyage": {"title": title}, "waypoints": [{"seq": 1, "media": image}],
+                "provenance": provenance}
+
+    def _write(self, bundle):
+        (self.repo / self.REL).write_text(_json.dumps(bundle, indent=1), encoding="utf-8")
+
+    def _commit(self, message):
+        self._sh(self.repo, "add", "-A")
+        self._sh(self.repo, "commit", "-q", "-m", message)
+        return self._sh(self.repo, "rev-parse", "HEAD")
+
+    def _publication(self, run, image="plate.jpg", trailers=None, title="X"):
+        self._sh(self.repo, "checkout", "-q", "--detach", "origin/main")
+        self._write(self._bundle(image, run, self._sh(self.repo, "rev-parse", "HEAD"), title))
+        return self._commit("content: publish\n\n" + "\n".join(trailers or self.TRAILERS))
+
+    def _open_pr(self, number, run, branch=None, fork=False, **kw):
+        sha = self._publication(run, **kw)
+        branch = branch or f"publish/submission-1-{run}"
+        self._sh(self.repo, "push", "-q", "origin", f"{sha}:refs/heads/{branch}")
+        self.prs.append({"number": number, "url": f"https://x/pull/{number}", "headRefName": branch,
+                         "headRefOid": sha, "isCrossRepository": fork})
+        return sha
+
+    def _move_main(self, rel, text):
+        self._sh(self.repo, "checkout", "-q", "--detach", "origin/main")
+        (self.repo / rel).write_text(text, encoding="utf-8")
+        self._commit("something else")
+        self._sh(self.repo, "push", "-q", "origin", "HEAD:refs/heads/main")
+        self._sh(self.repo, "fetch", "-q", "origin", "main")
+
+    def _gh(self, root, *a, **kw):
+        self.calls.append(a)
+        if a[:2] == ("pr", "list"):
+            return _json.dumps(self.prs)
+        if a[:2] == ("pr", "checks") and self.checks.get(a[2]):
+            raise RuntimeError(f"gh pr checks failed: jenkins/pr-head\t{self.checks[a[2]]}\t0\turl")
+        return ""
+
+    def _find(self, sha):
+        found = P._resumable_pr(self.repo, 1, sha, [self.REL], self.TRAILERS)
+        self.assertEqual(self._sh(self.repo, "rev-parse", "HEAD"), sha)
+        self.assertEqual(self._sh(self.repo, "status", "--porcelain"), "")
+        return found
+
+    def test_a_waiting_pr_is_resumed_even_when_main_has_moved(self):
+        content = self._open_pr(5, "r1")
+        self.checks["5"] = "pending"
+        self._move_main("README", "new")
+        chosen, leftovers = self._find(self._publication("r2"))
+        self.assertEqual((chosen["number"], chosen["content"]), (5, content))
+        self.assertEqual(leftovers, [])
+
+    def test_a_pr_already_brought_up_to_date_is_resumed_with_its_content_commit(self):
+        content = self._open_pr(5, "r1")
+        self._move_main("README", "new")
+        self._sh(self.repo, "checkout", "-q", "--detach", content)
+        self._sh(self.repo, "merge", "-q", "--no-edit", "origin/main")
+        head = self._sh(self.repo, "rev-parse", "HEAD")
+        self._sh(self.repo, "push", "-q", "origin", f"{head}:refs/heads/publish/submission-1-r1")
+        self.prs[0]["headRefOid"] = head
+        chosen, _ = self._find(self._publication("r2"))
+        self.assertEqual((chosen["content"], chosen["headRefOid"]), (content, head))
+
+    def test_the_oldest_of_several_is_resumed_and_the_rest_are_leftovers(self):
+        for n in (7, 5, 6):
+            self._open_pr(n, f"r{n}")
+        chosen, leftovers = self._find(self._publication("now"))
+        self.assertEqual(chosen["number"], 5)
+        self.assertEqual([p["number"] for p in leftovers], [6, 7])
+
+    def test_a_failed_check_is_not_resumed(self):
+        self._open_pr(5, "r1")
+        for word in ("fail", "cancel"):
+            self.checks["5"] = word
+            chosen, leftovers = self._find(self._publication("r2"))
+            self.assertIsNone(chosen)
+            self.assertEqual([p["number"] for p in leftovers], [5])
+
+    def test_another_verdict_or_payload_is_not_resumed(self):
+        self._open_pr(5, "r1", trailers=["Submission-Id: 1", "Publisher-Verdict: 8", "Payload-Sha256: abc"])
+        self._open_pr(6, "r2", trailers=["Submission-Id: 1", "Publisher-Verdict: 9", "Payload-Sha256: old"])
+        self.assertIsNone(self._find(self._publication("r3"))[0])
+
+    def test_different_content_or_an_extra_commit_is_not_resumed(self):
+        self._open_pr(5, "r1", image="other.jpg")
+        sha = self._open_pr(6, "r2")
+        self._sh(self.repo, "checkout", "-q", "--detach", sha)
+        (self.repo / "extra").write_text("x", encoding="utf-8")
+        extra = self._commit("by hand")
+        self._sh(self.repo, "push", "-q", "origin", f"{extra}:refs/heads/publish/submission-1-r2")
+        self.prs[1]["headRefOid"] = extra
+        self.assertIsNone(self._find(self._publication("r3"))[0])
+
+    def test_a_conflict_with_main_is_not_resumed(self):
+        self._open_pr(5, "r1")
+        self._move_main(self.REL, _json.dumps(self._bundle(title="Y")))
+        self.assertIsNone(self._find(self._publication("r2", title="Y"))[0])
+
+    def test_forks_and_other_submissions_are_never_touched(self):
+        self._open_pr(5, "r1", fork=True)
+        self._open_pr(6, "r2", branch="publish/submission-11-r2")
+        self._open_pr(7, "r3", branch="claude/something")
+        self.assertEqual(self._find(self._publication("now")), (None, []))
+
+
+class ResumeThroughTheGraph(unittest.TestCase):
+    """commit_push acts on what _resumable_pr answers."""
+
+    _table = EnrichmentThroughTheGraph._table
+
+    def _publish(self, answer):
+        real = P._resumable_pr
+        self.addCleanup(setattr, P, "_resumable_pr", real)
+        P._resumable_pr = lambda *a, **kw: answer
+        with tempfile.TemporaryDirectory() as tmp:
+            with _enrich_sandbox(_enrich_db(), self._table()) as (git_calls, _, _rag):
+                result = P.run_publish(P.PublishConfig(pg={}, carta="0.7",
+                                                       repo_root=_enrich_repo(Path(tmp))), 1, run_id="t")
+        self.assertTrue(result.state.fact("published"), result.state.rejections)
+        return result, [c[1] for c in git_calls]
+
+    def test_resuming_pushes_nothing_opens_nothing_and_merges_the_open_pr(self):
+        pr = {"number": 5, "url": "https://x/pull/5", "headRefName": "publish/submission-1-r1",
+              "headRefOid": "head5", "content": "content5"}
+        result, calls = self._publish((pr, [{"number": 6}]))
+        self.assertFalse([c for c in calls if c[0] == "push" or c[:3] == ("gh", "pr", "create")])
+        self.assertIn(("gh", "pr", "merge", "5", "--merge", "--match-head-commit", "head5"), calls)
+        self.assertEqual([c for c in calls if c[:3] == ("gh", "pr", "close")], [("gh", "pr", "close", "6")])
+        self.assertEqual(result.state.fact("commit_sha"), "content5")
+
+    def test_a_replaced_pr_is_closed_after_the_new_one_is_open(self):
+        _, calls = self._publish((None, [{"number": 5}]))
+        verbs = [c[1:3] for c in calls if c[0] == "gh"]
+        self.assertLess(verbs.index(("pr", "create")), verbs.index(("pr", "close")))
+        self.assertLess(verbs.index(("pr", "close")), verbs.index(("pr", "merge")))
 
 
 if __name__ == "__main__":
