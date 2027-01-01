@@ -1,6 +1,7 @@
 import { getVoyageLocalWaypoints } from "./data";
 import { realmOf, realmsWithCounts, type RealmId } from "./realms";
 import { ATLAS, voyageMapPath } from "./voyages";
+import { worldPath } from "./worlds";
 
 /* What the orrery needs to know about the atlas, read from the atlas.
  *
@@ -22,6 +23,8 @@ export type RouteStop = readonly [lon: number, lat: number, certain: boolean];
 
 export interface OrreryAtlas {
   realms: OrreryRealm[];
+  /** Where the scroll on its own arm leads: the painted map of the Inferno. */
+  scroll: string;
   stages: number;
   /** Routes on Earth, for the globe. */
   routes: RouteStop[][];
@@ -61,5 +64,5 @@ function build(): OrreryAtlas {
       href: only ? voyageMapPath(only.slug) : `/voyages#realm-${realm.id}`,
     };
   });
-  return { realms, stages, routes };
+  return { realms, scroll: worldPath("inferno"), stages, routes };
 }

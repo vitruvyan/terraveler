@@ -3,6 +3,7 @@ import { getWithExtraCa } from "@/lib/tlsFetch";
 import { MAX_FULL_TEXT_CHARS } from "@/lib/sourceTextWindows";
 import PARES_SHAPE from "@/vocab/pares.json";
 import NTRS_SHAPE from "@/vocab/ntrs.json";
+import { isNasaPageUrl, NASA_WEB_MAX_BYTES, nasaProse, nasaTextRefusal, readNasaPage } from "@/lib/nasaWeb";
 import {
   effectiveEndpoints, refusalReason, resolveTrust, SEED_ENDPOINTS, SEED_DECISIONS,
   type RegistryRow, type RightsClass, type SourceEndpoint,
@@ -328,6 +329,10 @@ export async function sourceRegistryEntry(url: string, env: Record<string, strin
   // exists only if fetchNtrsCitation admitted the record under vocab/ntrs.json (public use permitted,
   // no third-party or private rights), so its text is a U.S. Government work in the public domain.
   if (isNtrsCitationUrl(url) && endpoint.trust_mode === "item_verified")
+    return { whitelisted: true, retained: true, rights_class: "public_domain",
+      decision_id: row ? (row.decision_id ?? null) : (decision?.id ?? null), title: null };
+  // A NASA web page, likewise: a receipt for it exists only if fetchNasaPage admitted the page under vocab/nasa_web.json.
+  if (isNasaPageUrl(url) && endpoint.trust_mode === "item_verified")
     return { whitelisted: true, retained: true, rights_class: "public_domain",
       decision_id: row ? (row.decision_id ?? null) : (decision?.id ?? null), title: null };
   return {
@@ -1204,6 +1209,39 @@ export async function ntrsSearch(subject: string, lang: string, maxCandidates: n
   return found.slice(0, maxCandidates).map((f) => f.c);
 }
 
+// ------------------------------------------------------------------ NASA web pages
+// www.nasa.gov and science.nasa.gov, one article at a time. item_verified: a page is read only when it says a NASA
+// field center signed it and nothing in its text points to an outside author (vocab/nasa_web.json, lib/nasaWeb.ts).
+
+/** The article's own text, or a refusal with the reason. Redirects refused, size capped. `fetchImpl` is a test seam. */
+export async function fetchNasaPage(rawUrl: string, fetchImpl: typeof fetch = fetch): Promise<string> {
+  if (!isNasaPageUrl(rawUrl))
+    throw new Error(
+      `fetch_source_text: kind="nasa" reads one article at a time on www.nasa.gov or science.nasa.gov, by its page address ` +
+      `(no file, query or fragment); ${JSON.stringify(rawUrl)} is not that.`);
+  const r = await fetchImpl(rawUrl, {
+    headers: { "User-Agent": "Terraveler-SourceSearch/1.0", Accept: "text/html" }, redirect: "manual", signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+  });
+  if (r.status >= 300 && r.status < 400)
+    throw new Error("fetch_source_text: NASA moved this page, and the new address has not been checked. Open it and pass the address it ends at.");
+  if (r.status === 404 || r.status === 410) return "";   // no such page: reported as not_found
+  if (!r.ok) throw new Error(`request to ${new URL(rawUrl).hostname} failed: HTTP ${r.status}`);
+  const html = await r.text();
+  if (Buffer.byteLength(html, "utf8") > NASA_WEB_MAX_BYTES) throw new Error(`fetch_source_text: NASA page larger than ${NASA_WEB_MAX_BYTES} bytes.`);
+  const page = readNasaPage(html, rawUrl);
+  const whole = page.ok ? wikisourceRenderToText(page.articleHtml) : "";
+  const why = page.ok ? nasaTextRefusal(whole) : page.why;
+  if (why) throw new Error(`fetch_source_text: this NASA page is refused: ${why}. It can be linked, not quoted from a receipt.`);
+  return nasaProse(whole);
+}
+
+/** As ntrsRetentionAllowed: the host must still be an ACTIVE item_verified endpoint; fetchNasaPage decides the page. */
+export async function nasaRetentionAllowed(url: string): Promise<boolean> {
+  if (!isNasaPageUrl(url)) return false;
+  await ensureRegistry();
+  return resolveTrust(url, currentEndpoints())?.endpoint.trust_mode === "item_verified";
+}
+
 /** Title recovered from a candidate's own `url`, inverting exactly how
  *  `mediawikiSearch` built it (`https://{host}/wiki/{title.replace(" ","_")}`)
  *  — the MCP tool signature is `(url, kind, lang?)`, with no separate title
@@ -1288,6 +1326,7 @@ export async function fetchSourceText(
   // NTRS: rights are per record and fetchNtrsCitation re-checks them on every read, so what a read
   // returns passed the live rule; retention here only confirms the host is still an active item_verified endpoint.
   if (retentionRequired && kind === "ntrs") retention = ntrsRetentionAllowed;
+  if (retentionRequired && kind === "nasa") retention = nasaRetentionAllowed;
   if (retentionRequired && !await (typeof retention === "function" ? retention(readUrl) : sourceTextRetentionAllowed(readUrl)))
     throw new Error("This source requires per-item verification or link-only handling before raw-text receipt storage.");
   const host = url.hostname.toLowerCase();
@@ -1335,13 +1374,16 @@ export async function fetchSourceText(
           `A record is read only when NTRS's own metadata marks it public-use with no third-party or private rights.`);
       text = await fetchNtrsCitation(rawUrl);
       break;
+    case "nasa":
+      text = await fetchNasaPage(rawUrl);
+      break;
     case "archive":
       if (host !== "archive.org" && host !== "www.archive.org")
         throw new Error(`fetch_source_text: kind="archive" but ${JSON.stringify(host)} is not an archive.org host.`);
       text = await fetchArchiveText(readUrl, retention);
       break;
     default:
-      throw new Error(`fetch_source_text: no fetcher registered for kind=${JSON.stringify(kind)} (known kinds: gutenberg, wikipedia, wikisource, archive, pares, ntrs).`);
+      throw new Error(`fetch_source_text: no fetcher registered for kind=${JSON.stringify(kind)} (known kinds: gutenberg, wikipedia, wikisource, archive, pares, ntrs, nasa).`);
   }
 
   const totalLength = text.length;

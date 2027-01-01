@@ -57,7 +57,7 @@ export default function ChartroomPage({ blanks, others, chosen }: {
             <ul>
               <li>
                 <h3>A voyage we are missing</h3>
-                <p>Who travelled, where and when. Four short steps.</p>
+                <p>Who travelled, and where. Three questions.</p>
                 <Link className="tp-action is-secondary" href="/contribute?mode=propose">Propose a voyage</Link>
               </li>
               <li>
@@ -78,7 +78,7 @@ export default function ChartroomPage({ blanks, others, chosen }: {
       {others.length > 0 && (
         <details className="cr-others">
           <summary>Other open work</summary>
-          <ChartroomBoard initial={others} category="all" mode="ongoing" />
+          <ChartroomBoard initial={others} />
         </details>
       )}
     </TitlePage>

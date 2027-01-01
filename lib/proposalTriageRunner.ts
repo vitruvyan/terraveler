@@ -8,6 +8,7 @@
  * outcome through editorial_record_proposal_triage; apply the effects. A malformed or failed model
  * judgment records nothing: the proposal stays in front of the Desk.
  */
+import { withRoute } from "./voyageItinerary";
 import { triageProposal, triageRpcArgs, type TriageResult } from "./proposalTriage";
 import { ATLAS } from "./voyages";
 import { applyTriageEffects, type DraftClaim, modelTriageRpcArgs, parseNodeOutput, type EffectPorts, type EffectsResult, type NodeSummary } from "./proposalTriageEffects";
@@ -76,6 +77,9 @@ async function credit(ports: RunnerPorts, row: any): Promise<unknown> {
   try { return await ports.credit(who, Number(row.id), claims); } catch { return { error: "credit failed" }; }
 }
 
+/** MAX_DESCRIPTION in orchestration/motus/nodes/proposal_triage.py: what is longer never reaches the model. */
+const JUDGE_READS = 2000;
+
 const knownSlugs = () => ATLAS.map((v) => v.slug);
 
 export async function runTriage(ports: RunnerPorts, opts: { limit?: number; dryRun?: boolean } = {}): Promise<RunItem[]> {
@@ -94,7 +98,7 @@ export async function runTriage(ports: RunnerPorts, opts: { limit?: number; dryR
         continue;
       }
       const raw = await ports.judge({
-        submission_id: id, title: String(idea.title ?? ""), description: String(idea.description ?? ""), kind: idea.kind,
+        submission_id: id, title: String(idea.title ?? ""), description: withRoute(idea.description, row.payload?.itinerary, JUDGE_READS), kind: idea.kind,
         possible_duplicate_of: det.checks.possible_duplicate_of ?? null, source_hint: det.checks.sources.hint ?? null,
         scope_hint: det.checks.scope.signal ?? null, known_slugs: knownSlugs(),
       });
@@ -106,7 +110,7 @@ export async function runTriage(ports: RunnerPorts, opts: { limit?: number; dryR
       if (dry) { out.push({ submission_id: id, action: "recorded", outcome: verdict.verdict.outcome, dry_run: true }); continue; }
       const rec = modelTriageRpcArgs(id, det, verdict)!;
       await ports.rpc("editorial_record_proposal_triage", rec);
-      const effects = await applyTriageEffects({ rpc: ports.rpc, prepare: ports.prepare }, { id, title: String(idea.title ?? ""), description: String(idea.description ?? "") }, verdict, ports.carta);
+      const effects = await applyTriageEffects({ rpc: ports.rpc, prepare: ports.prepare }, { id, title: String(idea.title ?? ""), description: withRoute(idea.description, row.payload?.itinerary) }, verdict, ports.carta);
       if (verdict.verdict.outcome === "accepted") effects.credit = await credit(ports, row);
       out.push({ submission_id: id, action: "recorded", outcome: verdict.verdict.outcome, effects });
     } catch (e: any) {
@@ -126,7 +130,7 @@ export async function runTriage(ports: RunnerPorts, opts: { limit?: number; dryR
       const verdict: NodeSummary = { route: r.outcome, model: r.triager?.model ?? null,
         trace: { root: "", status: "", evidence: "", reply_sha256: null, prompt_sha256: null },
         verdict: { outcome: r.outcome, reason_code: reasonCode, reason: String(r.reasons?.[0]?.[2] ?? ""), places } };
-      const effects = await applyTriageEffects({ rpc: ports.rpc, prepare: ports.prepare }, { id, title: String(sub?.[0]?.payload?.title ?? ""), description: String(sub?.[0]?.payload?.description ?? "") }, verdict, ports.carta);
+      const effects = await applyTriageEffects({ rpc: ports.rpc, prepare: ports.prepare }, { id, title: String(sub?.[0]?.payload?.title ?? ""), description: withRoute(sub?.[0]?.payload?.description, sub?.[0]?.payload?.itinerary) }, verdict, ports.carta);
       if (r.outcome === "accepted") effects.credit = await credit(ports, sub?.[0]);
       out.push({ submission_id: id, action: "effects_retried", outcome: r.outcome, effects });
     } catch (e: any) {

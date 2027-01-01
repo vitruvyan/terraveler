@@ -199,7 +199,9 @@ class _Cur:
 
     def execute(self, sql, params=None):
         self.db.sql.append(sql)
-        if "from submissions" in sql:
+        if "from contributors c join submissions" in sql:
+            self.row = {"handle": self.db.writer} if self.db.writer else None
+        elif "from submissions" in sql:
             self.row = self.db.submission
         elif "from audit_log" in sql and "action = 'publish'" in sql:
             self.row = self.db.published
@@ -240,6 +242,7 @@ class FakeDb:
         # ORDER BY the query actually asks for.
         self.submission, self.sql = submission, []
         self.published = None          # a 'publish' audit row, when set
+        self.writer = "anna"           # the handle behind submissions.contributor_id
         self.pin = "pin-1"             # submission_subject_sha256() now
         self.git_log = ""              # `git log --grep Submission-Id` on origin/main
         self.verdicts = verdicts if verdicts is not None else (
@@ -901,6 +904,167 @@ class UpdateAtlasRefusalRoutes(unittest.TestCase):
             self.assertEqual(nodes_run, ["load_approved", "refuse"])
             self.assertEqual(_tree(repo), before)
             self.assertIn("already holds", " ".join(r.reason for r in result.state.rejections))
+
+
+class PageOfAnImaginedWorld(unittest.TestCase):
+    """lib/figurePage.ts's payload (test/world-figure.test.ts keeps the fixture equal to it) through the
+    whole graph, on the real map: one file, one commit, no voyage, no rows, no index."""
+
+    def _payload(self):
+        import json
+        return json.loads((Path(__file__).resolve().parent / "fixtures" / "world_page_payload.json").read_text(encoding="utf-8"))
+
+    def _run(self, tmp, payload=None, *, db=None, dry_run=False, files=None):
+        import json
+        import shutil
+        repo = _scratch_repo(Path(tmp))
+        shutil.copytree(ROOT / "data" / "worlds", repo / "data" / "worlds")
+        pages = repo / "data" / "worlds" / "inferno" / "pages.json"
+        pages.write_text(json.dumps(files or {}), encoding="utf-8")
+        before = _tree(repo)
+        db = db or FakeDb(_submission(type="world-page", target_voyage=None, payload=payload or self._payload()))
+        with _sandbox(db) as (git_calls, nodes_run):
+            result = P.run_publish(P.PublishConfig(pg={}, carta="0.12", dry_run=dry_run, repo_root=repo), 1, run_id="test-page")
+        after = _tree(repo)
+        changed = sorted(k for k in after if after[k] != before.get(k))
+        return result, nodes_run, git_calls, changed, json.loads(pages.read_text(encoding="utf-8")), db
+
+    def test_it_is_filed_on_its_map_signed_and_recorded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result, nodes, git, changed, pages, db = self._run(tmp, files={"virgil": {"who": []}})
+        self.assertEqual([r.reason for r in result.state.rejections], [])
+        self.assertEqual(nodes, ["load_approved", "guard_verdict", "prepare_clone", "assemble_bundle",
+                                 "write_bundle", "commit_push", "record_published"])
+        self.assertEqual(changed, ["data/worlds/inferno/pages.json"])
+        self.assertEqual(list(pages), ["ugolino", "virgil"])
+        page = pages["ugolino"]
+        self.assertEqual(page["who"], self._payload()["page"]["who"])
+        # the public name the editor read, not the handle the database keeps ("anna")
+        self.assertEqual(page["by"], {"agent": "Claude abcd", "model": "kimi", "read_by": "terraveler-reviewer",
+                                      "approved_on": "2026-11-29", "submission": 1})
+        self.assertEqual(next(c[1] for c in git if c[1][0] == "add"), ("add", "data/worlds/inferno/pages.json"))
+        msg = next(c[1][2] for c in git if c[1][0] == "commit")
+        self.assertIn("publish submission #1 — inferno/ugolino", msg)
+        self.assertIn("Submission-Id: 1", msg)
+        self.assertTrue(result.state.fact("published"))
+        self.assertTrue(any("insert into audit_log" in q for q in db.sql))
+        self.assertFalse(any("into voyages" in q or "into waypoints" in q for q in db.sql))
+
+    def test_a_dry_run_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result, _nodes, git, changed, _pages, _db = self._run(tmp, dry_run=True)
+        self.assertEqual([r.reason for r in result.state.rejections], [])
+        self.assertEqual((changed, _git_writes(git)), ([], []))
+
+    def _refused(self, needle, edit=None, **kw):
+        payload = self._payload()
+        if edit:
+            edit(payload)
+        with tempfile.TemporaryDirectory() as tmp:
+            result, nodes, git, changed, _pages, _db = self._run(tmp, payload, **kw)
+        self.assertIn(needle, "; ".join(r.reason for r in result.state.rejections))
+        self.assertEqual((nodes[-1], changed, _git_writes(git)), ("refuse", [], []))
+
+    def test_a_page_that_is_already_there_is_never_replaced(self):
+        self._refused("already has its page", files={"ugolino": {"who": []}})
+        self._refused("already has its page", lambda p: p["meta"].update(figure="farinata"))   # ours, written.json
+
+    def test_what_the_map_or_the_site_could_not_hold(self):
+        self._refused("not on the map", lambda p: p["meta"].update(figure="gollum"))
+        self._refused("cannot be read", lambda p: p["meta"].update(world="oz"))
+        self._refused("names no figure", lambda p: p["meta"].update(figure="../../lib/data"))
+        self._refused("payload.meta.type", lambda p: p["meta"].update(type="new-voyage"))
+        self._refused("nothing is written", lambda p: p["page"].update(why=[]))
+        self._refused("rests on nothing", lambda p: p["page"]["who"][0].update(passages=[]))
+        self._refused("without its source", lambda p: p["page"]["who"][0]["passages"][0].update(source="9"))
+        self._refused("do not match their numbers", lambda p: p["page"]["who"][0]["passages"][0].update(lines=[13, 20]))
+        self._refused("https address", lambda p: p["page"]["sources"]["1"].update(url="javascript:alert(1)"))
+        self._refused("nobody quotes", lambda p: p["page"]["sources"].update({"9": {"title": "x", "url": "https://en.wikipedia.org/wiki/X"}}))
+
+    def test_it_belongs_to_no_voyage_and_somebody_signs_it(self):
+        self._refused("belongs to no voyage", db=FakeDb(_submission(type="world-page", target_voyage="boudeuse-1766", payload=self._payload())))
+        nobody = FakeDb(_submission(type="world-page", target_voyage=None, payload=self._payload()))
+        nobody.writer = None
+        self._refused("no name in the database", db=nobody)
+        self._refused("no public name", lambda p: p["meta"].pop("signature"))
+        self._refused("no public name", lambda p: p["meta"].update(signature="someone@example.org"))
+
+
+class VoyageDraftedByScribes(unittest.TestCase):
+    """lib/voyageCompile.ts's payload (test/voyage-compile.test.ts keeps the fixture equal to it)
+    through the whole create path: no quotation to verify, sources and credits printed."""
+
+    def _payload(self):
+        import json
+        return json.loads((Path(__file__).resolve().parent / "fixtures" / "voyage_draft_payload.json").read_text(encoding="utf-8"))
+
+    def test_it_is_published_with_its_sources_opening_page_and_credits(self):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _scratch_repo(Path(tmp))
+            with _sandbox(FakeDb(_submission(target_voyage="test-voyage-1768", payload=self._payload()))) as (_git, nodes_run):
+                result = P.run_publish(P.PublishConfig(pg={}, carta="0.11", dry_run=False, repo_root=repo), 1, run_id="test-voyage-draft")
+            self.assertEqual([r.reason for r in result.state.rejections], [])
+            self.assertIn("commit_push", nodes_run)
+            bundle = json.loads((repo / "data" / "test-voyage-1768.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(bundle["waypoints"]), 2)
+        self.assertIsNone(bundle["waypoints"][1]["diary_excerpt"])
+        self.assertEqual(len(bundle["references"]), 1)
+        self.assertEqual(len(bundle["editorial"]["paragraphs"]), 2)
+        self.assertEqual(bundle["provenance"][0]["ideator"], "anna")
+        self.assertEqual(bundle["provenance"][0]["agents"][0]["agent_key"], "ag_1")
+
+    def _publish(self, payload, slug):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _scratch_repo(Path(tmp))
+            with _sandbox(FakeDb(_submission(target_voyage=slug, payload=payload))) as (_git, nodes_run):
+                result = P.run_publish(P.PublishConfig(pg={}, carta="0.11", dry_run=False, repo_root=repo), 1, run_id="test-voyage-draft-kind")
+            path = repo / "data" / f"{slug}.json"
+            return ([r.reason for r in result.state.rejections], nodes_run,
+                    json.loads(path.read_text(encoding="utf-8")) if path.exists() else None,
+                    (repo / "lib" / "voyages.ts").read_text(encoding="utf-8"))
+
+    def test_a_voyage_in_space_is_published_for_the_orrery(self):
+        import json
+        payload = json.loads((Path(__file__).resolve().parent / "fixtures" / "voyage_draft_space_payload.json").read_text(encoding="utf-8"))
+        rejections, nodes_run, bundle, atlas = self._publish(payload, "test-pioneer-1972")
+        self.assertEqual(rejections, [])
+        self.assertIn("commit_push", nodes_run)
+        self.assertEqual((bundle["voyage"]["kind"], bundle["voyage"]["render"]), ("space", "orbital"))
+        self.assertNotIn("body", bundle["voyage"])
+        self.assertIn('    kind: "space",', atlas)
+        jupiter = bundle["waypoints"][2]
+        self.assertEqual((jupiter["body"], jupiter["is_flyby"]), ("Jupiter", True))
+        self.assertTrue(5 < jupiter["r_au"] < 5.4 and 0 <= jupiter["theta_deg"] < 360)
+        self.assertTrue(all("latitude" not in w and "place_historical" not in w for w in bundle["waypoints"]))
+
+    def test_a_world_the_atlas_cannot_draw_is_refused(self):
+        for voyage in ({"kind": "surface", "body": "titan"}, {"kind": "surface"}, {"kind": "dream"}, {"body": "moon"}):
+            payload = self._payload()
+            payload["voyage"].update(voyage)
+            rejections, nodes_run, bundle, _ = self._publish(payload, "test-voyage-1768")
+            self.assertIn("world this atlas can draw", " ".join(rejections))
+            self.assertEqual((nodes_run[-1], bundle), ("refuse", None))
+        payload = self._payload()
+        payload["voyage"].update(kind="surface", body="moon")
+        _, _, bundle, atlas = self._publish(payload, "test-voyage-1768")
+        self.assertEqual((bundle["voyage"]["render"], bundle["voyage"]["body"]), ("surface", "moon"))
+        self.assertIn('    kind: "surface",', atlas)
+
+    def test_a_quotation_still_needs_its_verified_span_and_a_bad_reference_is_refused(self):
+        for change, why in ((lambda p: p["waypoints"][0]["claims"][0]["evidence"].update(quote="we left Brest"), "verified_spans"),
+                            (lambda p: p["references"][0].update(url="https://blog.example.com/x"), "whitelist")):
+            payload = self._payload()
+            change(payload)
+            with tempfile.TemporaryDirectory() as tmp:
+                repo = _scratch_repo(Path(tmp))
+                before = _tree(repo)
+                with _sandbox(FakeDb(_submission(target_voyage="test-voyage-1768", payload=payload))) as (_git, nodes_run):
+                    result = P.run_publish(P.PublishConfig(pg={}, carta="0.11", dry_run=False, repo_root=repo), 1, run_id="test-voyage-draft-refused")
+                self.assertEqual(_tree(repo), before)
+            self.assertEqual(nodes_run[-1], "refuse")
+            self.assertIn(why, " ".join(r.reason for r in result.state.rejections))
 
 
 # --------------------------------------------------------------------------

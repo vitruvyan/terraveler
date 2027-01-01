@@ -52,6 +52,7 @@ as $$
     when 'find_image' then 12
     when 'review_evidence' then 12
     when 'review_section' then 12
+    when 'write_stage' then 24  -- the type itself arrives with agent_task_write_stage.sql
     else null
   end;
 $$;

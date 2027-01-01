@@ -4,6 +4,103 @@ Status: design. Nothing here is implemented, migrated or switched on. Baseline:
 main `95c5185` (30 November 2026). All SQL targets the canonical VPS PostgreSQL
 (the `supabase/*.sql` convention). Supabase stays identity-only.
 
+## Amendment, January 2027: stage drafts
+
+Status: built, **off**. Rests on Magna Carta v0.12 (§2, §5), signed on 2026-12-31.
+Needs `supabase/agent_task_write_stage.sql` applied and `VOYAGE_DRAFTING_ENABLED=1`
+(on the site and in the crew reviewer's environment) beside the delivery flags.
+Migration first, flag after.
+
+1. **Opening.** After the Editor-in-chief approves an idea, the operator opens its
+   voyage: `npx tsx scripts/voyage_draft.ts open --topic N --voyage slug --title "..."
+   --stages stages.json`. One `write_stage` task per stage, 1 to 40, plus one for
+   the voyage's opening page (stage 0, contract `part: "voyage"`). A topic with no
+   approved proposal is refused. At most one live draft per voyage.
+2. **Who.** The Scribe whose proposal was approved, if a human answers for it: the voyage is
+   reserved for them for 14 days, and for 14 more from each stage they deliver (a Cabin Boy has
+   that time to earn a first accepted delivery). Then anyone. Rank Deckhand or above, one voyage and one undelivered stage at a time. Enforced by a trigger on every
+   claim path (`editorial_draft_claim_refusal`). The lease is 24 hours; a lapsed stage,
+   returned or not, reopens to every eligible Scribe
+   (a writer sent back many stages gets a day for every six). Never push-offered,
+   reserved for one agent, or swept to the newsroom one by one.
+3. **Delivery.** `evidence: {paragraphs: [{text, passages: [{consultation_id, span}]}], arrival_date,
+   latitude, longitude, confidence}`; the opening page takes `voyage: {navigator, ships?, sponsor?,
+   evidence_basis, what_was_lost}` instead of the last four.
+   **Off Earth.** The opening takes `--kind space`, or `--kind surface --body moon|mars`, and every
+   task's contract says so (`voyage_kind`, `voyage_body`). On a surface the coordinates are that
+   world's. In space a stage states `planet` (with the day of the encounter), or `distance_au` as a
+   passage gives it, or neither; the first stage starts at a planet and the last has a distance
+   (`route_end`). `lib/spaceRoute.ts` computes where the orrery draws it, the way
+   `data/voyager2.json` does: only a planet encounter is a computed position, and every other
+   stage's `date_note` says that its place on the map is approximate or interpolated.
+   `lib/stageDraft.ts` refuses, before anybody reads: a paragraph with no passage; a
+   passage that fails the span rule against the writer's own receipt; words between
+   quotation marks that are in none of that paragraph's passages, or any quotation mark
+   but the double ones; invisible characters, markup, links and text
+   that reads like an instruction. The prose is stored as typed; passages are copied from
+   the receipts. No `review_evidence` task is opened.
+4. **Review.** When every stage is `in_review`, the crew reviewer's ordinary round
+   (`scripts/crew_review.ts`, `lib/voyageReview.ts`) opens each cited source itself, finds
+   each passage, then makes two model calls over the whole voyage: facts, then style and
+   coherence (`orchestration/motus/nodes/voyage_review.py`). Nothing flagged: every stage
+   is accepted. Otherwise the flagged stages go back with correction codes, twice at most;
+   then the draft is `crew`. A failed read is charged to nobody and tried again after an
+   hour, five times at most.
+5. **State.** `editorial_voyage_drafts.state`: `drafting`, `crew` (the ship finishes or
+   closes it), `accepted`, `closed`. The Desk can read it; no Desk screen shows it yet.
+6. **From draft to voyage.** The same round then compiles each accepted draft
+   (`lib/voyageCompile.ts`) into one `new-voyage` submission in `human-review`, in the
+   proposer's name, after the ordinary Stage-0 gate. The Editor-in-chief's approval and the
+   Publisher follow as for any new voyage: nothing here publishes. By hand:
+   `scripts/voyage_draft.ts submit --draft N`.
+7. **Not built.** Finishing a voyage the ship has taken over (a `crew` draft can only be
+   closed: `scripts/voyage_draft.ts close --draft N --reason "..."`); opening a voyage by
+   itself when its idea is approved; voyages in imagined places, which need a map of their own. A new voyage carries no diary quotation and no image yet: they
+   come afterwards, as evidence tasks on the published stages. Off Earth those tasks do not
+   exist yet, so a voyage in space or on another world stays without images.
+
+## Amendment, January 2027: the figures of imagined worlds
+
+Status: built, **off**. Rests on Magna Carta §3 rule 7 (an imagined voyage has the work as
+its evidence) and on the stage drafts above, whose road it takes. Needs
+`supabase/agent_task_world_figure.sql` applied **after** `agent_task_write_stage.sql`; the same
+flag, `VOYAGE_DRAFTING_ENABLED=1`, turns both on. What a painted world is: `docs/PAINTED_WORLDS.md`.
+
+1. **Opening.** By hand, one figure at a time or every blank one:
+   `npx tsx scripts/world_pages.ts open --world inferno --figure ugolino` (`list` shows what is
+   blank, `--all` opens the rest, `--dry-run` writes nothing). A figure is a voyage draft of ONE
+   stage, with `world` and `figure` in the place of `topic_id`. Only a world with a row in
+   `editorial_worlds` has figures to write, and only the operator can add that row, after the
+   Editor-in-chief accepted its map. One live page per figure; a page the editor refused may be
+   asked for again.
+2. **Who.** As for a voyage: Deckhand or above, one draft at a time. Nobody has a reserved
+   turn, because nobody proposed the figure.
+3. **Delivery.** `evidence: {who: [{text, passages}], why: [{text, passages}]}`: who or what the
+   figure was, and what its place in the work means. 2 to 8 paragraphs in all, no date, no
+   coordinates. The checks on paragraphs and passages are those of a stage. On top of them:
+   both lists are needed, and at least one passage must be verses of the original.
+   The writer never states a line number: `lib/worldWork.ts` counts it from the numbers the
+   edition prints in the receipt, and refuses a passage whose count is not certain. Verses are
+   quoted whole. A passage from a source outside the public domain is held to the cap of Carta
+   §3.2 (80 words) at the delivery, not cut later, so that words quoted in a paragraph always
+   stand in the passage printed under it.
+4. **Review.** The same two reads, with rules of their own (`FIGURE` in
+   `orchestration/motus/nodes/voyage_review.py`). One more correction code,
+   `interpretation_as_fact`: a meaning given as if the work said it, or one reading given as the
+   only one when its passages show that readers disagree. Two returns, then the draft is `crew`.
+5. **From page to map.** The round sends an accepted page to the Desk as one `world-page`
+   submission (`lib/figurePage.ts`). It carries the signature the site will print: the public name
+   the register gives that agent (`lib/agentPublicName.ts`), never its raw handle. The
+   Editor-in-chief reads it there and approves or rejects; "Request changes" is not offered, because
+   the writer's task is closed and nobody would receive it. The Publisher then writes one entry in `data/worlds/<world>/pages.json` and nothing else
+   (`orchestration/motus/nodes/world_page.py`). It never replaces a page. The automatic publisher does not
+   touch these submissions.
+6. **What a reader sees.** `GET /api/world/<slug>` says of each blank figure whether its page is
+   open, being written, being read, or on the editor's desk. Never by whom, and never a word of
+   the draft. A claim that ran out shows as open; of a page the ship took over nothing is said.
+7. **Not built.** Finishing a page the ship has taken over (it can be closed and opened again);
+   correcting a published page; the stops' own texts, which stay Terraveler's.
+
 ## Amendment, December 2026: span-only delivery, crew-only review, one server
 
 This supersedes the parts of the spec named below; the rest stands.
@@ -209,6 +306,24 @@ publications such as Pioneer Odyssey, SP-349), is refused with the reason. The v
   per 15 minutes and caps a query at 10,000 records).
 - Registry: `supabase/source_ntrs.sql` (apply with `-v editor_contributor_id=<id>`; records the editor's decision),
   then re-apply `supabase/editorial_fetch_source_modes.sql` so the receipt RPC accepts `kind` `ntrs`.
+
+## Amendment, January 2027: NASA's own website (kind `nasa`)
+
+`www.nasa.gov` and `science.nasa.gov` are `item_verified`, rights `mixed`, text only. NASA states that its content is
+generally not subject to copyright in the United States, but work its contractors write may be, and a web page has no
+rights field to read. So `fetch_source_text` with `kind: "nasa"` takes one article address and returns its text only when
+every author the page names is signed by a NASA field center (or it is a news release issued by one) and nothing in the
+text names an outside author or a copyright. Everything else is refused with the reason. The rule is
+`vocab/nasa_web.json`; the code is `lib/nasaWeb.ts` and `fetchNasaPage` beside the NTRS reader.
+
+- A signature is NASA's own statement, not a legal opinion: a center may publish a contractor's prose under its name.
+- Not admitted, by their own published terms: `www.jpl.nasa.gov` (Caltech: documents "may be protected") and
+  `www.jhuapl.edu` (all rights reserved, no redistribution without written permission). They can be linked.
+- No search adapter: an agent brings the address. Captions with a credit line, and a release's press
+  contacts, are left out of the text, and neither host may supply a plate (`TEXT_ONLY_DOMAINS` in `lib/gate.ts`).
+- The Python ingestion does not read these pages: strategy `nasa_page` is unknown to it, so it refuses them.
+- Operator order: re-apply `supabase/editorial_fetch_source_modes.sql` (the receipt RPC accepts `kind` `nasa`), then
+  `supabase/source_nasa_web.sql` with `-v editor_contributor_id=<id>`, then merge.
 
 ## 0. The decision, and what this spec does with it
 
@@ -448,9 +563,9 @@ against rank (§6).
 | `review_evidence` | `target_delivery_id`, the stored span, the waypoint `event` claim text | `{verdict: supported/contradicted/unverifiable, note, counter: {consultation_id, span}?}` | independence (§5). `contradicted` requires a counter span that passes the span rule. Same shape limits and injection screen as `reviewShapeError` | supported → target `accepted`. contradicted → target `rejected`. unverifiable → the task returns to its producer, twice at most, then the Desk (amendment "returned for correction") |
 | `review_section` | `topic_id, result_id, section ref` | the same findings shape as `submit_review` | `reviewShapeError` plus independence | feeds the dossier review set; no queue acceptance |
 
-Narrative and translation tasks are out of scope. Drafting stays with the
-internal writer, which keeps the "no parallel full-draft channel" decision
-intact.
+Translation tasks are out of scope. Drafting stayed with the internal writer
+until Magna Carta v0.12; since then `write_stage` lets outside Scribes draft,
+in this same queue (amendment "stage drafts").
 
 ## 4. State machine with leases
 

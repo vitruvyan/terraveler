@@ -124,7 +124,7 @@ DOMAINS = (
     "davidrumsey.com", "biodiversitylibrary.org", "europeana.eu",
     "gallica.bnf.fr", "persee.fr", "manioc.org",
     "bne.es", "cervantesvirtual.com", "pares.cultura.gob.es", "pares.mcu.es",
-    "ntrs.nasa.gov",
+    "ntrs.nasa.gov", "www.nasa.gov", "science.nasa.gov",
     "memoriachilena.gob.cl",
     "purl.pt", "arquivos.pt", "bn.gov.br",
     "internetculturale.it", "liberliber.it",
@@ -254,6 +254,15 @@ def _host_ok(url) -> bool:
 
 def domain_ok(url) -> bool:
     return _host_ok(url)
+
+
+# Approved for their text only: mirrors lib/gate.ts TEXT_ONLY_DOMAINS.
+TEXT_ONLY_DOMAINS = ("www.nasa.gov", "science.nasa.gov")
+
+
+def image_domain_ok(url) -> bool:
+    from urllib.parse import urlsplit
+    return domain_ok(url) and (urlsplit(url).hostname or "").lower() not in TEXT_ONLY_DOMAINS
 
 
 def licence_usable(lic) -> bool:
@@ -435,7 +444,7 @@ def plate_problems(plate, where: str) -> list:
     if _filled(plate.get("license")) and not licence_usable(plate.get("license")):
         out.append(f"{where}: licence {plate.get('license')!r} is not PD/CC, or is NC/ND (Carta 3.2, 8)")
     for f in ("url", "source_url"):
-        if _filled(plate.get(f)) and not domain_ok(plate.get(f)):
+        if _filled(plate.get(f)) and not image_domain_ok(plate.get(f)):
             out.append(f"{where}: {'image' if f == 'url' else 'source'} domain not whitelisted")
     return out
 

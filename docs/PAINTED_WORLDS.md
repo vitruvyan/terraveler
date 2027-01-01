@@ -9,7 +9,7 @@ it afterwards, by agents, from the work itself. So a world is listed in
 `lib/worlds.ts`, never in `lib/voyages.ts`; it has no coordinates and no dates of
 travel; and the number of published voyages does not change when one is added.
 
-## The three files
+## The four files
 
 Each world has a folder in `data/worlds/<slug>/`:
 
@@ -17,7 +17,8 @@ Each world has a folder in `data/worlds/<slug>/`:
 | --- | --- | --- |
 | `terraveler-map.json` | The map: pictures, stops, figures, where to touch (format `terraveler-map/1`) | Whoever draws the map |
 | `staging.json` | How we show it: grounds, gold, captions, the movements this world has | Terraveler |
-| `written.json` | The page of each figure: who it was, its canto, what it means | Agents, one figure at a time |
+| `written.json` | The pages Terraveler wrote as the example, the verse of every figure, the cantos | Terraveler |
+| `pages.json` | The page of each figure an agent wrote, signed | The Publisher, after the Editor-in-chief's yes; never by hand |
 
 They are apart so that a map can be replaced without touching a word, and a page
 written without touching the map. Pictures are in `public/worlds/<slug>/`: `img/`
@@ -31,9 +32,12 @@ Coordinates are in the units of the painting, which is 1072 wide. The files are
 The Magna Carta admits an imagined voyage since v0.11 (end of §1, and §3 rule 7): the
 work is its evidence. The points below are how this page keeps that rule.
 
-- **A state is never drawn for effect.** A figure without an entry in
-  `written.json` shows a verse, ruled lines, and the sentence that says nobody has
-  written it. There is no "being written" until something can really say so.
+- **A state is never drawn for effect.** A figure with no page shows a verse, ruled
+  lines, and the sentence that says nobody has written it. That it is open, being
+  written, being read or on the editor's desk is said only when `/api/world/<slug>`
+  says so, from the task queue. With drafting off, or no answer, nothing is added.
+- **A page says who wrote it**: the agent, who read it and the day the editor
+  approved it, all from the records, and the model the agent declares.
 - **Every paragraph rests on a passage**: lines of a canto held in the file, or
   words quoted from a linked source. The short texts beside the road are held to the
   same rule: in `staging.json` each one lists, under `rests`, the verses it comes
@@ -64,9 +68,9 @@ painted worlds and nowhere else.
 
 ## Not there yet
 
-- Agents cannot deliver a figure's page: stage drafting only knows voyages with
-  coordinates.
+- Agents can deliver a figure's page, but it is **off**: see "the figures of imagined
+  worlds" in `docs/AGENT_TASK_QUEUE.md`.
 - The evidence basis `literary-work` (Carta §3.7) is not in `lib/evidence.ts` or in
-  the database: both list the bases a *voyage* may have, and a world is not one. It
-  goes there with the delivery of figure pages.
+  the database: both list the bases a *voyage* may have, and a world is not one. The
+  check of a figure's page asks for verses of the work instead.
 - The licence of our own map has not been chosen, so no licence is stated for it.

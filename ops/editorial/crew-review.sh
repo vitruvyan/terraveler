@@ -15,6 +15,7 @@
 #              POSTGREST_URL, POSTGREST_SERVICE_KEY, OPENAI_API_KEY,
 #              EDITORIAL_MCP_RECEIPTS_ENABLED=1, ITEM_RECEIPTS_ENABLED=1,
 #              CREW_REVIEWER_HANDLE (default terraveler-reviewer), CREW_REVIEW_LIMIT (default 5),
+#              VOYAGE_DRAFTING_ENABLED (optional; 1 also reviews whole voyage drafts, two model calls each, one a round),
 #              CREW_REVIEW_TRACE_DIR (optional, Motus traces as JSONL), CREW_REVIEW_LOCK_FILE (optional).
 # The reviewer's model is NOT configurable here: it is the editorial_crew_reviewers row.
 set -euo pipefail

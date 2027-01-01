@@ -21,6 +21,7 @@
  * untrusted data, and nothing the model writes is stored raw: every string is re-sanitised here.
  */
 import { createHash } from "node:crypto";
+import { itineraryInWords } from "./voyageItinerary";
 
 /** v2: the idea's context, evidence and category reach the model; the source rule names U.S. federal works and modern journeys. */
 export const DISPATCHER = { agent_key: "idea-dispatch", version: "2" } as const;
@@ -46,7 +47,7 @@ export const REASON_CODES: Record<Decision, readonly string[]> = {
 export const CONFIDENCE = ["high", "medium", "low"] as const;
 export type Confidence = (typeof CONFIDENCE)[number];
 
-export const MAX_TITLE = 240, MAX_TEXT = 2000, MAX_REASON = 300, MAX_BRIEF = 1200, MAX_TASKS = 12, MAX_EARLIER = 120;
+export const MAX_TITLE = 240, MAX_TEXT = 2000, MAX_ROUTE = 910, MAX_REASON = 300, MAX_BRIEF = 1200, MAX_TASKS = 12, MAX_EARLIER = 120;
 
 // ------------------------------------------------------------------ inputs
 export interface AtlasRef { slug: string; title: string; navigator: string; years: string }
@@ -116,7 +117,8 @@ export function ideaText(row: IdeaRow): string {
     .filter((v) => typeof v === "string" && v.trim());
   // Never the whole payload: it can carry provenance and contributor fields that are not the idea.
   const text = parts.join(" — ");
-  return cleanText(text, MAX_TEXT);
+  // The route as data has room of its own, or a long description would push it out.
+  return cleanText([cleanText(text, MAX_TEXT), itineraryInWords(p.itinerary)].filter(Boolean).join(" — "), MAX_TEXT + MAX_ROUTE);
 }
 
 export function ideaWaypoint(row: IdeaRow): number | null {
@@ -178,7 +180,7 @@ export const SYSTEM = [
 export function userBlock(input: DispatchInput): string {
   const { idea } = input;
   return JSON.stringify({
-    untrusted_idea: { title: cleanText(idea.title, MAX_TITLE), text: cleanText(idea.text, MAX_TEXT) },
+    untrusted_idea: { title: cleanText(idea.title, MAX_TITLE), text: cleanText(idea.text, MAX_TEXT + MAX_ROUTE) },
     untrusted_earlier_ideas: input.earlier.slice(0, MAX_EARLIER)
       .map((e) => ({ id: e.id, type: e.type, voyage: e.voyage, title: cleanText(e.title, MAX_TITLE) })),
     server: {

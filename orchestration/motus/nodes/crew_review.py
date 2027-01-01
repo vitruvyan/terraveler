@@ -158,7 +158,8 @@ def image_data_block(contract: dict, image: dict) -> str:
 ModelCall = Callable[[str, str], str]
 
 
-def openai_call(model: str | None = None, key: str | None = None, timeout: int = 90) -> ModelCall:
+def openai_call(model: str | None = None, key: str | None = None, timeout: int = 90,
+                max_tokens: int = MAX_COMPLETION_TOKENS) -> ModelCall:
     """gpt-5.5, the call pattern of proposal_triage. It rejects temperature other than the default
     and max_tokens, so neither is sent; the cap is max_completion_tokens. The runner passes the
     model it read from editorial_crew_reviewers, and nothing in the environment can change it."""
@@ -169,7 +170,7 @@ def openai_call(model: str | None = None, key: str | None = None, timeout: int =
         if not api_key:
             raise RuntimeError("OPENAI_API_KEY not set")
         body = {"model": model, "response_format": {"type": "json_object"},
-                "max_completion_tokens": MAX_COMPLETION_TOKENS,
+                "max_completion_tokens": max_tokens,
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
         req = urllib.request.Request(
             "https://api.openai.com/v1/chat/completions", data=json.dumps(body).encode(),

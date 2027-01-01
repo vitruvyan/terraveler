@@ -117,7 +117,7 @@ test('lease hours in SQL equal TASK_LEASE_HOURS in lib/agentCapabilities.ts', as
  try {
   const block = caps.match(/TASK_LEASE_HOURS = Object\.freeze\(\{([^}]*)\}/)[1];
   const ts = Object.fromEntries([...block.matchAll(/(\w+):\s*(\d+)/g)].map(m => [m[1], Number(m[2])]));
-  assert.equal(Object.keys(ts).length, 6);
+  assert.equal(Object.keys(ts).length, 7);
   for (const [t, h] of Object.entries(ts)) assert.equal(await scalar(db, 'select editorial_task_lease_hours($1)', [t]), h, t);
   assert.equal(await scalar(db, "select editorial_task_lease_hours('bogus')"), null);
  } finally { await db.close(); }

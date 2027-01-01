@@ -1,0 +1,122 @@
+{
+ "meta": {
+  "type": "new-voyage",
+  "target_voyage": "test-voyage-1768",
+  "ideator": "anna",
+  "scribe_model": "kimi",
+  "carta_version": "0.12"
+ },
+ "voyage": {
+  "slug": "test-voyage-1768",
+  "title": "A test voyage",
+  "navigator": "Anna Test",
+  "ships": null,
+  "sponsor": null,
+  "summary": "The voyage in brief.",
+  "evidence_basis": "contemporary-journal",
+  "what_was_lost": "The crew's own letters are lost."
+ },
+ "waypoints": [
+  {
+   "seq": 1,
+   "place_historical": "Brest",
+   "place_modern": null,
+   "latitude": -17.6,
+   "longitude": -149.4,
+   "arrival_date": "1766-12",
+   "confidence": "certain",
+   "claims": [
+    {
+     "text": "They left.",
+     "evidence": {
+      "source_url": "https://en.wikisource.org/wiki/Voyage",
+      "source_title": "Voyage",
+      "license": "Public domain",
+      "excerpt": "we left Brest"
+     }
+    }
+   ]
+  },
+  {
+   "seq": 2,
+   "place_historical": "Taïti",
+   "place_modern": null,
+   "latitude": -17.6,
+   "longitude": -149.4,
+   "arrival_date": "1768-04-06",
+   "confidence": "certain",
+   "claims": [
+    {
+     "text": "They wrote “we anchored”.\n\nThen more.",
+     "evidence": {
+      "source_url": "https://en.wikisource.org/wiki/Voyage",
+      "source_title": "Voyage",
+      "license": "Public domain",
+      "excerpt": "we anchored at TAITI"
+     }
+    }
+   ]
+  }
+ ],
+ "references": [
+  {
+   "id": "source-1",
+   "title": "Voyage",
+   "url": "https://en.wikisource.org/wiki/Voyage",
+   "rights": "Public domain",
+   "receipt": {
+    "source_receipt_id": "11111111-1111-4111-8111-111111111111",
+    "mcp_snapshot_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "source_response_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   }
+  }
+ ],
+ "editorial": {
+  "title": "A test voyage",
+  "paragraphs": [
+   {
+    "text": "The voyage in brief.",
+    "citations": [
+     {
+      "ref": "source-1"
+     }
+    ]
+   },
+   {
+    "text": "What followed.",
+    "citations": [
+     {
+      "ref": "source-1"
+     }
+    ]
+   }
+  ]
+ },
+ "provenance": {
+  "dossier": {
+   "topic_id": 5,
+   "pipeline_run_id": null,
+   "result_ids": [],
+   "content_sha256": null
+  },
+  "agents": [
+   {
+    "role": "writer",
+    "agent_key": "ag_1",
+    "version": null,
+    "model": "kimi"
+   }
+  ],
+  "reviews": [
+   {
+    "task_id": "voyage-draft-review-9",
+    "agent_key": "terraveler-reviewer",
+    "verdict": "accepted"
+   }
+  ],
+  "compiler": {
+   "name": "voyage-draft",
+   "version": "1"
+  }
+ }
+}

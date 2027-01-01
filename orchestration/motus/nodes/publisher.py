@@ -20,7 +20,10 @@ CURRENT branch to its own upstream — publishing from any branch other than
 "pushed": true. Fixed here by pushing explicitly to `origin HEAD:main`,
 never the ambient branch.
 
-Scope: `new-voyage` and `waypoint-enrichment` submissions. A
+Scope: `new-voyage`, `waypoint-enrichment` and `world-page` submissions. A
+`world-page` is the page of one figure of an imagined world: it is filed in
+data/worlds/<world>/pages.json and nowhere else (world_page.py) — no voyage, no
+Postgres rows, no index. A
 `waypoint-enrichment` adds stops (and optionally references, an editorial
 and plates) to a voyage that is already published: its waypoints are MERGED
 into the existing bundle in chronological order and later stops renumbered
@@ -68,6 +71,7 @@ from vitruvyan_motus.effects import EffectClass
 
 from orchestration.motus.nodes import publisher_assembly as A  # noqa: F401 (re-exported for callers)
 from orchestration.motus.nodes import waypoint_store as WS
+from orchestration.motus.nodes import world_page as W
 
 RECORDED = EffectClass.RECORDED_EFFECT
 
@@ -82,7 +86,7 @@ LIVE_CHECKOUT = Path("/home/caravaggio/terraveler")
 REPO_ROOT_ENV = "TERRAVELER_PUBLISH_REPO"
 # Leading letter: the slug becomes a JS identifier in lib/data.ts.
 SLUG_RE = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
-PUBLISHABLE_TYPES = ("new-voyage", "waypoint-enrichment")
+PUBLISHABLE_TYPES = ("new-voyage", "waypoint-enrichment", "world-page")
 # The note printed beside a quotation whose licence could not be read as open
 # (the Curator's default profile, ingest/licence.py). Kept identical to
 # scripts/publish_submission.py::RIGHTS_NOTE by a test.
@@ -187,7 +191,7 @@ SPEC = GraphSpec.from_dict({
     "nodes": [
         {"name": "load_approved", "effect_class": "recorded_effect",
          "reads_declared": ["submission_id"],
-         "writes_declared": ["sub_type", "target_voyage", "payload", "queue", "mode"]},
+         "writes_declared": ["sub_type", "target_voyage", "payload", "queue", "mode", "writer"]},
         {"name": "guard_verdict", "effect_class": "recorded_effect",
          # payload: the auto-publisher's approve is judged against the payload's narrowness
          "reads_declared": ["submission_id", "payload"],
@@ -197,7 +201,7 @@ SPEC = GraphSpec.from_dict({
          "writes_declared": ["base_sha", "clone"]},
         {"name": "assemble_bundle", "effect_class": "recorded_effect",
          "reads_declared": ["mode", "submission_id", "payload", "target_voyage", "verdict",
-                            "payload_sha256", "run_id", "base_sha"],
+                            "payload_sha256", "run_id", "base_sha", "writer"],
          "writes_declared": ["bundle", "atlas_entry", "data_file", "original_bundle_text",
                              "gazetteer", "merge", "assembly",
                              # the merge's own observations, one Decision each
@@ -209,8 +213,8 @@ SPEC = GraphSpec.from_dict({
          "reads_declared": ["mode", "target_voyage", "bundle", "files_written", "atlas_entry"],
          "writes_declared": ["navigator_id", "voyage_id", "rewrite", "atlas"]},
         {"name": "commit_push", "effect_class": "recorded_effect",
-         "reads_declared": ["mode", "target_voyage", "files_written", "submission_id", "verdict",
-                            "merge", "payload_sha256", "run_id"],
+         "reads_declared": ["mode", "sub_type", "target_voyage", "files_written", "submission_id",
+                            "verdict", "merge", "payload_sha256", "run_id"],
          "writes_declared": ["commit_sha", "pushed"]},
         {"name": "index_rag", "effect_class": "recorded_effect",
          "reads_declared": ["target_voyage", "bundle"],
@@ -248,7 +252,9 @@ SPEC = GraphSpec.from_dict({
         # expected — and if it happens anyway the publication is recorded with
         # the projection pending, never silently dropped.
         "write_bundle": {"kind": "route", "on": "write",
+                         # page: files -> git, and there is no third place.
                          "map": {"written": "update_atlas", "written-enrich": "commit_push",
+                                 "written-page": "commit_push",
                                  "refused": "refuse"},
                          "default": "refuse"},
         "update_atlas": {"kind": "route", "on": "atlas",
@@ -256,7 +262,8 @@ SPEC = GraphSpec.from_dict({
                                  "pending": "record_published", "refused": "refuse"},
                          "default": "refuse"},
         "commit_push": {"kind": "route", "on": "mode",
-                        "map": {"create": "record_published", "enrich": "update_atlas"},
+                        "map": {"create": "record_published", "enrich": "update_atlas",
+                                "page": "record_published"},
                         "default": "record_published"},
         "index_rag": {"kind": "next", "to": "record_published"},
         "record_published": {"kind": "terminal"},
@@ -446,6 +453,11 @@ def _merge_when_current(repo_root: Path, pr: str, pr_url: str, sha: str) -> None
                                f"{exc}") from exc
 
 
+# What a voyage crosses, and the renderer the site draws it with (lib/voyages.ts, resolveRender).
+RENDER_OF_KIND = {"earth": "earth", "surface": "surface", "space": "orbital"}
+SURFACE_BODIES = ("moon", "mars")
+
+
 def _refused(state: State, now, decision: str, what: str, reason: str, evidence: dict) -> State:
     """A refusal is a Rejection (why) AND a Decision (which the graph routes on).
     Either alone is not enough: the Rejection does not stop a run, the Decision
@@ -471,7 +483,8 @@ def _registry_insertions(target_voyage: str, atlas_entry: dict) -> dict:
         f'    navigator: {json.dumps(atlas_entry["navigator"], ensure_ascii=False)},\n'
         f'    years: "{atlas_entry["years"]}",\n'
         f'    blurb:\n      {json.dumps(atlas_entry["blurb"], ensure_ascii=False)},\n'
-        "  },\n"
+        + (f'    kind: "{atlas_entry["kind"]}",\n' if atlas_entry.get("kind") else "")
+        + "  },\n"
     )
     return {"import_line": f'import {var_name} from "@/data/{target_voyage}.json";\n',
             "local_entry": f'  "{target_voyage}": {var_name},\n',
@@ -643,7 +656,7 @@ def make_nodes(cfg: PublishConfig) -> dict:
                     "select type, status, target_voyage, payload from submissions where id = %s",
                     (sid,))
                 row = cur.fetchone()
-                in_db = published = None
+                in_db = published = writer = None
                 if row and isinstance(row.get("target_voyage"), str):
                     # new-voyage: a slug Postgres already holds is not new —
                     # update_atlas would replace that voyage's rows. enrich:
@@ -657,6 +670,12 @@ def make_nodes(cfg: PublishConfig) -> dict:
                     cur.execute("select id from audit_log where submission_id = %s "
                                 "and action = 'publish' limit 1", (sid,))
                     published = cur.fetchone()
+                if row and row["type"] == "world-page":
+                    # The page is somebody's: the account the database holds. It is signed with the
+                    # public name of that account, which the editor read in the payload.
+                    cur.execute("select c.handle from contributors c join submissions s "
+                                "on s.contributor_id = c.id where s.id = %s", (sid,))
+                    writer = (cur.fetchone() or {}).get("handle")
         finally:
             conn.close()
 
@@ -686,6 +705,24 @@ def make_nodes(cfg: PublishConfig) -> dict:
                 f"submission #{sid} already has a 'publish' row in audit_log — one publication "
                 f"per submission; a correction is a new submission",
                 {"submission_id": sid})
+        if row["type"] == "world-page":
+            target, why = W.subject_of(row["payload"], row["target_voyage"])
+            if not why and not writer:
+                why = "its writer has no name in the database"
+            signature = None if why else W.signature_of(row["payload"])
+            if not why and not signature:
+                why = "it carries no public name to sign it with"
+            if why:
+                return _refused(state, now, "queue", "publish a page without a clean subject",
+                                f"submission #{sid}: {why}", {"submission_id": sid})
+            return (state
+                    .with_fact(Fact("sub_type", row["type"], "load_approved", now))
+                    .with_fact(Fact("target_voyage", target, "load_approved", now))
+                    .with_fact(Fact("payload", row["payload"], "load_approved", now))
+                    .with_fact(Fact("writer", signature, "load_approved", now))
+                    .with_decision(Decision("mode", "page", now, reason="type world-page"))
+                    .with_decision(Decision("queue", "loaded", now,
+                                            reason=f"#{sid} {row['status']}, the page {target}")))
         target = row["target_voyage"]
         enrich = row["type"] == "waypoint-enrichment"
         if not isinstance(target, str) or not SLUG_RE.match(target):
@@ -847,6 +884,32 @@ def make_nodes(cfg: PublishConfig) -> dict:
         return (state.with_fact(Fact("base_sha", base, "prepare_clone", now))
                 .with_decision(Decision("clone", "ready", now, reason=f"at origin/main {base[:8]}")))
 
+    def assemble_page(state: State, ctx) -> State:
+        """world-page: the world's pages.json with one more page in it. A page
+        that is already there is never replaced."""
+        sid = state.fact("submission_id")
+        target = state.fact("target_voyage")
+        world, figure = target.split("/")
+        verdict = state.fact("verdict") or {}
+        now = ctx.now()
+        root, why = resolve_repo_root(cfg)
+        if root is None:
+            return _refused(state, now, "assembly", "read the world's pages", why, {"page": target})
+        payload = state.fact("payload")
+        problems = W.problems_with(root, world, figure, payload)
+        if problems:
+            return _refused(state, now, "assembly", "file the page on its map",
+                            "; ".join(problems[:12]), {"page": target})
+        text = W.with_page(root, world, figure, payload, by={
+            "agent": state.fact("writer"), "model": W.model_of(payload), "read_by": W.reader_of(payload),
+            "approved_on": str(verdict.get("approved_at") or "")[:10] or None, "submission": sid})
+        ctx.record_effect(EffectDescriptor(effect_class=RECORDED, description=f"assembled the page {target}"))
+        return (state
+                .with_fact(Fact("bundle", text, "assemble_bundle", now))
+                .with_fact(Fact("atlas_entry", None, "assemble_bundle", now))
+                .with_fact(Fact("data_file", W.pages_rel(world), "assemble_bundle", now))
+                .with_decision(Decision("assembly", "ok", now, reason=f"one page for {target}")))
+
     def assemble_enrichment(state: State, ctx) -> State:
         """waypoint-enrichment: merge the submission into the PUBLISHED bundle
         (publisher_assembly.assemble_enrich — matching, chronological
@@ -953,6 +1016,8 @@ def make_nodes(cfg: PublishConfig) -> dict:
     def assemble_bundle(state: State, ctx) -> State:
         if state.decision("mode") == "enrich":
             return assemble_enrichment(state, ctx)
+        if state.decision("mode") == "page":
+            return assemble_page(state, ctx)
         sid = state.fact("submission_id")
         payload = state.fact("payload") or {}
         target_voyage = state.fact("target_voyage")
@@ -976,7 +1041,9 @@ def make_nodes(cfg: PublishConfig) -> dict:
         # scripts/publish_submission.py refuses the same case.
         quoted = sum(1 for wp in payload.get("waypoints") or []
                      for c in (wp.get("claims") or [])[:1]
-                     if ((c.get("evidence") or {}).get("quote") or (c.get("evidence") or {}).get("excerpt")))
+                     if (c.get("evidence") or {}).get("quote"))
+        # `excerpt` alone is the contributor's pointer to the passage a claim rests
+        # on: never printed (see _excerpt_of), so there is nothing to have verified.
         if row is None and quoted:
             return _refused(
                 state, now, "assembly", "quotations with no verified spans",
@@ -985,6 +1052,10 @@ def make_nodes(cfg: PublishConfig) -> dict:
                 f"Run the Desk (scripts/desk_review.py {sid}) or resubmit.",
                 {"submission_id": sid, "quoted_claims": quoted})
 
+        kind = voyage_in.get("kind") or "earth"
+        if kind not in RENDER_OF_KIND or (kind == "surface") != (voyage_in.get("body") in SURFACE_BODIES):
+            return _refused(state, now, "assembly", "place the voyage", "voyage.kind and voyage.body do not name a world this atlas can draw",
+                            {"slug": target_voyage, "kind": kind, "body": voyage_in.get("body")})
         waypoints = []
         for wp in payload.get("waypoints") or []:
             seq = wp.get("seq")
@@ -1017,6 +1088,13 @@ def make_nodes(cfg: PublishConfig) -> dict:
                 "media_url": None,
                 "media": [],
             })
+            if kind == "space":
+                # A probe's stop is a body and a heliocentric position, as in data/voyager2.json (SpaceWaypoint).
+                stop = waypoints[-1]
+                for f in ("place_historical", "place_modern", "latitude", "longitude"):
+                    del stop[f]
+                stop.update(body=wp.get("place_historical"), r_au=wp.get("r_au"), theta_deg=wp.get("theta_deg"),
+                            is_flyby=wp.get("is_flyby") is True)
 
         bundle = {
             "navigator": {
@@ -1039,9 +1117,29 @@ def make_nodes(cfg: PublishConfig) -> dict:
                 "summary": voyage_in.get("summary"),
                 "evidence_basis": voyage_in.get("evidence_basis"),
                 "what_was_lost": voyage_in.get("what_was_lost"),
+                **({} if kind == "earth" else {"kind": kind, "render": RENDER_OF_KIND[kind]}),
+                **({"body": voyage_in["body"]} if kind == "surface" else {}),
             },
             "waypoints": waypoints,
         }
+
+        # References, the opening page and who made the voyage travel with it, by
+        # the same assembly and the same trusted fields an enrichment uses.
+        verdict = state.fact("verdict") or {}
+        sections, problems, refusals = A.assemble_sections(
+            payload, {wp["seq"]: wp["seq"] for wp in waypoints}, None, sid)
+        if problems or refusals:
+            return _refused(state, now, "assembly", "assemble the voyage's references and opening page",
+                            "; ".join(problems[:12] + [f"{r.code}: {r.reason}" for r in refusals]),
+                            {"slug": target_voyage, "codes": ["invalid_content"] if problems else [r.code for r in refusals]})
+        bundle.update(sections)
+        meta = payload.get("meta") if isinstance(payload.get("meta"), dict) else {}
+        bundle["provenance"] = [A.provenance_entry(A.build_provenance(
+            sid, meta, carta_version=verdict.get("carta_version"), approved_at=verdict.get("approved_at"),
+            trusted={"verdict_audit_id": verdict.get("audit_id"), "approving_actor": verdict.get("actor"),
+                     "payload_sha256": state.fact("payload_sha256"), "publish_run_id": state.fact("run_id"),
+                     "commit_parent": state.fact("base_sha")},
+            declared=payload.get("provenance")), "new-voyage", [wp["seq"] for wp in waypoints])]
 
         years_start = (waypoints[0]["arrival_date"] or "")[:4] if waypoints else ""
         years_end = (waypoints[-1]["arrival_date"] or "")[:4] if waypoints else ""
@@ -1056,6 +1154,7 @@ def make_nodes(cfg: PublishConfig) -> dict:
             "navigator": navigator_name,
             "years": f"{years_start}–{years_end}" if years_start else "",
             "blurb": ((voyage_in.get("summary") or "")[:180]),
+            **({} if kind == "earth" else {"kind": kind}),
         }
 
         ctx.record_effect(EffectDescriptor(
@@ -1068,6 +1167,19 @@ def make_nodes(cfg: PublishConfig) -> dict:
                 .with_fact(Fact("atlas_entry", atlas_entry, "assemble_bundle", now))
                 .with_decision(Decision("assembly", "ok", now,
                                         reason=f"{len(waypoints)} waypoint(s) assembled")))
+
+    def write_page(state: State, ctx) -> State:
+        now = ctx.now()
+        rel = state.fact("data_file")
+        root, why = resolve_repo_root(cfg)
+        if root is None:
+            return _refused(state, now, "write", "write the world's pages", why, {"path": rel})
+        if not cfg.dry_run:
+            (root / rel).write_text(state.fact("bundle"), encoding="utf-8")
+        ctx.record_effect(EffectDescriptor(
+            effect_class=RECORDED, description=f"{'DRY RUN: would write' if cfg.dry_run else 'wrote'} {rel}"))
+        return (state.with_fact(Fact("files_written", [] if cfg.dry_run else [rel], "write_bundle", now))
+                .with_decision(Decision("write", "written-page", now, reason="one file")))
 
     def write_enrichment(state: State, ctx) -> State:
         """Overwrite the published bundle with the merged one, and the
@@ -1099,6 +1211,8 @@ def make_nodes(cfg: PublishConfig) -> dict:
     def write_bundle(state: State, ctx) -> State:
         if state.decision("mode") == "enrich":
             return write_enrichment(state, ctx)
+        if state.decision("mode") == "page":
+            return write_page(state, ctx)
         target_voyage = state.fact("target_voyage")
         bundle = state.fact("bundle")
         atlas_entry = state.fact("atlas_entry")
@@ -1235,14 +1349,14 @@ def make_nodes(cfg: PublishConfig) -> dict:
 
                 cur.execute(
                     "insert into voyages (navigator_id, slug, title, ships, sponsor, purpose, "
-                    "start_date, end_date, summary, evidence_basis, what_was_lost) "
-                    "values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                    "start_date, end_date, summary, evidence_basis, what_was_lost, kind, render, body) "
+                    "values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
                     "on conflict (slug) do update set title = excluded.title "
                     "returning id",
                     (navigator_id, voyage["slug"], voyage["title"], voyage["ships"],
                      voyage["sponsor"], voyage["purpose"], voyage["start_date"],
                      voyage["end_date"], voyage["summary"], voyage["evidence_basis"],
-                     voyage["what_was_lost"]))
+                     voyage["what_was_lost"], voyage.get("kind"), voyage.get("render"), voyage.get("body")))
                 voyage_id = cur.fetchone()[0]
 
                 rewrite = rewrite_waypoints(cur, voyage_id, voyage["slug"], bundle)
@@ -1292,13 +1406,14 @@ def make_nodes(cfg: PublishConfig) -> dict:
         _run_git(root, "add", *files)
         sid = state.fact("submission_id")
         verdict = state.fact("verdict") or {}
-        if state.decision("mode") == "enrich":
+        if state.decision("mode") in ("enrich", "page"):
             merge = state.fact("merge") or {}
-            summary = (f"{len(merge.get('inserted') or [])} stop(s) inserted, "
+            summary = ("the page of one figure" if state.decision("mode") == "page" else
+                       f"{len(merge.get('inserted') or [])} stop(s) inserted, "
                        f"{merge.get('enriched', 0)} enriched"
                        + (f", stops renumbered {merge['renumbered']}" if merge.get("renumbered") else ""))
             message = (f"content: publish submission #{sid} — {target_voyage}\n\n"
-                       f"waypoint-enrichment via the Publisher (orchestration/publish.py): {summary}.\n\n"
+                       f"{state.fact('sub_type')} via the Publisher (orchestration/publish.py): {summary}.\n\n"
                        f"Submission-Id: {sid}\n"
                        f"Publisher-Verdict: {verdict.get('audit_id')}\n"
                        f"Payload-Sha256: {state.fact('payload_sha256')}\n"

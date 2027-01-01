@@ -4,7 +4,9 @@ import { adaptEditorialGap, waypointTypeLabel, type LegacyEditorialGap, type Way
 import { voyagePath } from "@/lib/voyages";
 
 export type ContributionSummary = {
-  id: number;
+  /** A submission's number, or "source-3" for an archive suggested to source governance. */
+  id: number | string;
+  title?: string | null;
   type: string;
   target_voyage: string | null;
   status: string;
@@ -131,7 +133,7 @@ export default function AccountWorkspace({
               <article className="account-work-item" key={item.id}>
                 <span className="conf-badge">{String(item.status).replaceAll("-", " ")}</span>
                 <div>
-                  <strong>Submission #{item.id}</strong>
+                  <strong>{item.title || `Submission #${item.id}`}</strong>
                   <p>{item.type}{item.target_voyage ? ` · ${item.target_voyage}` : ""}</p>
                 </div>
               </article>

@@ -14,6 +14,8 @@ export type DeskSubmission = {
   /** Slice 19: the idea's triage verdict. Present only when the task queue is on. */
   triage?: { outcome: "accepted" | "rejected" | "needs_sources"; reasons: [string, string, string][]; checks: Record<string, unknown>; triager: string; created_at: string | null } | null;
 };
+/** Whether anyone would receive a request for changes. The writer of a painted world's page has finished: its task is accepted and closed. */
+export const changesPossible = (type: string) => type !== 'world-page';
 export const INTENT_TYPES = new Set(['idea', 'content-suggestion', 'feature-suggestion']);
 export function submissionTitle(s: Pick<DeskSubmission, 'id'|'payload'|'target_voyage'|'type'|'editorial_title'>): string {
   const candidates = [s.editorial_title, s.payload?.title, s.payload?.meta?.title, s.payload?.meta?.voyage_title, s.payload?.voyage?.title, s.target_voyage];
@@ -36,6 +38,10 @@ export function isStageEnrichment(s: Pick<DeskSubmission, 'type'|'payload'>): bo
   const e = s.payload?.meta?.enrichment;
   return s.type === 'waypoint-enrichment' && e != null && typeof e === 'object';
 }
+/** The page of a figure of a painted world, once the crew has read it whole (lib/voyageReview.ts). */
+export function isReadPage(s: Pick<DeskSubmission, 'type'|'reviews'>): boolean {
+  return s.type === 'world-page' && s.reviews.some(r => r.source === 'newsroom' && r.verdict === 'confirm') && !s.reviews.some(r => r.verdict === 'refute');
+}
 export function submissionNextStep(s: DeskSubmission): string {
   if (publicationRecord(s)) return publicationRecord(s)?.action === 'publish-forced' ? 'Forced publication recorded — deployment not verified here' : 'Publication recorded — deployment not verified here';
   if (s.status === 'approved') {
@@ -49,6 +55,7 @@ export function submissionNextStep(s: DeskSubmission): string {
   if (INTENT_TYPES.has(s.type)) return 'Your decision on the proposal is required';
   // A stage enrichment was already accepted by the crew reviewer; lib/deskVerdict.ts asks no second review of it.
   if (isStageEnrichment(s)) return 'Crew-reviewed change to one empty field — your approval is the only step left';
+  if (isReadPage(s)) return 'Read by the crew against its sources — your approval is the only step left';
   const refutes = s.reviews.filter(r => r.verdict === 'refute').length;
   if (s.reviews.length < 2 || refutes) return `Agent review: ${s.reviews.length} recorded, ${refutes} refuting — dossier needs attention`;
   return 'Agent reviews recorded — awaiting your authorization';
@@ -72,6 +79,6 @@ export type EditorialLane = 'drafts' | 'ready' | 'published';
 export function editorialLane(s: DeskSubmission): EditorialLane {
   // The first voyages went online before the Publisher kept receipts: the atlas itself is the evidence.
   if (publicationRecord(s) || (s.in_atlas && s.status === 'approved')) return 'published';
-  if (!INTENT_TYPES.has(s.type) && (s.status === 'approved' || (s.status === 'human-review' && s.reviews.length >= 2 && !s.reviews.some(r => r.verdict === 'refute')))) return 'ready';
+  if (!INTENT_TYPES.has(s.type) && (s.status === 'approved' || (s.status === 'human-review' && isReadPage(s)) || (s.status === 'human-review' && s.reviews.length >= 2 && !s.reviews.some(r => r.verdict === 'refute')))) return 'ready';
   return 'drafts';
 }

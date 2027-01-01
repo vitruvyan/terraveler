@@ -182,13 +182,13 @@ export function OwnScene({ atlas, credit, meanwhile }: { atlas: OrreryAtlas; cre
 
 const seenKey = (agent: string) => `wayfarers-seen:${agent}`;
 
-/** Where to begin: after the last line this reader has seen, or with the latest task for a reader who has seen none. */
+/** Where to begin: after the last line this reader has seen, or with the latest task or proposal for a reader who has seen none. */
 function firstUnseen(agent: string, lines: readonly StoryLine[]): number {
   let seen: string | null = null;
   try { seen = localStorage.getItem(seenKey(agent)); } catch { /* storage may be refused, and then every visit is the first */ }
   const at = lines.findIndex((l) => l.id === seen);
   if (at >= 0) return Math.min(at + 1, lines.length - 1);
-  return Math.max(0, lines.map((l) => !!l.id?.startsWith("claim:")).lastIndexOf(true));
+  return Math.max(0, lines.map((l) => /^(claim|idea):\d+$/.test(l.id ?? "")).lastIndexOf(true));
 }
 
 function OwnTable({ aboard, atlas, credit, meanwhile }: { aboard: Aboard; atlas: OrreryAtlas; credit: ReactNode; meanwhile: boolean }) {

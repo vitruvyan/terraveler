@@ -41,7 +41,7 @@ export const DOMAINS = [
   "davidrumsey.com", "biodiversitylibrary.org", "europeana.eu",
   "gallica.bnf.fr", "persee.fr", "manioc.org",
   "bne.es", "cervantesvirtual.com", "pares.cultura.gob.es", "pares.mcu.es",
-  "ntrs.nasa.gov",
+  "ntrs.nasa.gov", "www.nasa.gov", "science.nasa.gov",
   "memoriachilena.gob.cl",
   "purl.pt", "arquivos.pt", "bn.gov.br",
   "internetculturale.it", "liberliber.it",
@@ -122,6 +122,8 @@ export function badText(args: any, fields: string[]): string | null {
   return null;
 }
 
+/** Worlds with a map to walk on (lib/basemaps.ts). */
+export const SURFACE_BODIES = ["moon", "mars"];
 export const MAX_DRAFT_BYTES = 300_000;
 export const MAX_WAYPOINTS = 300;
 export const MAX_CLAIMS_PER_WAYPOINT = 60;
@@ -146,6 +148,12 @@ export function domainOk(url: string): boolean {
   const host = parsed.hostname.toLowerCase();
   return DOMAINS.some((d) => host === d || host.endsWith("." + d));
 }
+
+/** Approved for their text only (supabase/source_nasa_web.sql): NASA images come from Wikimedia Commons, with a checked licence. */
+export const TEXT_ONLY_DOMAINS = ["www.nasa.gov", "science.nasa.gov"];
+/** Where a plate may come from: the whitelist, without the hosts approved for text only. */
+export const imageDomainOk = (url: string): boolean =>
+  domainOk(url) && !TEXT_ONLY_DOMAINS.includes(plainUrl(url)!.hostname.toLowerCase());
 
 // Magna Carta 3.2: material whose licence is not open "may be linked and
 // briefly quoted with attribution — never ingested". "Briefly" is one number,
@@ -221,9 +229,15 @@ export function stage0(sub: any, opts: { governedHost?: (url: string) => boolean
   const wps = sub?.waypoints ?? [];
   if (!Array.isArray(wps) || wps.length === 0) fails.push("no waypoints in submission");
   if (Array.isArray(wps) && wps.length > MAX_WAYPOINTS) return [`too many waypoints (max ${MAX_WAYPOINTS})`];
+  // A probe between worlds has a heliocentric position instead of a latitude (supabase/voyage_kinds_and_media.sql).
+  const kind = VOYAGELESS_TYPES.has(meta.type) ? "earth" : sub?.voyage?.kind ?? "earth", inSpace = kind === "space";
+  if (!["earth", "surface", "space"].includes(kind)) fails.push("voyage.kind is not one of: earth, surface, space");
+  if (kind === "surface" && !SURFACE_BODIES.includes(sub.voyage.body)) fails.push(`voyage.body is not one of: ${SURFACE_BODIES.join(", ")}`);
   for (const w of wps) {
     const tag = `wp${w?.seq ?? "?"}`;
-    for (const f of ["seq", "place_historical", "latitude", "longitude", "arrival_date", "confidence"])
+    if (inSpace && !(Number.isFinite(w?.r_au) && w.r_au > 0 && Number.isFinite(w?.theta_deg) && w.theta_deg >= 0 && w.theta_deg < 360))
+      fails.push(`${tag}: a stage in space needs r_au and theta_deg`);
+    for (const f of ["seq", "place_historical", ...(inSpace ? [] : ["latitude", "longitude"]), "arrival_date", "confidence"])
       if (w?.[f] === undefined || w?.[f] === null || w?.[f] === "") fails.push(`${tag}: field '${f}' missing`);
     if (w?.confidence && !CONFIDENCES.includes(w.confidence)) fails.push(`${tag}: invalid confidence`);
     if ((w?.claims ?? []).length > MAX_CLAIMS_PER_WAYPOINT)
@@ -265,8 +279,8 @@ export function stage0(sub: any, opts: { governedHost?: (url: string) => boolean
         fails.push(`${ptag}: NC/ND cannot be republished under CC BY-SA (Carta 3.2, 8) — link and quote it instead`);
       // Plates stay on the broad list only: a brief quotation means nothing for
       // an image, and a plate's licence is only ever the contributor's word.
-      if (p?.url && !domainOk(p.url)) fails.push(`${ptag}: image domain not whitelisted`);
-      if (p?.source_url && !domainOk(p.source_url)) fails.push(`${ptag}: source domain not whitelisted`);
+      if (p?.url && !imageDomainOk(p.url)) fails.push(`${ptag}: image domain not whitelisted`);
+      if (p?.source_url && !imageDomainOk(p.source_url)) fails.push(`${ptag}: source domain not whitelisted`);
       if (!p?.date) fails.push(`${ptag}: field 'date' missing — say when the image was MADE, which is not always when the stage happened`);
     }
   }

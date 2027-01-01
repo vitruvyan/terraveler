@@ -243,6 +243,11 @@ html:has(.pw) .site-header { position: relative; top: 0; z-index: 40; }
 .pw .pw-ruled i { display: block; height: 27px; border-bottom: 1px solid var(--rule); position: relative; }
 .pw .pw-ask { font-size: 18.5px; line-height: 1.4; max-width: 27em; }
 .pw .pw-ask+.pw-mono { margin-top: .7em; }
+.pw .pw-send { display: block; margin: 18px 0 0; }
+.pw .pw-send:disabled { opacity: .6; }
+.pw .pw-after { margin-top: 12px; }
+.pw .pw-after:empty { display: none; }
+.pw .pw-after a { color: var(--ink); text-underline-offset: 3px; }
 .pw .pw-lk { margin-top: .75em; border: 2.5px solid currentColor; padding: 9px 18px 10px; font: 500 19px/1.2 var(--font-body); }
 .pw #pw-leaf { position: fixed; z-index: 30; top: 0; bottom: 0; right: 0; width: min(720px,56vw); background: var(--skin); color: var(--ink); border-left: 3px solid var(--ink); box-shadow: inset 6px 0 0 var(--skin),inset 7.5px 0 0 var(--skin-line); display: flex; flex-direction: column; transform: translateX(102%); visibility: hidden; transition: transform .6s cubic-bezier(.3,.7,.2,1),visibility 0s .6s; container-type: inline-size; outline: none; }
 .pw #pw-leaf.on { transform: none; visibility: visible; transition: transform .6s cubic-bezier(.3,.7,.2,1),visibility 0s; }

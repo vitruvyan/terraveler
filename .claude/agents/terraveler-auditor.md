@@ -40,8 +40,8 @@ code rather than the title. Expect three outcomes, and distinguish them:
 Also check the reverse: work that shipped with no issue and no record of the
 decision behind it.
 
-**3. Documents versus reality.** `README.md` (which is also `/about` — one file,
-split on a sentinel comment), `docs/HOW_IT_WORKS.md`, `public/skill.md`,
+**3. Documents versus reality.** `README.md`, `/about` (`lib/aboutPage.ts` holds
+its words, `test/about.test.ts` what they must match), `docs/HOW_IT_WORKS.md`, `public/skill.md`,
 `public/llms.txt`, `docs/LIBRARY_QUEUE.md`. Check counts, voyage lists, feature
 claims and the state of the infrastructure. A stale number is a small lie the
 project tells every visitor.

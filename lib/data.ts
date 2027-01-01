@@ -1,5 +1,6 @@
 import { POSTGREST_URL, postgrestConfigured } from "./backendConfig";
 import { ATLAS, isVoyageSlug, type VoyageSlug } from "./voyages";
+import { EVIDENCE_ORDER, evidenceBasisOf, type EvidenceBasis } from "./evidence";
 import type { Navigator, ProvenanceEntry, SpaceWaypoint, Voyage, Waypoint } from "./types";
 import bougainville from "@/data/bougainville.json";
 import laperouse from "@/data/laperouse.json";
@@ -70,6 +71,16 @@ const LOCAL: Record<VoyageSlug, unknown> = {
 
 export function knownVoyages(): readonly string[] {
   return ATLAS.map((v) => v.slug);
+}
+
+/** How many published voyages rest on each kind of evidence. */
+export function voyagesByEvidence(): Record<EvidenceBasis, number> {
+  const count = Object.fromEntries(EVIDENCE_ORDER.map((b) => [b, 0])) as Record<EvidenceBasis, number>;
+  for (const slug of knownVoyages()) {
+    const basis = evidenceBasisOf(fromJson(slug).voyage);
+    if (basis) count[basis] += 1;
+  }
+  return count;
 }
 
 /**
