@@ -122,3 +122,32 @@ export function planetPositionAu(planet: PlanetName, tMillis: number): { x: numb
 //   neptune, Date.UTC(1989, 7, 25) => 282.26°  (theta_deg 282.26)
 // (computed and cross-checked against data/voyager2.json with an independent
 // Python re-implementation of this same formula during development).
+
+/**
+ * Where each planet's north pole points: right ascension and declination
+ * (J2000, degrees), from the IAU Working Group on Cartographic Coordinates,
+ * 2015 report. The IAU's north is the pole on Earth's side of the ecliptic,
+ * so Venus and Uranus turn backwards about theirs.
+ */
+const POLE_RA_DEC: Record<PlanetName, [number, number]> = {
+  mercury: [281.01, 61.41],
+  venus: [272.76, 67.16],
+  earth: [0, 90],
+  mars: [317.68, 52.89],
+  jupiter: [268.06, 64.5],
+  saturn: [40.59, 83.54],
+  uranus: [257.31, -15.18],
+  neptune: [299.36, 43.46],
+};
+const OBLIQUITY = (23.4392911 * Math.PI) / 180;
+
+/** Unit vector along a planet's north pole, ecliptic J2000. */
+export function planetPole(planet: PlanetName): [number, number, number] {
+  const [ra, dec] = POLE_RA_DEC[planet].map((d) => (d * Math.PI) / 180);
+  const x = Math.cos(dec) * Math.cos(ra);
+  const y = Math.cos(dec) * Math.sin(ra);
+  const z = Math.sin(dec);
+  const c = Math.cos(OBLIQUITY);
+  const s = Math.sin(OBLIQUITY);
+  return [x, y * c + z * s, z * c - y * s];
+}

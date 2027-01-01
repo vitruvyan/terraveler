@@ -3872,7 +3872,11 @@ main.prose {
 }
 .orrery3d-label.is-encounter { color: var(--brass-text); }
 .orrery3d-label.is-probe { color: var(--route); }
-.orrery3d-label-note { display: block; font-size: var(--step--3); color: var(--ink-soft); }
+.orrery3d-label.is-moon { font-size: var(--step--3); color: var(--ink-soft); }
+/* A moon under discussion often stands in front of its planet, where bare ink
+   does not hold, so this one name brings its own ground. */
+.orrery3d-label.is-told { padding: 2px 6px; background: rgba(var(--paper-rgb), 0.82); color: var(--ink); }
+.orrery3d-label-note { display: block; white-space: pre; font-size: var(--step--3); color: var(--ink-soft); }
 .orrery3d-label-note:empty { display: none; }
 
 /* --- Where to look, on the orrery ---
@@ -3937,11 +3941,17 @@ main.prose {
 .aim-btn:focus-visible,
 .aim-bodies button:focus-visible,
 .aim-one:focus-visible { outline: 2px solid var(--brass); outline-offset: 1px; }
-/* A table of the bodies, in order from the Sun, set like an almanac's. */
+/* A table of the bodies, in order from the Sun, set like an almanac's. It
+   grows both ways from the middle of the map, since Saturn's moons make it
+   half as long again, and stops short of the doors above and the bar below. */
 .aim-bodies {
   position: absolute;
   right: calc(100% + 6px);
-  bottom: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  max-height: calc(100dvh - 176px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin: 0;
   padding: 4px;
   list-style: none;
@@ -3966,6 +3976,14 @@ main.prose {
   font-size: var(--step--3);
   font-variant-numeric: tabular-nums lining-nums;
 }
+/* A planet's moons, under it and set in from it. */
+.aim-moons {
+  margin: 0 0 4px 16px;
+  padding: 0 0 0 4px;
+  list-style: none;
+  border-left: 1px solid var(--brass);
+}
+.aim-moons button { grid-template-columns: 1fr auto; min-height: 26px; }
 /* The phone's one button stands on the note's line, at the other end of it. */
 .aim-one {
   position: absolute;

@@ -3,9 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import Icon, { type IconName } from "@/components/Icon";
 import { useEscape } from "@/lib/escape";
+import { formatKm, isMoon, MOONS, moonsOf } from "@/lib/moon-ephemeris";
 import type { OrreryView } from "@/lib/orrery-camera";
 import { REF_PLANETS } from "@/lib/orrery-scale";
-import type { PlanetName } from "@/lib/planet-ephemeris";
+import { ALL_PLANETS, type PlanetName } from "@/lib/planet-ephemeris";
+
+const moonsUnder = (view: OrreryView) =>
+  ALL_PLANETS.includes(view as PlanetName) ? moonsOf(view as PlanetName) : [];
 
 /** Everything the reader can be flown to, in order from the Sun. */
 const BODIES: { view: OrreryView; name: string; icon: IconName; au: number | null }[] = [
@@ -65,7 +69,10 @@ export default function OrreryControls({
     );
   }
 
-  const body = BODIES.find((b) => inForce(b.view));
+  // The planet the map is about, whether it is looked at itself or by a moon.
+  const home = isMoon(view) ? MOONS[view].planet : view;
+  const body = free ? undefined : BODIES.find((b) => b.view === home);
+  const bodyName = isMoon(view) ? MOONS[view].name : body?.name;
   return (
     <div className="aim-rail" ref={ref} role="group" aria-label="View">
       <div className="aim-zoom">
@@ -93,7 +100,7 @@ export default function OrreryControls({
         onClick={() => setOpen((o) => !o)}
       >
         <Icon name={body?.icon ?? "saturn"} size={20} />
-        <span>{body?.name ?? "Planets"}</span>
+        <span>{body ? bodyName : "Planets"}</span>
       </button>
       {open && (
         <ul className="aim-bodies" id="aim-bodies" aria-label="Fly to">
@@ -104,13 +111,33 @@ export default function OrreryControls({
                 aria-pressed={inForce(b.view)}
                 onClick={() => {
                   onView(b.view);
-                  setOpen(false);
+                  // A planet with moons opens onto them.
+                  if (moonsUnder(b.view).length === 0) setOpen(false);
                 }}
               >
                 <Icon name={b.icon} size={18} />
                 <span className="aim-name">{b.name}</span>
                 {b.au !== null && <span className="aim-au">{b.au.toFixed(2)} AU</span>}
               </button>
+              {b.view === home && moonsUnder(b.view).length > 0 && (
+                <ul className="aim-moons" aria-label={`Moons of ${b.name}`}>
+                  {moonsUnder(b.view).map((key) => (
+                    <li key={key}>
+                      <button
+                        type="button"
+                        aria-pressed={inForce(key)}
+                        onClick={() => {
+                          onView(key);
+                          setOpen(false);
+                        }}
+                      >
+                        <span className="aim-name">{MOONS[key].name}</span>
+                        <span className="aim-au">{formatKm(MOONS[key].a_km, 4)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
         </ul>
