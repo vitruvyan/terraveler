@@ -25,6 +25,7 @@ import { taskDeliveryEnabled, voyageDraftingEnabled } from "@/lib/agentCapabilit
 import { sourceRegistryEntry } from "@/lib/sourceSearch";
 import { readSourceText } from "@/lib/sourceTextRead";
 import { fetchCommonsImage } from "@/lib/commonsImages";
+import { readSourceTool } from "@/lib/mcp/sourceReads";
 import { recordMCPConsultation } from "@/lib/mcpConsultations";
 import { getVoyageBundle } from "@/lib/data";
 import { loadCrewReviewer, runCrewReview, type CrewPorts, type CrewReviewer } from "@/lib/crewReviewRunner";
@@ -117,13 +118,6 @@ async function main() {
 
   // Whole-voyage reviews of outside drafts (Carta v0.12 section 5): one voyage a round, two model calls.
   if (!voyageDraftingEnabled()) return;
-  // Approved voyages open to their Scribes first: no model call, and off unless VOYAGE_AUTO_OPEN_TOPICS names them.
-  // If it fails, the round says so and goes on: voyages already written must not wait for it.
-  try {
-    const opened = await openApprovedVoyages({ sb: dataApi, rpc: dataRpc, carta: CARTA_VERSION },
-      { topics: openingTopics(process.env.VOYAGE_AUTO_OPEN_TOPICS), dailyCap: openingDailyCap(process.env.VOYAGE_AUTO_OPEN_DAILY), dryRun });
-    for (const o of opened) console.log(JSON.stringify({ opening: o }));
-  } catch (e: any) { console.error(`voyage opening: ${String(e?.message ?? e).slice(0, 200)}`); process.exitCode = 1; }
   const voyages = await runVoyageReview({ sb: dataApi, rpc: dataRpc, carta: CARTA_VERSION, log, fetchOwnReceipt, judge: (r) => judge(r, "voyage_review") },
     reviewer, { limit: 1, dryRun });
   for (const v of voyages) console.log(JSON.stringify(v));
@@ -133,5 +127,12 @@ async function main() {
     ...await submitAcceptedFigures({ sb: dataApi, rpc: dataRpc, carta: CARTA_VERSION }, { dryRun })];
   for (const s of sent) console.log(JSON.stringify({ ...s, payload: undefined }));
   if (sent.some((s) => s.problems)) process.exitCode = 1;
+  // Approved voyages open to their Scribes last: no model call, and off unless VOYAGE_AUTO_OPEN_TOPICS names them.
+  // It reads Wikipedia, which can be slow: voyages already written must not wait for it.
+  try {
+    const opened = await openApprovedVoyages({ sb: dataApi, rpc: dataRpc, read: (name, args) => readSourceTool(name, args), carta: CARTA_VERSION },
+      { topics: openingTopics(process.env.VOYAGE_AUTO_OPEN_TOPICS), dailyCap: openingDailyCap(process.env.VOYAGE_AUTO_OPEN_DAILY), dryRun });
+    for (const o of opened) console.log(JSON.stringify({ opening: o }));
+  } catch (e: any) { console.error(`voyage opening: ${String(e?.message ?? e).slice(0, 200)}`); process.exitCode = 1; }
 }
 main().catch((e) => { console.error(`crew review: ${String(e?.message ?? e).slice(0, 200)}`); process.exitCode = 1; });

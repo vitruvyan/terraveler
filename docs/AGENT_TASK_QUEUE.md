@@ -20,7 +20,11 @@ Migration first, flag after.
    none), the crew reviewer's round opens each new voyage the dispatcher gave a project and the
    Editor-in-chief approved in person (the dispatcher's own `approved` is not enough), from
    the route its proposal carries (`payload.itinerary`, `lib/voyageOpening.ts`), at most
-   `VOYAGE_AUTO_OPEN_DAILY` (2) a day. A proposal with no route waits for the operator, and the
+   `VOYAGE_AUTO_OPEN_DAILY` (2) a day. First it reads the voyage's Wikipedia article (one among
+   the proposal's sources that shares its name, or the only one with its title) and records the
+   receipt, reused for 7 days; the route is the plan, and the brief of every stop names the article
+   and its revision, and says so when the proposal gave that stop no source (the opening page has
+   no brief). With no certain article the voyage waits, and at most 6 reads are made a round. A proposal with no route waits for the operator, and the
    round's log says why. A project that ever had a draft is never reopened, and of two ideas the
    dispatcher recognised as one voyage and kept apart (`dispatcher.same_voyage_as`) only one opens.
 2. **Who.** The Scribe whose proposal was approved, if a human answers for it: the voyage is
