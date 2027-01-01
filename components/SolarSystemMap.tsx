@@ -15,6 +15,7 @@ import {
   REF_PLANETS,
   projectRadius,
   auToScreen,
+  samplePath,
   type ScaleMode,
   type MilestonePoint,
 } from "@/lib/orrery-scale";
@@ -22,7 +23,7 @@ import {
 export type { ScaleMode, MilestonePoint };
 
 function pathPoints(coords: [number, number][], scale: ScaleMode): string {
-  return coords
+  return samplePath(coords)
     .map(([x, y]) => {
       const p = auToScreen(x, y, scale);
       return `${p.x.toFixed(2)},${p.y.toFixed(2)}`;

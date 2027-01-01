@@ -3848,6 +3848,27 @@ main.prose {
   dominant-baseline: middle;
 }
 .orrery-helio-label { fill: var(--brass); }
+
+/* --- The 3D orrery's labels, laid over the canvas ---
+   Planets are where they are today; an encounter is where one once was. The
+   colour tells them apart, because the same name often stands in both places. */
+.orrery3d-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.orrery3d-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-family: var(--font-mono);
+  font-size: var(--step--2);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+  color: var(--ink);
+  text-shadow: 0 0 3px #05070d, 0 0 6px #05070d;
+  opacity: 0;
+  transition: opacity 180ms linear;
+}
+.orrery3d-label.is-encounter { color: var(--brass-text); }
+.orrery3d-label.is-probe { color: var(--route); }
 .orrery-path-full {
   fill: none;
   stroke: var(--route);
