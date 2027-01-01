@@ -2015,13 +2015,10 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   letter-spacing: 0;
   text-transform: none;
 }
-/* In the one-line bar the gloss follows the name; wherever a menu has lines
-   to spare it sits under the name instead of wrapping beside it. */
-.sh-nav .nav-desc { margin-left: 0.45em; }
+/* Where a menu has lines to spare the gloss sits under the name instead of
+   wrapping beside it. */
 .tr-menu-group .nav-desc,
-.sf-col h4 .nav-desc,
-.sh-mobile-group .nav-desc { display: block; margin-top: 1px; }
-.sh-mobile-group { display: flex; flex-direction: column; }
+.sf-col h4 .nav-desc { display: block; margin-top: 1px; }
 .tr-menu-foot {
   margin-top: 6px;
   padding: 8px 10px 4px;
@@ -2214,27 +2211,10 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   color: var(--ink);
   font-size: 1.5rem;
 }
-.sh-tagline { font-size: var(--step--2); color: var(--ink-soft); font-style: italic; }
-.sh-nav { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
-.sh-nav a {
-  font-family: var(--font-ui);
-  font-size: var(--step-0);
-  color: var(--ink);
-  text-decoration: none;
-  border-bottom: 2px solid transparent;
-  padding-bottom: 2px;
-}
-@media (hover: hover) {
-  .sh-nav a:hover { color: var(--ink); border-bottom-color: var(--brass); }
-}
 .sh-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.sh-menu-toggle,
-.sh-mobile-menu {
-  display: none;
 }
 .sh-acct { box-shadow: none; }
 
@@ -2927,38 +2907,7 @@ main.prose {
     flex-wrap: nowrap;
   }
   .sh-brand { min-width: 0; }
-  .sh-tagline {
-    font-size: var(--step--3);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .sh-nav { display: none; }
-  .sh-menu-toggle { display: flex; box-shadow: none; }
   .sh-actions { flex: 0 0 auto; }
-  .sh-mobile-menu {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 6px 14px 12px;
-    border-top: 1px solid rgba(169, 119, 47, 0.26);
-    background: var(--parchment);
-    box-shadow: 0 8px 16px rgba(43, 33, 23, 0.12);
-  }
-  .sh-mobile-menu a {
-    min-height: 40px;
-    display: flex;
-    align-items: center;
-    padding: 8px 10px;
-    border-radius: var(--radius-2);
-    color: var(--ink);
-    text-decoration: none;
-    font-family: var(--font-ui);
-    font-size: var(--step-0);
-  }
-  @media (hover: hover) {
-    .sh-mobile-menu a:hover { background: rgba(43, 33, 23, 0.08); }
-  }
   .ed-hero {
     min-height: 390px;
     align-items: end;
@@ -5912,62 +5861,8 @@ a.dk-demand:focus-visible { outline: 2px solid var(--accent); outline-offset: va
 }
 
 /* ============================================================================
-   THE NAVBAR — hierarchy, where you are, and search as an action
+   THE NAVBAR — search as an action (the doors: app/editorial-shell.css)
    ========================================================================= */
-
-/* The page you are on, marked with the brass rule the site uses for "current"
-   everywhere else. Nothing said this before. */
-.sh-nav a[aria-current="page"],
-.sh-nav-btn[aria-current="page"] {
-  color: var(--ink);
-  border-bottom-color: var(--brass);
-}
-
-.sh-nav-btn {
-  appearance: none;
-  background: none;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  padding: 0 0 2px;
-  cursor: pointer;
-  font-family: var(--font-ui);
-  font-size: var(--step-0);
-  color: var(--ink);
-}
-@media (hover: hover) {
-  .sh-nav-btn:hover { border-bottom-color: var(--brass); }
-}
-
-/* The three project pages, folded behind one word. Same mechanics as the
-   account panel — a disclosure, not a hover menu: a menu that opens because
-   the pointer passed over it opens by accident. */
-.sh-disclosure { position: relative; display: inline-flex; }
-.sh-submenu {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 10px);
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  min-width: 12rem;
-  padding: var(--space-2);
-  border: 1px solid var(--parchment-deep);
-  border-radius: var(--radius-2);
-  background: var(--parchment);
-  box-shadow: var(--elev-1);
-}
-.sh-submenu a {
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-2);
-  border-bottom: 0;
-  font-size: var(--step-0);
-  color: var(--ink);
-  text-decoration: none;
-}
-@media (hover: hover) {
-  .sh-submenu a:hover { background: var(--parchment-deep); }
-}
-.sh-submenu a[aria-current="page"] { color: var(--brass-text); }
 
 /* Search opens in the bar and takes the nav's place, because the two are
    alternatives: you are either navigating or looking for something. */
@@ -6007,8 +5902,6 @@ a.dk-demand:focus-visible { outline: 2px solid var(--accent); outline-offset: va
 @media (hover: hover) {
   .sh-search-close:hover { color: var(--ink); }
 }
-
-.sh-mobile-menu a[aria-current="page"] { color: var(--brass-text); }
 
 @media (max-width: 900px) {
   .sh-search { max-width: none; }
