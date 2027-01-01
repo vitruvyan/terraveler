@@ -129,7 +129,7 @@ export function planetPositionAu(planet: PlanetName, tMillis: number): { x: numb
  * 2015 report. The IAU's north is the pole on Earth's side of the ecliptic,
  * so Venus and Uranus turn backwards about theirs.
  */
-const POLE_RA_DEC: Record<PlanetName, [number, number]> = {
+const POLE_RA_DEC: Record<PlanetName | "ceres" | "pluto", [number, number]> = {
   mercury: [281.01, 61.41],
   venus: [272.76, 67.16],
   earth: [0, 90],
@@ -138,12 +138,19 @@ const POLE_RA_DEC: Record<PlanetName, [number, number]> = {
   saturn: [40.59, 83.54],
   uranus: [257.31, -15.18],
   neptune: [299.36, 43.46],
+  // For a dwarf planet the same report names the pole it turns eastward about.
+  ceres: [291.418, 66.764],
+  pluto: [132.993, -6.163],
 };
 const OBLIQUITY = (23.4392911 * Math.PI) / 180;
 
 /** Unit vector along a planet's north pole, ecliptic J2000. */
-export function planetPole(planet: PlanetName): [number, number, number] {
-  const [ra, dec] = POLE_RA_DEC[planet].map((d) => (d * Math.PI) / 180);
+export const planetPole = (planet: keyof typeof POLE_RA_DEC) => equatorialToEcliptic(...POLE_RA_DEC[planet]);
+
+/** From right ascension and declination in degrees (J2000) to a unit vector in
+ *  the frame every position here is in. */
+export function equatorialToEcliptic(raDeg: number, decDeg: number): [number, number, number] {
+  const [ra, dec] = [raDeg, decDeg].map((d) => (d * Math.PI) / 180);
   const x = Math.cos(dec) * Math.cos(ra);
   const y = Math.cos(dec) * Math.sin(ra);
   const z = Math.sin(dec);

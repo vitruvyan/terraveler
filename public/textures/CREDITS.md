@@ -41,6 +41,21 @@ License: **CC BY 4.0** — Solar System Scope (`www.solarsystemscope.com`),
 attribution required: "Textures by Solar System Scope
 (www.solarsystemscope.com), CC BY 4.0."
 
+## Dwarf planets
+
+Global mosaics distributed by the USGS Astrogeology Science Center. Terms were
+read on each map's own page in January 2027: access constraints, none; use
+constraints, "Please cite authors".
+
+| File | Source mosaic | Credit | Page |
+|---|---|---|---|
+| `2k_pluto.webp` | `Pluto_NewHorizons_Global_Mosaic_300m_Jul2017_8bit` | New Horizons Team; NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute/Lunar and Planetary Institute | `https://astrogeology.usgs.gov/search/map/pluto_new_horizons_lorri_mvic_global_mosaic_300m` |
+| `2k_ceres.webp` | `Ceres_Dawn_FC_DLR_global_20ppd_Oct2015` | NASA/JPL-Caltech/UCLA/MPS/DLR/IDA | `https://astrogeology.usgs.gov/search/map/ceres_dawn_fc_global_mosaic_400m` |
+
+Both are black-and-white mosaics that we resized and tinted by eye; the tint is
+not a calibrated colour. What was never photographed, most of Pluto's south, is
+one flat tone.
+
 ## Moon maps (`moons/`)
 
 Every moon but Earth's: global mosaics distributed by the USGS Astrogeology

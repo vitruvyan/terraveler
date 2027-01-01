@@ -70,6 +70,20 @@ export function moonDirection(key: MoonName, t: number): Vec {
   return unit(u.map((c, i) => c * Math.cos(a) + w[i] * Math.sin(a)));
 }
 
+/**
+ * The years each circle can be trusted to place its moon in. Against Horizons
+ * they all hold between 1977 and 2030. Outside those years most drift by a
+ * degree or two, so all are kept from 1950 to 2050; Mimas, which Saturn's other
+ * moons pull to and fro, is 16 to 41 degrees out by then, and is not.
+ * Before 1950 Phobos and Triton go the same way, and the rest go with them:
+ * a planet with half its moons missing would say something untrue.
+ */
+export function moonPlaced(key: MoonName, t: number): boolean {
+  const [from, to] = key === "mimas" ? [1977, 2030] : [1950, 2050];
+  const year = new Date(t).getUTCFullYear();
+  return year >= from && year <= to;
+}
+
 /** A distance as a reader wants it: 3 figures say how near, 4 tell orbits apart. */
 export const formatKm = (km: number, figures = 3) =>
   `${km.toLocaleString("en", { maximumSignificantDigits: figures })} km`;
