@@ -59,6 +59,42 @@ export function nearestLook(radius: number, current = Infinity): number {
   return Math.min(radius * 1.8, current);
 }
 
+/** A body as it stands on the screen, in CSS pixels. */
+export interface OnScreen {
+  view: OrreryView;
+  x: number;
+  y: number;
+  /** Drawn radius. */
+  r: number;
+  moon: boolean;
+}
+
+/** A moon this near a fingertip is meant, even with its planet behind it. */
+const MOON_FIRST_PX = 16;
+
+/**
+ * What the reader means by this point of the screen: a tap, or the middle of a
+ * pinch. A moon right under it wins over the globe behind; otherwise the thing
+ * whose edge is nearest, if it is within `reach`.
+ */
+export function bodyAt(x: number, y: number, bodies: OnScreen[], reach: number): OnScreen | null {
+  let best: OnScreen | null = null;
+  let score = Infinity;
+  for (const b of bodies) {
+    const d = Math.hypot(x - b.x, y - b.y);
+    const under = b.moon && d <= Math.max(b.r, MOON_FIRST_PX);
+    const off = Math.max(0, d - b.r);
+    if (!under && off > reach) continue;
+    // Under the finger first, moons by how near their middle is.
+    const s = under ? d - 1e6 : off;
+    if (s < score) {
+      score = s;
+      best = b;
+    }
+  }
+  return best;
+}
+
 export interface Encounter {
   x: number;
   z: number;

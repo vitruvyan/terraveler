@@ -65,6 +65,7 @@ import {
   flybyCloseness,
   followShot,
   moonShot,
+  bodyAt,
   nearestLook,
   overviewShot,
   planetShot,
@@ -74,6 +75,7 @@ import {
   sunShot,
   zoomShot,
   type Encounter,
+  type OnScreen,
   type OrreryView,
   type Shot,
 } from "@/lib/orrery-camera";
@@ -182,6 +184,8 @@ const ZOOM_TAU = 0.18; // s — a press of a zoom button eases in
 const DRAG_THRESHOLD_PX = 6;
 const CAPTION_RADIUS_PX = 16; // drawn radius past which a planet's label gives its position
 const MOON_TOUCH_PX = 13; // a moon answers to a finger, however small it is drawn
+const TAP_REACH_PX = 24; // a fingertip covers 44 pixels and hides what it aims at
+const PINCH_REACH_PX = 44; // two fingers never meet on the thing itself
 const ROUTE_STEPS = 72; // per leg: enough that the rise over a planet is a curve
 const AMBIENT_FRAME_MS = 32; // ~30fps when nothing but the scene is moving
 
@@ -533,6 +537,8 @@ export default function SolarSystem3D(props: Props) {
       side: "above" | "below" | "right";
       w: number;
       h: number;
+      /** Where it is printed now, which answers to a tap like the thing does. */
+      box?: { l: number; t: number; r: number; b: number } | null;
     }
     function makeLabel(text: string, voice: "planet" | "encounter" | "probe" | "moon", side: Label["side"]): Label {
       const el = document.createElement("div");
@@ -613,6 +619,7 @@ export default function SolarSystem3D(props: Props) {
     function placeLabel(label: Label, at: THREE.Vector3, radius: number, w: number, h: number) {
       const hide = () => {
         label.el.style.opacity = "0";
+        label.box = null;
       };
       projected.copy(at).project(camera);
       if (projected.z > 1 || !label.el.textContent || hidden(at, bodyScale(propsRef.current.scale))) return hide();
@@ -630,6 +637,7 @@ export default function SolarSystem3D(props: Props) {
       const box = { l: left - 3, t: top - 1, r: left + label.w + 3, b: top + label.h + 1 };
       if (taken.some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t)) return hide();
       taken.push(box);
+      label.box = box;
       label.el.style.opacity = "1";
       label.el.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
     }
@@ -769,6 +777,12 @@ export default function SolarSystem3D(props: Props) {
     /** The same press while the hand holds the camera: what is left to dolly. */
     let dolly = 0;
 
+    /** What the reader's fingers took hold of, which need not be what the last
+     *  view was about: a pinch on Titan is about Titan, though Saturn was asked
+     *  for. Only free look has it. */
+    let held: OrreryView | null = null;
+    const regarded = () => held ?? aimed.view;
+
     /** The thing a view is about, and how large it is. */
     const subject = new THREE.Vector3();
     function measureSubject(view: OrreryView, probeAt: THREE.Vector3): number {
@@ -832,6 +846,7 @@ export default function SolarSystem3D(props: Props) {
     controls.dampingFactor = 0.08;
     controls.maxDistance = FARTHEST;
     controls.enabled = false;
+    controls.zoomToCursor = true; // and seize() sets how far away that is
 
     /** While the hand holds the camera it still travels with what it was
      *  looking at, or a playing timeline would carry the thing off screen. */
@@ -852,7 +867,63 @@ export default function SolarSystem3D(props: Props) {
       effectiveMode = "free";
       propsRef.current.onCameraModeChange?.("free");
     }
+    /** Every globe in the frame that nothing stands in front of. */
+    function bodiesOnScreen(): OnScreen[] {
+      const size = bodyScale(propsRef.current.scale);
+      const w = widthOf();
+      const h = heightOf();
+      const out: OnScreen[] = [];
+      const add = (view: OrreryView, at: THREE.Vector3, radius: number, moon: boolean) => {
+        projected.copy(at).project(camera);
+        if (projected.z > 1 || Math.abs(projected.x) > 1.2 || Math.abs(projected.y) > 1.2 || hidden(at, size)) return;
+        out.push({ view, x: (projected.x * 0.5 + 0.5) * w, y: (-projected.y * 0.5 + 0.5) * h, r: pixels(radius * size, at), moon });
+      };
+      add("sun", sun.group.position, R_SUN, false);
+      for (const e of planetEntries) add(e.key, e.pivot.position, e.radius, false);
+      for (const m of moonEntries) if (m.home.moons!.group.visible && m.mesh.visible) add(m.key, moonAt(m), m.radius, true);
+      return out;
+    }
+    /**
+     * A zoom is about what is under it. OrbitControls closes in on its target,
+     * and stops short of it by the size of the last thing looked at, so a pinch
+     * on a moon ran into Saturn and the moon slid off the screen. The target
+     * moves along the line of sight to the depth of the thing: nothing on the
+     * screen shifts, and the zoom then ends at that thing.
+     */
+    function seize(clientX: number, clientY: number) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const found = bodyAt(clientX - rect.left, clientY - rect.top, bodiesOnScreen(), PINCH_REACH_PX);
+      if (!found) return;
+      const radius = measureSubject(found.view, probeWorld);
+      const ahead = camera.getWorldDirection(new THREE.Vector3());
+      const depth = new THREE.Vector3().subVectors(subject, camera.position).dot(ahead);
+      if (depth <= 0) return;
+      held = found.view;
+      carried.copy(subject);
+      subjectRadius = radius;
+      controls.target.copy(camera.position).addScaledVector(ahead, depth);
+      controls.minDistance = nearestLook(radius, depth);
+      dolly = 0;
+    }
+    /** The hand may go anywhere but inside a globe. */
+    function keepOutside() {
+      const size = bodyScale(propsRef.current.scale);
+      const out = new THREE.Vector3();
+      const push = (at: THREE.Vector3, radius: number) => {
+        out.subVectors(camera.position, at);
+        const d = out.length();
+        const least = radius * size * 1.25;
+        if (d >= least || d === 0) return;
+        out.multiplyScalar(least / d - 1);
+        camera.position.add(out);
+        controls.target.add(out);
+      };
+      push(sun.group.position, R_SUN);
+      for (const e of planetEntries) push(e.pivot.position, e.radius);
+      for (const m of moonEntries) if (m.home.moons!.group.visible && m.mesh.visible) push(moonAt(m), m.radius);
+    }
     function switchToCinematic() {
+      held = null;
       if (effectiveMode === "cinematic") return;
       const from = camera.position.clone().sub(controls.target);
       pose.target = { x: controls.target.x, y: controls.target.y, z: controls.target.z };
@@ -874,6 +945,21 @@ export default function SolarSystem3D(props: Props) {
 
     function hitTest(e: PointerEvent): THREE.Object3D | null {
       const rect = renderer.domElement.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      // A name is part of the thing it names.
+      if (propsRef.current.showLabels) {
+        const on = ({ box }: Label) => !!box && x >= box.l && x <= box.r && y >= box.t && y <= box.b;
+        const moon = moonEntries.find((m, i) => on(moonLabels[i]) && m.mesh.visible && m.home.moons!.group.visible);
+        if (moon) return moon.hit;
+        const planet = planetEntries.find((_, i) => on(planetLabels[i]));
+        if (planet) return planet.mesh;
+      }
+      if (e.pointerType === "touch") {
+        const found = bodyAt(x, y, bodiesOnScreen(), TAP_REACH_PX);
+        const moon = found?.moon ? moonEntries.find((m) => m.key === found.view) : undefined;
+        if (moon) return moon.hit;
+      }
       pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
@@ -895,16 +981,32 @@ export default function SolarSystem3D(props: Props) {
     /* Capture phase, so this runs before OrbitControls sees the same event: it
        ignores a press or a wheel turn that arrives while it is disabled, which
        is why the first drag and every scroll used to do nothing. */
+    const fingers = new Map<number, { x: number; y: number }>();
     function onPointerDown(e: PointerEvent) {
+      if (e.isPrimary) fingers.clear(); // one whose lifting was never heard
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.size > 1) {
+        // Two fingers are a pinch from the first moment, and never a tap.
+        const [a, b] = [...fingers.values()];
+        pointerDown = { x: e.clientX, y: e.clientY };
+        wasDrag = true;
+        setHovered(null);
+        switchToFree();
+        seize((a.x + b.x) / 2, (a.y + b.y) / 2);
+        needsRender = true;
+        return;
+      }
       pointerDown = { x: e.clientX, y: e.clientY };
       wasDrag = false;
       if (effectiveMode === "cinematic") armControls();
     }
-    function onWheel() {
+    function onWheel(e: WheelEvent) {
       switchToFree();
+      if (e.deltaY < 0) seize(e.clientX, e.clientY);
       needsRender = true;
     }
     function onPointerMove(e: PointerEvent) {
+      if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointerDown && !wasDrag) {
         if (Math.hypot(e.clientX - pointerDown.x, e.clientY - pointerDown.y) > DRAG_THRESHOLD_PX) {
           wasDrag = true;
@@ -915,6 +1017,7 @@ export default function SolarSystem3D(props: Props) {
       if (!pointerDown) setHovered(hitTest(e));
     }
     function onPointerUp(e: PointerEvent) {
+      fingers.delete(e.pointerId);
       if (!pointerDown) return; // a press that began on the chrome, not here
       const drag = wasDrag;
       pointerDown = null;
@@ -1041,7 +1144,7 @@ export default function SolarSystem3D(props: Props) {
         zoom = zoomWanted = 1;
         if (opened) flight = { from: { ...pose, target: { ...pose.target } }, start: now };
       }
-      const radius = measureSubject(aimed.view, probeWorld);
+      const radius = measureSubject(regarded(), probeWorld);
       if (p.zoom.seq !== zoomSeq) {
         zoomSeq = p.zoom.seq;
         if (effectiveMode === "free") dolly += Math.log(p.zoom.factor);
@@ -1059,7 +1162,7 @@ export default function SolarSystem3D(props: Props) {
         if (grown !== 1) {
           // The globe changes size at once. Close up, the camera's distance
           // changes with it, or a grown planet would close over the lens.
-          if (aimed.view !== "system") {
+          if (regarded() !== "system") {
             controls.target.sub(subject).multiplyScalar(grown).add(subject);
             camera.position.sub(subject).multiplyScalar(grown).add(subject);
           }
@@ -1073,6 +1176,7 @@ export default function SolarSystem3D(props: Props) {
           camera.position.sub(controls.target).multiplyScalar(Math.exp(step)).add(controls.target);
         }
         controls.update(); // holds the limits
+        keepOutside();
         targetVec.copy(controls.target);
         pose.distance = controls.getDistance();
       } else {
@@ -1129,15 +1233,25 @@ export default function SolarSystem3D(props: Props) {
       // dozen orbits crossing and neither can be read. The planet asked for,
       // or the one being passed; failing both, the largest in the frame. ---
       const drawn = planetEntries.map((e) => pixels(e.radius * size, e.pivot.position));
-      const home = isMoon(aimed.view) ? MOONS[aimed.view].planet : aimed.view;
+      const on = regarded();
+      const home = isMoon(on) ? MOONS[on].planet : on;
       const passing = home === "probe" ? flybyCloseness(p.t, flybys) : null;
       const met = passing && passing.amount > 0.5 ? waypoints.find((mp) => mp.arrival === passing.at?.arrival) : undefined;
       const about = met ? planetOf(met.wp.body) : home;
+      // In the frame, or all round it: beside a moon, its planet may well be
+      // out of sight, and the moon must not go out with it.
+      const present = (e: (typeof planetEntries)[number]) => {
+        const reach = (moonExtent(e.key)?.across ?? 0) * size * 1.6;
+        if (camera.position.distanceTo(e.pivot.position) < reach) return true;
+        projected.copy(e.pivot.position).project(camera);
+        return projected.z <= 1 && Math.abs(projected.x) <= 1 && Math.abs(projected.y) <= 1;
+      };
       let lead = planetEntries.findIndex((e) => e.key === about);
+      // The hand may have left the planet that was asked for.
+      if (lead >= 0 && effectiveMode === "free" && !present(planetEntries[lead])) lead = -1;
       if (lead < 0) {
         planetEntries.forEach((e, i) => {
-          projected.copy(e.pivot.position).project(camera);
-          if (projected.z > 1 || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1) return;
+          if (!present(e)) return;
           if (lead < 0 || drawn[i] > drawn[lead]) lead = i;
         });
       }
@@ -1209,7 +1323,7 @@ export default function SolarSystem3D(props: Props) {
         const spoken = moonEntries
           .map((m, i) => {
             const at = moonAt(m);
-            const told = hovered === m.hit || aimed.view === m.key || nearest === m.key;
+            const told = hovered === m.hit || regarded() === m.key || nearest === m.key;
             return { m, i, at, told, shown: m.mesh.visible && m.home.moons!.group.visible };
           })
           .sort((a, b) => Number(b.told) - Number(a.told));
@@ -1237,11 +1351,12 @@ export default function SolarSystem3D(props: Props) {
           for (const { m, i, at, told, shown } of list) {
             if (!shown) {
               moonLabels[i].el.style.opacity = "0";
+              moonLabels[i].box = null;
               continue;
             }
             moonLabels[i].el.classList.toggle("is-told", told);
             const note = moonNote(m.key, visit?.moons[m.key]?.km, p.probeName ?? "Probe");
-            const blank = aimed.view === m.key ? MOON_BLANKS[m.key] : undefined;
+            const blank = regarded() === m.key ? MOON_BLANKS[m.key] : undefined;
             setNote(moonLabels[i], !told ? "" : blank ? `${note}\n${blank}` : note);
             placeLabel(moonLabels[i], at, m.radius * size, w, h);
           }

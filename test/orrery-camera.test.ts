@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { auToScreen, CENTER, projectRadius, samplePath, type ScaleMode } from "@/lib/orrery-scale";
 import {
+  bodyAt,
   bodyScale,
   cameraPosition,
   CAMERA_FOV,
@@ -209,4 +210,16 @@ test("a planet's moons fit the frame beside it, on a phone as on a desk", () => 
       assert.ok(moons.up <= distance * half + 1e-9, `${planet} at ${aspect}, upward`);
     }
   }
+});
+
+test("a finger on a moon means the moon, and on bare globe the planet", () => {
+  const saturn = { view: "saturn" as const, x: 200, y: 300, r: 60, moon: false };
+  const titan = { view: "titan" as const, x: 300, y: 300, r: 4, moon: true };
+  const mimas = { view: "mimas" as const, x: 230, y: 300, r: 1.5, moon: true }; // in front of the globe
+  const all = [saturn, titan, mimas];
+  assert.equal(bodyAt(300, 300, all, 24)?.view, "titan");
+  assert.equal(bodyAt(318, 312, all, 24)?.view, "titan", "a near miss");
+  assert.equal(bodyAt(233, 305, all, 24)?.view, "mimas", "the moon before the globe behind it");
+  assert.equal(bodyAt(170, 300, all, 24)?.view, "saturn");
+  assert.equal(bodyAt(300, 420, all, 44), null, "open sky holds nothing");
 });
