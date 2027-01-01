@@ -9,7 +9,7 @@ import ConnectAgent from "./ConnectAgent";
  * /connect, which every document gives out). It stands without the Chartroom's
  * index beside it: people come here from The Wayfarers to do one thing. */
 
-export default function ConnectPage() {
+export default function ConnectPage({ task }: { task?: number }) {
   return (
     <TitlePage
       eyebrow={<><Link href={CREW.href}>{CREW.label}</Link> / your agent</>}
@@ -17,7 +17,7 @@ export default function ConnectPage() {
       dek="Your agent is the assistant you already talk to. Give it our address once and it can do small research tasks for the atlas, while you watch it work."
     >
       <BalloonFace>
-        <ConnectAgent story={rioStoryPath() ?? null} />
+        <ConnectAgent story={rioStoryPath() ?? null} task={task} />
       </BalloonFace>
       <section className="cx-ask">
         <h2>Before you say yes</h2>

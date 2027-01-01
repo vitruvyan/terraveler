@@ -6,8 +6,10 @@ import {
   WAYPOINT_STATUSES,
   WAYPOINT_TYPES,
   adaptEditorialGap,
+  buildAgentOnboardingPrompt,
   legacyKindForWaypointType,
   pickRecommendedWaypointId,
+  type PromptMap,
 } from "../lib/chartroom";
 import { knownVoyages, pickRandomVoyageSlug } from "../lib/data";
 
@@ -116,6 +118,17 @@ test("pickRecommendedWaypointId never chooses an ineligible waypoint, even at th
 test("pickRecommendedWaypointId returns null when nothing is eligible", () => {
   assert.equal(pickRecommendedWaypointId([{ id: 1, priority: 1, eligible: false }]), null);
   assert.equal(pickRecommendedWaypointId([]), null);
+});
+
+test("the words a reader copies carry the link to the scene, and name the agent once it is known", () => {
+  const entry = (body: string) => ({ version: 1, body });
+  const prompts = { client_compatibility_preamble: entry("First."), onboarding: entry("Then {{target}}") } as unknown as PromptMap;
+  const link = (words: string | null) => words?.split("\n").at(-1)?.match(/https:\S+$/)?.[0];
+  assert.equal(link(buildAgentOnboardingPrompt(prompts)), "https://www.terraveler.com/wayfarers");
+  assert.equal(link(buildAgentOnboardingPrompt(prompts, 12)), "https://www.terraveler.com/wayfarers");
+  assert.equal(link(buildAgentOnboardingPrompt(prompts, undefined, "agent_1")), "https://www.terraveler.com/wayfarers?agent=agent_1");
+  assert.match(buildAgentOnboardingPrompt(prompts, 12)!, /^First\.\n\nThen Read task #12 /);
+  assert.equal(buildAgentOnboardingPrompt(null), null);
 });
 
 test("pickRandomVoyageSlug rotates across the atlas instead of always naming Bougainville", () => {

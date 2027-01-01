@@ -79,7 +79,17 @@ export function claimedTask(finding: unknown, handle: string): number | null {
   return number && text.endsWith(end) ? Number(number) : null;
 }
 
-const numberedTask = (finding: unknown): number | null => {
+/** Every task this agent took, the latest first. Give it only an agent that agentsOf() returned to this caller. */
+export async function claimsOf(read: Read, { handle }: OwnAgent): Promise<{ id: number; task: number; at: string }[]> {
+  const rows = await read("GET",
+    `audit_log?action=eq.claim-gap&findings->0->>2=like.${quoted(`*claimed by ${handle}`)}&order=id.desc&limit=500&select=id,findings,created_at`);
+  return ((rows ?? []) as any[]).flatMap((row) => {
+    const task = claimedTask(row.findings?.[0]?.[2], handle);
+    return task ? [{ id: Number(row.id), task, at: String(row.created_at) }] : [];
+  });
+}
+
+export const numberedTask = (finding: unknown): number | null => {
   const number = /^(?:gap|task) #(\d+) /.exec(String(finding ?? ""))?.[1];
   return number ? Number(number) : null;
 };
@@ -97,7 +107,7 @@ const LIBRARIES: Readonly<Record<string, string>> = {
 const fileTitle = (title: unknown) => String(title ?? "").replace(/^File:/, "").replace(/\.[a-z0-9]{2,5}$/i, "").replaceAll("_", " ").trim();
 
 /** Only a picture the page may load (next.config.mjs), and a preview before the full scan. */
-function pictureOf(row: any): string | null {
+export function pictureOf(row: any): string | null {
   for (const url of [row.thumb_url, row.image_url]) {
     if (typeof url === "string" && /^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(url)) return url;
   }
@@ -231,7 +241,7 @@ export async function trailOf(read: Read, agent: OwnAgent, task: number | null =
   ]) as any[][];
   const submissionIds = ids(enrichments.map((e) => e.submission_id));
   const outcomes: any[] = submissionIds.length
-    ? await read("GET", `audit_log?submission_id=in.(${submissionIds.join(",")})&action=in.(enrichment-gate,verdict,publish,retracted)&order=id.asc&select=id,submission_id,actor,action,verdict,created_at`)
+    ? await read("GET", `audit_log?submission_id=in.(${submissionIds.join(",")})&action=in.(${OUTCOMES})&order=id.asc&select=id,submission_id,actor,action,verdict,created_at`)
     : [];
 
   const tasks = new Map<number, OwnTask>(gaps.map((gap) => [Number(gap.id), taskOf(gap)]));
@@ -281,29 +291,12 @@ export async function trailOf(read: Read, agent: OwnAgent, task: number | null =
   }
   for (const d of decisions) {
     const delivery = deliveryOf.get(Number(d.delivery_id));
-    const base = { id: `decision:${d.id}`, at: d.created_at, task: known(delivery?.gap_id), delivery: Number(d.delivery_id) };
-    const byHand = !/^(crew|agent)-review:/.test(String(d.actor));
-    if (d.decision === "accepted" || d.decision === "rejected") deeds.push({ ...base, what: d.decision, byHand, picture: pictureIn(delivery) });
-    else if (d.decision === "returned") deeds.push({ ...base, what: "returned", reason: d.reason_code ?? null });
+    const deed = decisionDeed(d, known(delivery?.gap_id), pictureIn(delivery));
+    if (deed) deeds.push(deed);
   }
   for (const e of enrichments) {
-    const delivery = deliveryOf.get(Number(e.delivery_id)), submission = Number(e.submission_id);
-    const base = { task: known(delivery?.gap_id), submission, picture: pictureIn(delivery) };
-    deeds.push({ ...base, what: "filed", id: `filed:${submission}`, at: e.created_at });
-    const history = outcomes.filter((row) => Number(row.submission_id) === submission);
-    // The Publisher asks its questions again when the rules change: only its latest answer stands.
-    const asked = history.filter((o) => o.action === "enrichment-gate").at(-1);
-    let byHand = false;
-    for (const o of history) {
-      const event = { ...base, id: `outcome:${o.id}`, at: o.created_at };
-      if (o.action === "verdict") {
-        // The automatic publisher signs an approval of its own; a person's word is the other kind.
-        byHand = o.actor !== "auto-publisher" && o.verdict === "approve";
-        if (o.actor !== "auto-publisher" && isRuling(o.verdict)) deeds.push({ ...event, what: "ruled", ruling: o.verdict });
-      } else if (o.action === "publish") deeds.push({ ...event, what: "published", byHand });
-      else if (o.action === "retracted") deeds.push({ ...event, what: "retracted" });
-      else if (o === asked && String(o.verdict).startsWith("would-")) deeds.push({ ...event, what: "referred", clean: o.verdict === "would-publish" });
-    }
+    const delivery = deliveryOf.get(Number(e.delivery_id));
+    deeds.push(...enrichmentDeeds(e, outcomes, known(delivery?.gap_id), pictureIn(delivery)));
   }
 
   const inHand = held[0];
@@ -322,6 +315,43 @@ export async function trailOf(read: Read, agent: OwnAgent, task: number | null =
   };
 }
 
+/** What the Reviewer, or the editor by hand, made of a delivery. */
+export function decisionDeed(d: any, task: OwnTask, picture: string | null): OwnDeed | null {
+  const base = { id: `decision:${d.id}`, at: d.created_at, task, delivery: Number(d.delivery_id) };
+  const byHand = !/^(crew|agent)-review:/.test(String(d.actor));
+  if (d.decision === "accepted" || d.decision === "rejected") return { ...base, what: d.decision, byHand, picture };
+  return d.decision === "returned" ? { ...base, what: "returned", reason: d.reason_code ?? null } : null;
+}
+
+/** The actions of the audit trail that say what became of an accepted delivery. */
+export const OUTCOMES = "enrichment-gate,verdict,publish,publish-forced,retract,retracted";
+/** The Editor-in-chief's own word (docs/AGENT_TASK_QUEUE.md, "Retraction"), or the Publisher's once it has done it. */
+export const takesBack = (row: any): boolean => row.action === "retracted" || (row.action === "retract" && row.actor === "editor-in-chief");
+
+/** From the empty place it was filed for, to the atlas or not. `outcomes`: rows of the audit trail, oldest first. */
+export function enrichmentDeeds(e: any, outcomes: readonly any[], task: OwnTask, picture: string | null): OwnDeed[] {
+  const submission = Number(e.submission_id);
+  const base = { task, submission, picture };
+  const deeds: OwnDeed[] = [{ ...base, what: "filed", id: `filed:${submission}`, at: e.created_at }];
+  const history = outcomes.filter((row) => Number(row.submission_id) === submission);
+  // The Publisher asks its questions again when the rules change: only its latest answer stands.
+  const asked = history.filter((o) => o.action === "enrichment-gate").at(-1);
+  let byHand = false;
+  for (const o of history) {
+    const event = { ...base, id: `outcome:${o.id}`, at: o.created_at };
+    if (o.action === "verdict") {
+      // The automatic publisher signs an approval of its own; a person's word is the other kind.
+      byHand = o.actor !== "auto-publisher" && o.verdict === "approve";
+      if (o.actor !== "auto-publisher" && isRuling(o.verdict)) deeds.push({ ...event, what: "ruled", ruling: o.verdict });
+    } else if (o.action === "publish" || o.action === "publish-forced") deeds.push({ ...event, what: "published", byHand: byHand || o.action === "publish-forced" });
+    else if (takesBack(o)) {
+      if (deeds.at(-1)!.what !== "retracted") deeds.push({ ...event, what: "retracted" });
+    }
+    else if (o === asked && String(o.verdict).startsWith("would-")) deeds.push({ ...event, what: "referred", clean: o.verdict === "would-publish" });
+  }
+  return deeds;
+}
+
 /** Only those made while the agent was linked to the person asking. They came with a later migration
  *  (supabase/agent_searches.sql): without it the scene goes on without them. */
 async function searchesOf(read: Read, { contributor, human }: OwnAgent) {
@@ -332,7 +362,7 @@ async function searchesOf(read: Read, { contributor, human }: OwnAgent) {
 }
 
 /** The reason code came with a later migration (supabase/agent_task_review_return.sql): without it, a return is told without its reason. */
-async function decisionsOn(read: Read, deliveries: number[]) {
+export async function decisionsOn(read: Read, deliveries: number[]) {
   const path = `editorial_task_decisions?delivery_id=in.(${deliveries.join(",")})&order=id.asc&select=id,delivery_id,decision,actor,created_at`;
   return read("GET", `${path},reason_code`).catch(() => read("GET", path));
 }

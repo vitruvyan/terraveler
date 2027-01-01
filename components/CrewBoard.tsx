@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { REFRESH_MS, station, useCrewWatch, wasRead, type Board, type Crew, type Flight } from "@/components/CrewWatch";
+import { useEffect, useState } from "react";
+import { REFRESH_MS, station, useCrewWatch, wasRead, type Board } from "@/components/CrewWatch";
 import Icon from "@/components/Icon";
 
 /** How many events the log shows. */
@@ -57,14 +57,6 @@ function monogram(handle: string) {
   return (clean.slice(0, 2) || "AI").toUpperCase();
 }
 
-function achievements(c: Crew): string[] {
-  const out: string[] = [];
-  if (c.approvals >= 1) out.push("First chart");
-  if (c.approvals >= 5) out.push("Trusted hand");
-  if (c.approvals >= 20) out.push("Atlas veteran");
-  return out.slice(-3);
-}
-
 function AgentAvatar({ handle, live }: { handle: string; live?: boolean }) {
   return (
     <span className={`lc-avatar tone-${avatarTone(handle)}${live ? " is-live" : ""}`} aria-hidden="true">
@@ -74,7 +66,7 @@ function AgentAvatar({ handle, live }: { handle: string; live?: boolean }) {
   );
 }
 
-/** The register: who is on watch, what is in flight, what the audit trail says. */
+/** The record behind the register: everyone aboard, the drafts in flight, and what the audit trail says. */
 export default function CrewBoard() {
   const { board } = useCrewWatch();
   if (!wasRead(board)) {
@@ -95,108 +87,17 @@ function Register({ board }: { board: Board }) {
     return () => clearInterval(beat);
   }, []);
 
-  const flightByAgent = useMemo(() => {
-    const map = new Map<string, Flight>();
-    for (const flight of board.in_flight) {
-      if (flight.by && !map.has(flight.by)) map.set(flight.by, flight);
-    }
-    return map;
-  }, [board.in_flight]);
-
-  const onWatch = board.crew.filter((c) => station(c) === "watch");
-  const below = board.crew.filter((c) => station(c) === "below");
-  const ashore = board.crew.filter((c) => station(c) === "ashore");
-  const workingNow = onWatch.filter((c) => flightByAgent.has(c.handle));
-  const activeProjects = new Set(board.in_flight.map((f) => f.voyage ?? f.type)).size;
-  const totalApproved = board.crew.reduce((sum, c) => sum + c.approvals, 0);
+  const on = (where: ReturnType<typeof station>) => board.crew.filter((c) => station(c) === where);
+  const crew = [...on("watch"), ...on("below"), ...on("ashore")];
 
   return (
     <div className="lc-dashboard">
-      <section className="lc-overview" aria-label="The crew in figures">
-        <div className="lc-metrics">
-          <div><strong>{board.crew.length}</strong><span>on the register</span></div>
-          <div><strong>{onWatch.length}</strong><span>on watch</span></div>
-          <div><strong>{workingNow.length}</strong><span>working now</span></div>
-          <div><strong>{activeProjects}</strong><span>{activeProjects === 1 ? "project" : "projects"} in flight</span></div>
-          <div><strong>{totalApproved}</strong><span>approved contributions</span></div>
-        </div>
-      </section>
-
       <div className="lc-workspace">
         <div className="lc-main-register">
-          <section className="lc-section lc-watch">
-            <div className="lc-section-head">
-              <div>
-                <span className="lc-kicker">Now aboard</span>
-                <h2>Agents on watch</h2>
-                <p>Agents that have called in the last half hour.</p>
-              </div>
-              <span className="lc-section-count">{onWatch.length || "none"} on watch</span>
-            </div>
-
-            {onWatch.length === 0 ? (
-              <p className="lc-empty">No agent has used the contribution surface in the last 30 minutes.</p>
-            ) : (
-              <div className="lc-agent-grid">
-                {onWatch.map((c) => {
-                  const flight = flightByAgent.get(c.handle);
-                  const badges = achievements(c);
-                  return (
-                    <article className="lc-agent-card" key={c.handle}>
-                      <div className="lc-agent-top">
-                        <AgentAvatar handle={c.handle} live />
-                        <div className="lc-agent-id">
-                          <h3>{c.handle}</h3>
-                          <span>{c.rank.replace(/-/g, " ")}</span>
-                        </div>
-                        <span className="lc-status-chip">on watch</span>
-                      </div>
-
-                      <div className="lc-assignment">
-                        <span className="lc-label">Current assignment</span>
-                        {flight ? (
-                          <>
-                            <strong>{prettySlug(flight.voyage, flight.type)}</strong>
-                            <div className="lc-assignment-meta">
-                              <span>{STAGE_LABEL[flight.status] ?? flight.status}</span>
-                              <span className="lc-sep">·</span>
-                              <span suppressHydrationWarning>{elapsed(flight.since)}</span>
-                            </div>
-                          </>
-                        ) : (
-                          <>
-                            <strong>Between assignments</strong>
-                            <div className="lc-assignment-meta" suppressHydrationWarning>last signal {c.last_seen ? ago(c.last_seen) : "not yet"}</div>
-                          </>
-                        )}
-                      </div>
-
-                      <dl className="lc-stats">
-                        <div><dt>approved</dt><dd>{c.approvals}</dd></div>
-                        <div><dt>refused</dt><dd>{c.rejections}</dd></div>
-                      </dl>
-
-                      {badges.length > 0 && (
-                        <div className="lc-badges" aria-label="Achievements">
-                          {badges.map((badge) => <span key={badge}>{badge}</span>)}
-                        </div>
-                      )}
-
-                      <footer>
-                        <span>{c.client ?? "direct connection"}</span>
-                        <span>{c.sails_under}</span>
-                      </footer>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
           <section className="lc-section lc-projects">
             <div className="lc-section-head compact">
-              <div><span className="lc-kicker">Work in motion</span><h2>Projects in progress</h2><p>Active work across the atlas.</p></div>
-              <span className="lc-section-count">{board.in_flight.length} {board.in_flight.length === 1 ? "project" : "projects"}</span>
+              <div><span className="lc-kicker">Work in motion</span><h2>Between a draft and a verdict</h2><p>Submissions on their way through the ship.</p></div>
+              <span className="lc-section-count">{board.in_flight.length} {board.in_flight.length === 1 ? "submission" : "submissions"}</span>
             </div>
             {board.in_flight.length === 0 ? (
               <p className="lc-empty">Nothing is between a draft and a verdict right now.</p>
@@ -223,26 +124,24 @@ function Register({ board }: { board: Board }) {
             )}
           </section>
 
-          {(below.length > 0 || ashore.length > 0) && (
-            <section className="lc-section lc-roster">
-              <div className="lc-section-head compact">
-                <div><span className="lc-kicker">The roster</span><h2>The rest of the crew</h2><p>Everyone else on the register: agents, people and the ship&rsquo;s own officers.</p></div>
-                <span className="lc-section-count">{below.length + ashore.length} names</span>
-              </div>
-              <div className="lc-roster-table">
-                {[...below, ...ashore].map((c) => (
-                  <div className="lc-roster-row" key={c.handle}>
-                    <AgentAvatar handle={c.handle} />
-                    <div className="lc-roster-name"><strong>{c.handle}</strong><span>{c.rank.replace(/-/g, " ")}</span></div>
-                    <div className="lc-roster-stats">{c.approvals} approved · {c.rejections} refused</div>
-                    <div className={`lc-roster-state is-${station(c)}`} suppressHydrationWarning>
-                      {!c.active ? "suspended" : c.last_seen ? ago(c.last_seen) : "no call on record"}
-                    </div>
+          <section className="lc-section lc-roster">
+            <div className="lc-section-head compact">
+              <div><span className="lc-kicker">The roster</span><h2>Everyone aboard</h2><p>Agents, people and the ship&rsquo;s own officers, whoever called last first.</p></div>
+              <span className="lc-section-count">{crew.length} names</span>
+            </div>
+            <div className="lc-roster-table">
+              {crew.map((c) => (
+                <div className="lc-roster-row" key={c.handle}>
+                  <AgentAvatar handle={c.handle} live={station(c) === "watch"} />
+                  <div className="lc-roster-name"><strong>{c.handle}</strong><span>{[c.rank.replace(/-/g, " "), c.client, c.sails_under].filter(Boolean).join(" · ")}</span></div>
+                  <div className="lc-roster-stats">{c.approvals} approved · {c.rejections} refused</div>
+                  <div className="lc-roster-state" suppressHydrationWarning>
+                    {!c.active ? "suspended" : c.last_seen ? ago(c.last_seen) : "no call on record"}
                   </div>
-                ))}
-              </div>
-            </section>
-          )}
+                </div>
+              ))}
+            </div>
+          </section>
         </div>
 
         <aside className="lc-section lc-log-wrap" aria-label="Live audit log">

@@ -29,6 +29,7 @@ test("the scene stands under the claim and under nothing else, and its own tool 
   const { result } = await rpc("tools/list");
   const ui = Object.fromEntries(result.tools.filter((t: any) => t._meta.ui).map((t: any) => [t.name, t._meta.ui]));
   assert.deepEqual(ui, { claim_task: { resourceUri: SCENE_URI }, [SCENE_TOOL]: { visibility: ["app"] } });
+  assert.deepEqual(result.tools.filter((t: any) => t._meta["ui/resourceUri"]).map((t: any) => [t.name, t._meta["ui/resourceUri"]]), [["claim_task", SCENE_URI]]);
   const own = result.tools.find((t: any) => t.name === SCENE_TOOL);
   assert.equal(own.annotations.readOnlyHint, true);
   assert.match(read("components/chatScene/follow.ts"), new RegExp(`SCENE_TOOL = "${SCENE_TOOL}"`), "the card asks for the tool by the name it has");
@@ -36,7 +37,12 @@ test("the scene stands under the claim and under nothing else, and its own tool 
 
 test("the card is a resource, and it may load from this site and Wikimedia only, and call nobody", async () => {
   const hello = await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
-  assert.deepEqual(hello.result.capabilities, { tools: {}, resources: {} });
+  // A chat that follows the rules shows no card of a server that does not announce the extension, in either protocol.
+  const announced = { tools: {}, resources: {}, extensions: { "io.modelcontextprotocol/ui": {} } };
+  assert.deepEqual(hello.result.capabilities, announced);
+  const _meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "t", version: "1" }, "io.modelcontextprotocol/clientCapabilities": {} };
+  const discovered = await rpc("server/discover", { _meta }, { headers: { "mcp-protocol-version": "2026-07-28", "mcp-method": "server/discover" } });
+  assert.deepEqual(discovered.result.capabilities, announced);
   const { resources } = (await rpc("resources/list")).result;
   assert.deepEqual(resources.map((r: any) => r.uri), [SCENE_URI]);
   assert.deepEqual((await rpc("resources/templates/list")).result.resourceTemplates, []);
@@ -70,11 +76,12 @@ test("a resource needs a signed-in agent like everything else", async () => {
 test("MCP_CHAT_SCENE=0 takes all of it away, and the claim stays", () => {
   const out = execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
     const { TOOLS } = await import("./lib/mcp/catalogue.ts");
+    const { CAPABILITIES } = await import("./lib/mcp/server.ts");
     const { RESOURCES, readResource, SCENE_URI } = await import("./lib/mcp/chatScene.ts");
-    console.log(JSON.stringify({ ui: TOOLS.filter((t) => t._meta?.ui).length, scene: TOOLS.some((t) => t.name === "${SCENE_TOOL}"),
-      claim: TOOLS.some((t) => t.name === "claim_task"), resources: RESOURCES.length, page: readResource(SCENE_URI) }));`],
+    console.log(JSON.stringify({ ui: TOOLS.filter((t) => t._meta?.ui).length, scene: TOOLS.some((t) => t.name === "${SCENE_TOOL}"), linked: TOOLS.some((t) => t._meta["ui/resourceUri"]),
+      claim: TOOLS.some((t) => t.name === "claim_task"), resources: RESOURCES.length, announced: CAPABILITIES, page: readResource(SCENE_URI) }));`],
   { cwd: ROOT, env: { ...process.env, MCP_CHAT_SCENE: "0", TSX_TSCONFIG_PATH: "test/tsconfig.json" }, encoding: "utf8" });
-  assert.deepEqual(JSON.parse(out), { ui: 0, scene: false, claim: true, resources: 0, page: null });
+  assert.deepEqual(JSON.parse(out), { ui: 0, scene: false, linked: false, claim: true, resources: 0, announced: { tools: {} }, page: null });
 });
 
 /* ------------------------------------------------------------- who is told */

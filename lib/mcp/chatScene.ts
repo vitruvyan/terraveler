@@ -17,6 +17,8 @@ export const CHAT_SCENE = (process.env.MCP_CHAT_SCENE ?? "").trim() !== "0";
 /** Only the card calls it. The person watching is not the agent working, so a call leaves no mark on the agent. */
 export const SCENE_TOOL = "read_task_scene";
 export const SCENE_URI = "ui://terraveler/crew-scene.html";
+/** A chat may show cards only to a server that says it has them, under this name in its capabilities. */
+export const CARDS = "io.modelcontextprotocol/ui";
 
 const SITE = "https://www.terraveler.com";
 /** Everything the card may load: its own files, and the pictures the crew hands round. It may call no address at all. */

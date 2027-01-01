@@ -28,3 +28,24 @@ test('approved agent drafts remain in the human decision queue; forced publicati
  assert.match(submissionNextStep({...sub,audit:[{action:'publish-forced',actor:'publisher',verdict:null,findings:null,created_at:''}]}),/Forced publication/);
  assert.equal(appealReason({...sub,audit:[{action:'appeal',actor:'scribe',verdict:null,findings:[['APPEAL',0,'Please reconsider the evidence.']],created_at:''}]}),'Please reconsider the evidence.');
 });
+test('a voyage already in the atlas is not a draft to publish, even without a receipt', async()=>{
+ const { editorialLane }=await import('../lib/deskPresentation');
+ const authorized={...sub,audit:[{actor:'editor-in-chief',action:'verdict',verdict:'approve',findings:null,created_at:'2026-07-28'}]};
+ assert.equal(editorialLane(authorized),'ready');
+ assert.equal(editorialLane({...authorized,in_atlas:true}),'published');
+ assert.equal(editorialLane({...authorized,in_atlas:true,status:'human-review'}),'drafts');
+ assert.match(submissionNextStep({...authorized,in_atlas:true}),/in the atlas/);
+});
+test('the workspace figure counts only drafts that still need a decision', async()=>{
+ const { workspaceSummary }=await import('../lib/deskSubmissions');
+ const s=workspaceSummary({drafts:25,ready:3,published:24},0);
+ assert.equal(s.figure,'0'); assert.match(s.line,/No draft/); assert.equal(s.lanes[1].count,'3');
+});
+test('only the voyages submitted before receipts existed are taken as published from the atlas', async()=>{
+ const { publishedBeforeReceipts }=await import('../lib/deskPresentation');
+ const atlas=new Set(['test-voyage']); const old={...sub,created_at:'2026-07-28T12:11:20+00:00'};
+ assert.equal(publishedBeforeReceipts(old,atlas),true);
+ assert.equal(publishedBeforeReceipts({...old,created_at:'2026-12-31T00:00:00Z'},atlas),false);
+ assert.equal(publishedBeforeReceipts({...old,target_voyage:'absent'},atlas),false);
+ assert.equal(publishedBeforeReceipts({...old,type:'waypoint-enrichment'},atlas),false);
+});

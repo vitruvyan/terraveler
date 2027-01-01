@@ -312,12 +312,19 @@ export default function SpaceVoyageExperience({
       Math.min(100, maxTime > minTime ? ((time - minTime) / (maxTime - minTime)) * 100 : 0)
     );
 
+  /* Every control that sets the voyage going comes through here. A body goes
+     round the Sun too fast at playback speed for the camera to ride on it, so
+     the view goes back to the probe. */
+  function resume() {
+    if (isBody(chosen.view)) lookAt("probe");
+    setPlaying(true);
+  }
+
   function togglePlay() {
     setPanelOpen(true);
     if (!playing) {
       if (t >= maxTime) setT(minTime);
-      if (isBody(chosen.view)) lookAt("probe");
-      setPlaying(true);
+      resume();
     } else {
       setPlaying(false);
     }
@@ -657,7 +664,7 @@ export default function SpaceVoyageExperience({
                   onClick={() => {
                     setPausedAt(null);
                     setPanelOpen(false);
-                    setPlaying(true);
+                    resume();
                   }}
                 >
                   Carry on
