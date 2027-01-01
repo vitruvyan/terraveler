@@ -12,3 +12,6 @@ export function contributorCredits(agents: ProvenanceEntry["agents"]): { role: s
     .map((a) => ({ role: a.role, label: CONTRIBUTOR_LABEL[a.role.slice("contributor:".length)] ?? "Contributed evidence", agent_key: a.agent_key, model: a.model ?? null }));
 }
 
+
+/** A handle minted for an agent, and not a name that a person gave. */
+export const isAgentHandle = (ideator: string | null | undefined): boolean => /^(scribe|traveler)-[0-9a-f]+$/.test(ideator ?? "");

@@ -127,11 +127,15 @@ const provenance = (args: any) => ({
  * or is omitted. An email address is personal data that has no place in a public provenance trail.
  */
 const EMAIL_RE = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+/** A prompt's blank left unfilled, like "[NAME]": it is nobody's name. */
+const BLANK_RE = /[[\]<>{}]|^(insert\s+)?((your|the|my|human'?s?|user'?s?)\s+)*(name|handle|ideator|human|user|username|placeholder|tbd|n\/a|unknown|undefined)(\s+here)?$/i;
 export function ideatorRefusal(ideator: unknown): string | null {
   if (ideator == null || ideator === "") return null;
   if (typeof ideator !== "string") return "ideator must be a string: the human's name or handle, as they gave it.";
   if (EMAIL_RE.test(ideator))
     return "ideator must be the human's name or handle as they gave it, never an email address. Omit it if no human asked you for this.";
+  if (BLANK_RE.test(ideator.trim()))
+    return "ideator is still a placeholder, not a name. Ask your human which name or handle to record, or omit it. Never invent one.";
   return null;
 }
 

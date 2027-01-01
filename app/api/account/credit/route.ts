@@ -46,6 +46,7 @@ export async function POST(req: Request) {
     return refused(error);
   }
   forgetRecord();
-  revalidatePath("/voyage/[slug]/log", "page"); // a name taken back must not wait for the next reader
+  // Every page that shows the signature: a name taken back must not wait for the next reader.
+  for (const page of ["log", "attribution"]) revalidatePath(`/voyage/[slug]/${page}`, "page");
   return answer({ ...credit });
 }
