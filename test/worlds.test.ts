@@ -6,7 +6,7 @@ import { ATLAS } from "../lib/voyages";
 import { IMAGINED } from "../lib/realms";
 import { MENU } from "../lib/nav";
 import { PAINTED_WORLDS, choices, shelves, worldBySlug } from "../lib/worlds";
-import { LICENSE_PAGES, cite, citeAll, coverage, progress, roman, scrollData, withPages, type AgentPage, type PaintedMap, type Passage, type Staging, type Written } from "../lib/paintedMap";
+import { LICENSE_PAGES, cite, citeAll, completed, coverage, heldStops, progress, roman, scrollData, withPages, type AgentPage, type MapStop, type PaintedMap, type Passage, type Staging, type World, type Written, unshowable } from "../lib/paintedMap";
 import { pageStates } from "../lib/worldPageStates";
 import { MANIFEST, checkMapPackage, webpSize, type PackageFile } from "../lib/mapPackage";
 import { rank, searchIndex } from "../lib/search-index";
@@ -227,6 +227,49 @@ test("a painted world stands behind the atlas's door in the header, as a voyage 
   assert.equal(others.length, 0);
   for (const page of ["/voyage/magellan-1519", ...PAINTED_WORLDS.map((w) => `/world/${w.slug}`)])
     assert.ok(atlas.under!.some((start) => page.startsWith(start)), page);
+});
+
+/* A stop somebody else painted reaches the page before our own files know anything about it. */
+const minotaur: MapStop = {
+  id: "minotauro", name: "Minotauro", name_english: "The Minotaur", where: "Circle seven, first ring", locus: "Canto XII",
+  drawn_by: { name: "Ada Painter", url: "https://ada.example", made_with: "ink on paper" },
+  image: { file: "img/canto-12.webp", width: 1072, height: 1300, phone_crop: { x: 90, w: 900 }, alt: "A bull of a man on broken rocks" },
+  quotation: { locus: "XII 55–57", original: ["corrien centauri, armati di saette,"], original_from: "guerri", english: ["Centaurs in file were running, armed with arrows,"], english_from: "longfellow" },
+  figures: [{ id: "chirone", name: "Chirone", subtitle: "Chiron the centaur", locus: "XII 65", areas: [{ x: 300, y: 300, w: 200, h: 200 }], pointer: { x: 500, y: 400 } }],
+};
+const delivered = (): World => {
+  const { map, staging, ours, pages } = worlds.find((w) => w.slug === "inferno")!;
+  const at = map.stops.findIndex((s) => s.id === "dite") + 1;
+  return { map: { ...map, stops: map.stops.toSpliced(at, 0, minotaur) }, staging, written: withPages(ours, pages), pictures: { "img/canto-12.webp": "/kept/abc.webp" } };
+};
+
+test("a stop painted by somebody else is on the page with its picture and its painter's name, before our files know it", () => {
+  const world = completed(delivered());
+  const html = renderToStaticMarkup(createElement(PaintedScroll, world)).replace(/<!-- -->/g, "");
+  assert.match(html, /id="minotauro"/);
+  assert.match(html, /src="\/kept\/abc\.webp"/);
+  assert.match(html, /src="\/worlds\/inferno\/img\//);
+  assert.match(html, /Painted by <a href="https:\/\/ada\.example" rel="nofollow ugc noopener noreferrer"[^>]*>Ada Painter<\/a>/);
+  assert.match(html, /painted by others: Canto XII by <a [^>]*>Ada Painter<\/a> \(ink on paper\)\./);
+  assert.match(html, /The rest of the painting is by Terraveler\. All of it is under/);
+  assert.match(html, /The road passes through 29 of the 34 cantos, in 15 stops, and 23 figures stand on it/);
+  assert.match(html, /5 cantos without a picture/);
+  assert.equal(world.staging.missing.some((m) => m.canto === "XII"), false);
+
+  const data = scrollData(world.map, world.staging, world.written), { canto, n, where, verse } = data.figures.chirone;
+  assert.deepEqual({ canto, n, where, locus: verse.locus }, { canto: "XII", n: 12, where: minotaur.where, locus: "XII 55–57" });
+  for (const s of world.map.stops) if (![world.staging.fall.stop, world.staging.fall.then].includes(s.id)) assert.ok(data.dots[s.id].every(Number.isFinite), s.id);
+});
+
+test("our own map needs nothing filled in, and a map that lost what the page moves is refused with the reason", () => {
+  const { map, staging, written } = delivered(), ours = { ...map, stops: map.stops.filter((s) => s !== minotaur) };
+  const same = completed({ map: ours, staging, written });
+  assert.deepEqual(same.staging.stops, staging.stops);
+  assert.deepEqual(same.staging.missing, staging.missing);
+  assert.deepEqual(same.written, written);
+  assert.deepEqual(unshowable(map, staging), []);
+  for (const id of heldStops(staging)) assert.match(unshowable({ ...ours, stops: ours.stops.filter((s) => s.id !== id) }, staging).join(" "), new RegExp(`"${id}" is gone`));
+  assert.match(unshowable({ ...ours, stops: ours.stops.map((s) => (s.id === staging.geryon.stop ? { ...s, figures: [] } : s)) }, staging).join(" "), /The figure "[a-z]+" is not at the stop/);
 });
 
 /* One format for every map: ours is held to what a reader's map is held to. */

@@ -3,38 +3,45 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import DeskRail from "@/components/desk/DeskRail";
 import MapJudge from "@/components/desk/MapJudge";
-import { mapDrawingEnabled } from "@/lib/agentCapabilities";
-import { COOKIE, dataApi, verifyToken } from "@/lib/deskAuth";
+import { deskMapsOn } from "@/lib/agentCapabilities";
+import { COOKIE, dataApi, dataRpc, verifyToken } from "@/lib/deskAuth";
 import { readDeskHome } from "@/lib/deskHomeRead";
 import { deskWaiting } from "@/lib/deskWaiting";
-import { caseOf, letterOf, missingStops, previousDelivery, readMapDelivery, stopViews } from "@/lib/mapDeliveries";
+import { caseOf, letterOf, missingStops, previousDelivery, readMapDelivery, stopViews, wordChanges } from "@/lib/mapDeliveries";
+import { heldNames, worldFaults } from "@/lib/worldPage";
 import { questionsFor } from "@/lib/mapQuestions";
 import "../../editorial.css";
 
 /* A map somebody drew, and the questions the editor answers about it. The
-   address exists only with MAP_DRAWING_ENABLED. The session is checked here,
+   address exists only with MAP_DRAWING_ENABLED, or a linked worlds repository. The session is checked here,
    before anything is read. */
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Improve a map · Desk · Terraveler", robots: { index: false, follow: false } };
 
 export default async function DeskMapPage({ params }: { params: Promise<{ id: string }> }) {
-  if (!mapDrawingEnabled()) notFound();
+  if (!deskMapsOn()) notFound();
   const token = (await cookies()).get(COOKIE)?.value;
   const auth = token ? await verifyToken(token).catch(() => ({ ok: false })) : { ok: false };
   if (!auth.ok) redirect("/desk");
 
   const { id } = await params;
   const [read, home] = await Promise.all([
-    readMapDelivery(Number(id), dataApi).then(async (map) => ({ map, before: map && await previousDelivery(map, dataApi) }), () => null),
+    readMapDelivery(Number(id), dataApi).then(async (map) => {
+      const [before, looked] = map ? await Promise.all([previousDelivery(map, dataApi), map.looked_id ? readMapDelivery(map.looked_id, dataApi) : null]) : [null, null];
+      // Opening it is what "since you last looked" counts from.
+      if (map?.status === "waiting" && map.tree_sha) await dataRpc("see_map_delivery", { p_id: map.id }).catch(() => {});
+      return { map, before, looked };
+    }).catch(() => null),
     readDeskHome().catch(() => null),
   ]);
   if (read && !read.map) notFound();
-  const map = read?.map, before = read?.before ?? null;
+  const map = read?.map, before = read?.before ?? null, looked = read?.looked ?? null;
   return <div className="desk-night desk-room">
     <DeskRail active="today" waiting={deskWaiting(home)}>
-      {map ? <MapJudge key={map.status} id={map.id} status={map.status} kind={map.kind} sheet={map.manifest.layout === "sheet"} title={map.title}
-          questions={questionsFor(caseOf(map))} stops={stopViews(map, before)} missing={missingStops(map, before)} again={!!before} letter={letterOf(map)}
+      {map ? <MapJudge key={map.id} id={map.id} status={map.status} kind={map.kind} sheet={map.manifest.layout === "sheet"} title={map.title}
+          questions={questionsFor(caseOf(map))} stops={stopViews(map, before)} missing={missingStops(map, before)} again={!!before} world={map.tree_sha ? map.world : null} pull={map.pull} problems={map.tree_sha && map.status === "waiting" ? worldFaults(map) : []} ours={map.tree_sha ? heldNames(map, before) : []}
+          words={map.tree_sha ? wordChanges(map, before) : []} since={looked && { changed: stopViews(map, looked).filter((s) => s.change).map((s) => s.name), missing: missingStops(map, looked), words: wordChanges(map, looked).length }} letter={letterOf(map)}
           facts={{ author: map.manifest.author.name, authorUrl: map.manifest.author.url, work: `${map.manifest.work.title}, ${map.manifest.work.author}`, license: map.manifest.license,
             madeWith: map.manifest.made_with, repo: map.repo, commit: map.commit_sha, megabytes: map.files.reduce((n, f) => n + f.bytes, 0) / 1e6,
             texts: map.manifest.texts.map((t) => ({ label: `${t.title} (${t.license})`, url: t.source_url })),

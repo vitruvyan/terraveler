@@ -123,7 +123,11 @@ export default function AboutMap({ map, staging, written }: { map: PaintedMap; s
               <div className="pw-wide">
                 <h4>{count(missing.length, "canto without a picture", "cantos without a picture")}</h4>
                 <ul>{missing.map((m) => <li key={m.canto}>{m.waits}<span className="pw-mono">{citeAll(m.rests)}</span></li>)}</ul>
-                <p>For now, only Terraveler paints new stops.</p>
+                <p>
+                  {staging.repository
+                    ? <>You can paint one, in your own hand and with your name beside it. <a href={staging.repository}>Take a canto</a>: a card lists what its verses show.</>
+                    : !map.stops.some((s) => s.drawn_by) && "For now, only Terraveler paints new stops."}
+                </p>
               </div>
             )}
             <div>

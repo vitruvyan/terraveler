@@ -62,6 +62,8 @@ export interface Circle extends Lines {
 
 export interface Staging {
   title: string;
+  /** The stop the painted initial was made for. The road begins there. */
+  first: string;
   opening: string;
   initial: string;
   stops: Record<string, StopStaging>;
@@ -71,6 +73,8 @@ export interface Staging {
   /** How many cantos the work has, and what waits in each one that no stop shows yet. */
   cantos: number;
   missing: { canto: string; waits: string; rests: VerseRange[] }[];
+  /** Where anyone can take one of the missing cantos. Absent while only Terraveler paints. */
+  repository?: string;
 }
 
 /** Verses of a canto we hold need only their numbers. An agent's carry their own words, so that they stand without it. */
@@ -136,6 +140,9 @@ export function roman(n: number): string {
   return out;
 }
 
+/** The cantos a place in the work names: "Cantos VIII to X" is VIII and X. */
+const numerals = (locus = ""): string[] => locus.match(/\b[IVXLC]+\b/g) ?? [];
+
 export interface CantoCover {
   canto: string;
   /** The first stop the canto belongs to. Absent when the road does not pass through it yet. */
@@ -148,11 +155,77 @@ export function coverage(map: PaintedMap, staging: Staging, written: Written): C
   const all: CantoCover[] = Array.from({ length: staging.cantos }, (_, i) => ({ canto: roman(i + 1), figures: [] }));
   const place = (numeral: string) => all.findIndex((c) => c.canto === numeral);
   for (const stop of map.stops) {
-    const [first, last = first] = (stop.locus.match(/\b[IVXLC]+\b/g) ?? []).map(place);
-    for (let i = first; i <= last; i++) all[i].stop ??= stop.id;
-    for (const f of stop.figures ?? []) all[place(written.figures[f.id].canto)].figures.push({ id: f.id, name: f.name, written: !!written.pages[f.id] });
+    const [first = -1, last = first] = numerals(stop.locus).map(place);
+    for (let i = Math.max(first, 0); i <= last; i++) all[i].stop ??= stop.id;
+    for (const f of stop.figures ?? []) all[place(written.figures[f.id]?.canto)]?.figures.push({ id: f.id, name: f.name, written: !!written.pages[f.id] });
   }
   return all;
+}
+
+/** A painted world as its page takes it. The map may be ours, from the files, or one the editor accepted since. */
+export interface World {
+  map: PaintedMap;
+  staging: Staging;
+  written: Written;
+  /** The address of every picture of the map that is not in public/worlds/<slug>/, by the name the map gives it. */
+  pictures?: Readonly<Record<string, string>>;
+}
+
+/** The stops our own files draw on or move: the painted initial, the steps of Minos, Geryon, the fall. A delivery that changes one needs Terraveler's hand too. */
+export const heldStops = ({ first, minos, geryon, fall }: Staging): string[] => [first, minos.stop, geryon.stop, fall.stop, fall.then];
+
+/** Why the page cannot be drawn from this map, one line each; empty when it can. What is moved must be there to move. */
+export function unshowable(map: PaintedMap, staging: Staging): string[] {
+  const { first, geryon, fall } = staging, why: string[] = [];
+  for (const id of heldStops(staging)) if (!map.stops.some((s) => s.id === id)) why.push(`The stop "${id}" is gone.`);
+  for (const { stop, figure } of [geryon, fall]) if (!map.stops.find((s) => s.id === stop)?.figures?.some((f) => f.id === figure)) why.push(`The figure "${figure}" is not at the stop "${stop}".`);
+  if (map.stops[0]?.id !== first) why.push(`The road does not begin at "${first}".`);
+  if (map.stops.at(-2)?.id !== fall.stop || map.stops.at(-1)?.id !== fall.then) why.push(`The road does not end at "${fall.stop}" and "${fall.then}".`);
+  return why;
+}
+
+/**
+ * Fills in what our files do not say yet about a map, so that a stop painted by somebody else is on the page the moment
+ * its picture is. Such a stop keeps the parchment of the one above it and has no caption; its figures show the verse of
+ * the stop. A canto the road now passes through is no longer missing.
+ */
+export function completed({ map, staging, written, pictures }: World): World {
+  const stops = { ...staging.stops }, figures = { ...written.figures };
+  const road = map.stops.filter((s) => s.id !== staging.fall.stop && s.id !== staging.fall.then);
+  road.forEach((s, i) => {
+    if (stops[s.id]) return;
+    const below = road.slice(i + 1).map((x) => staging.stops[x.id]).find(Boolean);
+    const above = stops[road[i - 1]?.id] ?? below, [a, b] = [above, below ?? above].map((x) => x?.dot ?? [50, 50]);
+    stops[s.id] = {
+      ground: above?.ground ?? "#1d1a22", ink: above?.ink ?? "pale", gold: above?.gold ?? 0, cold: above?.cold,
+      caption: "", rests: [], dot: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+    };
+  });
+  const all = Array.from({ length: staging.cantos }, (_, i) => roman(i + 1));
+  for (const s of map.stops) for (const f of s.figures ?? []) {
+    if (figures[f.id]) continue;
+    const canto = [...numerals(f.locus), ...numerals(s.locus)].find((c) => all.includes(c)) ?? "", q = s.quotation;
+    figures[f.id] = {
+      question: "Who this is", canto, n: all.indexOf(canto) + 1,
+      verse: { locus: q?.locus ?? f.locus ?? "", original: q?.original ?? [], english: q?.english ?? [] },
+    };
+  }
+  const shown = new Set(coverage(map, staging, { ...written, figures }).filter((c) => c.stop).map((c) => c.canto));
+  const missing = staging.missing.filter((m) => !shown.has(m.canto));
+  // A step of Minos leads to a stop only while that stop is on the road.
+  const circles = staging.minos.circles.map((c) => (map.stops.some((s) => s.id === c.stop) ? c : { ...c, stop: undefined }));
+  return { map, pictures, staging: { ...staging, stops, missing, minos: { ...staging.minos, circles } }, written: { ...written, figures } };
+}
+
+/** Who painted the stops that are not by the map's own author, with the places each one painted. */
+export function otherHands(map: PaintedMap): { name: string; url?: string; made_with: string; places: string[] }[] {
+  const hands = new Map<string, { name: string; url?: string; made_with: string; places: string[] }>();
+  for (const { drawn_by: by, locus } of map.stops) {
+    if (!by) continue;
+    const key = JSON.stringify([by.name, by.url, by.made_with]);
+    hands.set(key, { ...by, places: [...(hands.get(key)?.places ?? []), locus] });
+  }
+  return [...hands.values()];
 }
 
 /** Everything the page needs after it is drawn. */
