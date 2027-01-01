@@ -1,4 +1,4 @@
-import { cite, citeAll, progress, type Lines, type MapFigure, type MapStop, type PaintedMap, type Staging, type VerseRange, type Written } from "@/lib/paintedMap";
+import { LICENSE_PAGES, cite, citeAll, progress, type Lines, type MapFigure, type MapStop, type PaintedMap, type Staging, type VerseRange, type Written } from "@/lib/paintedMap";
 
 /* The painted roll as the server draws it: every picture, verse and caption is
    in the page before any script runs. mountScroll.ts then moves it. */
@@ -273,6 +273,7 @@ function Leaf() {
 
 function Colophon({ map, written }: { map: PaintedMap; written: Written }) {
   const { pages, figures, ours, byAgents } = progress(map, written);
+  const licence = LICENSE_PAGES[map.license as keyof typeof LICENSE_PAGES];
   return (
     <section className="pw-colo" aria-label="How this map was made">
       <div className="pw-cols">
@@ -286,6 +287,7 @@ function Colophon({ map, written }: { map: PaintedMap; written: Written }) {
           <h2>What the painting adds</h2>
           <p>The poem does not tell how Dante crosses the Acheron, or how he gets from the second circle to the third. There the beads are ours. So are Lucifer’s crown, which comes from the word emperor, and the blank banner.</p>
           <p>The figures are new, drawn in code by an AI model after a close look at three illuminated Commedie: Priamo della Quercia, British Library, Yates Thompson 36; Bartolomeo di Fruosino, BnF, Italien 74; and Bodleian Library, Holkham misc. 48.</p>
+          <p>The painting is by {map.author.name}, under <a href={licence.url} rel="license noreferrer" target="_blank">{licence.name}</a>.</p>
         </div>
         <div>
           <h2>Words and letters</h2>

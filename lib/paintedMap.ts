@@ -12,17 +12,22 @@
  * a page written without touching the map.
  */
 
-import type { MapFigure, MapManifest, MapPicture, MapStop as AnyStop } from "./mapPackage";
+import type { MAP_LICENSES, MapFigure, MapManifest, MapPicture, MapStop as AnyStop } from "./mapPackage";
 
 /* The format belongs to lib/mapPackage.ts, for our maps as for a reader's. What is
    narrower here: a painted world is a roll, so every stop has a picture of its own. */
 export type { MapFigure };
 export type MapStop = AnyStop & { image: MapPicture };
-export type PaintedMap = Omit<MapManifest, "layout" | "license" | "stops"> & {
+export type PaintedMap = Omit<MapManifest, "layout" | "stops"> & {
   layout: "scroll";
-  /** Asked of every delivered map. Not chosen yet for our own, so the page states none. */
-  license?: string;
   stops: MapStop[];
+};
+
+/** How the licence a map declares is named to a reader, and where it is read. */
+export const LICENSE_PAGES: Readonly<Record<(typeof MAP_LICENSES)[number], { name: string; url: string }>> = {
+  "CC0-1.0": { name: "CC0 1.0", url: "https://creativecommons.org/publicdomain/zero/1.0/" },
+  "CC-BY-4.0": { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" },
+  "CC-BY-SA-4.0": { name: "CC BY-SA 4.0", url: "https://creativecommons.org/licenses/by-sa/4.0/" },
 };
 
 /** Lines of the work, in its own tongue and in a published translation. */

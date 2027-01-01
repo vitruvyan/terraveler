@@ -6,7 +6,7 @@ import { ATLAS } from "../lib/voyages";
 import { IMAGINED } from "../lib/realms";
 import { MENU } from "../lib/nav";
 import { PAINTED_WORLDS, choices, shelves, worldBySlug } from "../lib/worlds";
-import { cite, citeAll, progress, scrollData, withPages, type AgentPage, type PaintedMap, type Passage, type Staging, type Written } from "../lib/paintedMap";
+import { LICENSE_PAGES, cite, citeAll, progress, scrollData, withPages, type AgentPage, type PaintedMap, type Passage, type Staging, type Written } from "../lib/paintedMap";
 import { pageStates } from "../lib/worldPageStates";
 import { MANIFEST, checkMapPackage, webpSize, type PackageFile } from "../lib/mapPackage";
 import { rank, searchIndex } from "../lib/search-index";
@@ -195,6 +195,7 @@ test("the page of a world says it is imagined, names its edition and says what t
   assert.match(html, /This voyage is imagined/);
   assert.match(html, /edited by Domenico Guerri, Laterza, 1933/);
   assert.match(html, /What the painting adds/);
+  assert.match(html, /The painting is by Terraveler, under <a href="https:\/\/creativecommons\.org\/licenses\/by-sa\/4\.0\/"[^>]*>CC BY-SA 4\.0<\/a>/);
 });
 
 test("a painted world stands behind the atlas's door in the header, as a voyage does", () => {
@@ -213,7 +214,7 @@ for (const { slug, map } of worlds) {
       files.push({ path: image.file, bytes: bytes.length, format: size ? "webp" : "other", ...size });
     }
     const { problems } = checkMapPackage(map, files);
-    /* The licence of our map is the Editor-in-chief's to choose: until then it is the one thing missing. */
-    assert.deepEqual(problems.map((p) => p.at), map.license ? [] : ["license"], JSON.stringify(problems));
+    assert.deepEqual(problems, []);
+    assert.ok(Object.hasOwn(LICENSE_PAGES, map.license));
   });
 }
