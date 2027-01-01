@@ -47,7 +47,7 @@ function publicDeed(deed: OwnDeed): PublicDeed | null {
   return out;
 }
 
-export interface PublicRecord { works: PublicWork[]; contributions: (Contribution & { person: string })[] }
+export interface PublicRecord { works: PublicWork[]; contributions: (Contribution & { person: string; submission?: number })[] }
 
 /** Everything, read in one go for all the agents. */
 export async function readRecord(read: Read, now = Date.now()): Promise<PublicRecord> {
@@ -216,6 +216,7 @@ export async function readRecord(read: Read, now = Date.now()): Promise<PublicRe
     contributions.push({
       work: null, what: SUBMITTED[String(s.type)] ?? "An addition", voyage: String(s.target_voyage), stop: null, at, by,
       agent: account ? agentOf(contributor) : null, checkedBy: "The Editor-in-chief", person: by.is === "named" ? `person:${person}` : `agent:${contributor}`,
+      submission: Number(s.id),
     });
   }
   contributions.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
@@ -282,7 +283,24 @@ export function contributorsOf(contributions: PublicRecord["contributions"]): Co
 
 /** `person` tells who is the same as whom, and stays here. */
 export const contributionsTo = ({ contributions }: PublicRecord, voyage: string): Contribution[] =>
-  contributions.filter((c) => c.voyage === voyage).map(({ person: _, ...shown }) => shown);
+  contributions.filter((c) => c.voyage === voyage).map(({ person: _, submission: __, ...shown }) => shown);
+
+/** Who sent each of a voyage's submissions, as they want to be credited now: for the provenance, which records only a handle. */
+export const sendersOf = ({ contributions }: PublicRecord, voyage: string): Map<number, Pick<Contribution, "by" | "agent">> =>
+  new Map(contributions.flatMap((c) => (c.voyage === voyage && c.submission ? [[c.submission, { by: c.by, agent: c.agent }] as const] : [])));
+
+/** For pages that are kept for minutes: a reading of their own, because a name taken back must not be kept with them.
+ *  Null when the record does not answer in time. */
+export async function readFor<T>(read: Read, take: (record: PublicRecord) => T, patience = 5000): Promise<T | null> {
+  let late: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([readRecord(read).then(take), new Promise<null>((give) => { late = setTimeout(() => give(null), patience); })]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(late);
+  }
+}
 
 /** The case of Rio is told in full on the same page (lib/crewStory.ts), so the register does not list it twice. */
 export const RIO_TASK = RIO_STORY.lines.flatMap((l) => ("task" in l.ref ? [l.ref.task] : []))[0];

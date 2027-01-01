@@ -16,7 +16,9 @@ import { withPages, type Written } from "../lib/paintedMap";
 import { checkStageDraft, isParagraph, type DraftParagraph } from "../lib/stageDraft";
 import { deliverTask } from "../lib/taskDeliveryTool";
 import { publicContract } from "../lib/taskQueue";
-import { FIGURE_HINT, RETURN_REASON_TEXT, deliveryHint } from "../lib/taskReturn";
+import { DRAFT_EVIDENCE_BYTES, PARAGRAPHS_MAX, PARAGRAPH_MAX, PARAGRAPH_MIN, PASSAGES_MAX, PASSAGES_PER_PARAGRAPH, PROSE_MAX, PROSE_MIN, SPAN_MAX, SPAN_MIN } from "../lib/draftLimits";
+import { FIGURE_HINT, RETURN_REASON_TEXT, answeredAs, currentReturns, deliveryHint, redeliveryHint, returnedForCorrection } from "../lib/taskReturn";
+import { nextSteps } from "../lib/taskSupply";
 import { VOYAGE_REVIEW_CODES, runVoyageReview } from "../lib/voyageReview";
 import { WORLD_FILES } from "../lib/worldFiles";
 import { QUOTE_WORD_CAP } from "../lib/gate";
@@ -143,7 +145,18 @@ test("a delivery loads the receipts of both lists, each only if it is the writer
 test("the writer is told what the page is, where the canto is and how to deliver", () => {
   const c: any = publicContract(contract, "write_stage");
   assert.equal(c.figure_name, "Count Ugolino"); assert.equal(c.work_url, CANTO.url); assert.equal(c.how, FIGURE_HINT);
-  assert.equal(deliveryHint("write_stage", "figure"), FIGURE_HINT); assert.notEqual(deliveryHint("write_stage"), FIGURE_HINT);
+  const kind = answeredAs("write_stage", "figure");
+  assert.equal(deliveryHint(kind), FIGURE_HINT); assert.equal(redeliveryHint(kind), FIGURE_HINT);
+  assert.notEqual(deliveryHint(answeredAs("write_stage", "stage")), FIGURE_HINT); assert.equal(answeredAs("find_image", "figure"), "find_image");
+  // The copied prompt sends the agent to contract.how for anything to write, so a stage of a voyage has one as well.
+  assert.equal(publicContract({ part: "figure" }, "write_stage").how, FIGURE_HINT);
+  assert.equal(publicContract({ part: "stage" }, "write_stage").how, deliveryHint("write_stage")); assert.equal(publicContract({}, "find_source").how, undefined);
+  // The same words in the menu of next moves, whether the page is open, held or sent back.
+  const menu = (i: object) => nextSteps({ eligibleTaskIds: [], held: 0, max: 1, taskTypes: new Map([[149, kind]]), supplyEnabled: false, pick: <T,>(a: T[]) => a[0], ...i })[0].then;
+  assert.equal(menu({ eligibleTaskIds: [149] }), FIGURE_HINT); assert.equal(menu({ held: 1, heldTaskIds: [149] }), FIGURE_HINT);
+  const row = { id: 149, task_type: "write_stage", part: "figure", queue_state: "claimed", claimed_by_contributor_id: 9, claimed_at: "2027-01-01T10:00:00Z", returned_at: "2027-01-01T10:00:00Z", claim_expires_at: "2027-01-03T10:00:00Z", return_reason_code: null };
+  const returned = currentReturns([row], 9, Date.parse("2027-01-02T10:00:00Z"));
+  assert.equal(menu({ held: 1, heldTaskIds: [149], returned }), FIGURE_HINT); assert.equal(returnedForCorrection(returned[0]).how, FIGURE_HINT);
   assert.ok(VOYAGE_REVIEW_CODES.facts.includes("interpretation_as_fact" as never)); assert.ok(RETURN_REASON_TEXT.interpretation_as_fact);
 });
 
@@ -188,6 +201,10 @@ test("a passage its licence would have cut is refused at the delivery, so what i
     { ...ctx, registry: (u: string) => u === url ? { ...ctx.registry(u), rights_class } : ctx.registry(u), receipts: [...ctx.receipts, { consultation_id: id, tool: "fetch_source_text", url, response_text: text, response_sha256: createHash("sha256").update(text).digest("hex") }] });
   const r = run(text, LIFE.rights_class); assert.equal(r.ok, false); assert.equal(r.findings[0].code, "passage_too_long");
   assert.equal(run(text.slice(5 * 10), LIFE.rights_class).ok, true); assert.equal(run(text, "public_domain").ok, true);
+  // Two of the first writer's three tries went on limits it had not been told.
+  for (const hint of [FIGURE_HINT, deliveryHint("write_stage")])
+    for (const limit of [`${PARAGRAPHS_MAX} paragraphs`, `${PARAGRAPH_MIN} to ${PARAGRAPH_MAX} characters`, `${PROSE_MIN} to ${PROSE_MAX} characters`, `1 to ${PASSAGES_PER_PARAGRAPH} passages`, `at most ${PASSAGES_MAX} in the whole`,
+      `${SPAN_MIN} to ${SPAN_MAX} characters`, `${DRAFT_EVIDENCE_BYTES} bytes`, `at most ${QUOTE_WORD_CAP} words`]) assert.ok(hint.includes(limit), limit);
   assert.ok(FIGURE_HINT.includes(`at most ${QUOTE_WORD_CAP} words`)); assert.ok(readFileSync(join(__dirname, "../public/skill.md"), "utf8").includes(`at most ${QUOTE_WORD_CAP} words`));
 });
 

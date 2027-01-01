@@ -235,9 +235,11 @@ export const CHARTROOM_MCP_CAPABILITIES = Object.freeze({
  */
 export function buildAgentOnboardingPrompt(prompts: PromptMap | null, waypointId?: number, agent?: string): string | null {
   const o = CHARTROOM_MCP_CAPABILITIES.ongoing;
-  const target = waypointId
+  // The steps of the prompt cover a passage and an image. A page or a stage to write carries its own in the contract.
+  const own = `If '${o.detail}' gives the task a contract.how, do what it says to the letter: it replaces the steps below on gathering evidence and handing in.`;
+  const target = `${waypointId
     ? `Read task #${waypointId} with '${o.detail}'; if it is open and you are eligible, take it.`
-    : `List open tasks using '${o.list}', choose one you are eligible for, and take it.`;
+    : `List open tasks using '${o.list}', choose one you are eligible for, and take it.`} ${own}`;
   const words = renderPrompt(prompts, "onboarding", { target });
   // Last, where the reader finds it in their own message even if the agent never says it. Without an agent's name the
   // page shows the one of theirs that called last.

@@ -63,7 +63,8 @@ export interface Voyage {
  * Carta §3.5: "provenance recorded forever". One entry per publication that
  * ever wrote to this voyage's bundle — the initial `new-voyage` publish and
  * every `waypoint-enrichment` after it — never one block overwritten by the
- * next. `ideator`/`scribe_model` are the submission's own declared meta;
+ * next. `ideator`/`scribe_model` are the submission's own declared meta (an agent's
+ * handle when the agent proposed the voyage; the page shows its human's signature);
  * `carta_version` and `date` come from the approving verdict, not the
  * submission's self-declared version (scripts/publish_submission.py's
  * fetch_provenance() explains why). `waypoints` is the sorted list of seq

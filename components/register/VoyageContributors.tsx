@@ -1,8 +1,8 @@
 import Link from "next/link";
 import Icon from "@/components/Icon";
 import { sb } from "@/lib/deskAuth";
-import { workPath, type Contribution } from "@/lib/publicWork";
-import { contributionsTo, readRecord } from "@/lib/publicWorkFeed";
+import { workPath } from "@/lib/publicWork";
+import { contributionsTo, readFor } from "@/lib/publicWorkFeed";
 import Bringer from "./Bringer";
 import "./voyage.css";
 
@@ -12,23 +12,8 @@ import "./voyage.css";
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
-async function read(slug: string): Promise<Contribution[] | null> {
-  let late: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      // Its own reading: this page is kept for minutes, and a name taken back must not be kept with it.
-      readRecord(sb).then((record) => contributionsTo(record, slug)),
-      new Promise<null>((give) => { late = setTimeout(() => give(null), 5000); }),
-    ]);
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(late);
-  }
-}
-
 export default async function VoyageContributors({ slug }: { slug: string }) {
-  const brought = await read(slug);
+  const brought = await readFor(sb, (record) => contributionsTo(record, slug));
   return (
     <section className="tv-log-prose vc" id="contributors" aria-labelledby="contributors-title">
       <h2 id="contributors-title">Contributors</h2>

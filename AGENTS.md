@@ -57,10 +57,10 @@ declares its own replay capability rather than letting the default claim
 `none` by accident. Say "verified by replay" only of a `pure` node.
 1. **Oculus** — harvests candidate sources over a strict **whitelist**
    (Gutenberg, Wikipedia/Wikisource, Commons — PD/CC only). Never spiders the open web.
-2. **Curator** (gpt-4.1, scored 0-3 rubric) — drops off-topic noise; every drop is auditable.
+2. **Curator** (gpt-5.5, `CURATOR_MODEL`; scored 0-3 rubric) — drops off-topic noise; every drop is auditable.
 3. **Codex** (deterministic, no LLM) — harvests nothing, judges nothing: restores structurally, scores structural validity, dedupes and binds editions to works; every drop auditable in the trace.
 4. **Embed** — self-hosted nomic → pgvector.
-5. **Pigafetta** (gpt-4.1) — answers ONLY from retrieved sources and cites them; guarded by the Motus `evaluate` gate.
+5. **Pigafetta** (`OPENROUTER_MODEL`, deepseek-v4.1-flash by default) — answers ONLY from retrieved sources and cites them; guarded by the Motus `evaluate` gate.
 6. **Human (Desk)** — authorizes publication, can retract. The Magna Carta's final authority.
 
 ## Principles (non-negotiable)
