@@ -371,7 +371,6 @@ export default function SpaceVoyageExperience({
         <AtlasBrowser
           onClose={() => setPickerOpen(false)}
           voyage={voyage}
-          navigator={navigator}
         />
       )}
 

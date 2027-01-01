@@ -24,7 +24,7 @@
 --
 -- Idempotent and keyed on the host, not on ids. It never re-activates an endpoint an editor has since
 -- quarantined or retired (an existing endpoint row is left exactly as it is, and so is its decision history).
--- carta_version below is lib/carta.ts CARTA_VERSION; test/ntrs.test.ts fails if they differ.
+-- carta_version below is the Carta the decision was taken under (v0.10). Later amendments do not rewrite it.
 
 begin;
 

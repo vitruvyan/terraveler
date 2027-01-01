@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { rank, searchIndex, topics, type EntryType } from "@/lib/search-index";
 import { ATLAS, voyagePath } from "@/lib/voyages";
-import { realmOf } from "@/lib/realms";
+import { IMAGINED, realmOf } from "@/lib/realms";
 import { POSTGREST_SERVICE_KEY, POSTGREST_URL } from "@/lib/backendConfig";
 
 export const runtime = "nodejs";
@@ -48,11 +48,12 @@ async function recordMiss(q: string): Promise<void> {
   }
 }
 
-const ORDER: EntryType[] = ["voyage", "navigator", "place"];
+const ORDER: EntryType[] = ["voyage", "navigator", "place", "imagined"];
 const GROUP_LABEL: Record<EntryType, string> = {
   voyage: "Voyages",
   navigator: "Navigators",
   place: "Places & landfalls",
+  imagined: IMAGINED.label,
 };
 
 export async function GET(req: Request) {

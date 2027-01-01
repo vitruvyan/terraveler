@@ -31,6 +31,7 @@ const ICON: Record<string, IconName> = {
   voyage: "anchor",
   navigator: "compass",
   place: "pin",
+  imagined: "scroll",
   era: "hourglass",
 };
 
