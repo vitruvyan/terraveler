@@ -25,7 +25,7 @@ import { centreOf, crownOf, overEarth, shoulderOf, skySheet, type Globe, type In
 import { AGAIN, along, AWAY, between, HATCH, OUTWARD, passage, SECONDS } from "./passage";
 import { engraving, Press, shared, type Shot } from "./press";
 import { laySheet, SHEET } from "./sheets";
-import { FREE_ARM, socket, WORLDS, type World } from "./worlds";
+import { FREE_ARM, SCROLL_ARM, socket, WORLDS, type World } from "./worlds";
 
 export interface TheatreState {
   /** -1 before the first line. */
@@ -35,6 +35,12 @@ export interface TheatreState {
   finished: boolean;
   /** Somebody is on the way, so nobody speaks yet: into a vessel, out of one, or across the room. */
   bound: "in" | "out" | "across" | null;
+  /** The painted page lies over the scene (PaintedPage.tsx). */
+  page: boolean;
+  /** The reader has stopped everything on its way. */
+  frozen: boolean;
+  /** It cuts from line to line: asked to, or because the machine cannot keep up. */
+  still: boolean;
 }
 
 export interface TheatreOptions {
@@ -95,6 +101,10 @@ const OPENING = 2.4; // seconds the whole room is shown before anyone speaks
 const REST = 120; // milliseconds between drawings while there is nothing to watch
 const BREATH = 0.25; // seconds between turning to someone and speaking
 const LINGER = 3; // seconds the crew's last word stays up before the agent goes back to its place
+const UNROLL = 3.4; // seconds from standing before the scroll to being inside it
+const ROLL = 1.6; // and back out
+const SHOWN = 0.3; // how far in the page begins to cover the scene
+const SINK = 2.4; // seconds the scaffold takes from one stop of the scroll to the next
 const PATIENCE = 4; // seconds to wait for a vessel, before the line is said in the orrery
 
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
@@ -123,7 +133,7 @@ export class Theatre {
   private busy = false;
   /** Has the crew ruled on its work, with nothing left in its hands? Then it goes back to its place. */
   private free = false;
-  private state: TheatreState = { line: -1, playing: false, finished: false, bound: null };
+  private state: TheatreState = { line: -1, playing: false, finished: false, bound: null, page: false, frozen: false, still: false };
   private spoken: StoryLine | null = null;
   private answered: StoryLine | null = null;
   /** Seconds since the current line began. */
@@ -152,6 +162,8 @@ export class Theatre {
   private hull: Aboard | null = null;
   /** 0 in the orrery, 1 aboard. */
   private way = 0;
+  /** 0 before the scroll, 1 inside it. */
+  private opened = 0;
   /** Seconds this line has waited for its vessel. */
   private waited = 0;
   /** The reader has been taken aboard before, and knows the way. */
@@ -188,6 +200,7 @@ export class Theatre {
       const globe = world.build(world.radius, atlas.routes, this.pens);
       this.addArm(realm.id, world, globe.group, globe);
     }
+    this.addArm("scroll", SCROLL_ARM, SCROLL_ARM.build(SCROLL_ARM.radius, atlas.routes, this.pens).group);
     const bare = new THREE.Group();
     socket(bare);
     this.addArm("free", FREE_ARM, bare);
@@ -294,8 +307,8 @@ export class Theatre {
   }
 
   /** `jump`: a jump is a jump, and nobody waits for the walk. */
-  private set(change: Partial<Omit<TheatreState, "bound">>, jump = false) {
-    const moved = change.line !== undefined && change.line !== this.state.line;
+  private set(change: Partial<Pick<TheatreState, "line" | "playing" | "finished">>, jump = false) {
+    const moved = change.line !== undefined && change.line !== this.state.line, before = this.line;
     this.calm = 0;
     this.state = { ...this.state, ...change };
     this.stale = true;
@@ -303,6 +316,8 @@ export class Theatre {
       // Patience is spent once, not at every line: until the vessel is there the story goes on in the orrery.
       if (this.needed && this.vessels.get(this.needed) instanceof Aboard) this.waited = 0;
       this.sendForVessel();
+      const from = before?.page?.stop, to = this.line?.page?.stop;
+      if (from && to && from !== to && !jump && !this.still) this.held = -SINK;
     }
     if (jump) this.arrive();
     else if ((moved || (change.finished && this.home)) && !this.still) {
@@ -311,6 +326,9 @@ export class Theatre {
       this.move(0, false);
     }
     this.state.bound = this.bound;
+    this.state.page = this.paged;
+    this.state.frozen = this.frozen;
+    this.state.still = this.still;
     this.options.onChange(this.state);
   }
 
@@ -381,7 +399,7 @@ export class Theatre {
       for (const side of ["x", "y", "z", "w", "h", "pitch", "yaw"] as const) this.camera[side] += (target[side] - this.camera[side]) * by;
     }
     this.back = clamp(this.back + (this.looking ? dt : -dt) / 1.4, 0, 1);
-    if (this.bound !== this.state.bound) this.set({});
+    if (this.bound !== this.state.bound || this.paged !== this.state.page) this.set({});
     this.calm = this.underway ? 0 : this.calm + dt;
     if (!this.underway) this.wait(dt);
     this.turnPage();
@@ -409,9 +427,10 @@ export class Theatre {
   /** One drawing per line: for readers who asked for less motion, and for machines that cannot keep up. */
   private cut() {
     if (this.state.bound) this.set({}); // it was on the way when the machine gave up moving
-    this.stale = false;
     this.back = this.looking ? 1 : 0;
     this.arrive();
+    if (this.paged !== this.state.page) this.set({});
+    this.stale = false;
     this.draw();
   }
 
@@ -454,6 +473,7 @@ export class Theatre {
   private get underway() {
     const { berth, hull, way } = this;
     if (this.still) return false;
+    if (this.opened !== (this.inside ? 1 : 0)) return true;
     if (this.walking || !berth) return this.walking || way > 0;
     return way < 1 || this.vessels.get(berth) !== hull || !!hull?.walking;
   }
@@ -461,8 +481,25 @@ export class Theatre {
   private get bound(): TheatreState["bound"] {
     const { berth } = this;
     if (!this.underway) return null;
+    if (this.inside) return "in";
+    if (this.opened > 0) return "out";
     if (berth) return this.way === 1 && this.vessels.get(berth) === this.hull ? "across" : "in";
     return this.way > 0 ? "out" : "across";
+  }
+
+  /** This line is said inside the scroll. */
+  private get inside() {
+    return !!this.line?.page && !this.state.finished;
+  }
+
+  private get paged() {
+    return this.opened > SHOWN;
+  }
+
+  /** The scroll opens once the guest stands before it, and nobody walks away while it is open. */
+  private unroll(dt: number) {
+    if (!this.inside) this.opened = Math.max(0, this.opened - dt / ROLL);
+    else if (this.walk === 1 && this.armOf(this.line) === this.road && Math.abs(this.aim - this.spin) < 6) this.opened = Math.min(1, this.opened + dt / UNROLL);
   }
 
   /** The next vessel the story needs is fetched and built ahead of its line. */
@@ -484,7 +521,8 @@ export class Theatre {
   }
 
   private armOf(line: StoryLine | null): Arm {
-    return this.arms.find((arm) => arm.id === line?.where?.realm) ?? this.arms[0];
+    const id = line?.page ? "scroll" : line?.where?.realm;
+    return this.arms.find((arm) => arm.id === id) ?? this.arms[0];
   }
 
   /** The orrery turns, and brings the world of this line round. */
@@ -495,6 +533,7 @@ export class Theatre {
   }
 
   private travel(dt: number) {
+    this.unroll(dt);
     const { berth } = this, arm = this.armOf(this.line);
     if (this.way === 0 && this.walk === 0) this.take(arm); // back to the table first, then out on the other arm
     const hull = berth && this.vessels.get(berth), boarded = hull instanceof Aboard ? hull : null;
@@ -530,6 +569,7 @@ export class Theatre {
     const cut = way !== this.way || this.still || (!!way && hull !== this.hull);
     if (way) this.board(hull as Aboard);
     this.way = way;
+    this.opened = this.inside ? 1 : 0;
     this.move(0, true, cut);
     if (cut && !way) this.camera = this.shot();
   }
@@ -562,6 +602,10 @@ export class Theatre {
   private shot(): Shot {
     const room = this.wide(), { scene } = this;
     if (!scene || this.berth) return room;
+    if (this.inside || this.opened > 0) {
+      const { x, z } = this.road.group.position; // up to the roll itself: the page comes down over it
+      return { ...room, x, y: 2 - z * Math.tan(room.pitch), w: this.tall ? 5.4 : 9.5, h: this.tall ? 8 : 5.4 };
+    }
     const flat = (p: THREE.Vector3, up: number) => ({ x: p.x, y: p.y + up - p.z * Math.tan(room.pitch) });
     const person = (id: CastId) => flat(this.cast.get(id)!.figure.group.position, 1.6);
     const a = person(scene.speaker);
@@ -627,14 +671,14 @@ export class Theatre {
   /** Round the deck, along the arm, and up onto the crown. */
   private walkGuest(dt: number, snap: boolean) {
     const { line, berth } = this, from = this.walk;
-    const out = !!berth || (line?.guestAt === "world" && !this.home), inside = this.way > HATCH; // whoever comes up comes up on the crown
-    const to = inside || (out && this.armOf(line) === this.road) ? 1 : 0;
+    const out = !!berth || this.inside || (line?.guestAt === "world" && !this.home), inside = this.way > HATCH; // whoever comes up comes up on the crown
+    const to = inside || this.opened > 0 || (out && this.armOf(line) === this.road) ? 1 : 0;
     const pace = dt * WALK * (berth ? HURRY : 1);
     this.walk = snap || Math.abs(to - from) < 0.004 ? to : from + clamp(to - from, -pace, pace);
     this.walking = this.walk !== from ? !snap : this.walk !== to; // stopped halfway is still on the way
 
     const { world, group } = this.road, r = world.radius;
-    const arm = rad(world.bearing + this.spin), edge = 4.1, land = world.distance - shoulderOf(r);
+    const arm = rad(world.bearing + this.spin), edge = 4.1, land = world.distance - (world.beside?.shore ?? shoulderOf(r));
     const DOWN = 0.3, ACROSS = 0.82, at = new THREE.Vector3();
     if (this.walk < DOWN) {
       const a = toward(rad(this.stand + (this.tall ? -46 : 50)), arm, this.walk / DOWN);
@@ -644,9 +688,10 @@ export class Theatre {
       at.set(Math.cos(arm) * d, 0, Math.sin(arm) * d);
     } else {
       const crown = new THREE.Vector3(group.position.x - 0.55, 0, group.position.z + 0.55);
+      if (world.beside) crown.set(group.position.x + world.beside.x, 0, group.position.z + world.beside.z);
       at.set(Math.cos(arm) * land, 0, Math.sin(arm) * land).lerp(crown, (this.walk - ACROSS) / (1 - ACROSS));
       const out = Math.hypot(at.x - group.position.x, at.z - group.position.z);
-      at.y = Math.max(0, centreOf(r) + Math.sqrt(Math.max(0, r * r - out * out)) - 0.04);
+      if (!world.beside) at.y = Math.max(0, centreOf(r) + Math.sqrt(Math.max(0, r * r - out * out)) - 0.04);
     }
     if (this.walking) {
       const dx = at.x - this.guestAt.x, dz = at.z - this.guestAt.z;
@@ -686,6 +731,11 @@ export class Theatre {
   /* -------------------------------------------------------------- the drawing */
 
   private draw() {
+    if (this.opened === 1) { // the page covers everything, and has its own way of showing who speaks
+      this.letter(null);
+      this.placeLabels(); // or a link nobody can see could still be reached with the keyboard
+      return;
+    }
     const { scene, guest, hull, way, road } = this, { live } = this.options, speaking = !!scene && this.speaking;
     const carrying = this.picture.visible && this.line?.picture === "guest";
     // The latest line of a live story stays up after it has been said, and then nobody is talking.
@@ -760,12 +810,12 @@ export class Theatre {
     for (const { id, world, group } of this.arms) {
       const label = this.options.labels.get(id);
       if (!label) continue;
-      const below = id === "free" ? -0.7 : centreOf(world.radius) - world.radius;
+      const below = id === "free" || world.beside ? -0.7 : centreOf(world.radius) - world.radius;
       const p = this.press.project(new THREE.Vector3(group.position.x, below, group.position.z));
       const w = label.offsetWidth, h = label.offsetHeight, x = p.x - w / 2, y = Math.min(p.y + 6, this.press.height - h - 8);
       const inside = x > 4 && x + w < this.press.width - 4 && p.y - 30 < this.press.height;
       const clear = !this.tall || group.position.z > 0; // on a tall sheet the far worlds stand behind the table
-      const fits = !this.scene && this.way === 0 && !this.walking && inside && clear;
+      const fits = !this.scene && this.way === 0 && this.opened === 0 && !this.walking && inside && clear;
       label.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
       label.style.visibility = fits ? "visible" : "hidden";
     }
@@ -784,7 +834,7 @@ export class Theatre {
   /** A brass plank an agent can walk, with a rail either side. */
   private addArm(id: string, world: Omit<World, "build">, group: THREE.Group, globe?: Globe) {
     const plank = new THREE.Group(), b = new Batch(), brass = { tint: TINT.brass };
-    const from = 4.55, to = world.distance - shoulderOf(world.radius) - 0.03, length = to - from; // or it would show inside
+    const from = 4.55, to = world.distance - (world.beside?.shore ?? shoulderOf(world.radius)) - 0.03, length = to - from; // or it would show inside
     b.box(length, 0.14, 0.62, { x: (from + to) / 2, y: -0.09 }, { ...brass, bias: 0.05 });
     for (const s of [-0.31, 0.31]) b.rod([from, -0.19, s], [to, -0.19, s], 0.05, brass);
     for (let i = 1; i < length / 0.8; i++) b.box(0.03, 0.01, 0.6, { x: from + i * 0.8 }, { bias: -0.6 });

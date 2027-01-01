@@ -51,10 +51,10 @@ EMBED_URL = os.environ.get("EMBED_URL", "http://terraveler_embedding:8010")
 LICENSE = "CC BY-SA"
 BATCH = 16
 SITE_HELP_SLUG = "_site_help"
-# Same sentinel app/about/page.tsx splits README.md on: everything after it is
-# developer documentation (deploy runbooks, internal env vars, `lib/cimd.ts`),
-# never shown to an end user on /about and just as wrong for Pigafetta to cite
-# at one.
+# Everything after this line of README.md is developer documentation (deploy
+# runbooks, internal env vars, `lib/cimd.ts`), wrong for Pigafetta to cite at a
+# reader. The part before it tells the same story as /about, which has words of
+# its own. test/about.test.ts keeps the line in place.
 README_SENTINEL = "<!-- ABOUT-PAGE-ENDS"
 
 # (source_url shown to the reader, title prefix, file relative to repo root)

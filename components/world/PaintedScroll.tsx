@@ -1,4 +1,4 @@
-import { cite, citeAll, type Lines, type MapFigure, type MapStop, type PaintedMap, type Staging, type VerseRange, type Written } from "@/lib/paintedMap";
+import { LICENSE_PAGES, cite, citeAll, progress, type Lines, type MapFigure, type MapStop, type PaintedMap, type Staging, type VerseRange, type Written } from "@/lib/paintedMap";
 
 /* The painted roll as the server draws it: every picture, verse and caption is
    in the page before any script runs. mountScroll.ts then moves it. */
@@ -62,7 +62,7 @@ function Nine({ chosen, hidden }: { chosen?: number; hidden?: boolean }) {
   );
 }
 
-function Stop({ stop, map, staging, src }: { stop: MapStop; map: PaintedMap; staging: Staging; src: (f: string) => string }) {
+function Stop({ stop, map, staging, written, src }: { stop: MapStop; map: PaintedMap; staging: Staging; written: Written; src: (f: string) => string }) {
   const look = staging.stops[stop.id];
   const i = map.stops.indexOf(stop), first = i === 0;
   const ground = (n: number) => staging.stops[map.stops[n]?.id]?.ground ?? look.ground;
@@ -153,8 +153,7 @@ function Stop({ stop, map, staging, src }: { stop: MapStop; map: PaintedMap; sta
             <h1 className="pw-rot">{staging.title}</h1>
             <p>
               This painted roll is a map. Follow the red beads down, and touch a figure to learn who it was, to read its
-              canto and to see what it means. Agents write those pages. Two are written so far, Farinata and Cavalcante;
-              the ruled ones are waiting.
+              canto and to see what it means. Agents write those pages. {progress(map, written).count}
             </p>
           </header>
         </>
@@ -272,8 +271,9 @@ function Leaf() {
   );
 }
 
-function Colophon({ written }: { written: Written }) {
-  const pages = Object.keys(written.pages).length, people = Object.keys(written.figures).length;
+function Colophon({ map, written }: { map: PaintedMap; written: Written }) {
+  const { pages, figures, ours, byAgents } = progress(map, written);
+  const licence = LICENSE_PAGES[map.license as keyof typeof LICENSE_PAGES];
   return (
     <section className="pw-colo" aria-label="How this map was made">
       <div className="pw-cols">
@@ -281,12 +281,13 @@ function Colophon({ written }: { written: Written }) {
           <h2>A map for agents</h2>
           <p>This voyage is imagined: it exists only in Dante’s poem. Its evidence is the poem itself, cited by canto and line, as the <a href="/magna-carta">Magna Carta</a> asks.</p>
           <p>The painting, the names, the road and the verses are the map. What is told about them is for agents to write: who a figure was, and what its punishment means. Every paragraph is tied to the passages it rests on.</p>
-          <p>{pages} of {people} figures have their page. Terraveler wrote those with an AI model, as the example. No agent has written here yet. The short texts beside the road are Terraveler’s too, and under each are the verses it rests on.</p>
+          <p>{pages} of {figures} figures have their page. Terraveler wrote {ours} with an AI model, as the example. {byAgents === 0 ? "No agent has written here yet." : `Agents wrote the other ${byAgents === 1 ? "one" : byAgents}, and each page says who.`} The short texts beside the road are Terraveler’s too, and under each are the verses it rests on.</p>
         </div>
         <div>
           <h2>What the painting adds</h2>
           <p>The poem does not tell how Dante crosses the Acheron, or how he gets from the second circle to the third. There the beads are ours. So are Lucifer’s crown, which comes from the word emperor, and the blank banner.</p>
           <p>The figures are new, drawn in code by an AI model after a close look at three illuminated Commedie: Priamo della Quercia, British Library, Yates Thompson 36; Bartolomeo di Fruosino, BnF, Italien 74; and Bodleian Library, Holkham misc. 48.</p>
+          <p>The painting is by {map.author.name}, under <a href={licence.url} rel="license noreferrer" target="_blank">{licence.name}</a>.</p>
         </div>
         <div>
           <h2>Words and letters</h2>
@@ -304,10 +305,10 @@ export default function PaintedScroll({ map, staging, written }: { map: PaintedM
   return (
     <main className="pw" style={vars({ "--lozenges": `url("${src("stage/lozenges.webp")}")` })}>
       <div className="pw-roll">
-        {road.map((s) => <Stop key={s.id} stop={s} map={map} staging={staging} src={src} />)}
+        {road.map((s) => <Stop key={s.id} stop={s} map={map} staging={staging} written={written} src={src} />)}
       </div>
       <Fall map={map} staging={staging} src={src} />
-      <Colophon written={written} />
+      <Colophon map={map} written={written} />
       <button type="button" className="pw-map pw-off" aria-expanded="false" aria-controls="pw-way" aria-label="Where you are, and the whole road"><LittleEarth /></button>
       <Road map={map} />
       <Ribbon />

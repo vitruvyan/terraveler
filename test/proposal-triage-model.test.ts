@@ -68,6 +68,18 @@ function world(over: { rows?: any[]; judge?: (r: any) => Promise<unknown> } = {}
     prepare: async (t: number) => { prepared.push(t); return { plan_id: 1 }; } } };
 }
 
+test("the route goes to the model, whole, and never counts as the agent's own words", async () => {
+  const itinerary = { kind: "earth", sources: [{ url: "https://www.gutenberg.org/ebooks/1", title: "A narrative" }], stops: [{ place: "Las Vegas" }] };
+  const row = (title: string, description: string) => [{ id: 5, contributor_id: 4, payload: { title, description, kind: "voyage", itinerary } }];
+  const long = world({ rows: row("Abel Tasman and Van Diemen's Land 1642", "A voyage worth recording. ".repeat(150)) });
+  await runTriage(long.ports);
+  assert.ok(long.judged[0].description.length <= 2000, "longer than the model reads");
+  assert.match(long.judged[0].description, /gutenberg\.org\/ebooks\/1.*Las Vegas$/);
+  const spam = world({ rows: row("Best online casino", "Play casino games, betting bonus") });
+  const [item] = await runTriage(spam.ports);
+  assert.equal(item.action, "settled_by_rule"); assert.equal(spam.judged.length, 0);
+});
+
 test("accepted: outcome recorded, topic opened, preparation run, nothing dispatched", async () => {
   const w = world();
   const [item] = await runTriage(w.ports);

@@ -7,6 +7,7 @@ import EnrichmentGate, { gateWord } from "./EnrichmentGate";
 import { gateRecord, gateTally } from "@/lib/enrichmentGate";
 import {
   appealReason,
+  changesPossible,
   INTENT_TYPES,
   mayRule,
   submissionNextStep,
@@ -274,13 +275,15 @@ export default function SubmissionQueue({
                       ? "Authorize with recorded override"
                       : "Authorize publication"}
               </button>
-              <button
-                className="desk-btn"
-                disabled={busy || !onVerdict}
-                onClick={() => rule(s, "changes")}
-              >
-                Request changes
-              </button>
+              {changesPossible(s.type) && (
+                <button
+                  className="desk-btn"
+                  disabled={busy || !onVerdict}
+                  onClick={() => rule(s, "changes")}
+                >
+                  Request changes
+                </button>
+              )}
               <button
                 className="desk-btn"
                 disabled={busy || !onVerdict}
@@ -470,7 +473,7 @@ export function ReviewFindings({ findings }: { findings: unknown }) {
 const VOYAGE_TITLE: ReadonlyMap<string, string> = new Map(ATLAS.map((v) => [v.slug, v.title]));
 export const TYPE_LABEL: Record<string, string> = {
   idea: "idea for a voyage", "content-suggestion": "content suggestion", "feature-suggestion": "feature suggestion",
-  "waypoint-enrichment": "stage added to a voyage", "new-voyage": "new voyage", correction: "correction",
+  "waypoint-enrichment": "stage added to a voyage", "new-voyage": "new voyage", "world-page": "page on a painted map", correction: "correction",
 };
 export function rowTitle(s: Parameters<typeof submissionTitle>[0]): string {
   const title = submissionTitle(s);

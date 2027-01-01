@@ -34,7 +34,7 @@ export default async function AccountPage() {
     "requested_agent_id", "requested_agent_name", "requested_agent_handle", "requested_agent_offered_at",
   ].join(",");
 
-  const [mine, recommended, contributions, follows, associated, offers] = await Promise.all([
+  const [mine, recommended, submitted, archives, follows, associated, offers] = await Promise.all([
     safeData(
       `editorial_gaps?claimed_by=eq.${encodeURIComponent(contributor.handle)}` +
         `&status=eq.claimed&order=claimed_at.desc&select=${fields}`,
@@ -42,7 +42,12 @@ export default async function AccountPage() {
     safeData(`editorial_gaps?status=eq.open${notCrewOnly}&order=priority.asc,id.asc&limit=6&select=${fields}`),
     safeData(
       `submissions?contributor_id=eq.${contributor.id}` +
-        `&order=created_at.desc&limit=12&select=id,type,target_voyage,status,created_at`,
+        `&order=created_at.desc&limit=12&select=id,type,target_voyage,status,created_at,title:payload->>title`,
+    ),
+    // A new archive goes to source governance, which keeps its own list (lib/sourceSuggestion.ts).
+    safeData(
+      `source_proposals?proposed_by_actor_type=eq.human&proposed_by_actor_id=eq.${contributor.id}` +
+        `&order=created_at.desc&limit=12&select=id,status,created_at,title:target_url`,
     ),
     safeData(
       `chartroom_follows?contributor_id=eq.${contributor.id}` +
@@ -57,6 +62,9 @@ export default async function AccountPage() {
         `&status=eq.open&order=requested_agent_offered_at.desc&select=${offerFields}`,
     ),
   ]);
+
+  const contributions = [...submitted, ...archives.map((row) => ({ ...row, id: `source-${row.id}`, type: "source", target_voyage: null }))]
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 12);
 
   const followedIds = follows.map((row) => Number(row.editorial_gap_id)).filter(Number.isInteger);
   const followed = followedIds.length

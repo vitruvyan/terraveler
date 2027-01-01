@@ -1,4 +1,6 @@
 import Icon from "@/components/Icon";
+import { readItinerary } from "@/lib/voyageItinerary";
+import WorldPageBrief from "./WorldPageBrief";
 import type { StageNow } from "@/lib/waypointRenumbering";
 
 /* What is actually being proposed.
@@ -65,6 +67,8 @@ export default function SubmissionBrief({
 
   /* ---- an idea: a human or agent naming a gap, not proposing content ------ */
   if (type === "idea") {
+    const read = payload.itinerary ? readItinerary(payload.itinerary) : null;
+    const route = read && typeof read === "object" ? read : null;
     return (
       <section className="sb">
         <p className="sb-lede">
@@ -84,6 +88,12 @@ export default function SubmissionBrief({
         )}
         {payload.evidence && (
           <p className="sb-note"><strong>Starting evidence:</strong> {String(payload.evidence)}</p>
+        )}
+        {route && (
+          <>
+            <p className="sb-note"><strong>Route as proposed, not verified ({route.kind}):</strong> {route.stops.map((s) => (s.date ? `${s.place} (${s.date})` : s.place)).join("; ")}</p>
+            <p className="sb-note"><strong>Sources as proposed:</strong> {route.sources.map((s) => `${s.title}, ${s.url}`).join("; ") || "none named"}</p>
+          </>
         )}
         <p className="sb-note">
           Nothing is published by approving this. An approved idea becomes planned work: research tasks in the queue, for the crew and for outside agents alike.
@@ -128,6 +138,8 @@ export default function SubmissionBrief({
       </section>
     );
   }
+
+  if (type === "world-page" && payload.meta?.world && payload.meta?.figure) return <WorldPageBrief payload={payload} />;
 
   /* ---- a draft: count what it would put into the atlas -------------------- */
   const wps: Waypoint[] = Array.isArray(payload.waypoints) ? payload.waypoints : [];

@@ -19,6 +19,8 @@ export interface World {
   /** From the lamp to the globe's centre. */
   distance: number;
   radius: number;
+  /** A world nobody stands on: how far from its centre the plank ends, and where beside it a visitor waits. */
+  beside?: { shore: number; x: number; z: number };
   build(radius: number, routes: readonly RouteStop[][], pens: Pens): Globe;
 }
 
@@ -45,8 +47,14 @@ export const WORLDS: Record<RealmId, World> = {
   },
 };
 
+/** A world of its own kind: painted, on no map and under no sky. It hangs rolled up, and the crew works inside it
+ *  (PaintedPage.tsx). It is not a realm: no voyage is published in it yet. */
+export const SCROLL_ARM: World = {
+  bearing: 312, distance: 10.2, radius: 1.95, beside: { shore: 2.45, x: -1.35, z: 1.75 }, build: () => scroll(),
+};
+
 /** There is always one arm with nothing on it: the next section starts there. */
-export const FREE_ARM = { bearing: 312, distance: 7.8, radius: 0.55 };
+export const FREE_ARM = { bearing: 47, distance: 7.8, radius: 0.55 };
 
 export function socket(group: THREE.Group) {
   const b = new Batch();
@@ -106,4 +114,26 @@ function probe(b: Batch) {
   b.box(0.3, 0.22, 0.22, { x: -1.5, y: 1.2, z: 0.2 });
   b.cylinder(0.09, 0.09, 0.5, { x: 1.25, y: 0.7, z: -0.5, rz: 1.2 });
   b.rod([0, 0.1, 0], [0, 0.95, 0], 0.05, { tint: TINT.brass });
+}
+
+/** Rolled up, in its cradle. */
+function scroll(): Globe {
+  const group = new THREE.Group(), b = new Batch(), brass = { tint: TINT.brass }, timber = { tint: TINT.timber };
+  const y = 1.95, long = 1.75, thick = 1.05, rz = Math.PI / 2;
+  b.lathe([[0, -long], [thick, -long], [thick, long], [0, long]], { y, rz }, { tint: TINT.paper, segments: 64, bias: 0.12 });
+  for (const s of [-1, 1]) {
+    for (let k = 1; k < 7; k++) b.ring(thick * (1 - k * 0.125), 0.02, { x: s * (long + 0.01), y, ry: rz }, { bias: -0.9, segments: 40 });
+    b.lathe(
+      [[0, 0], [0.3, 0], [0.3, 0.14], [0.16, 0.22], [0.14, 0.4], [0.32, 0.56], [0.34, 0.78], [0.2, 0.95], [0, 1]],
+      { x: s * long, y, rz: -s * rz },
+      { ...brass, segments: 28 },
+    );
+    b.lathe([[thick + 0.01, -0.13], [thick + 0.03, 0], [thick + 0.01, 0.13]], { x: s * 0.8, y, rz }, { tint: TINT.verdigris, segments: 64 });
+    for (const z of [-1, 1]) b.rod([s * 1.35, 0, z * 1.15], [s * 1.35, y - thick * 0.35, z * thick], 0.1, timber);
+    b.rod([s * 1.35, y - thick * 1.02, -0.8], [s * 1.35, y - thick * 1.02, 0.8], 0.09, timber);
+  }
+  b.rod([-1.5, 0.35, 1.05], [1.5, 0.35, 1.05], 0.08, timber);
+  b.cylinder(2.45, 2.45, 0.14, { y: -0.09 }, { ...brass, segments: 56, hatch: "flat" });
+  group.add(b.mesh(engraving()));
+  return { group, open() {} };
 }

@@ -80,6 +80,8 @@ pipeline {
                                 'agent-task-create': 'node --test --test-concurrency=1 test/agent-task-create-sql.test.mjs',
                                 'agent-task-assign': 'node --test --test-concurrency=1 test/agent-task-assign-sql.test.mjs',
                                 'agent-task-fallback': 'node --test --test-concurrency=1 test/agent-task-fallback-sql.test.mjs',
+                                'agent-task-write-stage': 'node --test --test-concurrency=1 test/agent-task-write-stage-sql.test.mjs',
+                                'agent-task-world-figure': 'node --test --test-concurrency=1 test/agent-task-world-figure-sql.test.mjs',
                                 'agent-proposal-triage': 'node --test --test-concurrency=1 test/agent-proposal-triage-sql.test.mjs',
                                 'agent-task-source-wait-remove': 'node --test --test-concurrency=1 test/agent-task-source-wait-remove-sql.test.mjs',
                                 'agent-task-review-crew-only': 'node --test --test-concurrency=1 test/agent-task-review-crew-only-sql.test.mjs',

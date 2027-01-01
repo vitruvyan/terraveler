@@ -36,6 +36,7 @@ await build({
   alias: { "@": root.replace(/\/$/, "") },
   define: { "process.env.NODE_ENV": '"production"' },
   loader: { ".woff2": "file" },
+  external: ["/orrery/*"], // painted.css: the stylesheet is served from this site, so these addresses hold there too
   chunkNames: "parts/[name]-[hash]",
   assetNames: "parts/[name]-[hash]",
   plugins: [tokens],

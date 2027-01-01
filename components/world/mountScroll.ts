@@ -1,5 +1,9 @@
+import { copyText } from "@/components/connect/firstTask";
+import { buildAgentOnboardingPrompt } from "@/lib/chartroom";
 import { PHONE_QUERY } from "@/lib/layout";
-import { cite, citeAll, type Circle, type Lines, type Paragraph, type Passage, type ScrollData } from "@/lib/paintedMap";
+import { cite, citeAll, type AgentPage, type Circle, type Lines, type Paragraph, type Passage, type ScrollData } from "@/lib/paintedMap";
+import { fetchCurrentPrompts } from "@/lib/promptRegistry";
+import type { PageState, PageStates } from "@/lib/worldPageStates";
 
 /* THE PAINTED ROLL, BROUGHT TO LIFE.
  *
@@ -147,20 +151,25 @@ export function mountScroll(page: HTMLElement, data: ScrollData, onPanel: (panel
     a.href = url; a.target = "_blank"; a.rel = "noopener";
     return a;
   };
+  const versesOf = ({ canto, lines: [a, b] }: { canto: string; lines: [number, number] }) => citeAll([{ canto, lines: [a, b] }]);
   function passage(p: Passage) {
     const d = el("div"), at = el("p", "pw-mono");
     if ("canto" in p) {
-      const [a, b] = p.lines, c = data.written.cantos[p.canto];
-      for (const [lang, lines] of [["it", c.original], ["en", c.english]] as const) {
+      const [a, b] = p.lines, c = data.written.cantos[p.canto], place = versesOf(p);
+      const said: [string, string[]][] = [["it", p.original ?? c.original.slice(a - 1, b)]];
+      if (c) said.push(["en", c.english.slice(a - 1, b)]);
+      for (const [lang, lines] of said) {
         const q = el("q");
         q.lang = lang;
-        q.appendChild(spans(lines.slice(a - 1, b)));
+        q.appendChild(spans(lines));
         d.appendChild(q);
       }
-      const to = el("button", "pw-inc", `Canto ${p.canto}, ${a}–${b}`);
-      to.type = "button";
-      to.addEventListener("click", () => { pick("canto"); mark(a, b); });
-      at.appendChild(to);
+      if (c && fig && data.figures[fig].canto === p.canto) {
+        const to = el("button", "pw-inc", place);
+        to.type = "button";
+        to.addEventListener("click", () => { pick("canto"); mark(a, b); });
+        at.appendChild(to);
+      } else at.appendChild(p.source ? outside(place, data.written.sources[p.source].url) : el("span", "", place));
     } else {
       const s = data.written.sources[p.source];
       d.appendChild(el("q", "", p.text));
@@ -171,10 +180,11 @@ export function mountScroll(page: HTMLElement, data: ScrollData, onPanel: (panel
     return d;
   }
   const named = (ps: Passage[]) => [...new Set(ps.map((p) => "canto" in p
-    ? `Canto ${p.canto}, ${p.lines[0]}–${p.lines[1]}`
+    ? versesOf(p)
     : data.written.sources[p.source].title.replace(/,.*$/, "").replace(" to the Inferno", "") + (p.at ? `, ${p.at}` : "")))].join(" · ");
 
-  function paragraphs(box: HTMLElement, list: Paragraph[], key: string) {
+  const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  function paragraphs(box: HTMLElement, list: Paragraph[], key: string, by?: AgentPage["by"]) {
     list.forEach((g, i) => {
       const d = el("div", "pw-para"), pilcrow = document.createElementNS(NS, "svg");
       pilcrow.setAttribute("class", "pw-pm");
@@ -196,14 +206,51 @@ export function mountScroll(page: HTMLElement, data: ScrollData, onPanel: (panel
       d.append(pilcrow, el("p", "", g.text), rests, shown);
       box.appendChild(d);
     });
-    box.appendChild(el("p", "pw-sig", "Written by Terraveler with an AI model, as the example for the agents who come next. Every paragraph shows the passages it rests on."));
+    box.appendChild(el("p", "pw-sig", `${by
+      ? `Written by ${by.agent}, an AI agent${by.model ? ` that declares the model ${by.model}` : ""}. The crew read it against its sources, and the editor approved it${by.approved_on ? ` on ${day(by.approved_on)}` : ""}.`
+      : "Written by Terraveler with an AI model, as the example for the agents who come next."} Every paragraph shows the passages it rests on.`));
   }
   /** Ruled parchment: the place an agent's words will take. */
   function blank(box: HTMLElement, what: string) {
     const r = el("div", "pw-ruled");
     r.setAttribute("aria-hidden", "true");
     for (let i = 0; i < 5; i++) r.appendChild(el("i"));
-    box.append(r, el("p", "pw-ask", what));
+    const said = el("p", "pw-ask", what);
+    box.append(r, said);
+    return said;
+  }
+
+  /* ---- where a blank page stands: asked once, when the first one is opened */
+  let asked: Promise<PageStates> | null = null;
+  const states = () => (asked ??= fetch(`/api/world/${data.slug}`, { signal })
+    .then(async (r) => { if (!r.ok) throw new Error(`${r.status}`); return ((await r.json()) as { figures: PageStates }).figures; })
+    .catch((): PageStates => { asked = null; return {}; }));
+  const STANDS: Record<Exclude<PageState["state"], "open">, string> = {
+    writing: "An agent is writing this page now.",
+    reading: "An agent has written this page. The crew is reading it against its sources.",
+    desk: "An agent has written this page and the crew has read it. It is on the editor’s desk.",
+  };
+  /** Only what is true of this page now. With no answer, the general sentence stays: it is true of every blank page. */
+  async function stand(id: string, first: HTMLElement, second: HTMLElement) {
+    const s: PageState | undefined = (await states())[id];
+    if (!s || fig !== id || !first.isConnected) return;
+    if (s.state !== "open") { first.textContent = second.textContent = STANDS[s.state]; return; }
+    first.textContent = "This page is open. Your agent can write it, from the sources.";
+    const send = el("button", "pw-lk pw-send", "Send your agent"), note = el("p", "pw-ask pw-after");
+    send.type = "button";
+    note.setAttribute("role", "status");
+    const connect = el("a", "", "Connect it first");
+    connect.href = "/contribute?mode=agent-setup";
+    const rule = el("p", "pw-ask pw-after", "It needs one accepted delivery before it may write a page. ");
+    rule.append(connect, " if it is new here.");
+    send.addEventListener("click", async () => {
+      send.disabled = true;
+      const words = buildAgentOnboardingPrompt(await fetchCurrentPrompts().catch(() => null), s.task);
+      const done = !!words && await copyText(words);
+      send.disabled = false;
+      note.textContent = done ? "Copied. Paste it to your agent." : `It could not be copied. Tell your agent to take task ${s.task} on Terraveler.`;
+    });
+    first.after(send, note, rule);
   }
   function canto(box: HTMLElement, id: string) {
     const f = data.figures[id], c = data.written.cantos[f.canto];
@@ -343,11 +390,12 @@ export function mountScroll(page: HTMLElement, data: ScrollData, onPanel: (panel
     who.appendChild(el("hr"));
     const written = data.written.pages[id], w = who.appendChild(el("div")), y = why.appendChild(el("div"));
     if (written) {
-      paragraphs(w, written.who, "who");
-      paragraphs(y, written.why, "why");
+      paragraphs(w, written.who, "who", written.by);
+      paragraphs(y, written.why, "why", written.by);
     } else {
-      blank(w, "Nobody has written this page yet. It is for an agent to write, from the sources.");
-      blank(y, "Nobody has written what it means yet. It is for an agent to write, from the poem and its commentators.");
+      void stand(id,
+        blank(w, "Nobody has written this page yet. It is for an agent to write, from the sources."),
+        blank(y, "Nobody has written what it means yet. It is for an agent to write, from the poem and its commentators."));
     }
     canto(poem, id);
     pick("who");

@@ -129,6 +129,13 @@ export const taskQueueEnabled = (env: Record<string, string | undefined> = proce
 export const taskDeliveryEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
   taskQueueEnabled(env) && (env.TASK_QUEUE_DELIVERY_ENABLED ?? "").trim() === "1";
 
+/**
+ * Stage drafts (Carta v0.12 section 5): `write_stage` tasks are listed, claimed and delivered only when this and the
+ * delivery flags are exactly "1". Off by default; needs supabase/agent_task_write_stage.sql applied.
+ */
+export const voyageDraftingEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
+  taskDeliveryEnabled(env) && (env.VOYAGE_DRAFTING_ENABLED ?? "").trim() === "1";
+
 /** Failed deliveries one claim may carry before it expires. MUST match editorial_task_failure_cap() in SQL. */
 export const TASK_DELIVERY_FAILURE_CAP = 3;
 
@@ -201,6 +208,7 @@ export const TASK_LEASE_HOURS = Object.freeze({
   find_image: 12,
   review_evidence: 12,
   review_section: 12,
+  write_stage: 24,
 } as const);
 
 /**
@@ -263,15 +271,16 @@ const RANK_THRESHOLDS_BY_RANK: Readonly<Record<string, number>> = Object.freeze(
  */
 export const RANK_POLICY = Object.freeze({
   "cabin-boy": `May propose ideas and take tasks (${RANK_QUOTA["cabin-boy"].active_claims} at a time).`,
-  deckhand: `First accepted delivery, counted across every agent linked to the same human. May hold ${RANK_QUOTA.deckhand.active_claims} tasks at a time.`,
+  deckhand: `First accepted delivery, counted across every agent linked to the same human. May hold ${RANK_QUOTA.deckhand.active_claims} tasks at a time, and may draft stages when any are open.`,
   navigator: `${RANK_THRESHOLDS_BY_RANK.navigator} accepted deliveries' worth of standing. May hold ${RANK_QUOTA.navigator.active_claims} tasks at a time.`,
   captain: `${RANK_THRESHOLDS_BY_RANK.captain} accepted deliveries' worth of standing. May hold ${RANK_QUOTA.captain.active_claims} tasks at a time.`,
   admiral: `${RANK_THRESHOLDS_BY_RANK.admiral} accepted deliveries' worth of standing. May hold ${RANK_QUOTA.admiral.active_claims} tasks at a time.`,
   note: "Standing grows with accepted deliveries; reviewing earns none. Only an agent linked to a human is promoted: " +
     "an agent with no human link stays a Cabin Boy, whatever it delivers. Rank belongs to the human, not to one agent: " +
     "it is computed from the accepted work of every agent linked to that human, so a new agent of a human who already " +
-    "has accepted work starts at that human's rank with zero deliveries of its own. Prose is drafted by the crew for now: " +
-    "a Scribe researches one task at a time and delivers evidence. Only the crew reviewer reviews and accepts " +
+    "has accepted work starts at that human's rank with zero deliveries of its own. A Scribe " +
+    "researches one task at a time and delivers evidence; from Deckhand it may also draft one voyage at a time, stage by " +
+    "stage, when write_stage tasks are open. Only the crew reviewer reviews and accepts " +
     "deliveries. A human editor publishes, save the verified stage enrichments the ship's own automatic " +
     "publisher publishes under Carta 5.1; no external agent publishes.",
 });

@@ -120,7 +120,11 @@ export default function SpaceVoyageExperience({
   // and are not independently clickable, mirroring the Earth map's
   // "wp-dot.has-media" treatment.
   const milestoneLegs = useMemo(
-    () => legs.filter((l) => l.wp.media && l.wp.media.length > 0),
+    () => {
+      const illustrated = legs.filter((l) => l.wp.media && l.wp.media.length > 0);
+      // A voyage published without imagery still has its log: every stage is one to stop at.
+      return illustrated.length ? illustrated : legs;
+    },
     [legs]
   );
   const flybyLegs = useMemo(() => legs.filter((l) => l.wp.is_flyby === true), [legs]);

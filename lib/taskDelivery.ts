@@ -124,7 +124,7 @@ export function locateSpan(receiptText: string, span: string): { start: number; 
 }
 
 const fail = (code: string, message: string): Finding => ({ code, severity: "fail", message });
-const screen = (v: string) => { const n = normalise(v).text; return INJECTION.some(p => p.test(n) || p.test(v)); };
+export const screen = (v: string) => { const n = normalise(v).text; return INJECTION.some(p => p.test(n) || p.test(v)); };
 
 /** Free-text delivery fields (everything but ids and the span) are data: screened and size-capped. */
 function screenFields(d: Delivery, type: string): Finding[] {
@@ -143,7 +143,8 @@ function screenFields(d: Delivery, type: string): Finding[] {
   return out;
 }
 
-function spanCheck(task: TaskInput, d: Delivery, ctx: CheckContext, expectUrl: string | null): CheckResult {
+/** The span rule. `needPlace` false: a stage draft's passage need not name the place itself (lib/stageDraft.ts asks that one does). */
+export function spanCheck(task: TaskInput, d: Delivery, ctx: CheckContext, expectUrl: string | null, needPlace = true): CheckResult {
   const findings: Finding[] = [];
   const refuse = (f: Finding): CheckResult => ({ ok: false, findings: [...findings, f], evidence: [] });
   if (d.consultation_id === undefined || d.consultation_id === null || d.consultation_id === "") return refuse(fail("no_consultation", "consultation_id is required."));
@@ -182,7 +183,7 @@ function spanCheck(task: TaskInput, d: Delivery, ctx: CheckContext, expectUrl: s
   const excerpt = chooseExcerpt(text, {
     place_historical: task.contract.place_historical ?? null, place_modern: task.contract.place_modern ?? null, arrival_date: task.contract.arrival_date ?? null,
   } as any);
-  if (!excerpt) return refuse(fail("place_not_named", "The span does not name the waypoint's place."));
+  if (!excerpt && needPlace) return refuse(fail("place_not_named", "The span does not name the waypoint's place."));
   const injection_flag = screen(text);
   if (injection_flag) findings.push({ code: "span_injection_pattern", severity: "note", message: "The source text matches an injection pattern; it must only ever be shown as a quoted data block." });
   if (receipt.truncated) findings.push({ code: "receipt_truncated", severity: "note", message: "The receipt is truncated; the span lies inside the stored text." });

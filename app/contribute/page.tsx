@@ -5,9 +5,10 @@ import TitlePage from "@/components/TitlePage";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import ChartroomBoard from "@/components/ChartroomBoard";
-import ChartroomSources from "@/components/ChartroomSources";
 import ChartroomPage from "@/components/chartroom/ChartroomPage";
 import "@/components/engraving/engraving.css";
+import ProposePage from "@/components/contribute/ProposePage";
+import SourcePage from "@/components/contribute/SourcePage";
 import ConnectPage from "@/components/connect/ConnectPage";
 import { blankKind, blankOf, isFree, type TypedTask } from "@/lib/blankStops";
 import type { Blank } from "@/lib/blanks";
@@ -22,7 +23,13 @@ type Query = Record<string, string | string[] | undefined>;
 const connects = ({ mode }: Query) => [mode].flat()[0] === "agent-setup" || [mode].flat()[0] === "agent-quick";
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<Query> }): Promise<Metadata> {
-  return connects(await searchParams)
+  const query = await searchParams;
+  const mode = [query.mode].flat()[0];
+  if (mode === "propose")
+    return { title: "Propose a voyage", description: "Tell us who travelled, or what the atlas has left out. Three questions, and an editor decides what becomes a voyage." };
+  if (mode === "sources")
+    return { title: "Suggest a source", description: "A book, an archive, a collection of maps: tell the atlas where it is. And see which libraries and archives it reads already." };
+  return connects(query)
     ? {
         title: CONNECT_AGENT.label,
         description: "Give your own assistant one address, and it can do small research tasks for the atlas while you watch it work.",
@@ -150,33 +157,6 @@ function parseFilter(searchParams: Query): ChartroomQuery {
   return { voyage, waypoint: Number.isInteger(waypoint) && waypoint > 0 ? waypoint : null };
 }
 
-interface CategoryInfo {
-  id: string;
-  label: string;
-  description: string;
-}
-
-const ALL_CATEGORIES: CategoryInfo[] = [
-  { id: "all", label: "All", description: "Anything the atlas is missing." },
-  { id: "stories", label: "Stories", description: "Narratives, missing voyage material and translations." },
-  { id: "images", label: "Images", description: "Historical images, engravings, maps and visual evidence." },
-  { id: "peoples", label: "Peoples & Encounters", description: "Historical and cultural context around encounters represented in voyages." },
-  { id: "places", label: "Places", description: "Historical locations, coordinates and geographical verification." },
-  { id: "topics", label: "Topics", description: "Themes that connect several voyages across the atlas." },
-  { id: "review", label: "Corrections", description: "Published claims to check against their sources and correct." },
-];
-
-const ROOM_META: Record<"propose" | "sources", { title: string; dek: string }> = {
-  propose: {
-    title: "Propose",
-    dek: "Tell us what is missing: a voyage, a place, a perspective, a topic that crosses several voyages.",
-  },
-  sources: {
-    title: "Sources",
-    dek: "See what the atlas trusts, in which languages, and propose a new source.",
-  },
-};
-
 export default async function Chartroom({
   searchParams,
 }: {
@@ -212,7 +192,7 @@ export default async function Chartroom({
         >
           <section className="engraved">
           {loaded.contextualReady
-            ? <ChartroomBoard initial={waypoints ?? []} category="all" mode="ongoing" />
+            ? <ChartroomBoard initial={waypoints ?? []} />
             : <p className="ed-muted">The tasks of this stop could not be read just now. Reload in a moment, or see all of them in <Link href={CHARTROOM.href}>{CHARTROOM.label}</Link>.</p>}
           </section>
         </TitlePage>
@@ -243,41 +223,12 @@ export default async function Chartroom({
     );
   }
 
-  const categoryRaw = [resolvedParams.category].flat()[0];
-  const category = ALL_CATEGORIES.find((c) => c.id === categoryRaw) ?? ALL_CATEGORIES[0];
   return (
     <>
       <SiteHeader />
-      <TitlePage
-        eyebrow={<><Link href={CHARTROOM.href}>{CHARTROOM.label}</Link> / what you know</>}
-        title={ROOM_META[modeRaw].title}
-        dek={ROOM_META[modeRaw].dek}
-      >
-        <section id="chartroom" className="engraved">
-          {modeRaw === "sources" ? (
-            <ChartroomSources sourceNeeds={(waypoints ?? []).filter((wp) => wp.type === "source" || wp.type === "transcription")} />
-          ) : (
-            <>
-              <div className="tv-tabs" role="tablist" aria-label="Contribution categories" style={{ marginBottom: 10 }}>
-                {ALL_CATEGORIES.map((cat) => (
-                  <Link
-                    key={cat.id}
-                    href={`/contribute?mode=propose${cat.id === "all" ? "" : `&category=${cat.id}`}#chartroom`}
-                    role="tab"
-                    aria-selected={category === cat}
-                    className={category === cat ? "tv-tab tv-tab-on" : "tv-tab"}
-                    style={{ textDecoration: "none" }}
-                  >
-                    {cat.label}
-                  </Link>
-                ))}
-              </div>
-              <p className="ed-muted" style={{ margin: "0 0 18px", fontSize: "0.86rem" }}>{category.description}</p>
-              <ChartroomBoard initial={[]} category={category.id} mode="propose" />
-            </>
-          )}
-        </section>
-      </TitlePage>
+      {modeRaw === "sources"
+        ? <SourcePage needs={(waypoints ?? []).filter((wp) => wp.type === "source" || wp.type === "transcription")} />
+        : <ProposePage />}
       <SiteFooter />
     </>
   );

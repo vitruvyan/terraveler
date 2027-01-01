@@ -22,6 +22,7 @@ const CHAPTERS = [
   { href: "/specimen/desk-voyage", n: "xviii", label: "desk voyage" },
   { href: "/specimen/directions", n: "xix", label: "header directions" },
   { href: "/specimen/header", n: "xx", label: "header character" },
+  { href: "/specimen/crew-inferno", n: "xxi", label: "crew in the Inferno" },
 ];
 
 export default function Chapters({ current }: { current: string }) {

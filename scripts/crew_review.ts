@@ -21,21 +21,24 @@ import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { dataApi, dataRpc } from "@/lib/deskAuth";
 import { CARTA_VERSION } from "@/lib/carta";
-import { taskDeliveryEnabled } from "@/lib/agentCapabilities";
+import { taskDeliveryEnabled, voyageDraftingEnabled } from "@/lib/agentCapabilities";
 import { sourceRegistryEntry } from "@/lib/sourceSearch";
 import { readSourceText } from "@/lib/sourceTextRead";
 import { fetchCommonsImage } from "@/lib/commonsImages";
 import { recordMCPConsultation } from "@/lib/mcpConsultations";
 import { getVoyageBundle } from "@/lib/data";
-import { loadCrewReviewer, runCrewReview, type CrewReviewer } from "@/lib/crewReviewRunner";
+import { loadCrewReviewer, runCrewReview, type CrewPorts, type CrewReviewer } from "@/lib/crewReviewRunner";
+import { runVoyageReview } from "@/lib/voyageReview";
+import { submitAcceptedDrafts } from "@/lib/voyageCompile";
+import { submitAcceptedFigures } from "@/lib/figurePage";
 
 const ROOT = resolve(__dirname, "..");
 
 // `-E` ignores PYTHON* variables; `-m` with cwd=ROOT puts the repo on sys.path. Not `-I` (it ignores cwd and
 // PYTHONPATH, so the module is not found) and not `-s` (vitruvyan_motus lives in the user site-packages).
-function judge(req: Record<string, unknown>): Promise<unknown> {
+function judge(req: Record<string, unknown>, node = "crew_review"): Promise<unknown> {
   return new Promise((ok, fail) => {
-    const p = spawn("python3", ["-E", "-m", "orchestration.motus.nodes.crew_review"], {
+    const p = spawn("python3", ["-E", "-m", `orchestration.motus.nodes.${node}`], {
       cwd: ROOT, env: process.env, stdio: ["pipe", "pipe", "pipe"],
     });
     let out = "";
@@ -72,17 +75,18 @@ async function main() {
     process.exitCode = 2; return;
   }
 
+  const fetchOwnReceipt: CrewPorts["fetchOwnReceipt"] = async ({ url, kind, lang, find, offset, dryRun }) => {
+    const read = await readSourceText({ url, kind, lang, find, offset }, {
+      record: !dryRun,
+      recordOwner: async (c) => { await dataRpc("editorial_record_consultation_owner", { p_consultation_id: c.id, p_contributor_id: reviewer.contributor_id }); },
+    });
+    if (read.ok) return { consultation_id: read.consultation?.id ?? null, text: read.snapshot.text, url: read.snapshot.url, windows: read.snapshot.windows };
+    if ("missing" in read) return null;      // not_found: the delivery cannot be verified
+    throw new Error(read.error);              // a bad request: logged by the runner as a failed fetch
+  };
+  const log = (l: string) => console.error(l), dryRun = argv.includes("--dry-run");
   const items = await runCrewReview({
-    sb: dataApi, rpc: dataRpc, registry: sourceRegistryEntry, judge, carta: CARTA_VERSION, log: (l) => console.error(l),
-    fetchOwnReceipt: async ({ url, kind, lang, find, offset, dryRun }) => {
-      const read = await readSourceText({ url, kind, lang, find, offset }, {
-        record: !dryRun,
-        recordOwner: async (c) => { await dataRpc("editorial_record_consultation_owner", { p_consultation_id: c.id, p_contributor_id: reviewer.contributor_id }); },
-      });
-      if (read.ok) return { consultation_id: read.consultation?.id ?? null, text: read.snapshot.text, url: read.snapshot.url, windows: read.snapshot.windows };
-      if ("missing" in read) return null;      // not_found: the delivery cannot be verified
-      throw new Error(read.error);              // a bad request: logged by the runner as a failed fetch
-    },
+    sb: dataApi, rpc: dataRpc, registry: sourceRegistryEntry, judge: (r) => judge(r), carta: CARTA_VERSION, log, fetchOwnReceipt,
     image: {
       // The reviewer's OWN Commons read, recorded as its receipt exactly as fetch_commons_image records one.
       fetchCommonsReceipt: async ({ title, dryRun }) => {
@@ -104,10 +108,22 @@ async function main() {
         return [w.media_url, ...media.flatMap((m: any) => [m?.url, m?.source_url])].filter((u): u is string => typeof u === "string" && !!u);
       },
     },
-  }, reviewer, { limit, dryRun: argv.includes("--dry-run") });
+  }, reviewer, { limit, dryRun });
 
   for (const i of items) console.log(JSON.stringify(i));
   console.log(`crew review: ${items.length} task(s), ${items.filter((i) => i.action === "error").length} error(s)`);
   if (items.some((i) => i.action === "error")) process.exitCode = 1;
+
+  // Whole-voyage reviews of outside drafts (Carta v0.12 section 5): one voyage a round, two model calls.
+  if (!voyageDraftingEnabled()) return;
+  const voyages = await runVoyageReview({ sb: dataApi, rpc: dataRpc, carta: CARTA_VERSION, log, fetchOwnReceipt, judge: (r) => judge(r, "voyage_review") },
+    reviewer, { limit: 1, dryRun });
+  for (const v of voyages) console.log(JSON.stringify(v));
+  if (voyages.some((v) => v.action === "error")) process.exitCode = 1;
+  // An accepted voyage goes to the Editor-in-chief's desk as one submission. No model, nothing published.
+  const sent = [...await submitAcceptedDrafts({ sb: dataApi, rpc: dataRpc, carta: CARTA_VERSION }, { dryRun }),
+    ...await submitAcceptedFigures({ sb: dataApi, rpc: dataRpc, carta: CARTA_VERSION }, { dryRun })];
+  for (const s of sent) console.log(JSON.stringify({ ...s, payload: undefined }));
+  if (sent.some((s) => s.problems)) process.exitCode = 1;
 }
 main().catch((e) => { console.error(`crew review: ${String(e?.message ?? e).slice(0, 200)}`); process.exitCode = 1; });

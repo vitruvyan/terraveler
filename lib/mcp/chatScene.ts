@@ -42,7 +42,7 @@ export const RESOURCES = CHAT_SCENE ? [SCENE_RESOURCE] : [];
 /** The page itself. Its script and style are built by scripts/build_chat_scene.mjs, and the atlas is this release's. */
 function page(): string {
   const atlas = orreryAtlas();
-  const facts = JSON.stringify({ ...atlas, realms: atlas.realms.map((r) => ({ ...r, href: SITE + r.href })) }).replaceAll("<", "\\u003c");
+  const facts = JSON.stringify({ ...atlas, scroll: SITE + atlas.scroll, realms: atlas.realms.map((r) => ({ ...r, href: SITE + r.href })) }).replaceAll("<", "\\u003c");
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
