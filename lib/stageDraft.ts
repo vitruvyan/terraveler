@@ -16,15 +16,13 @@
  */
 import CONTROLLED_VOCAB from "@/vocab/controlled.json";
 import { placeTokens } from "./dossierCompiler";
+import { DRAFT_EVIDENCE_BYTES, PARAGRAPHS_MAX, PARAGRAPH_MAX, PARAGRAPH_MIN, PASSAGES_MAX, PASSAGES_PER_PARAGRAPH, PROSE_MAX, PROSE_MIN, VOYAGE_TEXT } from "./draftLimits";
 import { QUOTE_WORD_CAP, domainOk, quoteWords } from "./gate";
 import { DISTANCE_MAX_AU, encounterDay, isPlanet } from "./spaceRoute";
 import { cantoOf, countVerses, isTheWork, windowEdges, type Verses } from "./worldWork";
 import { SPAN_MAX, locateSpan, screen, spanCheck, type CheckContext, type Evidence, type Finding, type TaskInput } from "./taskDelivery";
 
-export const PARAGRAPHS_MAX = 8, PARAGRAPH_MIN = 40, PARAGRAPH_MAX = 1500, PROSE_MIN = 200, PROSE_MAX = 4000;
-export const PASSAGES_PER_PARAGRAPH = 3, PASSAGES_MAX = 10;
-/** The database holds 16,384 bytes of evidence per delivery, measured after jsonb adds its own spacing. */
-export const DRAFT_EVIDENCE_BYTES = 15_000;
+export { PARAGRAPHS_MAX, PARAGRAPH_MIN, PARAGRAPH_MAX, PROSE_MIN, PROSE_MAX, PASSAGES_PER_PARAGRAPH, PASSAGES_MAX, DRAFT_EVIDENCE_BYTES };
 
 export type DraftPassage = Pick<Evidence, "consultation_id" | "url" | "title" | "text" | "start_offset" | "length" | "source_offset" | "source_response_sha256" | "rights_class"> & {
   /** Verses of the work: canto and lines counted by the server, the text without the numbers printed beside it. */
@@ -43,7 +41,6 @@ export const factsOf = (items: DraftItem[]): Record<string, string | number> =>
   (items.find((i) => i?.kind === "draft-facts") as DraftFacts | undefined)?.facts ?? {};
 /** YYYY, YYYY-MM or YYYY-MM-DD: the forms the atlas stores. */
 const ISO = /^\d{4}(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)?$/;
-const VOYAGE_TEXT = { navigator: [1, 120], ships: [0, 200], sponsor: [0, 200], what_was_lost: [20, 600] } as const;
 
 const fail = (code: string, message: string): Finding => ({ code, severity: "fail", message });
 const QUOTED = /“([^“”]*)”|«([^«»]*)»|„([^„“”]*)[“”]|"([^"]*)"/gu;

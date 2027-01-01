@@ -13,9 +13,11 @@
 import { createHash } from "node:crypto";
 import { INJECTION } from "@/lib/gate";
 import { chooseExcerpt } from "@/lib/dossierCompiler";
+import { SPAN_MAX, SPAN_MIN } from "@/lib/draftLimits";
 import { WINDOW_GAP_MARKER, type TextWindow } from "@/lib/sourceTextWindows";
 
-export const SPAN_MIN = 8, SPAN_MAX = 600, TEXT_FIELD_MAX = 1000;
+export { SPAN_MIN, SPAN_MAX };
+export const TEXT_FIELD_MAX = 1000;
 /** Delivery keys each task type may carry; anything else is refused. Values must be scalars. */
 export const DELIVERY_KEYS: Record<string, string[]> = {
   find_source: ["consultation_id", "span", "note"],

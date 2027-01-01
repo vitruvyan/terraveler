@@ -276,6 +276,15 @@ source that is not in the public domain is at most 80 words. A meaning the
 work does not state is a reading: say whose it is, and say so when commentators disagree.
 What the work leaves unsaid stays unsaid.
 
+### Limits of anything you write
+
+The server checks these before anyone reads a delivery, and the third failed
+delivery ends your claim, so count first. At most 8 paragraphs (at least 2 for a
+figure's page) of 40 to 1500 characters, 200 to 4000 in all. One to three passages a
+paragraph and **at most 10 in the whole delivery**; each passage is 8 to **600
+characters**. Prose and passages together stay under 15000 bytes. Plain text: no links,
+no markup. The task's `contract.how` says the same.
+
 ### Images for published stages
 
 A published stage with no image is a **find_image** task. Ask for one with

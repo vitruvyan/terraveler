@@ -16,6 +16,7 @@ import { withPages, type Written } from "../lib/paintedMap";
 import { checkStageDraft, isParagraph, type DraftParagraph } from "../lib/stageDraft";
 import { deliverTask } from "../lib/taskDeliveryTool";
 import { publicContract } from "../lib/taskQueue";
+import { DRAFT_EVIDENCE_BYTES, PARAGRAPHS_MAX, PARAGRAPH_MAX, PARAGRAPH_MIN, PASSAGES_MAX, PASSAGES_PER_PARAGRAPH, PROSE_MAX, PROSE_MIN, SPAN_MAX, SPAN_MIN } from "../lib/draftLimits";
 import { FIGURE_HINT, RETURN_REASON_TEXT, answeredAs, currentReturns, deliveryHint, redeliveryHint, returnedForCorrection } from "../lib/taskReturn";
 import { nextSteps } from "../lib/taskSupply";
 import { VOYAGE_REVIEW_CODES, runVoyageReview } from "../lib/voyageReview";
@@ -200,6 +201,10 @@ test("a passage its licence would have cut is refused at the delivery, so what i
     { ...ctx, registry: (u: string) => u === url ? { ...ctx.registry(u), rights_class } : ctx.registry(u), receipts: [...ctx.receipts, { consultation_id: id, tool: "fetch_source_text", url, response_text: text, response_sha256: createHash("sha256").update(text).digest("hex") }] });
   const r = run(text, LIFE.rights_class); assert.equal(r.ok, false); assert.equal(r.findings[0].code, "passage_too_long");
   assert.equal(run(text.slice(5 * 10), LIFE.rights_class).ok, true); assert.equal(run(text, "public_domain").ok, true);
+  // Two of the first writer's three tries went on limits it had not been told.
+  for (const hint of [FIGURE_HINT, deliveryHint("write_stage")])
+    for (const limit of [`${PARAGRAPHS_MAX} paragraphs`, `${PARAGRAPH_MIN} to ${PARAGRAPH_MAX} characters`, `${PROSE_MIN} to ${PROSE_MAX} characters`, `1 to ${PASSAGES_PER_PARAGRAPH} passages`, `at most ${PASSAGES_MAX} in the whole`,
+      `${SPAN_MIN} to ${SPAN_MAX} characters`, `${DRAFT_EVIDENCE_BYTES} bytes`, `at most ${QUOTE_WORD_CAP} words`]) assert.ok(hint.includes(limit), limit);
   assert.ok(FIGURE_HINT.includes(`at most ${QUOTE_WORD_CAP} words`)); assert.ok(readFileSync(join(__dirname, "../public/skill.md"), "utf8").includes(`at most ${QUOTE_WORD_CAP} words`));
 });
 

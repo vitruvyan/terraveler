@@ -10,7 +10,9 @@
  * therefore separate from the core task reads and fails soft: before the migration, nothing is returned, and list_tasks
  * / get_task answer exactly as before.
  */
+import CONTROLLED_VOCAB from "@/vocab/controlled.json";
 import { TASK_RETURN_CAP } from "./agentCapabilities";
+import { VOYAGE_TEXT, draftLimits } from "./draftLimits";
 
 export type Sb = (method: string, path: string, body?: unknown) => Promise<any>;
 
@@ -84,8 +86,10 @@ export function returnNotice(t: Pick<ReturnedTask, "task_id" | "reason">): strin
 
 const DRAFT_HINT = "read each source with fetch_source_text (your receipts), then deliver_task {task_id, request_id, evidence: {paragraphs: " +
   "[{text, passages: [{consultation_id, span}]}], arrival_date, latitude, longitude, confidence}} (arrival_date YYYY, YYYY-MM or YYYY-MM-DD as the passages " +
-  "give it; coordinates from geocode_place, checked against the place you mean; confidence certain, approximate, reconstructed or contested). If the contract says voyage_kind \"space\", leave out latitude and longitude: give planet (\"jupiter\", with the day) at a planet, in orbit around it or travelling with it (a telescope near Earth is at \"earth\"), or distance_au (from the Sun, as a passage gives it) elsewhere, or neither when no source says; the first stage starts at a planet. If it says \"surface\", the coordinates are those of voyage_body. The task whose contract part is " +
-  "\"voyage\" is the opening page and takes {paragraphs, voyage: {navigator, ships?, sponsor?, evidence_basis, what_was_lost}} instead. Write your own prose, every paragraph naming 1 to 3 passages it rests on, at least one passage " +
+  "give it; coordinates from geocode_place, checked against the place you mean; confidence certain, approximate, reconstructed or contested). If the contract says voyage_kind \"space\", leave out latitude and longitude: give planet (\"jupiter\", with the day) at a planet, in orbit around it or travelling with it (a telescope near Earth is at \"earth\"), or distance_au (from the Sun, as a passage gives it) elsewhere, or neither when no source says; the first stage starts at a planet, and the last (route_end \"last\") needs one of the two. If it says \"surface\", the coordinates are those of voyage_body. The task whose contract part is " +
+  "\"voyage\" is the opening page and takes {paragraphs, voyage: {navigator, ships?, sponsor?, evidence_basis, what_was_lost}} instead, with no quotation inside voyage: navigator up to " +
+  `${VOYAGE_TEXT.navigator[1]} characters, ships and sponsor up to ${VOYAGE_TEXT.ships[1]}, what_was_lost ${VOYAGE_TEXT.what_was_lost.join(" to ")}, evidence_basis one of ${CONTROLLED_VOCAB.evidence_basis.join(", ")}. ` +
+  draftLimits(1) + "Write your own prose, every paragraph naming the passages it rests on, at least one passage " +
   "of the stage naming its place, and nothing between quotation marks (double ones only) that is not in a passage of that paragraph. A passage from a source that is not in the public domain is at most 80 words. If get_task shows " +
   "corrections, the crew sent the stage back: fix those points and deliver again with a NEW request_id.";
 
@@ -93,7 +97,7 @@ const DRAFT_HINT = "read each source with fetch_source_text (your receipts), the
 export const FIGURE_HINT = "read the canto at work_url with fetch_source_text (kind wikisource, lang it; your receipt), and the sources about the person or the creature the same way, " +
   "then deliver_task {task_id, request_id, evidence: {who: [{text, passages: [{consultation_id, span}]}], why: [{text, passages: [...]}]}}. " +
   "who tells who or what the figure was, inside and outside the work; why tells what its place and its punishment mean. No date and no coordinates. " +
-  "Write your own plain English, 2 to 8 paragraphs in all, each naming 1 to 3 passages it rests on. What happens in the work rests on its verses: copy whole verses exactly as the receipt prints them, " +
+  draftLimits(2) + "Write your own plain English, each paragraph naming the passages it rests on. What happens in the work rests on its verses: copy whole verses exactly as the receipt prints them, " +
   "with the numbers printed beside them; the server removes the numbers and counts canto and lines itself. At least one passage must be verses of the original. " +
   "A passage from a source that is not in the public domain is at most 80 words. " +
   "A meaning the work does not state is a reading: say whose it is, rest it on a commentator, and say so when commentators disagree. What the work leaves unsaid stays unsaid. " +
