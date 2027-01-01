@@ -1,0 +1,949 @@
+{
+ "figures": {
+  "beasts": {
+   "question": "What they are",
+   "canto": "I",
+   "n": 1,
+   "verse": {
+    "locus": "I 49–51",
+    "original": [
+     "Ed una lupa, che di tutte brame",
+     "sembiava carca ne la sua magrezza,",
+     "e molte genti fe’ giá viver grame;"
+    ],
+    "english": [
+     "And a she-wolf, that with all hungerings",
+     "Seemed to be laden in her meagreness,",
+     "And many folk has caused to live forlorn!"
+    ]
+   }
+  },
+  "virgil": {
+   "question": "Who he was",
+   "canto": "I",
+   "n": 1,
+   "verse": {
+    "locus": "I 85–87",
+    "original": [
+     "tu se’ lo mio maestro e ’l mio autore;",
+     "tu se’ solo colui da cu’ io tolsi",
+     "lo bello stilo che m’ha fatto onore."
+    ],
+    "english": [
+     "Thou art my master, and my author thou,",
+     "Thou art alone the one from whom I took",
+     "The beautiful style that has done honour to me."
+    ]
+   }
+  },
+  "neutrals": {
+   "question": "Who they were",
+   "canto": "III",
+   "n": 3,
+   "verse": {
+    "locus": "III 64–66",
+    "original": [
+     "Questi sciaurati, che mai non fur vivi,",
+     "erano ignudi, stimolati molto",
+     "da mosconi e da vespe ch’eran ivi."
+    ],
+    "english": [
+     "These miscreants, who never were alive,",
+     "Were naked, and were stung exceedingly",
+     "By gadflies and by hornets that were there."
+    ]
+   }
+  },
+  "charon": {
+   "question": "Who he was",
+   "canto": "III",
+   "n": 3,
+   "verse": {
+    "locus": "III 109–111",
+    "original": [
+     "Caron dimonio, con occhi di bragia,",
+     "loro accennando, tutte le raccoglie;",
+     "batte col remo qualunque s’adagia."
+    ],
+    "english": [
+     "Charon the demon, with the eyes of glede,",
+     "Beckoning to them, collects them all together,",
+     "Beats with his oar whoever lags behind."
+    ]
+   }
+  },
+  "homer": {
+   "question": "Who he was",
+   "canto": "IV",
+   "n": 4,
+   "verse": {
+    "locus": "IV 86–88",
+    "original": [
+     "«Mira colui con quella spada in mano,",
+     "che vien dinanzi ai tre sí come sire:",
+     "quelli è Omero poeta sovrano;"
+    ],
+    "english": [
+     "Him with that falchion in his hand behold,",
+     "Who comes before the three, even as their lord.",
+     "That one is Homer, Poet sovereign;"
+    ]
+   }
+  },
+  "minos": {
+   "question": "Who he was",
+   "canto": "V",
+   "n": 5,
+   "verse": {
+    "locus": "V 11–12",
+    "original": [
+     "cignesi con la coda tante volte",
+     "quantunque gradi vuol che giú sia messa."
+    ],
+    "english": [
+     "Girds himself with his tail as many times",
+     "As grades he wishes it should be thrust down."
+    ]
+   }
+  },
+  "francesca": {
+   "question": "Who she was",
+   "canto": "V",
+   "n": 5,
+   "verse": {
+    "locus": "V 73–75",
+    "original": [
+     "I’ cominciai: «Poeta, volentieri",
+     "parlerei a quei due che ’nsieme vanno,",
+     "e paion sí al vento esser leggieri»."
+    ],
+    "english": [
+     "And I began: “O Poet, willingly",
+     "Speak would I to those two, who go together,",
+     "And seem upon the wind to be so light.”"
+    ]
+   }
+  },
+  "cerberus": {
+   "question": "What it is",
+   "canto": "VI",
+   "n": 6,
+   "verse": {
+    "locus": "VI 13–15",
+    "original": [
+     "Cerbero, fiera crudele e diversa,",
+     "con tre gole caninamente latra",
+     "sopra la gente che quivi è sommersa."
+    ],
+    "english": [
+     "Cerberus, monster cruel and uncouth,",
+     "With his three gullets like a dog is barking",
+     "Over the people that are there submerged."
+    ]
+   }
+  },
+  "ciacco": {
+   "question": "Who he was",
+   "canto": "VI",
+   "n": 6,
+   "verse": {
+    "locus": "VI 53–54",
+    "original": [
+     "per la dannosa colpa de la gola,",
+     "come tu vedi, a la pioggia mi fiacco."
+    ],
+    "english": [
+     "For the pernicious sin of gluttony",
+     "I, as thou seest, am battered by this rain."
+    ]
+   }
+  },
+  "furies": {
+   "question": "Who they were",
+   "canto": "IX",
+   "n": 9,
+   "where": "The gate of Dis",
+   "verse": {
+    "locus": "IX 37–39",
+    "original": [
+     "dove in un punto furon dritte ratto",
+     "tre furie infernal di sangue tinte,",
+     "che membra femminine avieno e atto,"
+    ],
+    "english": [
+     "Where in a moment saw I swift uprisen",
+     "The three infernal Furies stained with blood,",
+     "Who had the limbs of women and their mien,"
+    ]
+   }
+  },
+  "angel": {
+   "question": "Who he is",
+   "canto": "IX",
+   "n": 9,
+   "where": "The gate of Dis",
+   "verse": {
+    "locus": "IX 89–90",
+    "original": [
+     "Venne a la porta, e con una verghetta",
+     "l’aperse, che non v’ebbe alcun ritegno."
+    ],
+    "english": [
+     "He reached the gate, and with a little rod",
+     "He opened it, for there was no resistance."
+    ]
+   }
+  },
+  "farinata": {
+   "question": "Who he was",
+   "canto": "X",
+   "n": 10,
+   "where": "Sixth circle",
+   "verse": {
+    "locus": "X 35–36",
+    "original": [
+     "ed el s’ergea col petto e con la fronte",
+     "com’avesse l’inferno in gran dispitto."
+    ],
+    "english": [
+     "And he uprose erect with breast and front",
+     "E’en as if Hell he had in great despite."
+    ]
+   }
+  },
+  "cavalcante": {
+   "question": "Who he was",
+   "canto": "X",
+   "n": 10,
+   "where": "Sixth circle",
+   "verse": {
+    "locus": "X 58–60",
+    "original": [
+     "piangendo disse: «Se per questo cieco",
+     "carcere vai per altezza d’ingegno,",
+     "mio figlio ov’è? perché non è ei teco?»"
+    ],
+    "english": [
+     "Weeping, he said to me: “If through this blind",
+     "Prison thou goest by loftiness of genius,",
+     "Where is my son? and why is he not with thee?”"
+    ]
+   }
+  },
+  "pier": {
+   "question": "Who he was",
+   "canto": "XIII",
+   "n": 13,
+   "verse": {
+    "locus": "XIII 103–105",
+    "original": [
+     "Come l’altre verrem per nostre spoglie,",
+     "ma non però ch’alcuna sen rivesta;",
+     "ché non è giusto aver ciò ch’uom si toglie:"
+    ],
+    "english": [
+     "Like others for our spoils shall we return;",
+     "But not that any one may them revest,",
+     "For ’tis not just to have what one casts off."
+    ]
+   }
+  },
+  "geryon": {
+   "question": "What it is",
+   "canto": "XVII",
+   "n": 17,
+   "verse": {
+    "locus": "XVII 10–12",
+    "original": [
+     "La faccia sua era faccia d’uom giusto,",
+     "tanto benigna avea di fuor la pelle,",
+     "e d’un serpente tutto l’altro fusto;"
+    ],
+    "english": [
+     "The face was as the face of a just man,",
+     "Its semblance outwardly was so benign,",
+     "And of a serpent all the trunk beside."
+    ]
+   }
+  },
+  "nicholas": {
+   "question": "Who he was",
+   "canto": "XIX",
+   "n": 19,
+   "where": "Eighth circle, third ditch",
+   "verse": {
+    "locus": "XIX 22–25",
+    "original": [
+     "Fuor de la bocca a ciascun soperchiava",
+     "d’un peccator li piedi e de le gambe",
+     "infino al grosso, e l’altro dentro stava.",
+     "Le piante erano a tutti accese intrambe;"
+    ],
+    "english": [
+     "Out of the mouth of each one there protruded",
+     "The feet of a transgressor, and the legs",
+     "Up to the calf, the rest within remained.",
+     "In all of them the soles were both on fire;"
+    ]
+   }
+  },
+  "ulysses": {
+   "question": "Who he was",
+   "canto": "XXVI",
+   "n": 26,
+   "where": "Eighth circle, eighth ditch",
+   "verse": {
+    "locus": "XXVI 118–120",
+    "original": [
+     "Considerate la vostra semenza:",
+     "fatti non foste a viver come bruti,",
+     "ma per seguir virtute e conoscenza."
+    ],
+    "english": [
+     "Consider ye the seed from which ye sprang;",
+     "Ye were not made to live like unto brutes,",
+     "But for pursuit of virtue and of knowledge."
+    ]
+   }
+  },
+  "bertran": {
+   "question": "Who he was",
+   "canto": "XXVIII",
+   "n": 28,
+   "where": "Eighth circle, ninth ditch",
+   "verse": {
+    "locus": "XXVIII 139–142",
+    "original": [
+     "Perch’io parti’ cosí giunte persone,",
+     "partito porto il mio cerebro, lasso!",
+     "dal suo principio ch’è in questo troncone:",
+     "cosí s’osserva in me lo contrapasso"
+    ],
+    "english": [
+     "Because I parted persons so united,",
+     "Parted do I now bear my brain, alas!",
+     "From its beginning, which is in this trunk.",
+     "Thus is observed in me the counterpoise."
+    ]
+   }
+  },
+  "antaeus": {
+   "question": "Who he was",
+   "canto": "XXXI",
+   "n": 31,
+   "where": "The edge of the ninth circle",
+   "verse": {
+    "locus": "XXXI 142–143",
+    "original": [
+     "Ma lievemente al fondo che divora",
+     "Lucifero con Giuda, ci posò;"
+    ],
+    "english": [
+     "But lightly in the abyss, which swallows up",
+     "Judas with Lucifer, he put us down;"
+    ]
+   }
+  },
+  "frozen": {
+   "question": "Who they were",
+   "canto": "XXXII",
+   "n": 32,
+   "verse": {
+    "locus": "XXXII 34–36",
+    "original": [
+     "livide, insin lá dove appar vergogna",
+     "eran l’ombre dolenti nella ghiaccia,",
+     "mettendo i denti in nota di cicogna."
+    ],
+    "english": [
+     "Livid, as far down as where shame appears,",
+     "Were the disconsolate shades within the ice,",
+     "Setting their teeth unto the note of storks."
+    ]
+   }
+  },
+  "ugolino": {
+   "question": "Who he was",
+   "canto": "XXXIII",
+   "n": 33,
+   "verse": {
+    "locus": "XXXIII 1–3",
+    "original": [
+     "La bocca sollevò dal fiero pasto",
+     "quel peccator, forbendola a’ capelli",
+     "del capo ch’elli avea di retro guasto;"
+    ],
+    "english": [
+     "His mouth uplifted from his grim repast,",
+     "That sinner, wiping it upon the hair",
+     "Of the same head that he behind had wasted."
+    ]
+   }
+  },
+  "lucifer": {
+   "question": "Who he is",
+   "canto": "XXXIV",
+   "n": 34,
+   "verse": {
+    "locus": "XXXIV 28–29",
+    "original": [
+     "Lo ’mperador del doloroso regno",
+     "da mezzo il petto uscía fuor de la ghiaccia;"
+    ],
+    "english": [
+     "The Emperor of the kingdom dolorous",
+     "From his mid-breast forth issued from the ice;"
+    ]
+   }
+  }
+ },
+ "sources": {
+  "notes": {
+   "title": "Longfellow’s notes to the Inferno, 1867",
+   "url": "https://en.wikisource.org/wiki/Divine_Comedy_(Longfellow_1867)/Volume_1/Notes"
+  },
+  "mach": {
+   "title": "Machiavelli, History of Florence, book II",
+   "url": "https://en.wikisource.org/wiki/History_of_Florence_and_Of_the_Affairs_Of_Italy/Book_II/Chapter_II"
+  },
+  "wiki": {
+   "title": "Wikipedia, Farinata degli Uberti",
+   "url": "https://en.wikipedia.org/wiki/Farinata_degli_Uberti"
+  }
+ },
+ "pages": {
+  "farinata": {
+   "who": [
+    {
+     "text": "His name was Manente degli Uberti, and Florence knew him as Farinata. He was born in 1212 into one of the oldest noble families of the city, and he led its Ghibellines.",
+     "passages": [
+      {
+       "source": "wiki",
+       "text": "Manente degli Uberti (1212 – 11 November 1264), known as Farinata degli Uberti, was an Italian aristocrat, knight, and military leader of the Ghibelline faction in Florence."
+      },
+      {
+       "source": "wiki",
+       "text": "Farinata belonged to one of the most ancient and prominent noble families of Florence, his native city."
+      }
+     ]
+    },
+    {
+     "text": "The Ghibellines held with the emperor and the Guelfs with the Church. Dante’s family were Guelfs. The man rising from the tomb is an enemy of his house.",
+     "passages": [
+      {
+       "source": "notes",
+       "text": "the Guelfs still supporting the interest of the Holy Church, and the Ghibellines those of the Emperor",
+       "at": "on X, 51"
+      },
+      {
+       "source": "notes",
+       "text": "The ancestors of Dante, and Dante himself, were Guelfs.",
+       "at": "on X, 46"
+      }
+     ]
+    },
+    {
+     "text": "Driven out of Florence, Farinata came back with an army. In 1260, by the river Arbia near Siena, the Guelfs were routed. The winners then met and proposed to destroy the city. Machiavelli writes that no citizen opposed the sentence “except Farinata degli Uberti, who openly defended her”.",
+     "passages": [
+      {
+       "source": "notes",
+       "text": "In this battle the banished Ghibellines of Florence, joining the Sienese, gained a victory over the Guelfs, and retook the city of Florence.",
+       "at": "on X, 86"
+      },
+      {
+       "source": "notes",
+       "text": "Farinata led the Ghibellines at the famous battle of Monte Aperto in 1260, where the Guelfs were routed, and driven out of Florence. He died in 1264.",
+       "at": "on X, 32"
+      },
+      {
+       "source": "mach",
+       "text": "To this so cruel a sentence, given against such a noble city, there was not a citizen who offered any opposition, except Farinata degli Uberti, who openly defended her"
+      }
+     ]
+    },
+    {
+     "text": "He died in 1264. Two years later the Guelfs took Florence back and pulled down every building his family owned. In 1283 his body and his wife’s were dug up, tried for heresy and found guilty.",
+     "passages": [
+      {
+       "source": "wiki",
+       "text": "When the Guelphs regained control of the city in 1266, they repeated in reverse the demolitions, by destroying every building belonging to the Uberti clan"
+      },
+      {
+       "source": "wiki",
+       "text": "In 1283, his body and that of his wife, Adaleta, were exhumed from their resting place in Santa Reparata, and tried for heresy. They were found guilty by the Franciscan-led Inquisition"
+      }
+     ]
+    }
+   ],
+   "why": [
+    {
+     "text": "Here lie those who held that the soul dies with the body. What they have now is a tomb. The lids stand open, and on the day of judgement they will all be shut. The poem sets the belief and the closing side by side, and leaves the reader to join them.",
+     "passages": [
+      {
+       "canto": "X",
+       "lines": [
+        10,
+        12
+       ]
+      },
+      {
+       "canto": "X",
+       "lines": [
+        13,
+        15
+       ]
+      }
+     ]
+    },
+    {
+     "text": "Nothing in the place bends him. He stands out of the tomb from the waist up, “as if Hell he had in great despite”. When Cavalcante, beside him, falls back believing his own son is dead, Farinata does not move his neck. He picks up the sentence where he had left it.",
+     "passages": [
+      {
+       "canto": "X",
+       "lines": [
+        32,
+        36
+       ]
+      },
+      {
+       "canto": "X",
+       "lines": [
+        73,
+        78
+       ]
+      },
+      {
+       "source": "notes",
+       "text": "Farinata pays no attention to this outburst of paternal tenderness on the part of his Guelfic kinsman, but waits, in stern indifference, till it is ended, and then calmly resumes his discourse.",
+       "at": "on X, 75"
+      }
+     ]
+    },
+    {
+     "text": "Dante meets an enemy and will not make him small. First they trade blows: twice I scattered your people, says one; twice mine came back, says the other, and yours never learned how. Then Dante lets him say the thing that does him honour, that he alone defended Florence “with open face”.",
+     "passages": [
+      {
+       "canto": "X",
+       "lines": [
+        46,
+        51
+       ]
+      },
+      {
+       "canto": "X",
+       "lines": [
+        91,
+        93
+       ]
+      }
+     ]
+    },
+    {
+     "text": "The dead here see what is far off, and lose it as it comes near. This is why the father in the same tomb cannot know whether his son is alive. When the door of the future is shut, they will know nothing at all.",
+     "passages": [
+      {
+       "canto": "X",
+       "lines": [
+        100,
+        105
+       ]
+      },
+      {
+       "canto": "X",
+       "lines": [
+        106,
+        108
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "cavalcante": {
+   "who": [
+    {
+     "text": "Cavalcante de’ Cavalcanti was a Guelf of Florence and the father of Guido, the poet who was Dante’s friend. He and Farinata belonged to opposite parties. Here they share a tomb.",
+     "passages": [
+      {
+       "source": "notes",
+       "text": "Cavalcante de’ Cavalcanti, father of Dante’s friend, Guido Cavalcanti. He was of the Guelf party; so that here are Guelf and Ghibelline buried in the same tomb.",
+       "at": "on X, 53"
+      }
+     ]
+    },
+    {
+     "text": "He never gives his name. Dante knows him by what he says and by the punishment he is in.",
+     "passages": [
+      {
+       "canto": "X",
+       "lines": [
+        64,
+        66
+       ]
+      }
+     ]
+    }
+   ],
+   "why": [
+    {
+     "text": "He looks for someone behind Dante. If a living man can come down here by genius, why has his son not come too? Dante answers with a verb in the past, “he had”, and the father hears that Guido is dead. The reply is slow. He falls back into the tomb before it comes.",
+     "passages": [
+      {
+       "canto": "X",
+       "lines": [
+        55,
+        60
+       ]
+      },
+      {
+       "canto": "X",
+       "lines": [
+        67,
+        72
+       ]
+      }
+     ]
+    },
+    {
+     "text": "Guido was alive. Before he leaves, Dante asks Farinata to tell the father so.",
+     "passages": [
+      {
+       "canto": "X",
+       "lines": [
+        109,
+        114
+       ]
+      },
+      {
+       "source": "notes",
+       "text": "Cavalcante de’ Cavalcanti, father of Dante’s friend, Guido Cavalcanti.",
+       "at": "on X, 53"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "cantos": {
+  "X": {
+   "original": [
+    "Ora sen va per un secreto calle,",
+    "tra ’l muro de la terra e li martíri,",
+    "lo mio maestro, e io dopo le spalle.",
+    "«O virtú somma, che per li empi giri",
+    "mi volvi,» cominciai «com’a te piace,",
+    "parlami, e sodisfammi a’ miei disiri.",
+    "La gente che per li sepolcri giace",
+    "potrebbesi veder? giá son levati",
+    "tutt’i coperchi, e nessun guardia face».",
+    "Ed elli a me: «Tutti saran serrati",
+    "quando di Iosafát qui torneranno",
+    "coi corpi che lá su hanno lasciati.",
+    "Suo cimitero da questa parte hanno",
+    "con Epicuro tutt’i suoi seguaci,",
+    "che l’anima col corpo morta fanno.",
+    "Però a la dimanda che mi faci",
+    "quinc’entro satisfatto sará tosto,",
+    "e al disio ancor che tu mi taci».",
+    "E io: «Buon duca, non tegno riposto",
+    "a te mio cuor se non per dicer poco,",
+    "e tu m’hai non pur mo a ciò disposto».",
+    "«O Tosco che per la cittá del foco",
+    "vivo ten vai cosí parlando onesto,",
+    "piacciati di restare in questo loco.",
+    "La tua loquela ti fa manifesto",
+    "di quella nobil patria natio",
+    "a la qual forse fui troppo molesto».",
+    "Subitamente questo suono uscío",
+    "d’una de l’arche: però m’accostai,",
+    "temendo, un poco piú al duca mio.",
+    "Ed el mi disse: «Volgiti, che fai?",
+    "vedi lá Farinata che s’è dritto:",
+    "da la cintola in su tutto ’l vedrai».",
+    "Io avea giá ’l mio viso nel suo fitto;",
+    "ed el s’ergea col petto e con la fronte",
+    "com’avesse l’inferno in gran dispitto.",
+    "E l’animose man del duca e pronte",
+    "mi pinser tra le sepolture a lui,",
+    "dicendo: «Le parole tue sien conte».",
+    "Com’ io al piè de la sua tomba fui,",
+    "guardommi un poco, e poi, quasi sdegnoso,",
+    "mi dimandò: «Chi fur li maggior tui?»",
+    "Io ch’era d’ubbidir disideroso,",
+    "non liel celai, ma tutto liel’apersi;",
+    "ond’ei levò le ciglia un poco in soso,",
+    "poi disse: «Fieramente furo avversi",
+    "a me e a miei primi e a mia parte,",
+    "sí che per due fiate li dispersi».",
+    "«S’ei fur cacciati, ei tornar d’ogni parte»",
+    "risposi lui «l’una e l’altra fiata;",
+    "ma i vostri non appreser ben quell’arte».",
+    "Allor surse a la vista scoperchiata",
+    "un’ombra, lungo questa, infino al mento;",
+    "credo che s’era in ginocchie levata.",
+    "Dintorno mi guardò, come talento",
+    "avesse di veder s’altri era meco;",
+    "e poi che il sospecciar fu tutto spento,",
+    "piangendo disse: «Se per questo cieco",
+    "carcere vai per altezza d’ingegno,",
+    "mio figlio ov’è? perché non è ei teco?»",
+    "E io a lui: «Da me stesso non vegno:",
+    "colui ch’attende lá, per qui mi mena,",
+    "forse cui Guido vostro ebbe a disdegno».",
+    "Le sue parole e ’l modo de la pena",
+    "m’avean di costui giá letto il nome;",
+    "però fu la risposta cosí piena.",
+    "Di subito drizzato gridò: «Come?",
+    "dicesti ‛ elli ebbe ’? non viv’elli ancora?",
+    "non fiere li occhi suoi il dolce lome?»",
+    "Quando s’accorse d’alcuna dimora",
+    "ch’io faceva dinanzi a la risposta,",
+    "supin ricadde e piú non parve fuora.",
+    "Ma quell’altro magnanimo, a cui posta",
+    "restato m’era, non mutò aspetto",
+    "né mosse collo né piegò sua costa;",
+    "e «Se,» continuando al primo detto",
+    "«s’elli han quell’arte» disse «male appresa,",
+    "ciò mi tormenta piú che questo letto:",
+    "ma non cinquanta volte fia raccesa",
+    "la faccia de la donna che qui regge,",
+    "che tu saprai quanto quell’arte pesa!",
+    "E se tu mai nel dolce mondo regge,",
+    "dimmi: perché quel popolo è sí empio",
+    "incontr’a’ miei in ciascuna sua legge?»",
+    "Ond’io a lui: «Lo strazio e ’l grande scempio",
+    "che fece l’Arbia colorata in rosso,",
+    "tali orazion fa far nel nostro tempio».",
+    "Poi ch’ebbe sospirato e ’l capo scosso,",
+    "«A ciò non fu’ io sol,» disse «né certo",
+    "senza cagion con li altri sarei mosso;",
+    "ma fu’ io solo, lá dove sofferto",
+    "fu per ciascun di tòrre via Fiorenza,",
+    "colui che la difesi a viso aperto».",
+    "«Deh, se riposi mai vostra semenza,»",
+    "prega’ io lui «solvetemi quel nodo",
+    "che qui ha inviluppata mia sentenza.",
+    "El par che voi veggiate, se ben odo,",
+    "dinanzi quel che ’l tempo seco adduce,",
+    "e nel presente tenete altro modo».",
+    "«Noi veggiam, come quei c’ha mala luce,",
+    "le cose» disse «che ne son lontano;",
+    "cotanto ancor ne splende il sommo duce.",
+    "Quando s’appressano o son, tutto è vano",
+    "nostro intelletto; e s’altri non ci apporta,",
+    "nulla sapem di vostro stato umano.",
+    "Però comprender puoi che tutta morta",
+    "fia nostra conoscenza da quel punto",
+    "che del futuro fia chiusa la porta».",
+    "Allor, come di mia colpa compunto,",
+    "dissi: «Or direte dunque a quel caduto",
+    "che ’l suo nato è co’ vivi ancor congiunto;",
+    "e s’i’ fui dianzi a la risposta muto,",
+    "fate i saper che ’l feci che pensava",
+    "giá ne l’error che m’avete soluto».",
+    "E giá il maestro mio mi richiamava;",
+    "per ch’i’ pregai lo spirto piú avaccio",
+    "che mi dicesse chi con lui stava.",
+    "Dissemi: «Qui con piú di mille giaccio:",
+    "qua dentro è ’l secondo Federico,",
+    "e ’l Cardinale; e de li altri mi taccio».",
+    "Indi s’ascose; e io inver l’antico",
+    "poeta volsi i passi, ripensando",
+    "a quel parlar che mi parea nemico.",
+    "Elli si mosse; e poi, cosí andando,",
+    "mi disse: «Perché se’ tu sí smarrito?»",
+    "E io li sodisfeci al suo dimando.",
+    "«La mente tua conservi quel ch’udito",
+    "hai contra te» mi comandò quel saggio;",
+    "«e ora attendi qui» e drizzò ’l dito:",
+    "«quando sarai dinanzi al dolce raggio",
+    "di quella il cui bell’occhio tutto vede,",
+    "da lei saprai di tua vita il viaggio».",
+    "Appresso volse a man sinistra il piede;",
+    "lasciammo il muro e gimmo inver lo mezzo",
+    "per un sentier ch’a una valle fiede",
+    "che ’nfin lá su facea spiacer suo lezzo."
+   ],
+   "english": [
+    "Now onward goes, along a narrow path",
+    "Between the torments and the city wall,",
+    "My Master, and I follow at his back.",
+    "“O power supreme, that through these impious circles",
+    "Turnest me,” I began, “as pleases thee,",
+    "Speak to me, and my longings satisfy;",
+    "The people who are lying in these tombs,",
+    "Might they be seen? already are uplifted",
+    "The covers all, and no one keepeth guard.”",
+    "And he to me: “They all will be closed up",
+    "When from Jehoshaphat they shall return",
+    "Here with the bodies they have left above.",
+    "Their cemetery have upon this side",
+    "With Epicurus all his followers,",
+    "Who with the body mortal make the soul;",
+    "But in the question thou dost put to me,",
+    "Within here shalt thou soon be satisfied,",
+    "And likewise in the wish thou keepest silent.”",
+    "And I: “Good Leader, I but keep concealed",
+    "From thee my heart, that I may speak the less,",
+    "Nor only now hast thou thereto disposed me.”",
+    "“O Tuscan, thou who through the city of fire",
+    "Goest alive, thus speaking modestly,",
+    "Be pleased to stay thy footsteps in this place.",
+    "Thy mode of speaking makes thee manifest",
+    "A native of that noble fatherland,",
+    "To which perhaps I too molestful was.”",
+    "Upon a sudden issued forth this sound",
+    "From out one of the tombs; wherefore I pressed,",
+    "Fearing, a little nearer to my Leader.",
+    "And unto me he said: “Turn thee; what dost thou?",
+    "Behold there Farinata who has risen;",
+    "From the waist upwards wholly shalt thou see him.”",
+    "I had already fixed mine eyes on his,",
+    "And he uprose erect with breast and front",
+    "E’en as if Hell he had in great despite.",
+    "And with courageous hands and prompt my Leader",
+    "Thrust me between the sepulchres towards him,",
+    "Exclaiming, “Let thy words explicit be.”",
+    "As soon as I was at the foot of his tomb",
+    "Somewhat he eyed me, and, as if disdainful,",
+    "Then asked of me, “Who were thine ancestors?”",
+    "I, who desirous of obeying was,",
+    "Concealed it not, but all revealed to him;",
+    "Whereat he raised his brows a little upward.",
+    "Then said he: “Fiercely adverse have they been",
+    "To me, and to my fathers, and my party;",
+    "So that two several times I scattered them.”",
+    "“If they were banished, they returned on all sides,”",
+    "I answered him, “the first time and the second;",
+    "But yours have not acquired that art aright.”",
+    "Then there uprose upon the sight, uncovered",
+    "Down to the chin, a shadow at his side;",
+    "I think that he had risen on his knees.",
+    "Round me he gazed, as if solicitude",
+    "He had to see if some one else were with me,",
+    "But after his suspicion was all spent,",
+    "Weeping, he said to me: “If through this blind",
+    "Prison thou goest by loftiness of genius,",
+    "Where is my son? and why is he not with thee?”",
+    "And I to him: “I come not of myself;",
+    "He who is waiting yonder leads me here,",
+    "Whom in disdain perhaps your Guido had.”",
+    "His language and the mode of punishment",
+    "Already unto me had read his name;",
+    "On that account my answer was so full.",
+    "Up starting suddenly, he cried out: “How",
+    "Saidst thou,—he had?  Is he not still alive?",
+    "Does not the sweet light strike upon his eyes?”",
+    "When he became aware of some delay,",
+    "Which I before my answer made, supine",
+    "He fell again, and forth appeared no more.",
+    "But the other, magnanimous, at whose desire",
+    "I had remained, did not his aspect change,",
+    "Neither his neck he moved, nor bent his side.",
+    "“And if,” continuing his first discourse,",
+    "“They have that art,” he said, “not learned aright,",
+    "That more tormenteth me, than doth this bed.",
+    "But fifty times shall not rekindled be",
+    "The countenance of the Lady who reigns here,",
+    "Ere thou shalt know how heavy is that art;",
+    "And as thou wouldst to the sweet world return,",
+    "Say why that people is so pitiless",
+    "Against my race in each one of its laws?”",
+    "Whence I to him: “The slaughter and great carnage",
+    "Which have with crimson stained the Arbia, cause",
+    "Such orisons in our temple to be made.”",
+    "After his head he with a sigh had shaken,",
+    "“There I was not alone,” he said, “nor surely",
+    "Without a cause had with the others moved.",
+    "But there I was alone, where every one",
+    "Consented to the laying waste of Florence,",
+    "He who defended her with open face.”",
+    "“Ah! so hereafter may your seed repose,”",
+    "I him entreated, “solve for me that knot,",
+    "Which has entangled my conceptions here.",
+    "It seems that you can see, if I hear rightly,",
+    "Beforehand whatsoe’er time brings with it,",
+    "And in the present have another mode.”",
+    "“We see, like those who have imperfect sight,",
+    "The things,” he said, “that distant are from us;",
+    "So much still shines on us the Sovereign Ruler.",
+    "When they draw near, or are, is wholly vain",
+    "Our intellect, and if none brings it to us,",
+    "Not anything know we of your human state.",
+    "Hence thou canst understand, that wholly dead",
+    "Will be our knowledge from the moment when",
+    "The portal of the future shall be closed.”",
+    "Then I, as if compunctious for my fault,",
+    "Said: “Now, then, you will tell that fallen one,",
+    "That still his son is with the living joined.",
+    "And if just now, in answering, I was dumb,",
+    "Tell him I did it because I was thinking",
+    "Already of the error you have solved me.”",
+    "And now my Master was recalling me,",
+    "Wherefore more eagerly I prayed the spirit",
+    "That he would tell me who was with him there.",
+    "He said: “With more than a thousand here I lie;",
+    "Within here is the second Frederick,",
+    "And the Cardinal, and of the rest I speak not.”",
+    "Thereon he hid himself; and I towards",
+    "The ancient poet turned my steps, reflecting",
+    "Upon that saying, which seemed hostile to me.",
+    "He moved along; and afterward thus going,",
+    "He said to me, “Why art thou so bewildered?”",
+    "And I in his inquiry satisfied him.",
+    "“Let memory preserve what thou hast heard",
+    "Against thyself,” that Sage commanded me,",
+    "“And now attend here;” and he raised his finger.",
+    "“When thou shalt be before the radiance sweet",
+    "Of her whose beauteous eyes all things behold,",
+    "From her thou’lt know the journey of thy life.”",
+    "Unto the left hand then he turned his feet;",
+    "We left the wall, and went towards the middle,",
+    "Along a path that strikes into a valley,",
+    "Which even up there unpleasant made its stench."
+   ],
+   "speakers": {
+    "farinata": [
+     [
+      22,
+      27
+     ],
+     [
+      42,
+      42
+     ],
+     [
+      46,
+      48
+     ],
+     [
+      76,
+      84
+     ],
+     [
+      89,
+      93
+     ],
+     [
+      100,
+      108
+     ],
+     [
+      118,
+      120
+     ]
+    ],
+    "cavalcante": [
+     [
+      58,
+      60
+     ],
+     [
+      67,
+      69
+     ]
+    ]
+   }
+  }
+ }
+}

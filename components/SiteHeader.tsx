@@ -49,7 +49,7 @@ export default function SiteHeader() {
   useEffect(() => { setSearch(window.location.search); }, [pathname]);
   const here = (href: string) => isHere(href, pathname, search);
   /* A group is current when you are on its door or on any page behind it. */
-  const inGroup = (e: MenuEntry) => here(e.href) || (e.under ? pathname.startsWith(e.under) : false) || (e.items ?? []).some((d) => here(d.href));
+  const inGroup = (e: MenuEntry) => here(e.href) || (e.under ?? []).some((start) => pathname.startsWith(start)) || (e.items ?? []).some((d) => here(d.href));
 
   useEffect(() => {
     if (searching) field.current?.focus();
