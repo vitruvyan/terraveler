@@ -5,7 +5,7 @@ import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import PaintedScroll from "@/components/world/PaintedScroll";
 import ScrollLife from "@/components/world/ScrollLife";
-import { scrollData } from "@/lib/paintedMap";
+import { completed, scrollData } from "@/lib/paintedMap";
 import { WORLD_FILES } from "@/lib/worldFiles";
 import { PAINTED_WORLDS, worldBySlug } from "@/lib/worlds";
 import "../world.css";
@@ -38,8 +38,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function WorldPage({ params }: Props) {
   const { slug } = await params;
-  const files = WORLD_FILES[slug];
-  if (!files) notFound();
+  if (!WORLD_FILES[slug]) notFound();
+  // A map the editor accepted since would take the place of ours here: completed({ ...WORLD_FILES[slug], map, pictures }).
+  const files = completed(WORLD_FILES[slug]);
   return (
     <div className={rotunda.variable}>
       <SiteHeader />
