@@ -12,6 +12,14 @@ const size = (v: number[]) => Math.hypot(...v);
 /** Each planet, and how near the craft came to its centre, km, as JPL has it. */
 const PASSES = { jupiter: 721_375, saturn: 160_691, uranus: 107_154, neptune: 29_236 } as const;
 
+test("the notes of the stages are for a reader, and name no field of the data", () => {
+  for (const w of voyage.waypoints) {
+    assert.doesNotMatch(w.date_note, /\w_\w|\b_\w/, `stage ${w.seq}`);
+    // A place nobody measured says so.
+    if (!w.is_flyby) assert.match(w.date_note, /not a measured position/, `stage ${w.seq}`);
+  }
+});
+
 for (const planet of Object.keys(PASSES) as (keyof typeof PASSES)[]) {
   const open = async () => (await loadFlyby("voyager-2", planet))!;
 
@@ -21,6 +29,13 @@ for (const planet of Object.keys(PASSES) as (keyof typeof PASSES)[]) {
     assert.ok(hasFlyby("voyager-2", planet) && stage.is_flyby && stage.event);
     assert.equal(new Date(flyby.closest.t).toISOString().slice(0, 10), stage.arrival_date);
     assert.ok(Math.abs(flyby.closest.km - PASSES[planet]) < 20, `${flyby.closest.km}`);
+  });
+
+  test(`${planet}: the stage gives the height the flyby flies`, async () => {
+    const stage = voyage.waypoints.find((w: { body?: string }) => w.body?.toLowerCase() === planet);
+    const told = Number(/about ([\d,]+) km above the cloud tops/.exec(stage.date_note)![1].replaceAll(",", ""));
+    const flown = (await open()).closest.km - PLANET_RADIUS_KM[planet];
+    assert.ok(Math.abs(told - flown) < 1000, `${told} against ${flown}`);
   });
 
   test(`${planet}: the moments are where the path itself has them`, async () => {
