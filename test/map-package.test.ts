@@ -55,6 +55,12 @@ test("nothing unchecked rides along to the editor's page", () => {
   assert.match(problems((m) => { m.layout = "sheet"; m.image = { ...m.stops[0].image }; }), /stops\[0\]\.image: belongs to a scroll/);
 });
 
+test("a name the archive could not keep is refused here", () => {
+  assert.equal(problems((m) => { m.slug = "a".repeat(MAP_LIMITS.slug); }), "");
+  assert.match(problems((m) => { m.slug = "a".repeat(MAP_LIMITS.slug + 1); }), /^slug: .*at most 60/m);
+  assert.match(fs.readFileSync("supabase/map_deliveries.sql", "utf8"), new RegExp(`length\\(world\\) <= ${MAP_LIMITS.slug} `));
+});
+
 test("rubbish is refused, never thrown on", () => {
   for (const v of [null, [], "x", 3, {}, { stops: [null, 1] }, { ...base(), stops: [{ figures: [null], image: 4, quotation: 2 }] }]) assert.equal(checkMapPackage(v, []).ok, false);
 });

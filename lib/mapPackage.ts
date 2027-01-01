@@ -24,6 +24,8 @@ export const MAP_LIMITS = Object.freeze({
   picture_width: { min: 1200, max: 4096 },
   picture_height_max: 4500,
   alt: { min: 20, max: 600 },
+  /** The name of a map, as supabase/map_deliveries.sql keeps it. */
+  slug: 60,
   /** Any other single line of text. */
   line: 300,
   /** An answer names at most this many problems: a broken file can hold thousands, and nobody reads them. */
@@ -158,7 +160,7 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[], { s
 
   shape(raw, "map", "");
   if (raw.format !== MAP_FORMAT) no("format", `must be "${MAP_FORMAT}".`);
-  if (!isSlug(raw.slug)) no("slug", "must be lower-case words joined by hyphens, like \"inferno\".");
+  if (!isSlug(raw.slug) || raw.slug.length > MAP_LIMITS.slug) no("slug", `must be lower-case words joined by hyphens, like "inferno", in at most ${MAP_LIMITS.slug} characters.`);
   need(raw, "title", "", "the name a reader sees.");
   need(raw, "made_with", "", "say in a few words how the pictures were made, naming any AI model.");
   if (!(MAP_LICENSES as readonly string[]).includes(text(raw.license))) no("license", `must be one of ${MAP_LICENSES.join(", ")}.`);

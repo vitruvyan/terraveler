@@ -87,6 +87,13 @@ test("the editor is shown what changed, and a new stop does not make its neighbo
   assert.deepEqual(missingStops(next, row as any), ["Dite"]);
 });
 
+test("on a sheet, a new phone framing is a change", () => {
+  const image = MAP_EXAMPLE.stops[0].image!, stops = MAP_EXAMPLE.stops.map(({ image: _, figures: __, ...s }, i) => ({ ...s, areas: [{ x: 1, y: 1, w: 9, h: 9 }], pointer: { x: 200 + 200 * i, y: 100 } }));
+  const sheet = (phone_crop?: { x: number; w: number }) => ({ manifest: { ...MAP_EXAMPLE, layout: "sheet" as const, image: { ...image, phone_crop }, stops }, files });
+  assert.deepEqual(stopViews(sheet(), sheet()).map((s) => s.change), [null, null, null]);
+  assert.deepEqual(stopViews(sheet({ x: 0, w: 700 }), sheet()).map((s) => s.change), ["changed", "changed", "changed"]);
+});
+
 test("a stop may name its own hand and leave its number out", () => {
   const ready = [{ path: MANIFEST, bytes: 9, format: "json" as const }, ...files.map((f) => ({ ...f, format: "webp" as const }))];
   const say = (edit: object) => checkMapPackage({ ...MAP_EXAMPLE, stops: MAP_EXAMPLE.stops.map(({ seq: _, ...s }, i) => i ? s : { ...s, ...edit }) }, ready).problems.map((p) => `${p.at} ${p.say}`).join();
