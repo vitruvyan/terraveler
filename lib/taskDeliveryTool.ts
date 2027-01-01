@@ -20,6 +20,7 @@ import {
 } from "./taskDelivery";
 import { FIGURE_LISTS, checkStageDraft, isParagraph, PASSAGES_MAX, type DraftCheck } from "./stageDraft";
 import { parseWindows } from "./sourceTextWindows";
+import { workTitle } from "./worldWork";
 
 export type Sb = (method: string, path: string, body?: unknown) => Promise<any>;
 export type RpcFn = (name: string, args: Record<string, unknown>) => Promise<any>;
@@ -209,6 +210,9 @@ export async function deliverTask(
       receipts.push(r);
       if (!entries.has(r.url)) { const e = await deps.registry(r.url); entries.set(r.url, e ? { ...e, title: titleFromUrl(r.url) } : null); }
     }
+    // Under a figure's page the source is all a reader sees of a passage until they open it: it goes by its whole name.
+    if (contract.part === "figure")
+      for (const [url, e] of entries) if (e) entries.set(url, { ...e, title: workTitle(url, receipts.filter((r) => r.url === url).map((r) => r.response_text)) });
   }
   const ctx = { receipts, registry: (u: string) => entries.get(u) ?? null, commons: commons ? [commons] : [] };
   const result: CheckResult | DraftCheck = draft ? checkStageDraft(task, evidence, ctx) : checkDelivery(task, evidence as Delivery, ctx);
