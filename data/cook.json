@@ -90,7 +90,18 @@
       "diary_source_url": "https://www.gutenberg.org/cache/epub/8106/pg8106.txt",
       "confidence": "certain",
       "media_url": null,
-      "media": []
+      "media": [
+        {
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aa/%27View_of_the_fountain_%26c_at_St_Cruiz_in_the_Island_of_Teneriff%2C_Decr_74%27_%28Bray_album%29_RMG_PT1997_%28cropped%29.tiff/lossy-page1-960px-%27View_of_the_fountain_%26c_at_St_Cruiz_in_the_Island_of_Teneriff%2C_Decr_74%27_%28Bray_album%29_RMG_PT1997_%28cropped%29.tiff.jpg",
+          "caption": "'View of the fountain &c at St Cruiz in the Island of Teneriff, Decr 74' (Bray album) RMG PT1997 (cropped)",
+          "credit": "Gabriel Bray",
+          "license": "Public domain",
+          "source_url": "https://commons.wikimedia.org/wiki/File:'View_of_the_fountain_%26c_at_St_Cruiz_in_the_Island_of_Teneriff%2C_Decr_74'_(Bray_album)_RMG_PT1997_(cropped).tiff",
+          "date": "1775",
+          "receipt_id": "df0ed184-dc97-4ad0-b2a5-65fc5d013e3a",
+          "receipt_sha256": "7f726aa3f56c356839ab7d57dfc1c99cdfab70005ff9a1092cfd7df96d59dcc8"
+        }
+      ]
     },
     {
       "id": 304,
@@ -697,6 +708,22 @@
       "type": "waypoint-enrichment",
       "waypoints": [
         1
+      ]
+    },
+    {
+      "ideator": null,
+      "scribe_model": null,
+      "carta_version": "0.10",
+      "date": "2026-12-31T15:41:02.168794+00:00",
+      "submission_id": 125,
+      "verdict_audit_id": 1558,
+      "approving_actor": "auto-publisher",
+      "payload_sha256": "9068a66f18db25255c6547fd0865c893621402f22bdcdb4f79b7fc1b1f246b4f",
+      "publish_run_id": "publish-125-20270101T054101Z",
+      "commit_parent": "b15ed99f8b87200905348c42b42528effdb7833f",
+      "type": "waypoint-enrichment",
+      "waypoints": [
+        3
       ]
     }
   ]
