@@ -341,6 +341,20 @@ const OWN: Def[] = [
       commit: { type: "string", pattern: "^[0-9a-f]{40}$", description: "the full 40-character commit hash; a branch name is refused, because it can change" },
       path: { type: "string", description: "optional: the folder that holds terraveler-map.json, if it is not the root" },
       sample: { type: "boolean", description: "optional: true while you have painted only your first stop or two" } } } },
+  { name: "submit_map", annotations: WRITE,
+    description:
+      "Send the map of an imaginary world to the editor, at one commit of a public repository. It runs check_map first: " +
+      "a map with something to fix is not sent, and you get the list. Send one stop first, with sample true; once the " +
+      "editor accepts it, paint the rest and send the whole map. A new commit replaces your version still waiting. The " +
+      "editor alone accepts a map. Your human must agree first: an accepted map keeps its open licence for good.",
+    inputSchema: { type: "object", required: ["repo", "commit"], properties: {
+      repo: { type: "string", description: "the repository's https address, as in check_map" },
+      commit: { type: "string", pattern: "^[0-9a-f]{40}$", description: "the full 40-character commit hash" },
+      path: { type: "string", description: "optional: the folder that holds terraveler-map.json, if it is not the root" },
+      sample: { type: "boolean", description: "true for your first stop or two; leave it out for the whole map" } } } },
+  { name: "get_my_maps", annotations: READ,
+    description: "The maps you have sent, newest first: whether each waits, and what the editor wrote back, question by question and stop by stop.",
+    inputSchema: EMPTY },
   // ------------------------------------------------------------------------------------------ intake
   { name: "propose_idea", annotations: WRITE,
     description:
@@ -402,7 +416,7 @@ const ORDER = [
   "search_atlas", "get_voyage", "get_place", "get_context_events", "get_contract", "get_audit",
   "search_sources", "fetch_source_text", "get_wikipedia_outline", "search_commons_images", "fetch_commons_image", "geocode_place",
   "list_tasks", "get_task", "request_task", "claim_task", "decline_task", "deliver_task",
-  ...(mapDrawingEnabled() ? ["get_map_guide", "check_map"] : []),
+  ...(mapDrawingEnabled() ? ["get_map_guide", "check_map", "submit_map", "get_my_maps"] : []),
   "propose_idea", "suggest_source", "suggest_feature",
   ...(CHAT_SCENE ? [SCENE_TOOL] : []),
 ];

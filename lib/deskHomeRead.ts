@@ -5,6 +5,8 @@ import { hasEscalateFinding, isEditorialAnnotation } from "@/lib/deskEscalation"
 import { editorialTitleFromAudit } from "@/lib/editorActions";
 import { readEditorialProjects, editorialExecution } from "@/lib/editorialProjects";
 import { teamModelCatalogue } from "@/lib/editorialTeam";
+import { mapDrawingEnabled } from "@/lib/agentCapabilities";
+import { waitingMaps } from "@/lib/mapDeliveries";
 import type { DeskCrewMember, DeskDecision, DeskHomeData, DeskWork, WorkStage } from "@/lib/deskHome";
 
 /* The desk's home, read from the records. Read-only and server-side: it uses
@@ -128,6 +130,15 @@ async function readLedger(rpc: Rpc): Promise<DeskDecision[]> {
   return ledger.tasks.flatMap((t: any) => { const d = ledgerDecision(t); return d ? [d] : []; });
 }
 
+async function readMaps(read: Read): Promise<DeskDecision[]> {
+  if (!mapDrawingEnabled()) return [];
+  return (await waitingMaps(read)).map(m => ({ kind: "map", id: `map-${m.id}`, title: m.title, waiting_since: m.created_at, href: `/desk/maps/${m.id}`,
+    action: m.kind === "sample" ? "Look at the first stop" : "Look at the map",
+    question: m.kind === "sample" ? "The first stop of an imaginary world. Its author paints the rest only if you accept it."
+      : "The map of an imaginary world. It enters Terraveler only if you accept it.",
+    record: `map #${m.id} · ${m.kind === "sample" ? "first stop" : "whole map"} · ${m.handle ?? "unknown contributor"}` }));
+}
+
 /** The home page's data. `read`, `catalogue` and `rpc` are injectable so the projection can be tested without a backend. */
 export async function readDeskHome(read: Read = dataApi, catalogue = teamModelCatalogue, rpc: Rpc = dataRpc): Promise<DeskHomeData> {
   const outcomes = await Promise.allSettled([
@@ -140,14 +151,16 @@ export async function readDeskHome(read: Read = dataApi, catalogue = teamModelCa
     rows("editorial_pipeline_runs?select=id,topic_id,state_changed_at&order=id.desc", read),
     readLedger(rpc),
     rpc("desk_worker_health", {}).then(shapeWorkers).then(w => { if (w === null) throw Error("Invalid heartbeat response"); return w; }),
+    readMaps(read),
   ]);
-  const LABELS = ["Projects", "Agent registry", "Agent results", "Submissions", "Source proposals", "Limen catalogue", "Stage dates", "Task ledger", "Worker heartbeat"];
+  const LABELS = ["Projects", "Agent registry", "Agent results", "Submissions", "Source proposals", "Limen catalogue", "Stage dates", "Task ledger", "Worker heartbeat", "Delivered maps"];
   const value = (i: number): any => outcomes[i].status === "fulfilled" ? (outcomes[i] as PromiseFulfilledResult<any>).value : null;
   const errors = outcomes.flatMap((o, i) => o.status === "rejected" ? [LABELS[i]] : []);
   const projects: any[] | null = value(0), agents: any[] | null = value(1), results: any[] | null = value(2), gateway = value(5);
   const submissions: { decisions: DeskDecision[]; proposed: number } | null = value(3);
   const sources: DeskDecision[] | null = value(4);
   const tasks: DeskDecision[] | null = value(7);
+  const maps: DeskDecision[] | null = value(9);
   /* When the project entered its present stage: the latest run of each topic, newest first. */
   const stageAt = new Map<number, string>();
   for (const run of (value(6) as any[] | null) ?? []) if (!stageAt.has(run.topic_id) && text(run.state_changed_at)) stageAt.set(run.topic_id, run.state_changed_at);
@@ -178,7 +191,7 @@ export async function readDeskHome(read: Read = dataApi, catalogue = teamModelCa
     record: unbriefed.slice(0, 8).map(p => `#${p.id} ${p.topic_key}`).join(" · ") + (unbriefed.length > 8 ? ` · and ${unbriefed.length - 8} more` : "") });
 
   /* Every part or none: a queue missing one of them would look complete. */
-  const decisions = fromProjects && submissions && sources && tasks ? [...submissions.decisions, ...fromProjects, ...tasks, ...sources] : null;
+  const decisions = fromProjects && submissions && sources && tasks && maps ? [...submissions.decisions, ...fromProjects, ...tasks, ...sources, ...maps] : null;
 
   const crew: DeskCrewMember[] | null = agents === null ? null : agents.map(a => {
     const mine = (t: { agent_key: string | null; agent_name: string | null } | undefined) => !!t && (t.agent_key === a.agent_key || (t.agent_key === null && t.agent_name === a.name));

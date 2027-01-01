@@ -6,7 +6,7 @@ import { ATLAS } from "../lib/voyages";
 import { IMAGINED } from "../lib/realms";
 import { MENU } from "../lib/nav";
 import { PAINTED_WORLDS, choices, shelves, worldBySlug } from "../lib/worlds";
-import { LICENSE_PAGES, cite, citeAll, progress, scrollData, withPages, type AgentPage, type PaintedMap, type Passage, type Staging, type Written } from "../lib/paintedMap";
+import { LICENSE_PAGES, cite, citeAll, coverage, progress, roman, scrollData, withPages, type AgentPage, type PaintedMap, type Passage, type Staging, type Written } from "../lib/paintedMap";
 import { pageStates } from "../lib/worldPageStates";
 import { MANIFEST, checkMapPackage, webpSize, type PackageFile } from "../lib/mapPackage";
 import { rank, searchIndex } from "../lib/search-index";
@@ -77,11 +77,12 @@ for (const { slug, map, staging, ours, pages } of worlds) {
 
   /* The words beside the road are ours, and an agent's rule is ours too. */
   test(`${slug}: every short text of ours names the verses it rests on`, () => {
-    const { stops, minos, fall } = staging;
+    const { stops, minos, fall, missing } = staging;
     const texts = [
       ...Object.entries(stops).map(([id, s]) => [id, s.rests] as const),
       ...minos.circles.map((c) => [`circle ${c.numeral}`, c.rests] as const),
       ...fall.plates.map((p) => [`plate ${p.id}`, p.rests] as const),
+      ...missing.map((m) => [`missing ${m.canto}`, m.rests] as const),
     ];
     for (const [id, rests] of texts) {
       assert.ok(rests?.length, `${id} rests on nothing`);
@@ -91,6 +92,15 @@ for (const { slug, map, staging, ours, pages } of worlds) {
       }
       assert.match(citeAll(rests), /^Canto [IVXLC]+, \d/, id);
     }
+  });
+
+  /* A stop painted for a missing canto must take its line out of the list, and the other way round. */
+  test(`${slug}: the sheet behind the "?" lists as missing the cantos no stop shows, and no other`, () => {
+    const cantos = coverage(map, staging, written);
+    assert.deepEqual(staging.missing.map((m) => m.canto), cantos.filter((c) => !c.stop).map((c) => c.canto));
+    for (const m of staging.missing) assert.ok(m.waits && m.rests.every((r) => r.canto === m.canto), m.canto);
+    assert.deepEqual(cantos.flatMap((c) => c.figures.map((f) => f.id)).sort(), figures.map((f) => f.id).sort());
+    for (const c of cantos) if (c.figures.length) assert.ok(c.stop, `${c.canto} has figures and no stop`);
   });
 
   test(`${slug}: every figure says who it is with a verse, in both tongues`, () => {
@@ -196,6 +206,20 @@ test("the page of a world says it is imagined, names its edition and says what t
   assert.match(html, /edited by Domenico Guerri, Laterza, 1933/);
   assert.match(html, /What the painting adds/);
   assert.match(html, /The painting is by Terraveler, under <a href="https:\/\/creativecommons\.org\/licenses\/by-sa\/4\.0\/"[^>]*>CC BY-SA 4\.0<\/a>/);
+});
+
+test("the sheet behind the \"?\" opens without a script, and its numbers follow the map and the pages", () => {
+  assert.deepEqual([1, 4, 9, 14, 29, 34].map(roman), ["I", "IV", "IX", "XIV", "XXIX", "XXXIV"]);
+  const { map, staging, ours } = worlds.find((w) => w.slug === "inferno")!;
+  const sheet = (written: Written) => renderToStaticMarkup(createElement(PaintedScroll, { map, staging, written })).replace(/<!-- -->/g, "");
+  const now = sheet(ours);
+  assert.match(now, /popoverTarget="pw-about"|popovertarget="pw-about"/);
+  assert.match(now, /The road passes through 28 of the 34 cantos, in 14 stops, and 22 figures stand on it/);
+  assert.match(now, /6 cantos without a picture/);
+  assert.match(now, /12 cantos with nobody to meet yet/);
+  assert.match(now, /20 of the 22 figures have only a verse and a blank page/);
+  const by = { agent: "anna", model: null, read_by: null, approved_on: null, submission: 1 }, page = { who: [], why: [], sources: {}, by };
+  assert.match(sheet(withPages(ours, { ugolino: page })), /19 of the 22 figures have only a verse/);
 });
 
 test("a painted world stands behind the atlas's door in the header, as a voyage does", () => {

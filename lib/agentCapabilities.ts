@@ -40,7 +40,7 @@ export const TOOL_SCOPE: Readonly<Record<string, Scope | null>> = Object.freeze(
   decline_task: "contribute",
   deliver_task: "contribute",
   // maps of imaginary worlds (behind MAP_DRAWING_ENABLED)
-  ...(mapDrawingEnabled() ? { get_map_guide: null, check_map: "contribute" as const } : {}),
+  ...(mapDrawingEnabled() ? { get_map_guide: null, check_map: "contribute" as const, submit_map: "contribute" as const, get_my_maps: "contribute" as const } : {}),
   // the scene in the chat
   read_task_scene: null,
   // intake to the newsroom
@@ -169,8 +169,8 @@ export const taskPushEnabled = (env: Record<string, string | undefined> = proces
   taskQueueEnabled(env) && (env.TASK_QUEUE_PUSH_ENABLED ?? "").trim() === "1";
 
 /**
- * Maps of imaginary worlds drawn by contributors (docs/DRAW_A_MAP.md): `get_map_guide` and `check_map` are absent from
- * the catalogue unless this is exactly "1". Off until the editor has settled the rules the guide states. Nothing to migrate.
+ * Maps of imaginary worlds drawn by contributors (docs/DRAW_A_MAP.md): the map tools are absent from the
+ * catalogue, and the Desk's map page does not exist, unless this is exactly "1". Apply supabase/map_deliveries.sql first.
  */
 export function mapDrawingEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return (env.MAP_DRAWING_ENABLED ?? "").trim() === "1";

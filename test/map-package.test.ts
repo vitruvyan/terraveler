@@ -49,6 +49,18 @@ test("what passes can be shown as it is: no unknown key, no odd type, no script 
   for (const w of [/author\.url/, /stops\[0\]\.name_english/, /figures\[0\]\.centre/, /stops\[1\]\.pointr: is not part/]) assert.match(said, w);
 });
 
+test("nothing unchecked rides along to the editor's page", () => {
+  const said = problems((m) => { m.image = m.stops[0].image; m.stops[0].pointer = { x: 1, y: 1 }; m.stops[0].figures[0].pointer.name = { a: 1 }; m.stops[1].image.phone_crop = { x: 0, w: 1 }; m.slug = " a-world "; });
+  for (const w of [/^image: belongs to a sheet/m, /stops\[0\]\.pointer: belongs to a sheet/, /figures\[0\]\.pointer\.name: is not part/, /phone_crop: must lie/, /^slug/m]) assert.match(said, w);
+  assert.match(problems((m) => { m.layout = "sheet"; m.image = { ...m.stops[0].image }; }), /stops\[0\]\.image: belongs to a scroll/);
+});
+
+test("a name the archive could not keep is refused here", () => {
+  assert.equal(problems((m) => { m.slug = "a".repeat(MAP_LIMITS.slug); }), "");
+  assert.match(problems((m) => { m.slug = "a".repeat(MAP_LIMITS.slug + 1); }), /^slug: .*at most 60/m);
+  assert.match(fs.readFileSync("supabase/map_deliveries.sql", "utf8"), new RegExp(`length\\(world\\) <= ${MAP_LIMITS.slug} `));
+});
+
 test("rubbish is refused, never thrown on", () => {
   for (const v of [null, [], "x", 3, {}, { stops: [null, 1] }, { ...base(), stops: [{ figures: [null], image: 4, quotation: 2 }] }]) assert.equal(checkMapPackage(v, []).ok, false);
 });
