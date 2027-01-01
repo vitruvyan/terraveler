@@ -10,7 +10,8 @@ import "./MapJudge.css";
    The words are the author's too: the same questions stand in the guide. */
 
 type Answer = Partial<Pick<MapAnswer, "yes" | "stops" | "note">>;
-export interface MapFacts { author: string; authorUrl?: string; work: string; license: string; madeWith: string; repo: string; commit: string; megabytes: number; borrowed: string[] }
+interface Source { label: string; url: string }
+export interface MapFacts { author: string; authorUrl?: string; work: string; license: string; madeWith: string; repo: string; commit: string; megabytes: number; texts: Source[]; borrowed: Source[] }
 export interface MapJudgeProps {
   id: number; status: MapStatus; kind: "sample" | "whole"; sheet: boolean; title: string; questions: MapQuestion[]; stops: StopView[];
   /** Stops of the version before that are gone. */
@@ -85,7 +86,7 @@ export default function MapJudge({ id, status, kind, sheet, title, questions, st
       <Picture key={stop.id} className="mj-page" src={src(stop)} stop={stop} marks={stop.marks} label="The stop with the places a reader can touch" />
       <div>
         <h3 className="mj-stop">{stop.name}</h3>
-        {stop.quotation ? <><p className="mj-label">The verse, {stop.quotation.locus}</p><p className="mj-verse">{stop.quotation.original.join("\n")}</p>
+        {stop.quotation ? <><p className="mj-label">The verse, {stop.quotation.locus}{stop.edition && <>. <a href={stop.edition.source_url} target="_blank" rel="noopener noreferrer nofollow">Check it</a></>}</p><p className="mj-verse">{stop.quotation.original.join("\n")}</p>
           {stop.quotation.english && <p className="mj-lines mj-soft">{stop.quotation.english.join("\n")}</p>}</> : <p className="mj-label">{stop.place}. No verse is quoted.</p>}
         <p className="mj-label">What the author says the picture shows</p><p className="mj-soft">{stop.picture.alt}</p>
         <p className="mj-label">Drawn by {stop.by}</p><p className="mj-soft">{stop.made_with}</p>
@@ -102,13 +103,14 @@ export default function MapJudge({ id, status, kind, sheet, title, questions, st
     <header className="mj-head">
       <h1 className="mj-title"><i>Help us </i>improve this map</h1>
       <p className="mj-lede">{kind === "sample" ? `It is the start of ${title}` : `It is ${title}, ${stops.length} stops`}, drawn by {facts.author}. Answer {NUMBER[questions.length]} questions and tell the author what would make it better.</p>
-      <p className="mj-soft">Files, sizes, licence and descriptions are already in order. Only the drawing needs your eye.</p>
+      <p className="mj-soft">Files and sizes are already in order. The licence and the verses are the author’s word: the links to check them are below.</p>
       {again && <p className="mj-news">{changed.length ? `New or changed since the last version: ${changed.map((s) => s.name).join(", ")}.` : "No stop changed since the last version."}
         {missing.length > 0 && ` No longer there: ${missing.join(", ")}.`}</p>}
       <details className="mj-facts"><summary>Author, licence and files</summary><dl>
         <dt>Author</dt><dd>{facts.authorUrl ? <a href={facts.authorUrl} target="_blank" rel="noopener noreferrer nofollow">{facts.author}</a> : facts.author}</dd>
         <dt>Work</dt><dd>{facts.work}</dd><dt>Licence</dt><dd>{facts.license}</dd><dt>Made with</dt><dd>{facts.madeWith}</dd>
-        {facts.borrowed.length > 0 && <><dt>Made by others</dt><dd>{facts.borrowed.join("; ")}</dd></>}
+        <dt>Verses from</dt><dd><Sources list={facts.texts} /></dd>
+        {facts.borrowed.length > 0 && <><dt>Made by others</dt><dd><Sources list={facts.borrowed} /></dd></>}
         <dt>Files</dt><dd><a href={facts.repo} target="_blank" rel="noopener noreferrer nofollow">{facts.repo.replace("https://", "")}</a>, version {facts.commit.slice(0, 7)}, {facts.megabytes.toFixed(1)} MB</dd>
       </dl></details>
     </header>
@@ -161,6 +163,10 @@ export default function MapJudge({ id, status, kind, sheet, title, questions, st
       </section>
     </div>
   </main>;
+}
+
+function Sources({ list }: { list: Source[] }) {
+  return <>{list.map((s, i) => <span key={i}>{i > 0 && "; "}<a href={s.url} target="_blank" rel="noopener noreferrer nofollow">{s.label}</a></span>)}</>;
 }
 
 /** One picture in a frame that scrolls, with names where a reader can touch. */

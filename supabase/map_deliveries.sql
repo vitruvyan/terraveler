@@ -72,7 +72,7 @@ create or replace function public.submit_map_delivery(
 language plpgsql security definer
 set search_path = pg_catalog, public, pg_temp
 as $$
-declare v_id bigint; v_status text;
+declare v_id bigint; v_status text; v_gone bigint[];
 begin
   -- One at a time for a world, and one at a time for an author: both rules below count rows.
   perform pg_advisory_xact_lock(hashtext('map_author:' || p_contributor_id));
@@ -85,9 +85,14 @@ begin
   if found then return jsonb_build_object('id', v_id, 'status', v_status, 'already', true); end if;
 
   if not p_shared then
-    -- Somebody else is drawing it. A map sent back and then left for 60 days frees the name.
-    if exists (select 1 from map_deliveries where world = p_world and contributor_id <> p_contributor_id
-        and (status in ('waiting', 'accepted') or (status = 'changes' and decided_at > clock_timestamp() - interval '60 days'))) then
+    -- Somebody else is drawing it. An accepted map keeps its name. Work in progress keeps it for a while: 60 days after
+    -- suggestions, 180 after an accepted first stop. A rejected author holds nothing, or nobody could ever draw it.
+    if exists (select 1 from map_deliveries m where m.world = p_world and m.contributor_id <> p_contributor_id
+        and (m.status = 'waiting' or (m.status = 'accepted' and m.kind = 'whole')
+          or (m.status = 'changes' and m.decided_at > clock_timestamp() - interval '60 days')
+          or (m.status = 'accepted' and m.decided_at > clock_timestamp() - interval '180 days'))
+        and (m.status = 'accepted' and m.kind = 'whole' or not exists (select 1 from map_deliveries r
+          where r.world = p_world and r.contributor_id = m.contributor_id and r.status = 'rejected'))) then
       return jsonb_build_object('error', 'taken');
     end if;
     if exists (select 1 from map_deliveries where world = p_world and contributor_id = p_contributor_id and status = 'rejected') then
@@ -101,9 +106,11 @@ begin
     return jsonb_build_object('error', 'too_many_waiting');
   end if;
 
-  delete from map_pictures where delivery_id in (select id from map_deliveries
-    where world = p_world and contributor_id = p_contributor_id and status = 'waiting');
-  update map_deliveries set status = 'replaced' where world = p_world and contributor_id = p_contributor_id and status = 'waiting';
+  -- The row first, then its pictures: if the editor accepts it at this very moment, it is no longer waiting and keeps them.
+  with gone as (update map_deliveries set status = 'replaced'
+    where world = p_world and contributor_id = p_contributor_id and status = 'waiting' returning id)
+  select array_agg(id) into v_gone from gone;
+  delete from map_pictures where delivery_id = any(v_gone);
   insert into map_deliveries (contributor_id, world, title, kind, shared, repo, commit_sha, folder, manifest, files)
     values (p_contributor_id, p_world, p_title, p_kind, p_shared, p_repo, p_commit, p_folder, p_manifest, p_files)
     returning id into v_id;

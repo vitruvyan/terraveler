@@ -90,19 +90,19 @@ export async function myMaps(contributorId: number, read: Read) {
 }
 
 /** One stop as the Desk shows it. On a sheet every stop shares the one picture. */
-export interface StopView { id: string; n: number; name: string; place: string; by: string; made_with: string; picture: MapPicture; quotation?: MapStop["quotation"]; marks: { name: string; x: number; y: number }[]; change: "new" | "changed" | null }
+export interface StopView { id: string; n: number; name: string; place: string; by: string; made_with: string; picture: MapPicture; quotation?: MapStop["quotation"]; /** Where the verse can be checked. */ edition?: MapManifest["texts"][number]; marks: { name: string; x: number; y: number }[]; change: "new" | "changed" | null }
 /** The same content gives the same text, whatever the order of its keys. */
 const plain = (v: unknown): string => JSON.stringify(v, (_k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a < b ? -1 : 1)) : x);
 export function stopViews(d: Pick<MapDelivery, "manifest" | "files">, before: Pick<MapDelivery, "manifest" | "files"> | null): StopView[] {
   const m = d.manifest, old = new Map(before?.manifest.stops.map((s) => [s.id, s]));
   const hash = (x: Pick<MapDelivery, "files">, p?: MapPicture) => x.files.find((f) => f.path === p?.file)?.sha256;
   return m.stops.map((s, i) => {
-    const picture = (s.image ?? m.image)!, was = old.get(s.id);
+    const picture = (m.layout === "sheet" ? m.image : s.image)!, was = old.get(s.id);
     // Its number may move when a stop is added before it: that alone is not a change to look at.
     const same = was && before && hash(d, picture) === hash(before, was.image ?? before.manifest.image) &&
       plain({ ...was, seq: 0, image: { ...was.image, file: "" } }) === plain({ ...s, seq: 0, image: { ...s.image, file: "" } });
     return { id: s.id, n: i + 1, name: s.name, place: [s.where, s.locus].filter(Boolean).join(", "), by: s.drawn_by?.name ?? m.author.name, made_with: s.drawn_by?.made_with ?? m.made_with, picture,
-      quotation: s.quotation, marks: [...(s.pointer ? [{ name: s.name, ...s.pointer }] : []), ...(s.figures ?? []).map((f) => ({ name: f.name, x: f.pointer.x, y: f.pointer.y }))],
+      quotation: s.quotation, edition: m.texts.find((t) => t.id === s.quotation?.original_from), marks: [...(m.layout === "sheet" && s.pointer ? [{ name: s.name, x: s.pointer.x, y: s.pointer.y }] : []), ...(s.figures ?? []).map((f) => ({ name: f.name, x: f.pointer.x, y: f.pointer.y }))],
       change: !before ? null : !was ? "new" : same ? null : "changed" };
   });
 }

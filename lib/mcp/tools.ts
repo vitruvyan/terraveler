@@ -778,7 +778,8 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       const r = await submitMap(me.ok, { repo: String(args?.repo ?? "").trim(), commit: String(args?.commit ?? "").trim(), path: String(args?.path ?? "").trim(), sample: args?.sample === true }, rpc);
       if ("error" in r) return `ERROR: ${r.error}`;
       if ("check" in r) return JSON.stringify({ sent: false, ...r.check, note: "Nothing was sent. Fix what is listed, commit, and send the new commit." }, null, 2);
-      return JSON.stringify({ sent: true, ...r, note: r.already ? "This commit was already sent." : "It waits for the editor. Read the answer with get_my_maps." }, null, 2);
+      if (r.already && r.status !== "waiting") return JSON.stringify({ sent: false, ...r, note: "This commit was sent before and is no longer waiting. Read the answer with get_my_maps; to send the map again, make a new commit." }, null, 2);
+      return JSON.stringify({ sent: true, ...r, note: r.already ? "This commit was already sent, and still waits." : "It waits for the editor. Read the answer with get_my_maps." }, null, 2);
     }
     case "get_my_maps": {
       const me = await contributorOf(bearer);

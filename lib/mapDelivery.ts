@@ -95,7 +95,7 @@ export async function checkMapDelivery(
         // A file we stopped reading ourselves is too heavy, not damaged.
         const whole = r.bytes.length <= PICTURE_CEILING, cut = whole && webpCut(r.bytes);
         const fits = size && whole && !cut && size.width <= MAP_LIMITS.picture_width.max && size.height <= MAP_LIMITS.picture_height_max;
-        const opened = fits ? opening.then(() => fault(r.bytes)) : Promise.resolve(null);
+        const opened = fits ? opening.then(() => { signal.throwIfAborted(); return fault(r.bytes); }) : Promise.resolve(null);
         opening = opened.catch(() => null);
         files.push({ path: file, bytes: r.size, format: size ? "webp" : "other", ...size, cut, broken: (await opened) ?? undefined });
         if (keep && size) keep.files.push({ path: file, sha256: sha256(r.bytes), bytes: r.size, ...size });

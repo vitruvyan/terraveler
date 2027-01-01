@@ -109,6 +109,8 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const PICTURE_PATH = /^(?:[a-z0-9][a-z0-9_-]*\/)*[a-z0-9][a-z0-9_-]*\.webp$/;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+/** Read as it is written: a space around a name would make it another name further on. */
+const isSlug = (v: unknown): v is string => typeof v === "string" && SLUG.test(v);
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 const httpsUrl = (v: unknown): boolean => { try { return new URL(text(v)).protocol === "https:"; } catch { return false; } };
 
@@ -156,7 +158,7 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[], { s
 
   shape(raw, "map", "");
   if (raw.format !== MAP_FORMAT) no("format", `must be "${MAP_FORMAT}".`);
-  if (!SLUG.test(text(raw.slug))) no("slug", "must be lower-case words joined by hyphens, like \"inferno\".");
+  if (!isSlug(raw.slug)) no("slug", "must be lower-case words joined by hyphens, like \"inferno\".");
   need(raw, "title", "", "the name a reader sees.");
   need(raw, "made_with", "", "say in a few words how the pictures were made, naming any AI model.");
   if (!(MAP_LICENSES as readonly string[]).includes(text(raw.license))) no("license", `must be one of ${MAP_LICENSES.join(", ")}.`);
@@ -201,7 +203,7 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[], { s
     if (!isObj(p)) { no(at, "is missing: every scene needs a picture."); return null; }
     shape(p, "picture", at);
     const file = text(p.file);
-    if (!PICTURE_PATH.test(file)) no(`${at}.file`, "must be a .webp inside the package, in lower case, like \"img/01-gate.webp\".");
+    if (p.file !== file || !PICTURE_PATH.test(file)) no(`${at}.file`, "must be a .webp inside the package, in lower case, like \"img/01-gate.webp\".");
     else {
       used.add(file);
       const f = byPath.get(file);
@@ -221,11 +223,16 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[], { s
     if (!isNum(p.width) || !isNum(p.height) || p.width <= 0 || p.height <= 0) { no(at, "needs width and height, in the units your positions use."); return null; }
     if (p.phone_crop !== undefined) {
       const c = p.phone_crop;
-      if (!isObj(c) || !isNum(c.x) || !isNum(c.w) || c.x < 0 || c.w <= 0 || c.x + c.w > p.width) { no(`${at}.phone_crop`, "must lie inside the picture."); return { ...p, phone_crop: undefined } as unknown as MapPicture; }
+      only(c, ["x", "w"], `${at}.phone_crop`);
+      if (!isObj(c) || !isNum(c.x) || !isNum(c.w) || c.x < 0 || c.w < p.width / 10 || c.x + c.w > p.width) { no(`${at}.phone_crop`, "must lie inside the picture, and be at least a tenth of its width."); return { ...p, phone_crop: undefined } as unknown as MapPicture; }
     }
     return p as unknown as MapPicture;
   };
 
+  /** Numbers under known names and nothing else: these objects are drawn on the editor's page. */
+  const only = (o: unknown, keys: readonly string[], at: string) => {
+    if (isObj(o)) for (const k of Object.keys(o)) if (!keys.includes(k)) no(`${at}.${k}`, "is not part of the format. Check the spelling, or take it out.");
+  };
   /** Anything a finger can touch: areas inside the picture, a pointer a phone can show and hit. */
   const touchable = (o: Record<string, unknown>, at: string, pic: MapPicture | null, taken: { x: number; y: number; at: string }[]) => {
     if (!Array.isArray(o.areas) || o.areas.length === 0) no(`${at}.areas`, "is empty: draw at least one rectangle that answers a touch.");
@@ -233,7 +240,9 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[], { s
       if (!isObj(r) || ![r.x, r.y, r.w, r.h].every(isNum) || (r.w as number) <= 0 || (r.h as number) <= 0 || (r.x as number) < 0 || (r.y as number) < 0 ||
           (r.x as number) + (r.w as number) > pic.width || (r.y as number) + (r.h as number) > pic.height) no(`${at}.areas[${i}]`, "must be a rectangle inside the picture.");
     });
+    if (Array.isArray(o.areas)) o.areas.forEach((r: unknown, i) => only(r, ["x", "y", "w", "h"], `${at}.areas[${i}]`));
     const p = o.pointer;
+    only(p, ["x", "y"], `${at}.pointer`);
     if (!isObj(p) || !isNum(p.x) || !isNum(p.y)) { no(`${at}.pointer`, "is missing: say where the touch mark sits."); return; }
     if (!pic) return;
     const crop = pic.phone_crop ?? { x: 0, w: pic.width };
@@ -247,6 +256,7 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[], { s
 
   if (raw.layout !== "scroll" && raw.layout !== "sheet") no("layout", "must be \"scroll\" (one picture a stop) or \"sheet\" (one picture for all).");
   const sheet = raw.layout === "sheet" ? picture(raw.image, "image") : null;
+  if (raw.layout === "scroll" && raw.image !== undefined) no("image", "belongs to a sheet. In a scroll every stop has its own picture.");
   const onSheet: { x: number; y: number; at: string }[] = [];
 
   if (!Array.isArray(raw.stops)) no("stops", "is missing.");
@@ -260,7 +270,7 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[], { s
       if (!isObj(s)) { no(at, "is not an object."); return; }
       shape(s, "stop", at);
       if (s.seq !== undefined && s.seq !== i + 1) no(`${at}.seq`, `must be ${i + 1}, or left out: stops are listed in the order they are met.`);
-      if (!SLUG.test(text(s.id)) || ids.has(text(s.id))) no(`${at}.id`, "must be a short lower-case word, different for every stop.");
+      if (!isSlug(s.id) || ids.has(text(s.id))) no(`${at}.id`, "must be a short lower-case word, different for every stop.");
       ids.add(text(s.id));
       need(s, "name", at, "use a name the work itself prints: agents must find it in a quoted passage.");
       need(s, "locus", at, "where in the work this stop is, like \"Canto V\".");
@@ -274,6 +284,8 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[], { s
         }
       }
       const pic = raw.layout === "sheet" ? sheet : picture(s.image, `${at}.image`);
+      if (raw.layout === "sheet" && s.image !== undefined) no(`${at}.image`, "belongs to a scroll. On a sheet every stop is a place on the one picture.");
+      if (raw.layout === "scroll") for (const k of ["areas", "pointer"]) if (s[k] !== undefined) no(`${at}.${k}`, "belongs to a sheet. In a scroll give areas and a pointer to the figures.");
       const taken = raw.layout === "sheet" ? onSheet : [];
       // A first sketch may still have no touch areas.
       if (raw.layout === "sheet" && !(sample && s.areas === undefined && s.pointer === undefined)) touchable(s, at, pic, taken);
@@ -294,9 +306,10 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[], { s
         figures += 1;
         if (figures > MAP_LIMITS.figures_total) return;
         if (!isObj(f)) { no(fat, "is not an object."); return; }
-        if (!SLUG.test(text(f.id)) || figureIds.has(text(f.id))) no(`${fat}.id`, "must be a short lower-case word, different for every figure.");
+        if (!isSlug(f.id) || figureIds.has(text(f.id))) no(`${fat}.id`, "must be a short lower-case word, different for every figure.");
         figureIds.add(text(f.id));
         shape(f, "figure", fat);
+        only(f.centre, ["x", "y", "r"], `${fat}.centre`);
         if (f.centre !== undefined && (!isObj(f.centre) || ![f.centre.x, f.centre.y, f.centre.r].every(isNum) || (f.centre.r as number) <= 0)) no(`${fat}.centre`, "must be { x, y, r } in the picture's units.");
         need(f, "name", fat, "use a name the work itself prints.");
         touchable(f, fat, pic, taken);

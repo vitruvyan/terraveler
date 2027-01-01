@@ -65,6 +65,33 @@ test('a world has one author at a time, a shared world has many', async () => {
  } finally { await db.close(); }
 });
 
+test('a rejected or abandoned map gives the name back', async () => {
+ const { db, submit, decide } = await setup();
+ try {
+  await decide((await submit(1)).id, 'accepted');
+  assert.equal((await submit(2)).error, 'taken');
+  const whole = await submit(1, { kind: 'whole' });
+  await decide(whole.id, 'rejected', 'why');
+  const b = await submit(2);
+  assert.equal(b.status, 'waiting', 'nobody draws it any more');
+  await decide(b.id, 'accepted');
+  await db.exec(`update map_deliveries set decided_at = now() - interval '181 days'`);
+  await db.exec(`insert into contributors values (4,'four','active')`);
+  assert.equal((await submit(4)).status, 'waiting');
+ } finally { await db.close(); }
+});
+
+test('a replaced version leaves no pictures behind', async () => {
+ const { db, submit, decide, keep } = await setup();
+ try {
+  await decide((await submit(1)).id, 'accepted');
+  const whole = await submit(1, { kind: 'whole' });
+  await keep(whole.id, 0, bytes);
+  await submit(1, { kind: 'whole' });
+  assert.equal((await db.query('select count(*)::int n from map_pictures')).rows[0].n, 0);
+ } finally { await db.close(); }
+});
+
 test('the app reads, only the functions write, and nobody else does either', async () => {
  const { db } = await setup();
  try {
