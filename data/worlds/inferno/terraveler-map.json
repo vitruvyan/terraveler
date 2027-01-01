@@ -1,0 +1,1033 @@
+{
+ "format": "terraveler-map/1",
+ "slug": "inferno",
+ "title": "Inferno",
+ "work": {
+  "title": "Commedia, Inferno",
+  "author": "Dante Alighieri",
+  "year": "about 1321",
+  "nature": "imagined"
+ },
+ "author": {
+  "name": "Terraveler"
+ },
+ "made_with": "Drawn in code by an AI model (Claude) and rendered to pictures",
+ "layout": "scroll",
+ "texts": [
+  {
+   "id": "guerri",
+   "title": "Commedia, ed. Domenico Guerri, Laterza 1933",
+   "language": "it",
+   "license": "PD",
+   "source_url": "https://it.wikisource.org/wiki/Divina_Commedia"
+  },
+  {
+   "id": "longfellow",
+   "title": "Hell, tr. H. W. Longfellow, 1867",
+   "language": "en",
+   "license": "PD",
+   "source_url": "https://www.gutenberg.org/ebooks/1001"
+  }
+ ],
+ "stops": [
+  {
+   "seq": 1,
+   "id": "selva",
+   "name": "La selva",
+   "where": "Before hell",
+   "locus": "Canto I",
+   "image": {
+    "file": "img/01-selva.webp",
+    "width": 1072,
+    "height": 1330,
+    "phone_crop": {
+     "x": 130,
+     "w": 880
+    },
+    "alt": "A gold sky with a sun. Below it a bright hill, a leopard, a lion and a wolf on the slope, and a dark wood where Dante, in red, meets Virgil, in blue."
+   },
+   "quotation": {
+    "locus": "I 1–3",
+    "original": [
+     "Nel mezzo del cammin di nostra vita",
+     "mi ritrovai per una selva oscura,",
+     "ché la diritta via era smarrita."
+    ],
+    "english": [
+     "Midway upon the journey of our life",
+     "I found myself within a forest dark,",
+     "For the straightforward pathway had been lost."
+    ],
+    "original_from": "guerri",
+    "english_from": "longfellow"
+   },
+   "figures": [
+    {
+     "id": "beasts",
+     "name": "The three beasts",
+     "subtitle": "A leopard, a lion and a she-wolf",
+     "locus": "I 49–51",
+     "areas": [
+      {
+       "x": 580,
+       "y": 530,
+       "w": 260,
+       "h": 160
+      },
+      {
+       "x": 720,
+       "y": 630,
+       "w": 300,
+       "h": 220
+      },
+      {
+       "x": 495,
+       "y": 840,
+       "w": 300,
+       "h": 145
+      }
+     ],
+     "pointer": {
+      "x": 850,
+      "y": 900
+     },
+     "centre": {
+      "x": 740,
+      "y": 750,
+      "r": 330
+     }
+    },
+    {
+     "id": "virgil",
+     "name": "Virgil",
+     "subtitle": "The poet who shows the way",
+     "locus": "I 85–87",
+     "areas": [
+      {
+       "x": 650,
+       "y": 1000,
+       "w": 115,
+       "h": 240
+      }
+     ],
+     "pointer": {
+      "x": 820,
+      "y": 1090
+     },
+     "centre": {
+      "x": 680,
+      "y": 1120,
+      "r": 230
+     }
+    }
+   ]
+  },
+  {
+   "seq": 2,
+   "id": "porta",
+   "name": "La porta",
+   "where": "The threshold",
+   "locus": "Canto III",
+   "image": {
+    "file": "img/02-porta.webp",
+    "width": 1072,
+    "height": 1240,
+    "phone_crop": {
+     "x": 100,
+     "w": 900
+    },
+    "alt": "A battlemented gate with an inscription over the arch. Dante and Virgil stand in the doorway. Under them naked figures run after a blank banner among wasps."
+   },
+   "quotation": {
+    "locus": "III 7–9",
+    "original": [
+     "Dinanzi a me non fur cose create",
+     "se non eterne, e io eterna duro:",
+     "lasciate ogni speranza, voi ch’entrate."
+    ],
+    "english": [
+     "Before me there were no created things,",
+     "Only eterne, and I eternal last.",
+     "All hope abandon, ye who enter in!"
+    ],
+    "original_from": "guerri",
+    "english_from": "longfellow"
+   },
+   "figures": [
+    {
+     "id": "neutrals",
+     "name": "Those who chose nothing",
+     "subtitle": "They run after a blank banner",
+     "locus": "III 64–66",
+     "areas": [
+      {
+       "x": 0,
+       "y": 870,
+       "w": 930,
+       "h": 240
+      }
+     ],
+     "pointer": {
+      "x": 690,
+      "y": 1010
+     },
+     "centre": {
+      "x": 560,
+      "y": 1000,
+      "r": 380
+     }
+    }
+   ]
+  },
+  {
+   "seq": 3,
+   "id": "acheronte",
+   "name": "Acheronte",
+   "where": "The river",
+   "locus": "Canto III",
+   "image": {
+    "file": "img/03-acheronte.webp",
+    "width": 1072,
+    "height": 1160,
+    "phone_crop": {
+     "x": 20,
+     "w": 1052
+    },
+    "alt": "Charon stands in a crowded boat with his oar raised over the souls. Dante and Virgil watch from a rock."
+   },
+   "quotation": {
+    "locus": "III 82–84",
+    "original": [
+     "Ed ecco verso noi venir per nave",
+     "un vecchio, bianco per antico pelo,",
+     "gridando: «Guai a voi, anime prave!"
+    ],
+    "english": [
+     "And lo! towards us coming in a boat",
+     "An old man, hoary with the hair of eld,",
+     "Crying: “Woe unto you, ye souls depraved!"
+    ],
+    "original_from": "guerri",
+    "english_from": "longfellow"
+   },
+   "figures": [
+    {
+     "id": "charon",
+     "name": "Charon",
+     "subtitle": "The ferryman of the dead",
+     "locus": "III 109–111",
+     "areas": [
+      {
+       "x": 690,
+       "y": 360,
+       "w": 230,
+       "h": 490
+      }
+     ],
+     "pointer": {
+      "x": 935,
+      "y": 560
+     },
+     "centre": {
+      "x": 800,
+      "y": 590,
+      "r": 330
+     }
+    }
+   ]
+  },
+  {
+   "seq": 4,
+   "id": "limbo",
+   "name": "Il Limbo",
+   "where": "First circle",
+   "locus": "Canto IV",
+   "image": {
+    "file": "img/04-limbo.webp",
+    "width": 1072,
+    "height": 1230,
+    "phone_crop": {
+     "x": 90,
+     "w": 930
+    },
+    "alt": "A castle with seven rings of walls inside a half circle of golden light. On the meadow four poets welcome Virgil and Dante."
+   },
+   "quotation": {
+    "locus": "IV 100–102",
+    "original": [
+     "e piú d’onore ancor assai mi fenno,",
+     "ch’e’ sí mi fecer de la loro schiera,",
+     "sí ch’io fui sesto tra cotanto senno."
+    ],
+    "english": [
+     "And more of honour still, much more, they did me,",
+     "In that they made me one of their own band;",
+     "So that the sixth was I, ’mid so much wit."
+    ],
+    "original_from": "guerri",
+    "english_from": "longfellow"
+   },
+   "figures": [
+    {
+     "id": "homer",
+     "name": "Homer",
+     "subtitle": "With Horace, Ovid and Lucan",
+     "locus": "IV 86–88",
+     "areas": [
+      {
+       "x": 125,
+       "y": 860,
+       "w": 385,
+       "h": 225
+      }
+     ],
+     "pointer": {
+      "x": 545,
+      "y": 1050
+     },
+     "centre": {
+      "x": 320,
+      "y": 970,
+      "r": 270
+     }
+    }
+   ]
+  },
+  {
+   "seq": 5,
+   "id": "minosse",
+   "name": "Minosse",
+   "where": "Second circle",
+   "locus": "Canto V",
+   "image": {
+    "file": "img/05-minosse.webp",
+    "width": 1072,
+    "height": 2050,
+    "phone_crop": {
+     "x": 0,
+     "w": 1072
+    },
+    "alt": "Minos, horned and crowned, sits as judge. Souls fly in the storm behind him. Below him the circles of hell go down like steps, each narrower than the last."
+   },
+   "quotation": {
+    "locus": "V 11–12",
+    "original": [
+     "cignesi con la coda tante volte",
+     "quantunque gradi vuol che giú sia messa."
+    ],
+    "english": [
+     "Girds himself with his tail as many times",
+     "As grades he wishes it should be thrust down."
+    ],
+    "original_from": "guerri",
+    "english_from": "longfellow"
+   },
+   "figures": [
+    {
+     "id": "minos",
+     "name": "Minos",
+     "subtitle": "The judge of the dead",
+     "locus": "V 11–12",
+     "areas": [
+      {
+       "x": 370,
+       "y": 110,
+       "w": 330,
+       "h": 380
+      },
+      {
+       "x": 290,
+       "y": 480,
+       "w": 490,
+       "h": 460
+      }
+     ],
+     "pointer": {
+      "x": 250,
+      "y": 640
+     },
+     "centre": {
+      "x": 536,
+      "y": 500,
+      "r": 420
+     }
+    }
+   ]
+  },
+  {
+   "seq": 6,
+   "id": "francesca",
+   "name": "Francesca",
+   "where": "Second circle",
+   "locus": "Canto V",
+   "image": {
+    "file": "img/06-francesca.webp",
+    "width": 1072,
+    "height": 1250,
+    "phone_crop": {
+     "x": 60,
+     "w": 960
+    },
+    "alt": "Francesca and her companion fly together through a spiral of wind. An open book floats beside them. Dante lies fainted at the bottom."
+   },
+   "quotation": {
+    "locus": "V 73–75",
+    "original": [
+     "I’ cominciai: «Poeta, volentieri",
+     "parlerei a quei due che ’nsieme vanno,",
+     "e paion sí al vento esser leggieri»."
+    ],
+    "english": [
+     "And I began: “O Poet, willingly",
+     "Speak would I to those two, who go together,",
+     "And seem upon the wind to be so light.”"
+    ],
+    "original_from": "guerri",
+    "english_from": "longfellow"
+   },
+   "figures": [
+    {
+     "id": "francesca",
+     "name": "Francesca",
+     "subtitle": "And the one who is never parted from her",
+     "locus": "V 73–75",
+     "areas": [
+      {
+       "x": 265,
+       "y": 390,
+       "w": 580,
+       "h": 450
+      }
+     ],
+     "pointer": {
+      "x": 880,
+      "y": 560
+     },
+     "centre": {
+      "x": 560,
+      "y": 600,
+      "r": 350
+     }
+    }
+   ]
+  },
+  {
+   "seq": 7,
+   "id": "cerbero",
+   "name": "Cerbero",
+   "where": "Third circle",
+   "locus": "Canto VI",
+   "image": {
+    "file": "img/07-cerbero.webp",
+    "width": 1072,
+    "height": 1130,
+    "phone_crop": {
+     "x": 150,
+     "w": 900
+    },
+    "alt": "Cerberus, a dog with three open mouths, stands over souls lying in mud under rain and hail. Virgil throws earth."
+   },
+   "quotation": {
+    "locus": "VI 13–15",
+    "original": [
+     "Cerbero, fiera crudele e diversa,",
+     "con tre gole caninamente latra",
+     "sopra la gente che quivi è sommersa."
+    ],
+    "english": [
+     "Cerberus, monster cruel and uncouth,",
+     "With his three gullets like a dog is barking",
+     "Over the people that are there submerged."
+    ],
+    "original_from": "guerri",
+    "english_from": "longfellow"
+   },
+   "figures": [
+    {
+     "id": "cerberus",
+     "name": "Cerberus",
+     "subtitle": "The dog with three throats",
+     "locus": "VI 13–15",
+     "areas": [
+      {
+       "x": 300,
+       "y": 430,
+       "w": 590,
+       "h": 380
+      }
+     ],
+     "pointer": {
+      "x": 232,
+      "y": 700
+     },
+     "centre": {
+      "x": 590,
+      "y": 650,
+      "r": 370
+     }
+    },
+    {
+     "id": "ciacco",
+     "name": "Ciacco",
+     "subtitle": "A Florentine, by his nickname",
+     "locus": "VI 53–54",
+     "areas": [
+      {
+       "x": 205,
+       "y": 805,
+       "w": 120,
+       "h": 175
+      }
+     ],
+     "pointer": {
+      "x": 375,
+      "y": 930
+     },
+     "centre": {
+      "x": 262,
+      "y": 880,
+      "r": 190
+     }
+    }
+   ]
+  },
+  {
+   "seq": 8,
+   "id": "dite",
+   "name": "La città di Dite",
+   "where": "Fifth and sixth circles",
+   "locus": "Cantos VIII to X",
+   "image": {
+    "file": "img/08-dite.webp",
+    "width": 1072,
+    "height": 1780,
+    "phone_crop": {
+     "x": 20,
+     "w": 960
+    },
+    "alt": "The red-hot walls and domes of the city of Dis, with three Furies on a tower and an angel opening the gate. Below, burning tombs, and Farinata rising from his to the waist."
+   },
+   "quotation": {
+    "locus": "X 35–36",
+    "original": [
+     "ed el s’ergea col petto e con la fronte",
+     "com’avesse l’inferno in gran dispitto."
+    ],
+    "english": [
+     "And he uprose erect with breast and front",
+     "E’en as if Hell he had in great despite."
+    ],
+    "original_from": "guerri",
+    "english_from": "longfellow"
+   },
+   "figures": [
+    {
+     "id": "furies",
+     "name": "The Furies",
+     "subtitle": "Three women with snakes for hair",
+     "locus": "IX 37–39",
+     "areas": [
+      {
+       "x": 465,
+       "y": 150,
+       "w": 340,
+       "h": 275
+      }
+     ],
+     "pointer": {
+      "x": 850,
+      "y": 190
+     },
+     "centre": {
+      "x": 640,
+      "y": 290,
+      "r": 260
+     }
+    },
+    {
+     "id": "angel",
+     "name": "The messenger",
+     "subtitle": "The angel who opens the gate",
+     "locus": "IX 89–90",
+     "areas": [
+      {
+       "x": 245,
+       "y": 575,
+       "w": 335,
+       "h": 260
+      }
+     ],
+     "pointer": {
+      "x": 320,
+      "y": 850
+     },
+     "centre": {
+      "x": 450,
+      "y": 700,
+      "r": 270
+     }
+    },
+    {
+     "id": "farinata",
+     "name": "Farinata",
+     "subtitle": "Manente degli Uberti, 1212 to 1264, of Florence",
+     "locus": "X 35–36",
+     "areas": [
+      {
+       "x": 400,
+       "y": 1060,
+       "w": 330,
+       "h": 335
+      },
+      {
+       "x": 395,
+       "y": 1395,
+       "w": 510,
+       "h": 170
+      }
+     ],
+     "pointer": {
+      "x": 350,
+      "y": 1160
+     },
+     "centre": {
+      "x": 575,
+      "y": 1290,
+      "r": 350
+     }
+    },
+    {
+     "id": "cavalcante",
+     "name": "Cavalcante",
+     "subtitle": "A father, in the same tomb",
+     "locus": "X 58–60",
+     "areas": [
+      {
+       "x": 730,
+       "y": 1285,
+       "w": 130,
+       "h": 112
+      }
+     ],
+     "pointer": {
+      "x": 810,
+      "y": 1225
+     },
+     "centre": {
+      "x": 790,
+      "y": 1345,
+      "r": 170
+     }
+    }
+   ]
+  },
+  {
+   "seq": 9,
+   "id": "suicidi",
+   "name": "La selva dei suicidi",
+   "where": "Seventh circle",
+   "locus": "Canto XIII",
+   "image": {
+    "file": "img/09-suicidi.webp",
+    "width": 1072,
+    "height": 1240,
+    "phone_crop": {
+     "x": 110,
+     "w": 910
+    },
+    "alt": "A wood of bare thorn trees with faces. Harpies perch on them. Dante has broken a twig and the trunk bleeds."
+   },
+   "quotation": {
+    "locus": "XIII 37–39",
+    "original": [
+     "Uomini fummo, e or siam fatti sterpi:",
+     "ben dovrebb’esser la tua man piú pia,",
+     "se state fossimo anime di serpi."
+    ],
+    "english": [
+     "Men once we were, and now are changed to trees;",
+     "Indeed, thy hand should be more pitiful,",
+     "Even if the souls of serpents we had been."
+    ],
+    "original_from": "guerri",
+    "english_from": "longfellow"
+   },
+   "figures": [
+    {
+     "id": "pier",
+     "name": "Pier della Vigna",
+     "subtitle": "The tree that bleeds and speaks",
+     "locus": "XIII 103–105",
+     "areas": [
+      {
+       "x": 465,
+       "y": 740,
+       "w": 200,
+       "h": 330
+      }
+     ],
+     "pointer": {
+      "x": 712,
+      "y": 860
+     },
+     "centre": {
+      "x": 560,
+      "y": 890,
+      "r": 270
+     }
+    }
+   ]
+  },
+  {
+   "seq": 10,
+   "id": "gerione",
+   "name": "Gerione",
+   "where": "From the seventh to the eighth",
+   "locus": "Cantos XVI and XVII",
+   "image": {
+    "file": "img/10-gerione.webp",
+    "width": 1072,
+    "height": 2700,
+    "phone_crop": {
+     "x": 80,
+     "w": 930
+    },
+    "alt": "A deep shaft of rock with a waterfall of blood. Geryon, with a kind bearded face and a patterned serpent body, carries Dante and Virgil on his back. At the bottom, seen from above, the ten rings of Malebolge."
+   },
+   "quotation": {
+    "locus": "XVII 115–117",
+    "original": [
+     "Ella sen va notando lenta lenta,",
+     "rota e discende, ma non me n’accorgo",
+     "se non ch’al viso e di sotto mi venta."
+    ],
+    "english": [
+     "Onward he goeth, swimming slowly, slowly;",
+     "Wheels and descends, but I perceive it only",
+     "By wind upon my face and from below."
+    ],
+    "original_from": "guerri",
+    "english_from": "longfellow"
+   },
+   "figures": [
+    {
+     "id": "geryon",
+     "name": "Geryon",
+     "subtitle": "Fraud, with an honest face",
+     "locus": "XVII 10–12",
+     "areas": [
+      {
+       "x": 270,
+       "y": 300,
+       "w": 540,
+       "h": 360
+      }
+     ],
+     "centre": {
+      "x": 536,
+      "y": 470,
+      "r": 330
+     },
+     "pointer": {
+      "x": 446,
+      "y": 700
+     }
+    }
+   ]
+  },
+  {
+   "seq": 11,
+   "id": "malebolge",
+   "name": "Malebolge",
+   "where": "Eighth circle",
+   "locus": "Cantos XVIII to XXX",
+   "image": {
+    "file": "img/11-malebolge.webp",
+    "width": 1072,
+    "height": 2230,
+    "phone_crop": {
+     "x": 10,
+     "w": 1040
+    },
+    "alt": "Four ditches: burning feet sticking out of round holes; winged devils with hooks over boiling pitch; Ulysses and Diomedes in a double flame; a headless man holding up his own head."
+   },
+   "quotation": {
+    "locus": "XVIII 1–3",
+    "original": [
+     "Luogo è in inferno detto Malebolge,",
+     "tutto di pietra di color ferrigno,",
+     "come la cerchia che dintorno il volge."
+    ],
+    "english": [
+     "There is a place in Hell called Malebolge,",
+     "Wholly of stone and of an iron colour,",
+     "As is the circle that around it turns."
+    ],
+    "original_from": "guerri",
+    "english_from": "longfellow"
+   },
+   "figures": [
+    {
+     "id": "nicholas",
+     "name": "Pope Nicholas III",
+     "subtitle": "Head down in the rock",
+     "locus": "XIX 22–25",
+     "areas": [
+      {
+       "x": 480,
+       "y": 140,
+       "w": 270,
+       "h": 370
+      }
+     ],
+     "pointer": {
+      "x": 790,
+      "y": 440
+     },
+     "centre": {
+      "x": 600,
+      "y": 330,
+      "r": 260
+     }
+    },
+    {
+     "id": "ulysses",
+     "name": "Ulysses",
+     "subtitle": "With Diomedes, in one flame",
+     "locus": "XXVI 118–120",
+     "areas": [
+      {
+       "x": 340,
+       "y": 1150,
+       "w": 320,
+       "h": 440
+      }
+     ],
+     "pointer": {
+      "x": 715,
+      "y": 1290
+     },
+     "centre": {
+      "x": 500,
+      "y": 1370,
+      "r": 300
+     }
+    },
+    {
+     "id": "bertran",
+     "name": "Bertran de Born",
+     "subtitle": "He carries his head like a lantern",
+     "locus": "XXVIII 139–142",
+     "areas": [
+      {
+       "x": 465,
+       "y": 1740,
+       "w": 275,
+       "h": 330
+      }
+     ],
+     "pointer": {
+      "x": 780,
+      "y": 1940
+     },
+     "centre": {
+      "x": 590,
+      "y": 1880,
+      "r": 260
+     }
+    }
+   ]
+  },
+  {
+   "seq": 12,
+   "id": "cocito",
+   "name": "Cocito",
+   "where": "Ninth circle",
+   "locus": "Cantos XXXI to XXXIII",
+   "image": {
+    "file": "img/12-cocito.webp",
+    "width": 1072,
+    "height": 1624,
+    "phone_crop": {
+     "x": 110,
+     "w": 950
+    },
+    "alt": "The giant Antaeus bends down and sets Dante and Virgil on a lake of ice full of frozen heads. Ugolino gnaws at another man in the same hole."
+   },
+   "quotation": {
+    "locus": "XXXII 22–24",
+    "original": [
+     "Per ch’io mi volsi, e vidimi davante",
+     "e sotto i piedi un lago, che per gelo",
+     "avea di vetro e non d’acqua sembiante."
+    ],
+    "english": [
+     "Whereat I turned me round, and saw before me",
+     "And underfoot a lake, that from the frost",
+     "The semblance had of glass, and not of water."
+    ],
+    "original_from": "guerri",
+    "english_from": "longfellow"
+   },
+   "figures": [
+    {
+     "id": "antaeus",
+     "name": "Antaeus",
+     "subtitle": "The giant who sets them down",
+     "locus": "XXXI 142–143",
+     "areas": [
+      {
+       "x": 550,
+       "y": 100,
+       "w": 340,
+       "h": 330
+      },
+      {
+       "x": 340,
+       "y": 340,
+       "w": 330,
+       "h": 290
+      }
+     ],
+     "pointer": {
+      "x": 720,
+      "y": 500
+     },
+     "centre": {
+      "x": 600,
+      "y": 330,
+      "r": 350
+     }
+    },
+    {
+     "id": "frozen",
+     "name": "Those in the ice",
+     "subtitle": "They betrayed the ones who trusted them",
+     "locus": "XXXII 34–36",
+     "areas": [
+      {
+       "x": 300,
+       "y": 950,
+       "w": 760,
+       "h": 110
+      }
+     ],
+     "pointer": {
+      "x": 990,
+      "y": 940
+     },
+     "centre": {
+      "x": 700,
+      "y": 1010,
+      "r": 330
+     }
+    },
+    {
+     "id": "ugolino",
+     "name": "Count Ugolino",
+     "subtitle": "He gnaws the man he shares the hole with",
+     "locus": "XXXIII 1–3",
+     "areas": [
+      {
+       "x": 320,
+       "y": 1180,
+       "w": 500,
+       "h": 235
+      }
+     ],
+     "pointer": {
+      "x": 640,
+      "y": 1130
+     },
+     "centre": {
+      "x": 600,
+      "y": 1300,
+      "r": 280
+     }
+    }
+   ]
+  },
+  {
+   "seq": 13,
+   "id": "lucifero",
+   "name": "Lucifero",
+   "where": "The centre of the Earth",
+   "locus": "Canto XXXIV",
+   "image": {
+    "file": "img/13-lucifero.webp",
+    "width": 1072,
+    "height": 2760,
+    "alt": "Lucifer with three faces and six wings, set in the ice to the breast. Dante and Virgil climb down his flank, turn over at the hip, and go on with their heads toward his feet."
+   },
+   "quotation": {
+    "locus": "XXXIV 28–29",
+    "original": [
+     "Lo ’mperador del doloroso regno",
+     "da mezzo il petto uscía fuor de la ghiaccia;"
+    ],
+    "english": [
+     "The Emperor of the kingdom dolorous",
+     "From his mid-breast forth issued from the ice;"
+    ],
+    "original_from": "guerri",
+    "english_from": "longfellow"
+   },
+   "figures": [
+    {
+     "id": "lucifer",
+     "name": "Lucifer",
+     "subtitle": "At the centre of everything heavy",
+     "locus": "XXXIV 28–29",
+     "areas": [
+      {
+       "x": 320,
+       "y": 220,
+       "w": 380,
+       "h": 370
+      },
+      {
+       "x": 150,
+       "y": 590,
+       "w": 810,
+       "h": 350
+      }
+     ],
+     "pointer": {
+      "x": 850,
+      "y": 540
+     },
+     "centre": {
+      "x": 536,
+      "y": 560,
+      "r": 480
+     }
+    }
+   ]
+  },
+  {
+   "seq": 14,
+   "id": "stelle",
+   "name": "Le stelle",
+   "where": "The shore of Purgatory",
+   "locus": "Canto XXXIV",
+   "image": {
+    "file": "img/14-stelle.webp",
+    "width": 1072,
+    "height": 2700,
+    "alt": "A winding tunnel through rock with a thread of water. The poets climb it, reach a round hole full of stars, and stand on a shore under a night sky, beside the mountain of Purgatory."
+   },
+   "quotation": {
+    "locus": "XXXIV 139",
+    "original": [
+     "e quindi uscimmo a riveder le stelle."
+    ],
+    "english": [
+     "Thence we came forth to rebehold the stars."
+    ],
+    "original_from": "guerri",
+    "english_from": "longfellow"
+   },
+   "figures": []
+  }
+ ]
+}

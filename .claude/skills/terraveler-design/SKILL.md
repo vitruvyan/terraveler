@@ -149,6 +149,11 @@ exception.
   `body`, `kind`, evidence: something the reader can see. Never on which code
   path drew it.
 
+- **A painted world is a register of its own, and the only home of a fourth
+  face.** `/world/*` (`app/world/world.css`, all under `.pw`) is painted
+  parchment, flat colour and one drawn line. Rotunda Infernale sets its names and
+  verses, never a sentence of ours, and appears nowhere else on the site; reading
+  text and references keep the atlas's own faces. See `docs/PAINTED_WORLDS.md`.
 - **One register per family, and let the subject supply its own colour.** The
   temptation with Worlds was a theme per body — Mars red, lunar grey. That
   over-fits: today the family is one voyage. One register carries the family,
@@ -348,6 +353,14 @@ exception.
   now, and anything that merely LANDS somewhere (the search field) takes the
   named destination rather than the string. `test/layout.test.ts` fails if a
   shell spells a door again.
+
+- **A panel for choosing opens on the choice.** The voyage switcher opened on the
+  voyage already on the map, then three 19px chips, then a search field, and the
+  voyages came last; the owner could not read it (December 2026). It now opens on
+  the worlds and their voyages side by side. What is current is marked where it
+  stands in the list (`aria-current`, "On the map now") and never printed a second
+  time above it, a row has the same three facts in the same places, and a world
+  that holds one voyage tells it instead of listing it. `components/AtlasBrowser.tsx`.
 
 - **Reuse the shell before inventing one.** `TitlePage` (frontispiece + mounted
   plate), `SiteHeader`, `SiteFooter` already carry the editorial language. A

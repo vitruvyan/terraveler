@@ -312,11 +312,11 @@ test("NTRS search: the adapter is dispatched by searchSources and its failure is
   assert.equal(failed.adapters_failed[0].adapter, "ntrs_search");
 });
 
-test("NTRS: the SQL migration agrees with the code (Carta version, path pattern, strategy)", () => {
+test("NTRS: the SQL migration agrees with the code (path pattern, strategy) and keeps its own Carta version", () => {
   const sql = readFileSync(join(__dirname, "..", "supabase", "source_ntrs.sql"), "utf8");
-  const carta = /CARTA_VERSION = "([^"]+)"/.exec(readFileSync(join(__dirname, "..", "lib", "carta.ts"), "utf8"))![1];
   const vocab = JSON.parse(readFileSync(join(__dirname, "..", "vocab", "ntrs.json"), "utf8"));
-  assert.match(sql, new RegExp(`'human-v1', 'human-v1', '${carta.replace(".", "\\.")}', 'human'`));
+  // The Carta the decision was taken under (v0.10, December 2026): a record, which later amendments do not rewrite.
+  assert.match(sql, /'human-v1', 'human-v1', '0\.10', 'human'/);
   assert.ok(sql.includes(`array['${vocab.citation_path_pattern}']`));
   assert.ok(sql.includes("'ntrs_citation'"));
   assert.ok(sql.includes(`'${vocab.host}'`));
