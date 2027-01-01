@@ -72,9 +72,11 @@ test("NASA web: a rights line in a credit paragraph, or after the end mark, stil
 });
 
 test("NASA web: a byline typed in the text is held against the same outside names as the page's own", () => {
-  for (const line of ["By Jane Doe, Caltech.", "By José Díaz, ESA", "BY JANE DOE, ACME CORPORATION", "Story by Jane Doe, Lunar Observatory", "Written by: Jane Doe, University of Arizona"])
+  for (const line of ["By Jane Doe, Caltech.", "By José Díaz, ESA", "BY JANE DOE, ACME CORPORATION", "Story by Jane Doe, Lunar Observatory", "Written by: Jane Doe, University of Arizona",
+    "By Jane van Doe, Caltech.", "By Jane de la Cruz, ESA", "By J. R. d'Arc, Caltech", "By Jane Doe and bell hooks, Caltech"])
     assert.ok(nasaTextRefusal(`${line}\n\nThe mission returned.`), line);
-  for (const line of ["By Jane Doe, Johnson Space Center", "By April, ESA had built the lander.", "The lander was built by ESA."])
+  assert.ok(nasaTextRefusal("The mission returned. By Jane van Doe, Caltech. " + "More text follows here. ".repeat(10)));
+  for (const line of ["By Jane Doe, Johnson Space Center", "By April, ESA had built the lander. " + "It was then shipped to the launch site. ".repeat(5), "The lander was built by ESA."])
     assert.equal(nasaTextRefusal(`${line}\n\nThe mission returned.`), null, line);
 });
 
