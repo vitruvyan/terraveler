@@ -259,6 +259,53 @@ export function moonShot(
   };
 }
 
+/** A probe going past a planet, in the scene, as the two shots below need it. */
+export interface Pass {
+  planet: { x: number; y: number; z: number };
+  radius: number;
+  /** The craft, from the planet's centre. */
+  craft: { x: number; y: number; z: number };
+}
+
+/**
+ * Riding with the craft: behind it and to one side, with the planet ahead. The
+ * camera stands off just far enough for both to be in view, so the planet is a
+ * spark with days to go and fills the frame on the night itself.
+ */
+export function rideShot({ planet, radius, craft }: Pass, aspect: number, sway: number): Shot {
+  // A narrow screen has no room for the two side by side: more from behind.
+  const azimuth = Math.atan2(craft.z, craft.x) + rad(16 + 28 * Math.min(1, aspect / 1.5)) + sway * rad(5);
+  const elevation = rad(17);
+  const dot = (x: number, y: number, z: number) => craft.x * x + craft.y * y + craft.z * z;
+  const [ca, sa, ce, se] = [Math.cos(azimuth), Math.sin(azimuth), Math.cos(elevation), Math.sin(elevation)];
+  const across = Math.abs(dot(-sa, 0, ca)) / 2;
+  const up = Math.abs(dot(-se * ca, ce, -se * sa)) / 2;
+  const toward = Math.abs(dot(ce * ca, se, ce * sa)) / 2;
+  // Two thirds of the half-frame: the rest is for the names and the controls.
+  const half = Math.tan(rad(CAMERA_FOV / 2)) * 0.66;
+  // On a phone the sheet of instruments lies over the foot of the sky as well.
+  const tall = aspect < 1 ? half * 0.7 : half;
+  const fit = toward + Math.max((across + radius) / (half * aspect), (up + radius) / tall);
+  return {
+    // Half way: the two stand either side of the middle.
+    target: { x: planet.x + craft.x / 2, y: planet.y + craft.y / 2, z: planet.z + craft.z / 2 },
+    distance: Math.max(fit, radius * 4.5),
+    azimuth,
+    elevation,
+  };
+}
+
+/** The whole pass from above: `reach` from the planet on every side. */
+export function passShot({ planet }: Pass, reach: number, aspect: number, sway: number): Shot {
+  const half = Math.tan(rad(CAMERA_FOV / 2));
+  return {
+    target: { ...planet },
+    distance: reach / (half * Math.min(1, aspect)),
+    azimuth: Math.atan2(planet.z, planet.x) + rad(118) + sway * rad(6),
+    elevation: rad(52),
+  };
+}
+
 /** The Sun alone, near enough to read its surface. */
 export function sunShot(launch: { x: number; z: number }, radius: number, aspect: number, sway: number): Shot {
   return {

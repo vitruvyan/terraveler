@@ -5,7 +5,9 @@ import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import { getVoyageBundle, knownVoyages } from "@/lib/data";
 import { voyageDescription } from "@/lib/seo";
-import { voyagePath, voyageLogPath, ATLAS } from "@/lib/voyages";
+import { voyagePath, voyageLogPath, voyageMapPath, ATLAS } from "@/lib/voyages";
+import { hasFlyby } from "@/lib/flybys";
+import { ALL_PLANETS } from "@/lib/planet-ephemeris";
 import { alsoVisited } from "@/lib/gazetteer";
 import { evidenceBasisOf, evidenceCopy, noExcerptCopy } from "@/lib/evidence";
 import { notesForVoyage } from "@/lib/marginalia";
@@ -38,6 +40,9 @@ function fmtDate(d: string | null): string {
   const parts = d.split("-").length;
   return new Date(t).toLocaleDateString("en-GB", { year: "numeric", ...(parts > 1 && { month: "long" }), ...(parts > 2 && { day: "numeric" }), timeZone: "UTC" });
 }
+
+/** The planet a probe met there, if it is one. */
+const planetNamed = (body: string) => ALL_PLANETS.find((key) => body.toLowerCase() === key) ?? null;
 
 function place(w: Waypoint | SpaceWaypoint): string {
   const anyW = w as any;
@@ -251,6 +256,11 @@ export default async function VoyageLog({
                   )}
                 </div>
                 {w.event && <p style={{ margin: "0 0 8px" }}>{w.event}</p>}
+                {anyW.is_flyby && hasFlyby(slug, planetNamed(anyW.body)) && (
+                  <p style={{ margin: "0 0 8px" }}>
+                    <a href={`${voyageMapPath(slug)}?at=${w.arrival_date}&flyby`}>Fly past {anyW.body} on the map, hour by hour →</a>
+                  </p>
+                )}
                 {anyW.diary_excerpt ? (
                   <figure style={{ margin: "8px 0 0" }}>
                     {/* The provenance travels with the text: selecting inside

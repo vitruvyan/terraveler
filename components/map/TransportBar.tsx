@@ -1,7 +1,7 @@
 "use client";
 
 import Icon from "@/components/Icon";
-import type { ReactNode, RefObject } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
 
 /* The transport bar, once, with a lexicon — and on a phone, with almost
  * nothing left on it.
@@ -62,6 +62,9 @@ export type Track = {
       the next — so the rail can be drawn as a chain that fills. False for the
       world's events, which are moments rather than the ends of anything. */
   segmented?: boolean;
+  /** One line from end to end, with a thumb under a finger too: for hours,
+      which are not legs and have no stop to step to. */
+  plain?: boolean;
 };
 
 export type TransportLexicon = {
@@ -89,6 +92,7 @@ export default function TransportBar({
   lexicon,
   phone,
   head,
+  tail,
 }: {
   barRef: RefObject<HTMLDivElement | null>;
   playing: boolean;
@@ -107,6 +111,9 @@ export default function TransportBar({
   onScrub: (t: number) => void;
   autopause: boolean;
   onAutopause: (on: boolean) => void;
+  /** Stands where the autopause setting does, on a wide screen, while the bar
+      is about something that setting has no say in. */
+  tail?: ReactNode;
   lexicon: TransportLexicon;
   phone: boolean;
   /** A row at the head of the bar. On a phone the instruments live here, so
@@ -166,7 +173,7 @@ export default function TransportBar({
         </div>
       )}
 
-      <div className={`voyage-track${chained ? " chained" : ""}`}>
+      <div className={`voyage-track${chained ? " chained" : ""}${shown?.plain ? " plain" : ""}`}>
         {/* A MARK IS NOT A DOOR — on a phone.
 
             Measured: each of these is 2×8 and there are fifteen across a 340px
@@ -275,7 +282,7 @@ export default function TransportBar({
           step={step}
           value={t}
           onChange={(e) => onScrub(Number(e.target.value))}
-          style={{ width: "100%", backgroundSize: `${pct}% 100%` }}
+          style={shown?.plain ? ({ "--done": `${pct}%` } as CSSProperties) : { width: "100%", backgroundSize: `${pct}% 100%` }}
           aria-label={lexicon.timeline}
         />
       </div>
@@ -283,7 +290,8 @@ export default function TransportBar({
       {/* The setting exists only where there is room to explain it. On a phone
           the behaviour is the default and the log's own button is the control,
           so there is nothing here to hide and nothing to teach. */}
-      {!phone && (
+      {!phone && tail}
+      {!phone && !tail && (
         <label className="autopause-toggle">
           <input
             type="checkbox"

@@ -7,6 +7,7 @@ import { formatKm, isMoon, MOONS, moonsOf } from "@/lib/moon-ephemeris";
 import type { OrreryView } from "@/lib/orrery-camera";
 import { REF_PLANETS } from "@/lib/orrery-scale";
 import { nameOf } from "@/lib/solar-bodies";
+import type { PlanetName } from "@/lib/planet-ephemeris";
 import { ALL_BODIES, isPlanetName } from "@/lib/solar-ephemeris";
 
 const moonsUnder = (view: OrreryView) => (isPlanetName(view) ? moonsOf(view) : []);
@@ -46,6 +47,8 @@ export default function OrreryControls({
   free,
   probeName,
   phone,
+  flyby,
+  onLeave,
   onView,
   onZoom,
 }: {
@@ -55,6 +58,10 @@ export default function OrreryControls({
   /** The craft to follow, where the map is showing a voyage. */
   probeName?: string;
   phone: boolean;
+  /** The planet being flown past: there is nothing else to look at then but
+   *  that planet, its moons and the craft. */
+  flyby?: PlanetName;
+  onLeave?: () => void;
   onView: (view: OrreryView) => void;
   onZoom: (factor: number) => void;
 }) {
@@ -72,9 +79,16 @@ export default function OrreryControls({
 
   const inForce = (v: OrreryView) => !free && view === v;
 
+  if (phone && flyby && inForce("probe"))
+    return (
+      <button type="button" className="aim-one" onClick={onLeave}>
+        <Icon name="stage-prev" size={18} />
+        Back to the voyage
+      </button>
+    );
   if (phone) {
     if (!probeName && inForce("system")) return null;
-    const next: OrreryView = inForce("system") ? "probe" : "system";
+    const next: OrreryView = flyby || inForce("system") ? "probe" : "system";
     return (
       <button type="button" className="aim-one" onClick={() => onView(next)}>
         <Icon name={next === "system" ? "system" : "voyager"} size={18} />
@@ -85,7 +99,7 @@ export default function OrreryControls({
 
   // The planet the map is about, whether it is looked at itself or by a moon.
   const home = isMoon(view) ? MOONS[view].planet : view;
-  const rows = probeName ? PLANETS_ONLY : EVERY_BODY;
+  const rows = flyby ? EVERY_BODY.filter((b) => b.view === flyby) : probeName ? PLANETS_ONLY : EVERY_BODY;
   const body = free ? undefined : rows.find((b) => b.view === home);
   const bodyName = isMoon(view) ? MOONS[view].name : body?.name;
   return (
@@ -100,12 +114,12 @@ export default function OrreryControls({
       </div>
       <button type="button" className="aim-btn" aria-pressed={inForce("system")} onClick={() => onView("system")}>
         <Icon name="system" size={20} />
-        <span>Whole system</span>
+        <span>{flyby ? "Whole pass" : "Whole system"}</span>
       </button>
       {probeName && (
         <button type="button" className="aim-btn" aria-pressed={inForce("probe")} onClick={() => onView("probe")}>
           <Icon name="voyager" size={20} />
-          <span>Follow {probeName}</span>
+          <span>{flyby ? "Ride along" : `Follow ${probeName}`}</span>
         </button>
       )}
       <button
@@ -117,11 +131,11 @@ export default function OrreryControls({
         onClick={() => setOpen((o) => !o)}
       >
         <Icon name={body?.icon ?? "saturn"} size={20} />
-        <span>{body ? bodyName : "Planets"}</span>
+        <span>{body ? bodyName : flyby ? nameOf(flyby) : "Planets"}</span>
       </button>
       {open && (
         <div className="aim-bodies" id="aim-bodies">
-          <BodyTable rows={rows} view={free ? null : view} onPick={(next, more) => {
+          <BodyTable rows={rows} unfolded={flyby} view={free ? null : view} onPick={(next, more) => {
             onView(next);
             // A planet with moons opens onto them.
             if (!more) setOpen(false);
@@ -138,10 +152,13 @@ export default function OrreryControls({
  */
 export function BodyTable({
   rows = EVERY_BODY,
+  unfolded,
   view,
   onPick,
 }: {
   rows?: BodyRow[];
+  /** A planet whose moons are listed whatever is in view. */
+  unfolded?: PlanetName;
   /** Null while no view is in force. */
   view: OrreryView | null;
   onPick: (view: OrreryView, more: boolean) => void;
@@ -156,7 +173,7 @@ export function BodyTable({
             <span className="aim-name">{b.name}</span>
             {b.au !== null && <span className="aim-au">{b.au.toFixed(2)} AU</span>}
           </button>
-          {b.view === home && moonsUnder(b.view).length > 0 && (
+          {(b.view === home || b.view === unfolded) && moonsUnder(b.view).length > 0 && (
             <ul className="aim-moons" aria-label={`Moons of ${b.name}`}>
               {moonsUnder(b.view).map((key) => (
                 <li key={key}>

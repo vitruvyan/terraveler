@@ -51,6 +51,7 @@ import {
   type PlanetModel,
 } from "@/components/solar/bodies";
 import { buildDegreeCircle } from "@/components/solar/degree-circle";
+import { aroundPlanet } from "@/components/solar/flyby-path";
 import { buildSky } from "@/components/solar/sky";
 import { buildVoyageLayer, planetOf, type VoyageDrawing } from "@/components/solar/voyage-layer";
 import { R_SUN, HELIOPAUSE_AU, REF_PLANETS, projectRadius, type ScaleMode } from "@/lib/orrery-scale";
@@ -70,7 +71,9 @@ import {
   bodyAt,
   nearestLook,
   overviewShot,
+  passShot,
   planetShot,
+  rideShot,
   shortestTurn,
   sunShot,
   zoomShot,
@@ -86,12 +89,14 @@ import {
   moonMoment,
   moonPeriodDays,
   MOONS,
+  moonsOf,
   visitOn,
   type MoonName,
 } from "@/lib/moon-ephemeris";
-import { moonExtent, MOONS_FROM_PX, MOONS_FULL_PX } from "@/lib/orrery-moons";
-import { bodyRadiusAt, orbitAt, stretchAt } from "@/lib/orrery-truth";
+import { moonExtent, MOONS_FROM_PX, MOONS_FULL_PX, PLANET_RADIUS_KM } from "@/lib/orrery-moons";
+import { bodyRadiusAt, orbitAt, reachAt, stretchAt } from "@/lib/orrery-truth";
 import { ALL_PLANETS, planetPositionAu } from "@/lib/planet-ephemeris";
+import { apart, nearestMoon, type Flyby } from "@/lib/flybys";
 import { nameOf } from "@/lib/solar-bodies";
 import { ALL_BODIES, heliocentricAu, isPlanetName, orbitAu, type Au, type BodyName } from "@/lib/solar-ephemeris";
 
@@ -236,6 +241,12 @@ function moonNote(key: MoonName, pass: number | undefined, craft: string): strin
   return `${formatKm(MOONS[key].a_km, 4)} · ${days < 10 ? days.toFixed(2) : days.toFixed(1)} d`;
 }
 
+/** Beside the craft during a flyby: how far from the planet, and how fast. */
+function craftNote(flyby: Flyby, t: number): string {
+  const km = Math.hypot(...flyby.craftAt(t));
+  return `${formatKm(km)} from ${nameOf(flyby.planet)}\n${flyby.speedsAt(t).planet.toFixed(1)} km/s`;
+}
+
 /** Where a body is, on the law the map in force keeps to. */
 function placeUnderVoyage(key: BodyName, t: number): Au {
   if (!isPlanetName(key)) return heliocentricAu(key, t);
@@ -343,12 +354,23 @@ export default function SolarSystem3D(props: Props) {
     // --- whose map it is -------------------------------------------------
     const neutral = !propsRef.current.voyage;
     const bodies: BodyName[] = neutral ? ALL_BODIES : ALL_PLANETS;
-    const placeOf = neutral ? heliocentricAu : placeUnderVoyage;
+    /** A flyby is told on the planet's true place, the rest of a voyage on the
+     *  circles its stages were placed by, and the map glides between the two. */
+    const placeOf = (key: BodyName, t: number): Au => {
+      if (neutral) return heliocentricAu(key, t);
+      const drawn = placeUnderVoyage(key, t);
+      if (truth === 0) return drawn;
+      const real = heliocentricAu(key, t);
+      return [0, 1, 2].map((i) => drawn[i] + (real[i] - drawn[i]) * truth) as unknown as Au;
+    };
     const colorOf = (key: BodyName) =>
       REF_PLANETS.find((p) => p.name.toLowerCase() === key)?.color ?? DWARF_COLORS[key as keyof typeof DWARF_COLORS];
     /** 0 as drawn, 1 as it is; in between while it passes from one to the other. */
     let truth = neutral && propsRef.current.trueScale ? 1 : 0;
     let truthAt = truth;
+    /** The flyby in the scene: the one that is open, and after it is closed the
+     *  same one until the proportions are back. */
+    let flown: Flyby | null = null;
     /** From AU to the scene, on the scale of the moment. */
     function toWorld(au: Au, out = new THREE.Vector3()): THREE.Vector3 {
       const r = Math.hypot(...au);
@@ -469,17 +491,15 @@ export default function SolarSystem3D(props: Props) {
     degrees.probeShown(!!layer);
 
     // --- pins: what stands for a globe too small to draw ----------------------
-    const pins = neutral
-      ? buildPins(
-          [
-            { color: "#ffd27a", px: 5 },
-            ...bodies.map((key) => ({ color: colorOf(key), px: 4 })),
-            ...moonEntries.map(() => ({ color: brassTextColor, px: 3 })),
-          ],
-          pixelRatio
-        )
-      : null;
-    if (pins) scene.add(pins.points);
+    const pins = buildPins(
+      [
+        { color: "#ffd27a", px: 5 },
+        ...bodies.map((key) => ({ color: colorOf(key), px: 4 })),
+        ...moonEntries.map(() => ({ color: brassTextColor, px: 3 })),
+      ],
+      pixelRatio
+    );
+    scene.add(pins.points);
 
     // --- hover reticle ---------------------------------------------------------
     const reticle = buildCircle(1, new THREE.LineBasicMaterial({ color: brassColor }));
@@ -599,9 +619,11 @@ export default function SolarSystem3D(props: Props) {
       const py = (-projected.y * 0.5 + 0.5) * h;
       const gap = pixels(radius, at) + 5;
       if (px < 0 || px > w || py < 0 || py > h) return hide();
-      const wanted = label.side === "right" ? px + gap : px - label.w / 2;
+      // With no room beside the thing it names, a name goes under it.
+      const side = label.side === "right" && px + gap + label.w > w - 4 ? "below" : label.side;
+      const wanted = side === "right" ? px + gap : px - label.w / 2;
       const left = Math.max(4, Math.min(w - label.w - 4, wanted)); // never cut by the edge
-      const top = label.side === "above" ? py - gap - label.h : label.side === "below" ? py + gap : py - label.h / 2;
+      const top = side === "above" ? py - gap - label.h : side === "below" ? py + gap : py - label.h / 2;
       const box = { l: left - 3, t: top - 1, r: left + label.w + 3, b: top + label.h + 1 };
       if (taken.some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t)) return hide();
       taken.push(box);
@@ -758,6 +780,11 @@ export default function SolarSystem3D(props: Props) {
     const subject = new THREE.Vector3();
     function measureSubject(view: OrreryView, probeAt: THREE.Vector3): number {
       const p = propsRef.current;
+      if (flown && (view === "probe" || view === "system")) {
+        const home = homeOf(flown);
+        subject.copy(home.pivot.position);
+        return home.radius;
+      }
       if (view === "probe" && layer) {
         subject.copy(probeAt);
         const near = prefersReducedMotion ? { amount: 0, at: null } : flybyCloseness(p.t, layer.flybys);
@@ -787,6 +814,16 @@ export default function SolarSystem3D(props: Props) {
       const sway = prefersReducedMotion ? 0 : Math.sin((swayClock / SWAY_PERIOD_S) * Math.PI * 2);
       const launch = layer?.encounters[0] ?? OPENING_SIDE;
       if (view === "sun") return sunShot(launch, sunNow, aspect, sway);
+      if (flown && (view === "probe" || view === "system")) {
+        const home = homeOf(flown);
+        const planet = home.pivot.position;
+        const pass = { planet, radius: home.radius, craft: new THREE.Vector3().subVectors(probeAt, planet) };
+        // Of the width, only what no panel lies over.
+        const clear = (widthOf() - (propsRef.current.covered ?? 0)) / heightOf();
+        if (view === "probe") return rideShot(pass, clear, sway);
+        // A little beyond the sixth of the large moons, where the pass is decided.
+        return passShot(pass, reachAt(flown.planet, moonsWithin(flown), truth) * 1.12, clear, sway);
+      }
       if (view === "probe" && layer) {
         const near = prefersReducedMotion ? { amount: 0, at: null } : flybyCloseness(p.t, layer.flybys);
         return followShot(probeAt, near, aspect, sway);
@@ -814,6 +851,21 @@ export default function SolarSystem3D(props: Props) {
         moons: room && { across: room.across * drawn, up: room.up * drawn },
       };
       return raised(planetShot(near, PLANET_REACH[entry.key] ?? 1, aspect, sway));
+    }
+    const homeOf = (f: Flyby) => planetEntries.find((e) => e.key === f.planet)!;
+    /** How far out the whole pass is shown, km: to the last of the planet's
+     *  moons, unless it goes round as far out as Iapetus. */
+    const moonsWithin = (f: Flyby) =>
+      Math.max(...moonsOf(f.planet).map((key) => MOONS[key].a_km).filter((km) => km < 30 * PLANET_RADIUS_KM[f.planet]));
+    /** Where the planet of a flyby stood a frame ago, and how large. */
+    const homeWas = { at: new THREE.Vector3(), radius: 0 };
+    /** The planet covers eighty of its own radii during a flyby, and shrinks a
+     *  thousandfold as it opens. The camera is carried along with both. */
+    function carry(shot: Shot, from: THREE.Vector3, to: THREE.Vector3, by: number) {
+      shot.target.x = to.x + (shot.target.x - from.x) * by;
+      shot.target.y = to.y + (shot.target.y - from.y) * by;
+      shot.target.z = to.z + (shot.target.z - from.z) * by;
+      shot.distance *= by;
     }
     function setPose(shot: Shot) {
       pose.target = { ...shot.target };
@@ -1072,7 +1124,16 @@ export default function SolarSystem3D(props: Props) {
       rafId = requestAnimationFrame(loop);
       const p = propsRef.current;
 
-      const wantedTruth = neutral && p.trueScale ? 1 : 0;
+      const opening = p.voyage?.flyby ?? null;
+      if (opening) {
+        if (!flown) {
+          const home = homeOf(opening);
+          homeWas.at.copy(home.pivot.position);
+          homeWas.radius = home.radius;
+        }
+        flown = opening;
+      } else if (truth === 0) flown = null;
+      const wantedTruth = (neutral ? p.trueScale : opening) ? 1 : 0;
 
       // A capable machine keeps the scene gently alive; a phone, a small
       // laptop or a reader who asked for less motion gets a still one.
@@ -1122,8 +1183,11 @@ export default function SolarSystem3D(props: Props) {
       } else if (fitted) layOrbits();
       drawnScale = p.scale;
       drawnTruth = truth;
-      if (layer && p.voyage) layer.draw(p.voyage, p.scale);
-      orbitGroup.visible = degrees.group.visible = p.showOrbits;
+      if (layer && p.voyage) {
+        layer.draw(p.voyage, p.scale);
+        layer.showRoute(!flown);
+      }
+      orbitGroup.visible = degrees.group.visible = p.showOrbits && !flown;
       sky.showFigures(!!p.showConstellations);
 
       // --- planets: live ephemeris position + decorative spin ---
@@ -1133,7 +1197,10 @@ export default function SolarSystem3D(props: Props) {
         entry.au = placeOf(entry.key, p.t);
         const at = toWorld(entry.au, entry.pivot.position);
         if (moving) entry.mesh.rotation.y += entry.spin * dtSec;
-        entry.moons?.place(moonTime);
+        if (flown?.planet === entry.key) {
+          const { moonAt: seen } = flown;
+          entry.moons?.place(p.t, (key) => seen(key, p.t));
+        } else entry.moons?.place(moonTime);
         degrees.setPlanet(i, at.x, at.z);
         // Weather drifts a little against the ground it covers.
         if (entry.earth) entry.earth.clouds.rotation.y = entry.mesh.rotation.y * 1.12;
@@ -1144,7 +1211,13 @@ export default function SolarSystem3D(props: Props) {
       });
 
       if (layer && p.voyage) {
-        layer.probeAt(p.voyage, p.scale, probeWorld);
+        if (flown) {
+          // From over the pole, where the route carries it, to where it was.
+          const { radius, pivot } = homeOf(flown);
+          aroundPlanet(flown, flown.craftAt(p.t), truth, probeWorld);
+          const settled = THREE.MathUtils.smoothstep(truth, 0, 0.3);
+          probeWorld.lerp(sight.set(0, radius * 1.75, 0), 1 - settled).add(pivot.position);
+        } else layer.probeAt(p.voyage, p.scale, probeWorld);
         degrees.setProbe(probeWorld.x, probeWorld.z);
       }
 
@@ -1159,6 +1232,18 @@ export default function SolarSystem3D(props: Props) {
         if (opened) flight = { from: { ...pose, target: { ...pose.target } }, start: now, deep: truth > 0.5 };
       }
       const radius = measureSubject(regarded(), probeWorld);
+      if (flown) {
+        const home = homeOf(flown);
+        const by = home.radius / homeWas.radius;
+        const at = home.pivot.position;
+        if (flight) carry(flight.from, homeWas.at, at, by);
+        // A moon goes round faster than the planet goes on: beside one, the
+        // camera keeps to the moon.
+        if (isMoon(aimed.view) && rode === aimed.view && !flight) carry(pose, ridden, subject, by);
+        else carry(pose, homeWas.at, at, by);
+        homeWas.at.copy(at);
+        homeWas.radius = home.radius;
+      }
       /** How much the thing in view has just grown: 1 on any frame but one on
        *  which the scale changes. */
       const grown = !fitted || !opened ? 1 : regarded() === "system" ? widened : radius / subjectRadius;
@@ -1219,7 +1304,7 @@ export default function SolarSystem3D(props: Props) {
           const k = prefersReducedMotion ? 1 : Math.min(1, (now - flight.start) / flight.ms);
           setPose((flight.deep ? deepFlightShot : flightShot)(flight.from, shot, k));
           if (k === 1) flight = null;
-        } else if (grown !== 1) {
+        } else if (grown !== 1 && !flown) {
           setPose(shot); // the same framing at the new size, so nothing to ease
         } else {
           pose.target.x = expSmooth(pose.target.x, shot.target.x, dtSec, TARGET_TAU);
@@ -1257,8 +1342,15 @@ export default function SolarSystem3D(props: Props) {
       sun.update(sceneSeconds, camera);
 
       // --- probe: grows with distance so it never vanishes, dish to Earth ---
-      const probeSize = THREE.MathUtils.clamp(camera.position.distanceTo(probeWorld) / 75, 0.9, 2.3) * Math.max(size, 0.5);
+      let probeSize = THREE.MathUtils.clamp(camera.position.distanceTo(probeWorld) / 75, 0.9, 2.3) * Math.max(size, 0.5);
       if (layer) {
+        // Truly sized it would be a millionth of a pixel: the same on the
+        // screen from any distance, it marks the place and claims no size.
+        // On the way there the camera may pass close by: never a wall of it.
+        if (flown) {
+          const away = camera.position.distanceTo(probeWorld);
+          probeSize = THREE.MathUtils.lerp(Math.min(probeSize, away / 50), away / 105, truth);
+        }
         layer.probe.position.copy(probeWorld);
         layer.probe.scale.setScalar(probeSize);
         layer.probe.lookAt(planetEntries[bodies.indexOf("earth")].pivot.position);
@@ -1276,9 +1368,9 @@ export default function SolarSystem3D(props: Props) {
       );
       const on = regarded();
       const home = isMoon(on) ? MOONS[on].planet : on;
-      const passing = home === "probe" && layer ? flybyCloseness(p.t, layer.flybys) : null;
+      const passing = home === "probe" && layer && !flown ? flybyCloseness(p.t, layer.flybys) : null;
       const met = passing && passing.amount > 0.5 ? marks.find((m) => m.mp.arrival === passing.at?.arrival) : undefined;
-      const about = met ? planetOf(met.mp.wp.body) : home;
+      const about = flown ? flown.planet : met ? planetOf(met.mp.wp.body) : home;
       // In the frame, or all round it: beside a moon, its planet may well be
       // out of sight, and the moon must not go out with it.
       const present = (e: (typeof planetEntries)[number]) => {
@@ -1317,20 +1409,30 @@ export default function SolarSystem3D(props: Props) {
         const clear = 1 + 3.5 * THREE.MathUtils.smoothstep(drawn[i], 20, 90);
         orbits[i].setHead(entry.pivot.position, entry.radius * clear, fade);
       });
-      if (pins) {
-        pins.points.visible = truth > 0;
+      pins.points.visible = truth > 0;
+      if (truth > 0) {
         pins.points.position.copy(camera.position);
         const pin = (i: number, at: THREE.Vector3, radius: number, shown: boolean) => {
           const px = pixels(radius, at);
           const alpha = shown ? truth * (1 - THREE.MathUtils.smoothstep(px, PIN_BELOW_PX, PIN_BELOW_PX * 2)) : 0;
           pins.set(i, sight.subVectors(at, camera.position), alpha);
         };
-        if (truth > 0) {
-          pin(0, sun.group.position, sunNow, true);
-          planetEntries.forEach((e, i) => pin(1 + i, e.pivot.position, e.radius, true));
-          moonEntries.forEach((m, i) =>
-            pin(1 + planetEntries.length + i, moonAt(m, hiding), m.radius, m.mesh.visible && m.home.moons!.group.visible)
-          );
+        pin(0, sun.group.position, sunNow, true);
+        planetEntries.forEach((e, i) => pin(1 + i, e.pivot.position, e.radius, true));
+        moonEntries.forEach((m, i) =>
+          pin(1 + planetEntries.length + i, moonAt(m, hiding), m.radius, m.mesh.visible && m.home.moons!.group.visible)
+        );
+      }
+
+      // --- the true path, and a measure to the moon the craft is nearest ---
+      const close = flown ? nearestMoon(flown, moonsOf(flown.planet), p.t) : null;
+      if (layer) {
+        layer.path.group.visible = !!flown && truth > 0.25;
+        if (flown && close && layer.path.group.visible) {
+          const home = homeOf(flown);
+          const moon = moonEntries.find((m) => m.key === close.moon)!;
+          layer.path.group.position.copy(home.pivot.position);
+          layer.path.draw(flown, p.t, truth, moonAt(moon, hiding).sub(home.pivot.position));
         }
       }
 
@@ -1381,8 +1483,10 @@ export default function SolarSystem3D(props: Props) {
           taken.push({ l: sx - disc, t: sy - disc, r: sx + disc, b: sy + disc });
         }
         // On the day of a flyby, the moon the craft came nearest is named first.
-        const visit = visitOn(p.t, visits);
-        const nearest = visit
+        const visit = flown ? null : visitOn(p.t, visits);
+        const nearest = close
+          ? close.moon
+          : visit
           ? Object.entries(visit.moons).reduce((a, b) => (b[1].km < a[1].km ? b : a))[0]
           : null;
         const spoken = moonEntries
@@ -1403,6 +1507,7 @@ export default function SolarSystem3D(props: Props) {
           taken.push({ l: mx - r, t: my - r, r: mx + r, b: my + r });
         }
         if (layer) {
+          setNote(probeLabel, flown ? craftNote(flown, p.t) : "");
           placeLabel(probeLabel, probeWorld, probeSize * 1.5, w, h);
           // The craft itself is ground too: nothing is printed across it.
           projected.copy(probeWorld).project(camera);
@@ -1411,7 +1516,8 @@ export default function SolarSystem3D(props: Props) {
           const cy = (-projected.y * 0.5 + 0.5) * h;
           if (projected.z <= 1) taken.push({ l: cx - craft, t: cy - craft, r: cx + craft, b: cy + craft });
           marks.forEach((we, i) => {
-            if (we.mp.arrival === p.voyage?.activeArrival) placeLabel(waypointLabels[i], we.ring.position, we.radius * size, w, h);
+            if (flown) unprint(waypointLabels[i]);
+            else if (we.mp.arrival === p.voyage?.activeArrival) placeLabel(waypointLabels[i], we.ring.position, we.radius * size, w, h);
           });
         }
         // Drawn, the Sun needs no name; truly sized, it is one more speck.
@@ -1424,7 +1530,8 @@ export default function SolarSystem3D(props: Props) {
               continue;
             }
             moonLabels[i].el.classList.toggle("is-told", told);
-            const note = moonNote(m.key, visit?.moons[m.key]?.km, p.voyage?.probeName ?? "");
+            const pass = flown && m.home.key === flown.planet ? apart(flown.craftAt(p.t), flown.moonAt(m.key, p.t)) : visit?.moons[m.key]?.km;
+            const note = moonNote(m.key, pass, p.voyage?.probeName ?? "");
             const blank = regarded() === m.key ? MOON_BLANKS[m.key] : undefined;
             setNote(moonLabels[i], !told ? "" : blank ? `${note}\n${blank}` : note);
             placeLabel(moonLabels[i], at, m.radius, w, h);
@@ -1452,7 +1559,7 @@ export default function SolarSystem3D(props: Props) {
         }
         speak(spoken.filter((s) => !s.told));
         marks.forEach((we, i) => {
-          if (we.mp.arrival !== p.voyage?.activeArrival) placeLabel(waypointLabels[i], we.ring.position, we.radius * size, w, h);
+          if (!flown && we.mp.arrival !== p.voyage?.activeArrival) placeLabel(waypointLabels[i], we.ring.position, we.radius * size, w, h);
         });
         if (belt && p.showOrbits && (regarded() === "system" || regarded() === "sun")) {
           // On the near side of the belt, a little to one hand.
