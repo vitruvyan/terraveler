@@ -43,13 +43,19 @@ export function sunRadius(scale: ScaleMode): number {
   return R_SUN * bodyScale(scale);
 }
 
+/** What the reader asked to look at. */
+export type OrreryView = "system" | "probe" | "sun" | PlanetName;
+
+/** The far limit of any zoom, by hand or by button. */
+export const FARTHEST = 1100;
+
 /**
- * How near free look may come to what it is looking at. Clear of the Sun on
- * the scale in force, but never further than the camera already stands: a
- * limit wider than the shot would throw the camera back as the hand takes it.
+ * How near the camera may come to a thing of this radius. Never further than
+ * it already stands: a limit wider than the shot would throw the camera back
+ * as the hand takes it.
  */
-export function nearestLook(scale: ScaleMode, current = Infinity): number {
-  return Math.min(sunRadius(scale) * 1.8, current);
+export function nearestLook(radius: number, current = Infinity): number {
+  return Math.min(radius * 1.8, current);
 }
 
 export interface Encounter {
@@ -153,6 +159,83 @@ export function followShot(
     distance: mix(cruise.distance, (12 * Math.min(1, near.radius / 4) + near.radius * 4.6) * back),
     azimuth: mix(cruise.azimuth, outward + rad(108) + sway * rad(10)),
     elevation: mix(cruise.elevation, rad(17)),
+  };
+}
+
+/**
+ * One planet by itself. The same side of it a flyby is seen from, but centred:
+ * a flyby makes room above for the probe, and here there is only the planet.
+ */
+export function planetShot(at: Encounter, reach: number, aspect: number, sway: number): Shot {
+  const shot = followShot({ x: at.x, y: 0, z: at.z }, { amount: 1, at }, aspect, sway);
+  return {
+    ...shot,
+    // A little under its middle, since the timeline stands at the foot of the map.
+    target: { x: at.x, y: -at.radius * 0.18, z: at.z },
+    distance: shot.distance * reach,
+  };
+}
+
+/** How much further than its globe a planet's furniture reaches. */
+export const PLANET_REACH: Partial<Record<PlanetName, number>> = { saturn: 1.35 };
+
+/** The Sun alone, near enough to read its surface. */
+export function sunShot(launch: { x: number; z: number }, scale: ScaleMode, aspect: number, sway: number): Shot {
+  return {
+    target: { x: 0, y: 0, z: 0 },
+    distance: sunRadius(scale) * 6.5 * standBack(aspect, 1.35),
+    azimuth: Math.atan2(launch.z, launch.x) + rad(62) + sway * rad(14),
+    elevation: rad(14),
+  };
+}
+
+/**
+ * The same shot, nearer or further. Zooming in also closes on the subject,
+ * since a following shot aims a little sunward of the probe, and an enlarged
+ * view of the gap beside the thing is not what anyone asked to see.
+ */
+export function zoomShot(shot: Shot, zoom: number, subject: { x: number; y: number; z: number }, nearest: number): Shot {
+  const k = Math.min(1, Math.max(0, 1 - zoom));
+  return {
+    ...shot,
+    target: {
+      x: shot.target.x + (subject.x - shot.target.x) * k,
+      y: shot.target.y + (subject.y - shot.target.y) * k,
+      z: shot.target.z + (subject.z - shot.target.z) * k,
+    },
+    distance: Math.min(FARTHEST, Math.max(nearest, shot.distance * zoom)),
+  };
+}
+
+export function shortestTurn(from: number, to: number): number {
+  const turn = Math.PI * 2;
+  const d = (to - from) % turn;
+  return d > Math.PI ? d - turn : d < -Math.PI ? d + turn : d;
+}
+
+/**
+ * One point of the flight between two shots, k from 0 to 1. It climbs and
+ * stands back in proportion to the ground it covers: two planets are often on
+ * opposite sides of the Sun, and a level flight would go through it.
+ */
+export function flightShot(from: Shot, to: Shot, k: number): Shot {
+  const e = k * k * k * (k * (k * 6 - 15) + 10);
+  const mix = (a: number, b: number) => a + (b - a) * e;
+  const travel = Math.hypot(
+    to.target.x - from.target.x,
+    to.target.y - from.target.y,
+    to.target.z - from.target.z
+  );
+  const climb = Math.sin(Math.PI * k) ** 2;
+  return {
+    target: {
+      x: mix(from.target.x, to.target.x),
+      y: mix(from.target.y, to.target.y),
+      z: mix(from.target.z, to.target.z),
+    },
+    distance: Math.exp(mix(Math.log(from.distance), Math.log(to.distance))) + climb * travel * 0.8,
+    azimuth: from.azimuth + shortestTurn(from.azimuth, to.azimuth) * e,
+    elevation: Math.min(rad(80), mix(from.elevation, to.elevation) + climb * rad(34) * Math.min(1, travel / 60)),
   };
 }
 

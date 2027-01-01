@@ -15,8 +15,10 @@ import ToolRail from "@/components/map/ToolRail";
 import PigafettaChat, { usePigafetta } from "@/components/Pigafetta";
 import MapTop from "@/components/map/MapTop";
 import MapNote from "@/components/map/MapNote";
+import OrreryControls from "@/components/map/OrreryControls";
 import TransportBar from "@/components/map/TransportBar";
 import { type MilestonePoint, type ScaleMode } from "@/lib/orrery-scale";
+import type { OrreryView } from "@/lib/orrery-camera";
 import type { CameraMode } from "@/components/SolarSystem3D";
 import { voyageLogPath } from "@/lib/voyages";
 import AtlasBrowser from "@/components/AtlasBrowser";
@@ -161,6 +163,23 @@ export default function SpaceVoyageExperience({
   const [showLabels, setShowLabels] = useState(true);
   const [scaleMode, setScaleMode] = useState<ScaleMode>("log");
   const [cameraMode, setCameraMode] = useState<CameraMode>("cinematic");
+  /* Null until the reader asks for a view. Until then the map opens on the
+     whole system and follows the probe once the voyage is under way; after
+     that it stays where they put it, playing or not. */
+  const [chosen, setChosen] = useState<{ view: OrreryView | null; seq: number }>({ view: null, seq: 0 });
+  const [zoom, setZoom] = useState({ seq: 0, factor: 1 });
+  // Without WebGL the orrery is a flat drawing, with no camera to aim.
+  const [flat, setFlat] = useState(false);
+  const view: OrreryView = chosen.view ?? (playing || t > minTime ? "probe" : "system");
+  /* At playback speed Earth goes round the Sun every couple of seconds, and a
+     camera tied to it would go round with it. So flying to a body stops the
+     clock, and pressing play goes back to the one thing the clock is about. */
+  const isBody = (v: OrreryView | null) => v !== null && v !== "system" && v !== "probe";
+  function lookAt(next: OrreryView) {
+    if (isBody(next)) setPlaying(false);
+    setChosen((c) => ({ view: next, seq: c.seq + 1 }));
+    setCameraMode("cinematic");
+  }
   const [autopause, setAutopause] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [stripHover, setStripHover] = useState(false);
@@ -195,6 +214,7 @@ export default function SpaceVoyageExperience({
   // Open the Mission Log at a specific flyby (used by waypoint dots & ticks).
   function openLog(arrival: number) {
     setT(arrival);
+    lookAt("probe"); // the record of a flyby is read with the flyby in view
     setLens("log");
     setPanelOpen(true);
   }
@@ -289,11 +309,19 @@ export default function SpaceVoyageExperience({
       Math.min(100, maxTime > minTime ? ((time - minTime) / (maxTime - minTime)) * 100 : 0)
     );
 
+  /* Every control that sets the voyage going comes through here. A body goes
+     round the Sun too fast at playback speed for the camera to ride on it, so
+     the view goes back to the probe. */
+  function resume() {
+    if (isBody(chosen.view)) lookAt("probe");
+    setPlaying(true);
+  }
+
   function togglePlay() {
     setPanelOpen(true);
     if (!playing) {
       if (t >= maxTime) setT(minTime);
-      setPlaying(true);
+      resume();
     } else {
       setPlaying(false);
     }
@@ -409,23 +437,42 @@ export default function SpaceVoyageExperience({
             showLabels={showLabels}
             onWaypointClick={openLog}
             t={t}
+            view={view}
+            viewSeq={chosen.seq}
             cameraMode={cameraMode}
             onCameraModeChange={setCameraMode}
+            zoom={zoom}
+            onBodyClick={lookAt}
             playing={playing}
             probeName={navigator.name}
+            onFlat={() => setFlat(true)}
           />
         </div>
 
-        <MapNote className="orbit-note" ref={noteRef} label="How these positions were got">
-          Flyby positions are computed from J2000 mean-longitude orbital elements (planet
-          position on the encounter date); cruise-phase points between flybys are
-          interpolated for the drawn path, not measured. Distances shown on a compressed
-          scale — open the Orrery lens to switch to linear. Planets are drawn larger than
-          scale, and the route is lifted over each one so the probe stays in view.
+        {!flat && (
+          <OrreryControls
+            view={view}
+            free={cameraMode === "free"}
+            probeName={navigator.name}
+            phone={isMobile}
+            onView={lookAt}
+            onZoom={(factor) => setZoom((z) => ({ seq: z.seq + 1, factor }))}
+          />
+        )}
+
+        <MapNote className="orbit-note" ref={noteRef} label="How these positions were got" short="J2000">
+          Flyby positions are computed from J2000 mean-longitude orbital elements; the path
+          between them is interpolated, not measured. Distances are compressed (the Orrery
+          lens has the linear scale), planets are larger than scale, and the route is lifted
+          over each one.{!flat && " Outer circle: heliocentric ecliptic longitude, J2000."}
         </MapNote>
 
         {current && panelOpen && (
-          <DraggableWindow title={panelTitle} onClose={() => setPanelOpen(false)}>
+          <DraggableWindow
+            title={panelTitle}
+            onClose={() => setPanelOpen(false)}
+            initial={{ right: "var(--aim-clear)", top: 72 }}
+          >
             {lens === "ask" ? (
               <PigafettaChat convo={pigafetta} />
             ) : lens === "carto" ? (
@@ -444,7 +491,7 @@ export default function SpaceVoyageExperience({
                 </p>
                 <label className="hist-toggle">
                   <input type="checkbox" checked={showOrbits} onChange={(e) => setShowOrbits(e.target.checked)} />
-                  Show orbit rings
+                  {flat ? "Show orbits" : "Show orbits & degree circle"}
                 </label>
                 <label className="hist-toggle" style={{ marginTop: 8 }}>
                   <input type="checkbox" checked={showLabels} onChange={(e) => setShowLabels(e.target.checked)} />
@@ -464,27 +511,6 @@ export default function SpaceVoyageExperience({
                     onClick={() => setScaleMode("linear")}
                   >
                     Linear scale
-                  </button>
-                </div>
-                <p style={{ fontSize: 13, lineHeight: 1.5, color: "var(--ink-soft)", margin: "10px 0 4px" }}>
-                  Cinematic mode opens on the whole system, then follows the probe and leans in
-                  at each flyby. Free look lets you drag to orbit and scroll to zoom — do either
-                  to switch, or wait a few seconds / press play to hand the camera back.
-                </p>
-                <div className="scale-toggle" role="radiogroup" aria-label="Camera mode">
-                  <button
-                    type="button"
-                    className={`scale-opt ${cameraMode === "cinematic" ? "active" : ""}`}
-                    onClick={() => setCameraMode("cinematic")}
-                  >
-                    Cinematic
-                  </button>
-                  <button
-                    type="button"
-                    className={`scale-opt ${cameraMode === "free" ? "active" : ""}`}
-                    onClick={() => setCameraMode("free")}
-                  >
-                    Free look
                   </button>
                 </div>
               </>
@@ -634,7 +660,7 @@ export default function SpaceVoyageExperience({
                   onClick={() => {
                     setPausedAt(null);
                     setPanelOpen(false);
-                    setPlaying(true);
+                    resume();
                   }}
                 >
                   Carry on

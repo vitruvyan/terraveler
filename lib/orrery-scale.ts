@@ -42,7 +42,7 @@ export const REF_PLANETS: { name: string; r_au: number; color: string }[] = [
   { name: "Jupiter", r_au: 5.2, color: "#d3a26a" },
   { name: "Saturn", r_au: 9.58, color: "#e0c98a" },
   { name: "Uranus", r_au: 19.2, color: "#7fd6e0" },
-  { name: "Neptune", r_au: 30.05, color: "#5c74e0" },
+  { name: "Neptune", r_au: 30.05, color: "#8fbbea" },
 ];
 
 // Log-radial projection: R(r) = R0 + k*ln(1 + r/r0), solved so the optional
