@@ -5,6 +5,7 @@
  * safe to draw on a page; the pictures are read again from the commit and shown only if their hash is the recorded one.
  */
 import { checkMapDelivery, readMapPicture, type MapFile } from "@/lib/mapDelivery";
+import { LINKED_WORLDS } from "@/lib/worldRepo";
 import type { MapManifest, MapPicture, MapStop } from "@/lib/mapPackage";
 import { mapLetter, readDecision, type MapAnswer, type MapCase, type MapDecision, type MapKind, type MapLetter } from "@/lib/mapQuestions";
 
@@ -13,9 +14,10 @@ type Rpc = (name: string, args: Record<string, unknown>) => Promise<any>;
 export type MapStatus = "waiting" | "replaced" | "changes" | "accepted" | "rejected";
 
 export interface MapDelivery {
-  id: number; contributor_id: number; world: string; title: string; kind: MapKind; shared: boolean;
+  id: number; /** Null for a map found in our own repository (lib/worldSync.ts), which the fields at the end describe. */ contributor_id: number | null; world: string; title: string; kind: MapKind; shared: boolean;
   repo: string; commit_sha: string; folder: string; manifest: MapManifest; files: MapFile[];
   status: MapStatus; answers: MapAnswer[]; reason: string; created_at: string; decided_at: string | null;
+  pull: number | null; pull_author: string | null; head_sha: string | null; tree_sha: string | null; looked_id: number | null;
 }
 
 /** Worlds several people draw in one repository. Empty until the Editor-in-chief opens the first. */
@@ -38,6 +40,7 @@ export async function submitMap(
   const check = await checkMapDelivery(d, fetchImpl, { ...(fault && { fault }), keep });
   if ("error" in check) return check;
   if (!check.ok) return { check };
+  if (LINKED_WORLDS.includes((keep.manifest as MapManifest).slug)) return { error: "This world is painted by several people in one repository of its own. Propose your stop there, or choose another world." };
   const m = keep.manifest as MapManifest, open = shared.has(m.slug);
   if (!open && by.rank === "cabin-boy") return { error: "Drawing a world needs one accepted delivery first, on any voyage of the atlas. list_tasks shows what is open." };
   const kind: MapKind = d.sample ? "sample" : "whole";
@@ -52,8 +55,9 @@ export async function submitMap(
   return { id: Number(r.id), status: r.status, already: r.already === true, kind };
 }
 
-const FIELDS = "id,contributor_id,world,title,kind,shared,repo,commit_sha,folder,manifest,files,status,answers,reason,created_at,decided_at";
-const NO_TABLE = /backend 404\b|42P01|PGRST205/;
+const FIELDS = "id,contributor_id,world,title,kind,shared,repo,commit_sha,folder,manifest,files,status,answers,reason,created_at,decided_at,pull,pull_author,head_sha,tree_sha,looked_id";
+/** The migration has not been applied yet. */
+export const NO_TABLE = /backend 404\b|42P01|PGRST205/;
 
 export async function readMapDelivery(id: number, read: Read): Promise<MapDelivery | null> {
   if (!Number.isSafeInteger(id) || id <= 0) return null;
@@ -62,16 +66,19 @@ export async function readMapDelivery(id: number, read: Read): Promise<MapDelive
 
 /** The version the editor last saw of this world: by the same author, or by anybody on a shared one. */
 export async function previousDelivery(d: MapDelivery, read: Read): Promise<Pick<MapDelivery, "id" | "status" | "answers" | "manifest" | "files"> | null> {
+  // In our repository several proposals wait side by side: what counts is the map readers see.
+  if (d.tree_sha) return (await read("GET", `world_versions?world=eq.${d.world}&select=map_deliveries(id,status,answers,manifest,files)&order=id.desc&limit=1`))?.[0]?.map_deliveries ?? null;
   const mine = d.shared ? "&status=eq.accepted" : `&contributor_id=eq.${d.contributor_id}&status=in.(accepted,changes)`;
   return (await read("GET", `map_deliveries?world=eq.${d.world}&id=lt.${d.id}${mine}&select=id,status,answers,manifest,files&order=id.desc&limit=1`))?.[0] ?? null;
 }
 
-export interface WaitingMap { id: number; title: string; kind: MapKind; created_at: string; handle: string | null }
+export interface WaitingMap { id: number; title: string; kind: MapKind; created_at: string; handle: string | null; /** An earlier version of this proposal was opened in the Desk. */ seen: boolean }
 /** What waits for the editor, oldest first. Before the migration there is nothing to wait. */
 export async function waitingMaps(read: Read): Promise<WaitingMap[]> {
   try {
-    const rows = await read("GET", "map_deliveries?status=eq.waiting&select=id,title,kind,created_at,contributors(handle)&order=id.asc&limit=200");
-    return (rows ?? []).map((r: any) => ({ id: r.id, title: r.title, kind: r.kind, created_at: r.created_at, handle: r.contributors?.handle ?? null }));
+    const rows = await read("GET", "map_deliveries?status=eq.waiting&select=id,title,kind,created_at,pull,pull_author,looked_id,tree_sha,contributors(handle)&order=id.asc&limit=200");
+    return (rows ?? []).map((r: any) => ({ id: r.id, title: r.title, kind: r.kind, created_at: r.created_at, seen: !!r.looked_id,
+      handle: r.contributors?.handle ?? (r.pull ? `proposal ${r.pull} by ${r.pull_author ?? "somebody"}` : r.tree_sha ? "found in the repository" : null) }));
   } catch (e) { if (NO_TABLE.test(String(e))) return []; throw e; }
 }
 
@@ -106,6 +113,29 @@ export function stopViews(d: Pick<MapDelivery, "manifest" | "files">, before: Pi
       quotation: s.quotation, edition: m.texts.find((t) => t.id === s.quotation?.original_from), marks: [...(m.layout === "sheet" && s.pointer ? [{ name: s.name, x: s.pointer.x, y: s.pointer.y }] : []), ...(s.figures ?? []).map((f) => ({ name: f.name, x: f.pointer.x, y: f.pointer.y }))],
       change: !before ? null : !was ? "new" : same ? null : "changed" };
   });
+}
+/** What a reader can read that is not the same, in words: who made it, its licence, its sources, and the names at each stop. */
+export interface WordChange { where: string; was: string; now: string }
+export function wordChanges(d: Pick<MapDelivery, "manifest">, before: Pick<MapDelivery, "manifest"> | null): WordChange[] {
+  if (!before) return [];
+  const SKIP = new Set(["image", "file", "seq", "areas", "pointer", "centre", "phone_crop", "format", "slug", "id"]);
+  const words = (m: MapManifest) => {
+    const out = new Map<string, string>();
+    const walk = (v: unknown, at: string[]) => {
+      // Lists of lines read as one text; lists of things are told apart by their id, or by their place.
+      if (Array.isArray(v) && v.every((x) => typeof x !== "object")) { if (v.length) out.set(at.join(", "), v.join(" / ")); }
+      else if (Array.isArray(v)) v.forEach((x, i) => walk(x, [...at.slice(0, at.length - 1), x?.name ?? x?.id ?? `${at.at(-1)} ${i + 1}`]));
+      else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) { if (!SKIP.has(k)) walk(x, [...at, k.replace(/_/g, " ")]); }
+      else if (v !== undefined && v !== null && v !== "") out.set(at.join(", "), String(v));
+    };
+    walk(m, []);
+    for (const s of m.stops) if (s.image?.alt) out.set(`${s.name}, what the picture shows`, s.image.alt);
+    return out;
+  };
+  const was = words(before.manifest), now = words(d.manifest);
+  // The author, the licence and the sources first: they speak for the whole map.
+  const ofStop = (where: string) => [...d.manifest.stops, ...before.manifest.stops].some((x) => where.startsWith(`${x.name}, `)) ? 1 : 0;
+  return [...new Set([...was.keys(), ...now.keys()])].sort((a, b) => ofStop(a) - ofStop(b)).filter((k) => was.get(k) !== now.get(k)).map((where) => ({ where, was: was.get(where) ?? "", now: now.get(where) ?? "" }));
 }
 /** Stops of the version before that this one no longer has. On a shared map they may be somebody else's. */
 export const missingStops = (d: Pick<MapDelivery, "manifest">, before: Pick<MapDelivery, "manifest"> | null): string[] =>

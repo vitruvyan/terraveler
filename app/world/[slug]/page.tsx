@@ -5,8 +5,9 @@ import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import PaintedScroll from "@/components/world/PaintedScroll";
 import ScrollLife from "@/components/world/ScrollLife";
-import { completed, scrollData } from "@/lib/paintedMap";
-import { WORLD_FILES } from "@/lib/worldFiles";
+import { scrollData } from "@/lib/paintedMap";
+import { dataApi } from "@/lib/deskAuth";
+import { worldOnPage } from "@/lib/worldPage";
 import { PAINTED_WORLDS, worldBySlug } from "@/lib/worlds";
 import "../world.css";
 
@@ -17,7 +18,10 @@ const rotunda = localFont({
   display: "swap",
 });
 
-export const dynamicParams = false;
+/* No `dynamicParams = false` here: with it, Next 15 answers 404 once revalidatePath has been called on the page. An
+   unknown world is refused by notFound() below. */
+/** A new map is announced at once (lib/worldSync.ts); this is for the signal that did not arrive. */
+export const revalidate = 600;
 export const generateStaticParams = () => PAINTED_WORLDS.map(({ slug }) => ({ slug }));
 
 type Props = { params: Promise<{ slug: string }> };
@@ -38,9 +42,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function WorldPage({ params }: Props) {
   const { slug } = await params;
-  if (!WORLD_FILES[slug]) notFound();
-  // A map the editor accepted since would take the place of ours here: completed({ ...WORLD_FILES[slug], map, pictures }).
-  const files = completed(WORLD_FILES[slug]);
+  const files = await worldOnPage(slug, dataApi);
+  if (!files) notFound();
   return (
     <div className={rotunda.variable}>
       <SiteHeader />

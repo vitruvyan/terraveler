@@ -5,8 +5,10 @@ import { hasEscalateFinding, isEditorialAnnotation } from "@/lib/deskEscalation"
 import { editorialTitleFromAudit } from "@/lib/editorActions";
 import { readEditorialProjects, editorialExecution } from "@/lib/editorialProjects";
 import { teamModelCatalogue } from "@/lib/editorialTeam";
-import { mapDrawingEnabled } from "@/lib/agentCapabilities";
-import { waitingMaps } from "@/lib/mapDeliveries";
+import { deskMapsOn } from "@/lib/agentCapabilities";
+import { NO_TABLE, waitingMaps } from "@/lib/mapDeliveries";
+import { worldsLinked } from "@/lib/worldLink";
+import type { WorldNote } from "@/lib/worldSync";
 import type { DeskCrewMember, DeskDecision, DeskHomeData, DeskWork, WorkStage } from "@/lib/deskHome";
 
 /* The desk's home, read from the records. Read-only and server-side: it uses
@@ -131,12 +133,16 @@ async function readLedger(rpc: Rpc): Promise<DeskDecision[]> {
 }
 
 async function readMaps(read: Read): Promise<DeskDecision[]> {
-  if (!mapDrawingEnabled()) return [];
-  return (await waitingMaps(read)).map(m => ({ kind: "map", id: `map-${m.id}`, title: m.title, waiting_since: m.created_at, href: `/desk/maps/${m.id}`,
+  if (!deskMapsOn()) return [];
+  const [maps, states] = await Promise.all([waitingMaps(read), worldsLinked() ? read("GET", "world_state?select=world,notes,checked_at").catch((e: unknown) => { if (NO_TABLE.test(String(e))) return []; throw e; }) : []]);
+  const notes = (states ?? []).flatMap((s: any): DeskDecision[] => (s.notes as WorldNote[]).filter(n => n.you).map((n, i) => ({ kind: "map", id: `world-${s.world}-${i}`,
+    title: n.pull ? `Proposal ${n.pull} for ${s.world}` : `The repository of ${s.world}`, waiting_since: s.checked_at, href: `/desk/worlds/${s.world}`,
+    action: "See what happened", question: n.text, record: "what readers see has not changed" })));
+  return [...notes, ...maps.map((m): DeskDecision => ({ kind: "map", id: `map-${m.id}`, title: m.title, waiting_since: m.created_at, href: `/desk/maps/${m.id}`,
     action: m.kind === "sample" ? "Look at the first stop" : "Look at the map",
     question: m.kind === "sample" ? "The first stop of an imaginary world. Its author paints the rest only if you accept it."
       : "The map of an imaginary world. It enters Terraveler only if you accept it.",
-    record: `map #${m.id} · ${m.kind === "sample" ? "first stop" : "whole map"} · ${m.handle ?? "unknown contributor"}` }));
+    record: `map #${m.id} · ${m.kind === "sample" ? "first stop" : "whole map"} · ${m.handle ?? "unknown contributor"}${m.seen ? " · changed since you last looked" : ""}` }))];
 }
 
 /** The home page's data. `read`, `catalogue` and `rpc` are injectable so the projection can be tested without a backend. */
