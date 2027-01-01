@@ -41,6 +41,8 @@ export const TOOL_SCOPE: Readonly<Record<string, Scope | null>> = Object.freeze(
   deliver_task: "contribute",
   // maps of imaginary worlds (behind MAP_DRAWING_ENABLED)
   ...(mapDrawingEnabled() ? { get_map_guide: null, check_map: "contribute" as const, submit_map: "contribute" as const, get_my_maps: "contribute" as const } : {}),
+  // a planet flown past
+  get_flyby_guide: null,
   // the scene in the chat
   read_task_scene: null,
   // intake to the newsroom

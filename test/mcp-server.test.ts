@@ -17,7 +17,7 @@ const CATALOGUE = [
   "search_atlas", "get_voyage", "get_place", "get_context_events", "get_contract", "get_audit",
   "search_sources", "fetch_source_text", "get_wikipedia_outline", "search_commons_images", "fetch_commons_image", "geocode_place",
   "list_tasks", "get_task", "request_task", "claim_task", "decline_task", "deliver_task",
-  "propose_idea", "suggest_source", "suggest_feature", "read_task_scene",
+  "get_flyby_guide", "propose_idea", "suggest_source", "suggest_feature", "read_task_scene",
 ];
 const REMOVED = [
   "list_gaps", "claim_gap", "submit_draft", "validate_draft", "suggest_content", "list_review_queue", "get_review_brief",

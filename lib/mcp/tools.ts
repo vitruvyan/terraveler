@@ -29,6 +29,7 @@ import {
 } from "@/lib/agentCapabilities";
 import { sourceRegistryEntry } from "@/lib/sourceSearch";
 import { myMaps, submitMap } from "@/lib/mapDeliveries";
+import { flybyStages, type FlybyStage } from "@/lib/flybyStages";
 import { readSourceTool } from "@/lib/mcp/sourceReads";
 import { searchNoted } from "@/lib/agentSearches";
 import { readSourceText } from "@/lib/sourceTextRead";
@@ -765,6 +766,13 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
     case "get_map_guide":
       return `${await readFile(join(process.cwd(), "docs/DRAW_A_MAP.md"), "utf8")}\n\n---\n\n## A short terraveler-map.json\n\n` +
         `\`\`\`json\n${JSON.stringify(MAP_EXAMPLE, null, 2)}\n\`\`\``;
+    case "get_flyby_guide": {
+      const stages = await flybyStages(), open = stages.filter((s) => !s.flown);
+      const line = (s: FlybyStage) => `- ${s.voyage}, stage ${s.waypoint_seq}: ${s.planet}, ${s.day ?? "no day given"}. ${s.flown ? "Can be flown." : "No flyby yet."}`;
+      return `${await readFile(join(process.cwd(), "docs/FLY_PAST.md"), "utf8")}\n## The stages, now\n\n` +
+        `${stages.map(line).join("\n") || "No published stage tells of a planet flown past."}\n\n` +
+        (open.length ? "Those without a flyby are open to a brief." : "None is waiting for a flyby. One more needs a new voyage, or a new stage, first.");
+    }
     case "check_map": {
       const r = await checkMapDelivery({ repo: String(args?.repo ?? "").trim(), commit: String(args?.commit ?? "").trim(), path: String(args?.path ?? "").trim(), sample: args?.sample === true });
       return "error" in r ? `ERROR: ${r.error}` : JSON.stringify({ ...r, note: r.ok
