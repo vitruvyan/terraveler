@@ -1,11 +1,13 @@
 /**
- * Reads a map package from its author's repository and checks it (lib/mapPackage.ts). Nothing is stored.
+ * Reads a map package from its author's repository and checks it (lib/mapPackage.ts). Nothing is stored here: a caller
+ * that wants to keep what was read (lib/mapDeliveries.ts) passes `keep`.
  *
  * The author names the address, so this is the one place where a stranger's words decide what the server fetches:
  *  - only the three hosts rawFileUrl knows, only at a full commit hash, and a redirect is never followed;
  *  - every read has a ceiling in bytes, and the whole check one in bytes and one in time;
  *  - only the manifest and the pictures it names are asked for, so nothing else in the repository matters here.
  */
+import { createHash } from "node:crypto";
 import { MANIFEST, MAP_FORMAT, MAP_LIMITS, checkMapPackage, rawFileUrl, webpCut, webpSize, type MapCheck, type MapManifest, type PackageFile } from "@/lib/mapPackage";
 
 /** Below the route's own 30 seconds, so an author gets an answer rather than a cut connection. */
@@ -15,6 +17,25 @@ const AT_ONCE = 6;
 const PICTURE_CEILING = MAP_LIMITS.picture_bytes * 2;
 
 type Read = { bytes: Uint8Array; size: number } | { status: number };
+
+/** One picture as it was read at the commit. The hash is what ties a later copy to what the editor looked at. */
+export interface MapFile { path: string; sha256: string; bytes: number; width: number; height: number }
+export const sha256 = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
+
+/**
+ * Opens a picture to its last pixel, because a sound header says nothing about the rest. Returns what is wrong, or null.
+ * Loaded on demand: only a map delivery needs the decoder.
+ */
+export async function pictureFault(bytes: Uint8Array): Promise<string | null> {
+  const sharp = (await import("sharp")).default;
+  try {
+    const open = sharp(bytes, { failOn: "warning", limitInputPixels: MAP_LIMITS.picture_width.max * MAP_LIMITS.picture_height_max });
+    const meta = await open.metadata();
+    if ((meta.pages ?? 1) > 1) return "moves. Each picture must work standing still: export one frame.";
+    await open.resize(8, 8, { fit: "fill" }).raw().toBuffer();
+    return null;
+  } catch { return "cannot be opened: the file is damaged. Export it again."; }
+}
 
 /** At most `ceiling` bytes of one file. `size` is what the host declares when we stopped early. */
 async function readFile(url: string, ceiling: number, signal: AbortSignal, fetchImpl: typeof fetch): Promise<Read> {
@@ -44,6 +65,7 @@ function namedPictures(raw: unknown): string[] {
 
 export async function checkMapDelivery(
   d: { repo: string; commit: string; path?: string; sample?: boolean }, fetchImpl: typeof fetch = fetch,
+  { fault = pictureFault, keep }: { fault?: typeof pictureFault; keep?: { manifest?: unknown; files: MapFile[] } } = {},
 ): Promise<MapCheck | { error: string }> {
   const at = rawFileUrl(d, MANIFEST);
   if (!at) return { error: "Give the https address of a public repository on github.com, gitlab.com or codeberg.org, the full 40-character commit hash, and optionally the folder that holds the map." };
@@ -59,7 +81,10 @@ export async function checkMapDelivery(
 
     const files: PackageFile[] = [{ path: MANIFEST, bytes: m.size, format: "json" }];
     const names = namedPictures(raw);
+    if (keep) keep.manifest = raw;
     let total = m.size, busy = false;
+    // One at a time: an open picture is some 50 MB of pixels, and six at once would not fit.
+    let opening: Promise<unknown> = Promise.resolve();
     const next = async (): Promise<void> => {
       for (let file = names.shift(); file !== undefined; file = names.shift()) {
         const url = rawFileUrl(d, file);
@@ -68,7 +93,12 @@ export async function checkMapDelivery(
         if ("status" in r) { if (r.status === 429 || r.status >= 500) busy = true; continue; }
         const size = webpSize(r.bytes);
         // A file we stopped reading ourselves is too heavy, not damaged.
-        files.push({ path: file, bytes: r.size, format: size ? "webp" : "other", ...size, cut: r.bytes.length <= PICTURE_CEILING && webpCut(r.bytes) });
+        const whole = r.bytes.length <= PICTURE_CEILING, cut = whole && webpCut(r.bytes);
+        const fits = size && whole && !cut && size.width <= MAP_LIMITS.picture_width.max && size.height <= MAP_LIMITS.picture_height_max;
+        const opened = fits ? opening.then(() => fault(r.bytes)) : Promise.resolve(null);
+        opening = opened.catch(() => null);
+        files.push({ path: file, bytes: r.size, format: size ? "webp" : "other", ...size, cut, broken: (await opened) ?? undefined });
+        if (keep && size) keep.files.push({ path: file, sha256: sha256(r.bytes), bytes: r.size, ...size });
         total += r.bytes.length;
         if (total > MAP_LIMITS.package_bytes * 2) names.length = 0;
       }
@@ -79,6 +109,16 @@ export async function checkMapDelivery(
     if (total > MAP_LIMITS.package_bytes * 2) return { error: `The pictures weigh more than ${(MAP_LIMITS.package_bytes * 2) / 1e6} MB, twice what a map may weigh (${MAP_LIMITS.package_bytes / 1e6} MB). Make them lighter, then check again.` };
     return checkMapPackage(raw, files, { sample: d.sample });
   } catch { return slow; }
+}
+
+/** One picture of a recorded delivery, read again from its author's repository. Null unless it is still the same bytes. */
+export async function readMapPicture(d: { repo: string; commit: string; path?: string }, file: MapFile, fetchImpl: typeof fetch = fetch): Promise<Uint8Array | null> {
+  const url = rawFileUrl(d, file.path);
+  if (!url) return null;
+  try {
+    const r = await readFile(url, MAP_LIMITS.picture_bytes, AbortSignal.timeout(TIME_MS), fetchImpl);
+    return "bytes" in r && sha256(r.bytes) === file.sha256 ? r.bytes : null;
+  } catch { return null; }
 }
 
 const scene = (n: string) => ({ file: `img/${n}.webp`, width: 1000, height: 1300 });

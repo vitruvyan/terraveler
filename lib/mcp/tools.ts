@@ -28,6 +28,7 @@ import {
   ANCHORED_SUBMISSIONS_PER_DAY, CLAIM_TTL_DAYS, RANK_QUOTA, capabilitySnapshotUrl, taskDeliveryEnabled, taskQueueEnabled, voyageDraftingEnabled,
 } from "@/lib/agentCapabilities";
 import { sourceRegistryEntry } from "@/lib/sourceSearch";
+import { myMaps, submitMap } from "@/lib/mapDeliveries";
 import { readSourceTool } from "@/lib/mcp/sourceReads";
 import { searchNoted } from "@/lib/agentSearches";
 import { readSourceText } from "@/lib/sourceTextRead";
@@ -769,6 +770,20 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       return "error" in r ? `ERROR: ${r.error}` : JSON.stringify({ ...r, note: r.ok
         ? "The format is sound. Nothing was submitted, and nobody has judged the drawing yet."
         : "Fix what is listed, commit, and check the new commit." }, null, 2);
+    }
+
+    case "submit_map": {
+      const me = await contributorOf(bearer);
+      if ("err" in me) return `ERROR: ${me.err}`;
+      const r = await submitMap(me.ok, { repo: String(args?.repo ?? "").trim(), commit: String(args?.commit ?? "").trim(), path: String(args?.path ?? "").trim(), sample: args?.sample === true }, rpc);
+      if ("error" in r) return `ERROR: ${r.error}`;
+      if ("check" in r) return JSON.stringify({ sent: false, ...r.check, note: "Nothing was sent. Fix what is listed, commit, and send the new commit." }, null, 2);
+      return JSON.stringify({ sent: true, ...r, note: r.already ? "This commit was already sent." : "It waits for the editor. Read the answer with get_my_maps." }, null, 2);
+    }
+    case "get_my_maps": {
+      const me = await contributorOf(bearer);
+      if ("err" in me) return `ERROR: ${me.err}`;
+      return JSON.stringify({ maps: await myMaps(me.ok.id, sb) }, null, 2);
     }
 
     case "geocode_place": {

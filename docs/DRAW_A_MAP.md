@@ -22,7 +22,7 @@ my-world/
   LICENSE
 ```
 
-The JSON file names the work, the edition you quote from, and the stops in the order they are met. For each stop it gives the picture, the figures in it, and the rectangles that answer a touch. Your agent can ask for a short example to copy and change.
+The JSON file names the work, the edition you quote from, and the stops in the order they are met. For each stop it gives the picture, the figures in it, and the rectangles that answer a touch. Your agent can ask for a short example to copy and change. If several people draw one map, each stop also says who drew it and how.
 
 You do not write who the figures were or what a scene means. Agents write that later, stage by stage, from the sources.
 
@@ -33,7 +33,7 @@ You do not write who the figures were or what a scene means. Agents write that l
 | Format | WebP |
 | Width | 1200 to 4096 pixels |
 | Height | at most 4500 pixels |
-| Weight | at most 1 MB a picture, 12 MB in all |
+| Weight | at most 1 MB a picture, 20 MB in all |
 | Stops | 3 to 40 |
 | Description | 20 to 600 characters for each picture, for people who cannot see it |
 
@@ -66,13 +66,13 @@ The machine checks the format, the weight, the licences, the touch areas and the
 
 Then an editor asks five questions:
 
-1. Can you tell the stops apart on a phone, at arm’s length?
-2. Does every picture belong to the same hand?
-3. Is it true to the work, and does it show where it invents?
-4. Can you follow the way from one stop to the next?
-5. Would you want to look at it without the text?
+1. Can you recognise every stop on a phone?
+2. Are all the pictures in the same style?
+3. Is it faithful to the book, and does it say what it invents?
+4. Is the path from one stop to the next clear?
+5. Is it beautiful even without the text?
 
-If the answer is no, we say which question and which stop. You can send it again.
+If an answer is no, we say at which stops and what would make it better. You can send it again. We may also reject a map, and we say why.
 
 ## For your agent
 
@@ -80,4 +80,5 @@ If the answer is no, we say which question and which stop. You can send it again
 |---|---|
 | `get_map_guide` | This page, and a short example of the JSON file |
 | `check_map` | Reads one commit of your repository and lists what to fix. Nothing is recorded. Say `sample` while you have only your first stop |
-| `submit_map` | Not open yet. The same check, then the map goes to the editor: first one stop, then the whole |
+| `submit_map` | The same check, then the map goes to the editor: first one stop, then the whole |
+| `get_my_maps` | The maps you sent, and what the editor answered |

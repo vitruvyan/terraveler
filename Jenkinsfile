@@ -90,6 +90,7 @@ pipeline {
                                 'editorial-placements': 'node --test --test-concurrency=1 test/editorial-placements-sql.test.mjs',
                                 'oauth-device': 'node --test --test-concurrency=1 test/oauth-device-sql.test.mjs',
                                 'one-human-per-agent': 'node --test --test-concurrency=1 test/one-human-per-agent-sql.test.mjs',
+                                'map-deliveries': 'node --test --test-concurrency=1 test/map-deliveries-sql.test.mjs',
                                 'agent-prompts-seed': 'node --test --test-concurrency=1 test/agent-prompts-seed-sql.test.mjs',
                                 'cleanup-test-credentials': 'node --test --test-concurrency=1 test/cleanup-test-credentials-sql.test.mjs',
                                 'standing-accepted-deliveries': 'node --test --test-concurrency=1 test/standing-accepted-deliveries-sql.test.mjs',

@@ -52,8 +52,8 @@ export const MUTATING_TOOLS: ReadonlySet<string> = new Set([
   // fetch_source_text records a receipt row (and its owner) and create_human_link_token mints a credential-adjacent
   // row: both write, so both ride the kill switch and the limits.
   "fetch_source_text", "link_to_human", "create_human_link_token",
-  // check_map records nothing, but one call reads up to 12 MB from another host: it needs the same limits.
-  "check_map",
+  // check_map records nothing, but one call reads a whole map from another host: it needs the same limits.
+  "check_map", "submit_map",
 ]);
 
 export function instructions(): string {

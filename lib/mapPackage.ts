@@ -18,7 +18,7 @@ export const MAP_LIMITS = Object.freeze({
   stops: { min: 3, max: 40 },
   figures_total: 60,
   picture_bytes: 1_000_000,
-  package_bytes: 12_000_000,
+  package_bytes: 20_000_000,
   manifest_bytes: 200_000,
   /** Real pixels across. Below the first a sharp phone shows it soft; above the second it is weight nobody sees. */
   picture_width: { min: 1200, max: 4096 },
@@ -61,7 +61,8 @@ export interface MapFigure {
   centre?: { x: number; y: number; r: number };
 }
 export interface MapStop {
-  seq: number;
+  /** Its place in the list, if stated. Left out, two people can add stops without renumbering each other's. */
+  seq?: number;
   id: string;
   name: string;
   name_english?: string;
@@ -74,6 +75,8 @@ export interface MapStop {
   pointer?: { x: number; y: number };
   quotation?: { locus: string; original: string[]; original_from: string; english?: string[]; english_from?: string };
   figures?: MapFigure[];
+  /** Who drew this stop, and how, on a map several people draw. Omitted: the map's author and made_with. */
+  drawn_by?: { name: string; url?: string; made_with: string };
 }
 export interface MapManifest {
   format: string;
@@ -91,7 +94,7 @@ export interface MapManifest {
 }
 
 /** One file as found in the delivery. `format` comes from the bytes (see webpSize), never from the name. */
-export interface PackageFile { path: string; bytes: number; format: "webp" | "json" | "text" | "other"; width?: number; height?: number; /** The file ends before its own header says it does. */ cut?: boolean }
+export interface PackageFile { path: string; bytes: number; format: "webp" | "json" | "text" | "other"; width?: number; height?: number; /** The file ends before its own header says it does. */ cut?: boolean; /** Why the picture could not be opened, in words its author can act on. */ broken?: string }
 
 export interface MapProblem {
   /** Where: "stops[2].image.file", or a file's path. */
@@ -115,12 +118,12 @@ const KEYS = {
   work: ["title", "author", "year", "nature"], author: ["name", "url"],
   text: ["id", "title", "language", "license", "source_url"], borrowed: ["file", "title", "creator", "date", "license", "source_url"],
   picture: ["file", "width", "height", "phone_crop", "alt"],
-  stop: ["seq", "id", "name", "name_english", "where", "locus", "image", "areas", "pointer", "quotation", "figures"],
+  stop: ["seq", "id", "name", "name_english", "where", "locus", "image", "areas", "pointer", "quotation", "figures", "drawn_by"], drawn_by: ["name", "url", "made_with"],
   quotation: ["locus", "original", "original_from", "english", "english_from"],
   figure: ["id", "name", "subtitle", "locus", "areas", "pointer", "centre"],
 } as const;
 /** Checked by their own rules below, so the one-line rule leaves them alone. */
-const NOT_LINES = new Set(["work", "image", "texts", "borrowed", "stops", "width", "height", "phone_crop", "alt", "seq", "areas", "pointer", "quotation", "figures", "centre", "original", "english"]);
+const NOT_LINES = new Set(["work", "image", "texts", "borrowed", "stops", "width", "height", "phone_crop", "alt", "seq", "areas", "pointer", "quotation", "figures", "centre", "original", "english", "drawn_by"]);
 
 /** `sample`: the first stop or two, sent for a judgement on the hand before the rest is painted. */
 export function checkMapPackage(raw: unknown, files: readonly PackageFile[], { sample = false } = {}): MapCheck {
@@ -206,6 +209,7 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[], { s
       else if (f.format !== "webp" || !f.width || !f.height) no(file, "is not a WebP picture. If it is a Git LFS pointer, commit the picture itself.");
       else {
         if (f.cut) no(file, "ends too early: the file is damaged. Export it again.");
+        else if (f.broken) no(file, f.broken);
         if (f.bytes > MAP_LIMITS.picture_bytes) no(file, `weighs ${(f.bytes / 1e6).toFixed(1)} MB; a phone gets at most ${MAP_LIMITS.picture_bytes / 1e6} MB a picture.`);
         if (f.width < MAP_LIMITS.picture_width.min || f.width > MAP_LIMITS.picture_width.max) no(file, `is ${f.width} pixels wide; between ${MAP_LIMITS.picture_width.min} and ${MAP_LIMITS.picture_width.max} is asked.`);
         if (f.height > MAP_LIMITS.picture_height_max) no(file, `is ${f.height} pixels tall; at most ${MAP_LIMITS.picture_height_max}. Split the scene into two stops.`);
@@ -255,14 +259,24 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[], { s
       const at = `stops[${i}]`;
       if (!isObj(s)) { no(at, "is not an object."); return; }
       shape(s, "stop", at);
-      if (s.seq !== i + 1) no(`${at}.seq`, `must be ${i + 1}: stops are listed in the order they are met.`);
+      if (s.seq !== undefined && s.seq !== i + 1) no(`${at}.seq`, `must be ${i + 1}, or left out: stops are listed in the order they are met.`);
       if (!SLUG.test(text(s.id)) || ids.has(text(s.id))) no(`${at}.id`, "must be a short lower-case word, different for every stop.");
       ids.add(text(s.id));
       need(s, "name", at, "use a name the work itself prints: agents must find it in a quoted passage.");
       need(s, "locus", at, "where in the work this stop is, like \"Canto V\".");
+      if (s.drawn_by !== undefined) {
+        if (!isObj(s.drawn_by)) no(`${at}.drawn_by`, "must be { name, url, made_with }: who drew this stop, and how.");
+        else {
+          shape(s.drawn_by, "drawn_by", `${at}.drawn_by`);
+          need(s.drawn_by, "made_with", `${at}.drawn_by`, "say how this stop was made, naming any AI model.");
+          need(s.drawn_by, "name", `${at}.drawn_by`, "the name this stop is signed with.");
+          if (s.drawn_by.url !== undefined && !httpsUrl(s.drawn_by.url)) no(`${at}.drawn_by.url`, "must be an https address.");
+        }
+      }
       const pic = raw.layout === "sheet" ? sheet : picture(s.image, `${at}.image`);
       const taken = raw.layout === "sheet" ? onSheet : [];
-      if (raw.layout === "sheet") touchable(s, at, pic, taken);
+      // A first sketch may still have no touch areas.
+      if (raw.layout === "sheet" && !(sample && s.areas === undefined && s.pointer === undefined)) touchable(s, at, pic, taken);
       if (s.quotation !== undefined) {
         const q = s.quotation, lines = (v: unknown) => Array.isArray(v) && v.length > 0 && v.every((l) => text(l));
         if (!isObj(q)) no(`${at}.quotation`, "is not an object.");
