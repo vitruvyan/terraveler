@@ -1,0 +1,103 @@
+{
+ "_source": "Closest approaches measured on JPL Horizons trajectories by scripts/fit_moon_elements.py. Geometric, centre to centre, times in Horizons' own scale, TDB, which runs about a minute ahead of UTC.",
+ "probes": {
+  "voyager-2": [
+   {
+    "planet": "jupiter",
+    "closest": "1979-07-09T22:30Z",
+    "km_from_centre": 721375,
+    "moons": {
+     "io": {
+      "closest": "1979-07-09T23:18Z",
+      "km_from_centre": 1129466
+     },
+     "europa": {
+      "closest": "1979-07-09T17:52Z",
+      "km_from_centre": 205520
+     },
+     "ganymede": {
+      "closest": "1979-07-09T07:15Z",
+      "km_from_centre": 61972
+     },
+     "callisto": {
+      "closest": "1979-07-08T12:22Z",
+      "km_from_centre": 215025
+     }
+    }
+   },
+   {
+    "planet": "saturn",
+    "closest": "1981-08-26T03:25Z",
+    "km_from_centre": 160693,
+    "moons": {
+     "mimas": {
+      "closest": "1981-08-26T02:36Z",
+      "km_from_centre": 309360
+     },
+     "enceladus": {
+      "closest": "1981-08-26T03:46Z",
+      "km_from_centre": 87490
+     },
+     "tethys": {
+      "closest": "1981-08-26T06:14Z",
+      "km_from_centre": 92916
+     },
+     "dione": {
+      "closest": "1981-08-26T01:06Z",
+      "km_from_centre": 501812
+     },
+     "rhea": {
+      "closest": "1981-08-26T06:30Z",
+      "km_from_centre": 644757
+     },
+     "titan": {
+      "closest": "1981-08-25T09:39Z",
+      "km_from_centre": 665534
+     },
+     "iapetus": {
+      "closest": "1981-08-23T01:29Z",
+      "km_from_centre": 908042
+     }
+    }
+   },
+   {
+    "planet": "uranus",
+    "closest": "1986-01-24T18:00Z",
+    "km_from_centre": 107154,
+    "moons": {
+     "ariel": {
+      "closest": "1986-01-24T16:21Z",
+      "km_from_centre": 127293
+     },
+     "umbriel": {
+      "closest": "1986-01-24T20:54Z",
+      "km_from_centre": 324428
+     },
+     "titania": {
+      "closest": "1986-01-24T15:10Z",
+      "km_from_centre": 364407
+     },
+     "oberon": {
+      "closest": "1986-01-24T16:13Z",
+      "km_from_centre": 469481
+     },
+     "miranda": {
+      "closest": "1986-01-24T17:04Z",
+      "km_from_centre": 28236
+     }
+    }
+   },
+   {
+    "planet": "neptune",
+    "closest": "1989-08-25T03:56Z",
+    "km_from_centre": 29240,
+    "moons": {
+     "triton": {
+      "closest": "1989-08-25T09:11Z",
+      "km_from_centre": 39734
+     }
+    }
+   }
+  ]
+ }
+}

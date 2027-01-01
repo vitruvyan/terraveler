@@ -570,7 +570,11 @@ are editing is already migrated; check it. As of the typography commit:
   and not chrome. **In that scene, what was photographed is realistic and what
   is computed is drawn**: planets carry real maps, while orbits, route and the
   graduated circle (`components/solar/degree-circle.ts`) are brass and line.
-  Do not draw a planet and do not light a line. Its view controls
+  Do not draw a planet and do not light a line. Moons (`components/solar/moons.ts`)
+  follow it, and add two rules of their own: ground nobody has photographed is
+  left a flat tone and said to be so, and a moon is shown only where it really
+  was, so while the clock runs its orbit stands and the moon does not. One
+  planet's moons at a time. Its view controls
   (`components/map/OrreryControls.tsx`) stand at the right edge and a panel
   opens beside them, at `--aim-clear`. Anything else handed to a canvas or a WebGL layer —
   `SolarSystemMap`, the empire fills, the border lines — is still literal and

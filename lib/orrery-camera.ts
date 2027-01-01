@@ -12,6 +12,7 @@
  *     the Sun. The Sun is always somewhere ahead, and never in the lens.
  */
 import { R_SUN, type ScaleMode } from "@/lib/orrery-scale";
+import type { MoonName } from "@/lib/moon-ephemeris";
 import type { PlanetName } from "@/lib/planet-ephemeris";
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -44,7 +45,7 @@ export function sunRadius(scale: ScaleMode): number {
 }
 
 /** What the reader asked to look at. */
-export type OrreryView = "system" | "probe" | "sun" | PlanetName;
+export type OrreryView = "system" | "probe" | "sun" | PlanetName | MoonName;
 
 /** The far limit of any zoom, by hand or by button. */
 export const FARTHEST = 1100;
@@ -64,6 +65,9 @@ export interface Encounter {
   /** Drawn radius of the planet met there; 0 where there is no body. */
   radius: number;
   arrival: number;
+  /** How far its moons are drawn from its centre, to the side and upward, in
+   *  world units. Left out where there are none, or none to make room for. */
+  moons?: { across: number; up: number };
 }
 
 export interface Shot {
@@ -97,6 +101,14 @@ export function routeLift(x: number, z: number, encounters: Encounter[]): number
 /** A tall screen sees less to each side, so the camera steps back for it. */
 function standBack(aspect: number, most: number): number {
   return Math.min(most, Math.max(1, 0.72 / Math.max(0.1, aspect)));
+}
+
+/** How far back a planet and its moons still fit: most of the way to the
+ *  outermost, which on a tall screen is a long way further than the globe. */
+function moonRoom(at: Encounter, aspect: number): number {
+  if (!at.moons) return 0;
+  const half = Math.tan(rad(CAMERA_FOV / 2));
+  return Math.max((at.moons.across * 0.9) / (half * aspect), at.moons.up / half);
 }
 
 /** The whole system from above and to one side of the launch, half-lit. */
@@ -156,7 +168,10 @@ export function followShot(
       y: mix(cruise.target.y, near.radius * 0.7),
       z: mix(cruise.target.z, near.z),
     },
-    distance: mix(cruise.distance, (12 * Math.min(1, near.radius / 4) + near.radius * 4.6) * back),
+    distance: mix(
+      cruise.distance,
+      Math.max((12 * Math.min(1, near.radius / 4) + near.radius * 4.6) * back, moonRoom(near, aspect))
+    ),
     azimuth: mix(cruise.azimuth, outward + rad(108) + sway * rad(10)),
     elevation: mix(cruise.elevation, rad(17)),
   };
@@ -172,12 +187,38 @@ export function planetShot(at: Encounter, reach: number, aspect: number, sway: n
     ...shot,
     // A little under its middle, since the timeline stands at the foot of the map.
     target: { x: at.x, y: -at.radius * 0.18, z: at.z },
-    distance: shot.distance * reach,
+    distance: Math.max(shot.distance * reach, moonRoom(at, aspect)),
   };
 }
 
 /** How much further than its globe a planet's furniture reaches. */
 export const PLANET_REACH: Partial<Record<PlanetName, number>> = { saturn: 1.35 };
+
+/**
+ * One moon, with its planet behind it. It is lit from the side like a planet,
+ * and of the two sides that does it from, the camera takes the one that puts
+ * the moon between itself and the planet: never the other way about, which
+ * would stand it inside the globe.
+ */
+export function moonShot(
+  planet: { x: number; z: number },
+  moon: { x: number; y: number; z: number },
+  radius: number,
+  aspect: number,
+  sway: number
+): Shot {
+  const outward = Math.atan2(planet.z, planet.x);
+  const away = (azimuth: number) =>
+    Math.cos(azimuth) * (moon.x - planet.x) + Math.sin(azimuth) * (moon.z - planet.z);
+  const sides = [outward + rad(108), outward - rad(108)];
+  return {
+    target: { x: moon.x, y: moon.y - radius * 0.18, z: moon.z },
+    distance: radius * 7 * standBack(aspect, 1.35),
+    azimuth: (away(sides[0]) >= away(sides[1]) ? sides[0] : sides[1]) + sway * rad(6),
+    // Seen from the moon's own side of its orbit, however steep that orbit is.
+    elevation: rad(moon.y >= 0 ? 12 : -12),
+  };
+}
 
 /** The Sun alone, near enough to read its surface. */
 export function sunShot(launch: { x: number; z: number }, scale: ScaleMode, aspect: number, sway: number): Shot {

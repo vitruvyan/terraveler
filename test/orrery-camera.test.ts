@@ -9,6 +9,7 @@ import {
   flightShot,
   flybyCloseness,
   followShot,
+  moonShot,
   nearestLook,
   overviewShot,
   planetShot,
@@ -23,6 +24,8 @@ import {
   type Shot,
 } from "@/lib/orrery-camera";
 import { ALL_PLANETS, planetPositionAu } from "@/lib/planet-ephemeris";
+import { ALL_MOONS, moonDirection, MOONS, moonsOf } from "@/lib/moon-ephemeris";
+import { moonExtent, moonOrbit, moonRadius } from "@/lib/orrery-moons";
 import { buildLegs, shipStateAt } from "@/lib/voyage-motion";
 
 const DATA = JSON.parse(readFileSync(new URL("../data/voyager2.json", import.meta.url), "utf8"));
@@ -174,4 +177,36 @@ test("zooming closes on the subject and stops at its limit", () => {
   assert.equal(near.distance, 8);
   assert.ok(Math.abs(near.target.x - 200) < 1);
   assert.deepEqual(zoomShot(shot, 1, { x: 200, y: 0, z: 0 }, 8), shot);
+});
+
+test("a moon is looked at from outside its planet, with the planet beyond it", () => {
+  for (const iso of ["1977-08-20", "1981-08-26", "1986-01-24", "1989-08-25", "2005-01-14"])
+    for (const key of ALL_MOONS)
+      for (const aspect of ASPECTS)
+        for (const sway of [-1, 0, 1]) {
+          const t = Date.parse(iso);
+          const home = MOONS[key].planet;
+          const au = planetPositionAu(home, t);
+          const planet = world(au.x, au.y, "log");
+          const [x, y, z] = moonDirection(key, t).map((c) => c * moonOrbit(key));
+          const moon = { x: planet.x + x, y: z, z: planet.z - y };
+          const eye = cameraPosition(moonShot(planet, moon, moonRadius(key), aspect, sway));
+          const toPlanet = Math.hypot(eye.x - planet.x, eye.y, eye.z - planet.z);
+          assert.ok(toPlanet > PLANET_RADII[home] * 1.5, `${key} ${iso}: the camera is in ${home}`);
+        }
+});
+
+test("a planet's moons fit the frame beside it, on a phone as on a desk", () => {
+  const half = Math.tan((CAMERA_FOV * Math.PI) / 360);
+  for (const planet of ALL_PLANETS) {
+    const moons = moonExtent(planet);
+    if (!moons) continue;
+    assert.ok(moonsOf(planet).length > 0);
+    for (const aspect of ASPECTS) {
+      const at: Encounter = { x: 150, z: 0, radius: PLANET_RADII[planet], arrival: 0, moons };
+      const { distance } = planetShot(at, 1, aspect, 0);
+      assert.ok(moons.across * 0.85 < distance * half * aspect, `${planet} at ${aspect}`);
+      assert.ok(moons.up <= distance * half + 1e-9, `${planet} at ${aspect}, upward`);
+    }
+  }
 });

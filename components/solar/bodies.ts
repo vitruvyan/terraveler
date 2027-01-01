@@ -9,20 +9,12 @@
  * its edge and its surface, and the corona is a separate, measured fall-off.
  */
 import * as THREE from "three";
-import type { PlanetName } from "@/lib/planet-ephemeris";
+import { planetPole, type PlanetName } from "@/lib/planet-ephemeris";
 
-/** Obliquity to the orbit, degrees. Past 90 the planet spins backwards, which
- *  is how Venus and Uranus come to be retrograde without a special case. */
-const AXIAL_TILT: Record<PlanetName, number> = {
-  mercury: 0,
-  venus: 177.4,
-  earth: 23.4,
-  mars: 25.2,
-  jupiter: 3.1,
-  saturn: 26.7,
-  uranus: 97.8,
-  neptune: 28.3,
-};
+/** Ecliptic axes to the scene's: the ecliptic lies flat and its north is up. */
+export function eclipticToWorld([x, y, z]: readonly number[], out = new THREE.Vector3()): THREE.Vector3 {
+  return out.set(x, z, -y);
+}
 
 /** Rim colours, only for the worlds whose air is what you see from outside. */
 const AIR: Partial<Record<PlanetName, number>> = {
@@ -211,7 +203,9 @@ export interface EarthExtras {
 export function buildPlanet(key: PlanetName, radius: number, color: string): PlanetModel {
   const pivot = new THREE.Group();
   const axis = new THREE.Group();
-  axis.rotation.z = THREE.MathUtils.degToRad(AXIAL_TILT[key]);
+  // The true direction, not only the true angle: a planet's moons and rings
+  // share its equator, and they are placed where they really are.
+  axis.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), eclipticToWorld(planetPole(key)));
   pivot.add(axis);
 
   const mesh = new THREE.Mesh(
@@ -276,7 +270,7 @@ function buildEarthExtras(radius: number, ground: THREE.MeshLambertMaterial): Ea
 }
 
 /** A thin bright rim on the day side. The Sun is at the world's origin. */
-function buildAir(radius: number, color: number): THREE.Mesh {
+export function buildAir(radius: number, color: number): THREE.Mesh {
   const mat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -418,8 +412,11 @@ export function buildOrbit(radius: number, color: string, rest: THREE.Color): Or
 }
 
 /** A plain circle flat on the ecliptic: the heliopause, a rendezvous mark. */
-export function buildCircle(radius: number, material: THREE.LineBasicMaterial): THREE.Line {
-  const SEG = radius > 50 ? 256 : 72;
+export function buildCircle(
+  radius: number,
+  material: THREE.LineBasicMaterial,
+  SEG = radius > 50 ? 256 : 72
+): THREE.Line {
   const pts: THREE.Vector3[] = [];
   for (let s = 0; s <= SEG; s++) {
     const a = (s / SEG) * TURN;
