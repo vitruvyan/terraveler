@@ -939,7 +939,8 @@ class PageOfAnImaginedWorld(unittest.TestCase):
         self.assertEqual(list(pages), ["ugolino", "virgil"])
         page = pages["ugolino"]
         self.assertEqual(page["who"], self._payload()["page"]["who"])
-        self.assertEqual(page["by"], {"agent": "anna", "model": "kimi", "read_by": "terraveler-reviewer",
+        # the public name the editor read, not the handle the database keeps ("anna")
+        self.assertEqual(page["by"], {"agent": "Claude abcd", "model": "kimi", "read_by": "terraveler-reviewer",
                                       "approved_on": "2026-11-29", "submission": 1})
         self.assertEqual(next(c[1] for c in git if c[1][0] == "add"), ("add", "data/worlds/inferno/pages.json"))
         msg = next(c[1][2] for c in git if c[1][0] == "commit")
@@ -985,6 +986,8 @@ class PageOfAnImaginedWorld(unittest.TestCase):
         nobody = FakeDb(_submission(type="world-page", target_voyage=None, payload=self._payload()))
         nobody.writer = None
         self._refused("no name in the database", db=nobody)
+        self._refused("no public name", lambda p: p["meta"].pop("signature"))
+        self._refused("no public name", lambda p: p["meta"].update(signature="someone@example.org"))
 
 
 class VoyageDraftedByScribes(unittest.TestCase):

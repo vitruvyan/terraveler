@@ -11,7 +11,7 @@ import { spaceRoute, type SpaceStage } from "./spaceRoute";
 import { factsOf, isParagraph, type DraftItem, type DraftPassage } from "./stageDraft";
 import type { RpcFn, Sb } from "./taskDeliveryTool";
 
-export type AcceptedPart = { contract: Record<string, any>; items: DraftItem[]; agent_key: string | null; model: string | null };
+export type AcceptedPart = { contract: Record<string, any>; items: DraftItem[]; agent_key: string | null; model: string | null; contributor_id?: number };
 export type VoyageInput = {
   draft_id: number; topic_id: number; voyage: string; title: string; carta: string; parts: AcceptedPart[];
   /** sha256 of each stored receipt, by consultation id. */
@@ -106,7 +106,7 @@ export async function readDraft(sb: Sb, d: any, carta: string): Promise<VoyageIn
   const [proposer] = d.proposer_contributor_id ? await rows(sb, `contributors?id=eq.${Number(d.proposer_contributor_id)}&select=handle`) : [];
   return { draft_id: Number(d.id), ideator: proposer?.handle ?? null, topic_id: Number(d.topic_id), voyage: d.voyage, title: d.title, carta, receipts,
     review: review ? { id: Number(review.id), reviewer: String(reviewer?.handle ?? "") } : null,
-    parts: tasks.map((t) => { const x = deliveries.get(Number(t.accepted_delivery_id)); return { contract: t.contract, items: x.evidence?.items ?? [], agent_key: keys.get(Number(x.contributor_id)) ?? null, model: x.declared_model ?? null }; }) };
+    parts: tasks.map((t) => { const x = deliveries.get(Number(t.accepted_delivery_id)); return { contract: t.contract, items: x.evidence?.items ?? [], agent_key: keys.get(Number(x.contributor_id)) ?? null, model: x.declared_model ?? null, contributor_id: Number(x.contributor_id) }; }) };
 }
 
 /** A draft with no topic is the page of a figure, and lib/figurePage.ts sends it.

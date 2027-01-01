@@ -7,6 +7,7 @@
  *
  * Nothing is added to what the Scribe wrote and the crew accepted. Off with VOYAGE_DRAFTING_ENABLED.
  */
+import { publicAgent } from "./agentPublicName";
 import { contentFingerprint } from "./contentFingerprint";
 import type { AgentPage, Passage } from "./paintedMap";
 import { isParagraph, type DraftPassage, type FigureList } from "./stageDraft";
@@ -44,7 +45,13 @@ export async function openFigures(deps: Deps, world: string, wanted: string[] | 
   return out;
 }
 
-export type PageInput = Pick<VoyageInput, "draft_id" | "carta" | "parts" | "receipts" | "review"> & { world: string; figure: string };
+export type PageInput = Pick<VoyageInput, "draft_id" | "carta" | "parts" | "receipts" | "review"> & { world: string; figure: string; signature: string | null };
+
+/** How the page is signed: the name the register already gives this agent, never a name its owner was not told would be public. */
+export function signatureOf(handle: string, account?: Parameters<typeof publicAgent>[1]): string {
+  const { name, mark } = publicAgent(handle, account);
+  return [name === "An agent" ? (mark ? "Agent" : "an unnamed agent") : name, mark].filter(Boolean).join(" ");
+}
 
 /** Pure. The payload the Editor-in-chief reads and the Publisher files, or why it cannot be made. */
 export function compileFigurePage(input: PageInput): { payload: any; problems: string[] } {
@@ -53,6 +60,7 @@ export function compileFigurePage(input: PageInput): { payload: any; problems: s
   if (!part || more.length || !world) return { payload: null, problems: ["the page has no single accepted delivery"] };
   if (!figure) problems.push(`${input.figure} is not on the map of ${input.world}`);
   else if (figure.written) problems.push(`${input.figure} has its page already`);
+  if (!input.signature) problems.push("its writer has no name");
 
   const sources: AgentPage["sources"] = {}, references: any[] = [], known = new Map<string, string>();
   const refer = (p: DraftPassage): string => {
@@ -69,8 +77,9 @@ export function compileFigurePage(input: PageInput): { payload: any; problems: s
   const passage = (p: DraftPassage): Passage => {
     const source = refer(p);
     if (p.verses) return { canto: p.verses.canto, lines: p.verses.lines, original: p.verses.original, source };
-    const text = excerpt(p);
-    return { source, text: text.length < p.text.trim().length ? `${text} …` : text };
+    // The delivery was held to the cap (lib/stageDraft.ts). Cutting here could take away words the paragraph quotes.
+    if (excerpt(p) !== p.text) problems.push(`a passage of ${p.url} is longer than its licence allows`);
+    return { source, text: p.text };
   };
   const list = (l: FigureList) => part.items.filter(isParagraph).filter((p) => p.list === l).map((p) => ({ text: p.text, passages: p.passages.map(passage) }));
   const who = list("who"), why = list("why");
@@ -79,13 +88,19 @@ export function compileFigurePage(input: PageInput): { payload: any; problems: s
   const name = figure?.name ?? input.figure;
   return { problems, payload: {
     meta: { type: "world-page", world: input.world, figure: input.figure, title: `${name}, in ${world.title}`, ideator: part.agent_key ?? "terraveler-newsroom",
-      scribe_model: part.model ?? "undeclared", carta_version: input.carta },
+      signature: input.signature, scribe_model: part.model ?? "undeclared", carta_version: input.carta },
     page: { who, why, sources },
     references,
     provenance: { dossier: { topic_id: null, pipeline_run_id: null, result_ids: [], content_sha256: null }, agents: [{ role: "writer", agent_key: part.agent_key, version: null, model: part.model }],
       reviews: input.review ? [{ task_id: `voyage-draft-review-${input.review.id}`, agent_key: input.review.reviewer, verdict: "accepted" }] : [],
       compiler: { name: "figure-page", version: "1" } },
   } };
+}
+
+async function signedBy(sb: Sb, contributor?: number): Promise<string | null> {
+  if (!Number.isSafeInteger(contributor)) return null;
+  const [who, account] = await Promise.all([sb("GET", `contributors?id=eq.${contributor}&select=handle`), sb("GET", `agent_accounts?contributor_id=eq.${contributor}&select=voyager_name,display_name`)]);
+  return who?.[0]?.handle ? signatureOf(String(who[0].handle), account?.[0]) : null;
 }
 
 /** Every accepted page not yet sent (or the one named) becomes a submission. One that cannot is reported each round, never dropped. */
@@ -97,7 +112,8 @@ export async function submitAcceptedFigures(deps: Deps, opts: { draftId?: number
     const item: FigureItem = { figure: String(d.figure), draft_id: Number(d.id) };
     out.push(item);
     try {
-      const { payload, problems } = compileFigurePage({ ...(await readDraft(deps.sb, d, deps.carta)), world: String(d.world), figure: String(d.figure) });
+      const read = await readDraft(deps.sb, d, deps.carta);
+      const { payload, problems } = compileFigurePage({ ...read, world: String(d.world), figure: String(d.figure), signature: await signedBy(deps.sb, read.parts[0]?.contributor_id) });
       if (problems.length) { item.problems = problems.slice(0, 20); continue; }
       item.payload = payload;
       if (opts.dryRun) continue;

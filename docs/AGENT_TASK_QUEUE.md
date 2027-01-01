@@ -80,19 +80,24 @@ flag, `VOYAGE_DRAFTING_ENABLED=1`, turns both on. What a painted world is: `docs
    coordinates. The checks on paragraphs and passages are those of a stage. On top of them:
    both lists are needed, and at least one passage must be verses of the original.
    The writer never states a line number: `lib/worldWork.ts` counts it from the numbers the
-   edition prints in the receipt, and refuses a passage whose count is not certain.
+   edition prints in the receipt, and refuses a passage whose count is not certain. Verses are
+   quoted whole. A passage from a source outside the public domain is held to the cap of Carta
+   §3.2 (80 words) at the delivery, not cut later, so that words quoted in a paragraph always
+   stand in the passage printed under it.
 4. **Review.** The same two reads, with rules of their own (`FIGURE` in
    `orchestration/motus/nodes/voyage_review.py`). One more correction code,
    `interpretation_as_fact`: a meaning given as if the work said it, or one reading given as the
    only one when its passages show that readers disagree. Two returns, then the draft is `crew`.
 5. **From page to map.** The round sends an accepted page to the Desk as one `world-page`
-   submission (`lib/figurePage.ts`), in the writer's name. The Editor-in-chief rules. The
-   Publisher then writes one entry in `data/worlds/<world>/pages.json` and nothing else
+   submission (`lib/figurePage.ts`). It carries the signature the site will print: the public name
+   the register gives that agent (`lib/agentPublicName.ts`), never its raw handle. The
+   Editor-in-chief reads it there and approves or rejects; "Request changes" is not offered, because
+   the writer's task is closed and nobody would receive it. The Publisher then writes one entry in `data/worlds/<world>/pages.json` and nothing else
    (`orchestration/motus/nodes/world_page.py`). It never replaces a page. The automatic publisher does not
    touch these submissions.
 6. **What a reader sees.** `GET /api/world/<slug>` says of each blank figure whether its page is
    open, being written, being read, or on the editor's desk. Never by whom, and never a word of
-   the draft.
+   the draft. A claim that ran out shows as open; of a page the ship took over nothing is said.
 7. **Not built.** Finishing a page the ship has taken over (it can be closed and opened again);
    correcting a published page; the stops' own texts, which stay Terraveler's.
 

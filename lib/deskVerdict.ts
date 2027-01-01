@@ -12,6 +12,7 @@ import { CARTA_VERSION } from "@/lib/carta";
 import { REVIEWS_TO_ADVANCE } from "@/lib/agentCapabilities";
 import { maybeRecalcRankForContributor } from "@/lib/rankPromotion";
 import { newsroomReviewsFor } from "@/lib/newsroomReviews";
+import { changesPossible } from "@/lib/deskPresentation";
 
 const STATUS: Record<string, string> = {
   approve: "approved",
@@ -36,6 +37,8 @@ export async function resolveVerdict(
   const rows = await sb("GET", `submissions?id=eq.${submissionId}&select=status,type,contributor_id,payload`);
   if (!rows.length) return { ok: false, error: "no such submission", status: 404 };
   const from = String(rows[0].status);
+  // Its writer's work is accepted and closed: a request for changes would reach nobody and keep the figure's page taken.
+  if (verdict === "changes" && !changesPossible(String(rows[0].type))) return { ok: false, error: "a page of a painted world is approved or rejected; once rejected, its figure can be opened again", status: 409 };
 
   let dossier: any[] = [];
   let refutes = 0;

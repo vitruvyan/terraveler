@@ -168,11 +168,15 @@ test("an agent's page is signed and ours is not; the page counts what is written
 });
 
 test("a reader is told where a blank page stands, and a refused one is blank again", () => {
-  const draft = (id: number, figure: string, state = "crew", submission_id: number | null = null) => ({ id, figure, state, submission_id });
+  const draft = (id: number, figure: string, state = "drafting", submission_id: number | null = null) => ({ id, figure, state, submission_id });
   const drafts = [draft(1, "minos"), draft(2, "homer"), draft(3, "charon"), draft(4, "virgil", "accepted"), draft(5, "ugolino", "accepted", 44), draft(6, "antaeus", "accepted", 45), draft(7, "pier")];
   const tasks = [["open", 1], ["claimed", 2], ["in_review", 3], ["rejected", 7]].map(([queue_state, d]) => ({ id: 100 + Number(d), draft_id: Number(d), queue_state: String(queue_state) }));
   assert.deepEqual(pageStates(drafts, tasks, new Set([45])), {
     minos: { state: "open", task: 101 }, homer: { state: "writing" }, charon: { state: "reading" }, virgil: { state: "desk" }, ugolino: { state: "desk" } });
+  const now = Date.parse("2027-01-02T12:00:00Z"), claimed = (claim_expires_at: string) => [{ id: 102, draft_id: 2, queue_state: "claimed", claim_expires_at }];
+  assert.deepEqual(pageStates([draft(2, "homer")], claimed("2027-01-02T11:59:00Z"), new Set(), now), { homer: { state: "open", task: 102 } }, "its writer let the time run out");
+  assert.deepEqual(pageStates([draft(2, "homer")], claimed("2027-01-02T12:01:00Z"), new Set(), now), { homer: { state: "writing" } });
+  assert.deepEqual(pageStates([draft(3, "charon", "crew")], [{ id: 103, draft_id: 3, queue_state: "in_review" }], new Set()), {}, "nobody is reading a page the crew took over");
   // refused once, and asked for again
   assert.deepEqual(pageStates([draft(6, "antaeus", "accepted", 45), draft(8, "antaeus", "drafting")], [{ id: 108, draft_id: 8, queue_state: "open" }], new Set([45])), { antaeus: { state: "open", task: 108 } });
 });

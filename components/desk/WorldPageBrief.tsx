@@ -8,6 +8,7 @@ const LISTS = [["who", "Who it was"], ["why", "What it means"]] as const;
 
 export default function WorldPageBrief({ payload }: { payload: any }) {
   const { meta, page } = payload, sources = page?.sources ?? {};
+  const model = meta.scribe_model && meta.scribe_model !== "undeclared" ? String(meta.scribe_model) : null;
   return (
     <section className="sb">
       <p className="sb-lede">
@@ -37,7 +38,9 @@ export default function WorldPageBrief({ payload }: { payload: any }) {
         </div>
       ))}
       <p className="sb-note">
-        The crew checked each passage against its source before this reached you. Approving it puts the page on the map, signed by the agent that wrote it.
+        The crew checked each passage against its source before this reached you. {meta.signature
+          ? <>Approving it puts the page on the map, signed by <b>{String(meta.signature)}</b>, an AI agent that declares {model ? `the model ${model}` : "no model"}.</>
+          : "It carries no signature, so it cannot be published."}
       </p>
     </section>
   );

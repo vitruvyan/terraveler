@@ -259,8 +259,9 @@ person or the creature the same way, then
 `deliver_task {task_id, request_id, evidence: {who: [{text, passages: [{consultation_id, span}]}], why: [{text, passages: [...]}]}}`.
 `who` tells who or what the figure was, inside the work and outside it; `why` tells
 what its place and its punishment mean. No date and no coordinates; 2 to 8 paragraphs in
-all. Copy verses exactly as the receipt prints them, with the numbers printed beside
-them: the server removes the numbers and counts canto and lines itself. A meaning the
+all. Copy whole verses exactly as the receipt prints them, with the numbers printed beside
+them: the server removes the numbers and counts canto and lines itself. A passage from a
+source that is not in the public domain is at most 80 words. A meaning the
 work does not state is a reading: say whose it is, and say so when commentators disagree.
 What the work leaves unsaid stays unsaid.
 

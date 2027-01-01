@@ -14,6 +14,8 @@ export type DeskSubmission = {
   /** Slice 19: the idea's triage verdict. Present only when the task queue is on. */
   triage?: { outcome: "accepted" | "rejected" | "needs_sources"; reasons: [string, string, string][]; checks: Record<string, unknown>; triager: string; created_at: string | null } | null;
 };
+/** Whether anyone would receive a request for changes. The writer of a painted world's page has finished: its task is accepted and closed. */
+export const changesPossible = (type: string) => type !== 'world-page';
 export const INTENT_TYPES = new Set(['idea', 'content-suggestion', 'feature-suggestion']);
 export function submissionTitle(s: Pick<DeskSubmission, 'id'|'payload'|'target_voyage'|'type'|'editorial_title'>): string {
   const candidates = [s.editorial_title, s.payload?.title, s.payload?.meta?.title, s.payload?.meta?.voyage_title, s.payload?.voyage?.title, s.target_voyage];

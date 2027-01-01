@@ -109,6 +109,13 @@ def problems_with(root: Path, world: str, figure: str, payload: dict) -> list[st
     return problems
 
 
+def signature_of(payload: dict) -> str | None:
+    """The public name of the writer, as the Editor-in-chief read it (lib/figurePage.ts, signatureOf). Never the raw
+    handle: an account made by a person can carry an address there."""
+    name = (payload.get("meta") or {}).get("signature")
+    return name.strip() if _text(name, 120) and "@" not in name and not re.search(r"[\x00-\x1f<>]", name) else None
+
+
 def model_of(payload: dict) -> str | None:
     model = (payload.get("meta") or {}).get("scribe_model")
     return model[:80] if _text(model, 400) and model != "undeclared" else None

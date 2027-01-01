@@ -16,9 +16,9 @@
  */
 import CONTROLLED_VOCAB from "@/vocab/controlled.json";
 import { placeTokens } from "./dossierCompiler";
-import { domainOk } from "./gate";
+import { QUOTE_WORD_CAP, domainOk, quoteWords } from "./gate";
 import { DISTANCE_MAX_AU, encounterDay, isPlanet } from "./spaceRoute";
-import { cantoOf, countVerses, isTheWork, type Verses } from "./worldWork";
+import { cantoOf, countVerses, isTheWork, windowEdges, type Verses } from "./worldWork";
 import { SPAN_MAX, locateSpan, screen, spanCheck, type CheckContext, type Evidence, type Finding, type TaskInput } from "./taskDelivery";
 
 export const PARAGRAPHS_MAX = 8, PARAGRAPH_MIN = 40, PARAGRAPH_MAX = 1500, PROSE_MIN = 200, PROSE_MAX = 4000;
@@ -172,8 +172,11 @@ export function checkStageDraft(task: TaskInput, delivery: unknown, ctx: CheckCo
       if (e.injection_flag) return refuse(fail("passage_injection_pattern", `${at}the passage resembles an instruction; choose another.`));
       placed ||= !!e.excerpt || namesShortPlace(task.contract, e.text);
       const canto = cantoOf(world, e.url);
-      const counted = canto ? countVerses(ctx.receipts.find((x) => String(x.consultation_id) === String(e.consultation_id))!.response_text, e.start_offset, e.start_offset + e.length) : null;
-      if (canto && !counted) return refuse(fail("verses_not_counted", `${at}the lines of these verses cannot be counted from your receipt. Read around them with offset, so that a numbered verse comes before or after, and quote whole verses of the poem only.`));
+      const receipt = ctx.receipts.find((x) => String(x.consultation_id) === String(e.consultation_id))!;
+      const counted = canto ? countVerses(receipt.response_text, e.start_offset, e.start_offset + e.length, windowEdges(receipt, e.start_offset, e.source_offset)) : null;
+      if (canto && !counted) return refuse(fail("verses_not_counted", `${at}the lines of these verses cannot be counted from your receipt. Quote whole verses of the poem only, each from its first character to its last, and read around them with offset, so that a numbered verse stands before or after.`));
+      // A voyage prints such a passage cut to the cap. Here the whole passage stands under the paragraph, and the words quoted from it must be in what is printed.
+      if (figure && e.rights_class !== "public_domain" && quoteWords(e.text) > QUOTE_WORD_CAP) return refuse(fail("passage_too_long", `${at}a passage from a source that is not in the public domain is at most ${QUOTE_WORD_CAP} words; this one is ${quoteWords(e.text)}. Name the sentence the paragraph rests on.`));
       passages.push({ consultation_id: e.consultation_id, url: e.url, title: e.title, text: e.text, start_offset: e.start_offset, length: e.length,
         source_offset: e.source_offset, source_response_sha256: e.source_response_sha256, rights_class: e.rights_class,
         ...(canto && counted && { verses: { canto, ...counted } }) });

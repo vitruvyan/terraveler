@@ -671,7 +671,8 @@ def make_nodes(cfg: PublishConfig) -> dict:
                                 "and action = 'publish' limit 1", (sid,))
                     published = cur.fetchone()
                 if row and row["type"] == "world-page":
-                    # Who signs the page: the account the database holds, not the payload.
+                    # The page is somebody's: the account the database holds. It is signed with the
+                    # public name of that account, which the editor read in the payload.
                     cur.execute("select c.handle from contributors c join submissions s "
                                 "on s.contributor_id = c.id where s.id = %s", (sid,))
                     writer = (cur.fetchone() or {}).get("handle")
@@ -708,6 +709,9 @@ def make_nodes(cfg: PublishConfig) -> dict:
             target, why = W.subject_of(row["payload"], row["target_voyage"])
             if not why and not writer:
                 why = "its writer has no name in the database"
+            signature = None if why else W.signature_of(row["payload"])
+            if not why and not signature:
+                why = "it carries no public name to sign it with"
             if why:
                 return _refused(state, now, "queue", "publish a page without a clean subject",
                                 f"submission #{sid}: {why}", {"submission_id": sid})
@@ -715,7 +719,7 @@ def make_nodes(cfg: PublishConfig) -> dict:
                     .with_fact(Fact("sub_type", row["type"], "load_approved", now))
                     .with_fact(Fact("target_voyage", target, "load_approved", now))
                     .with_fact(Fact("payload", row["payload"], "load_approved", now))
-                    .with_fact(Fact("writer", str(writer), "load_approved", now))
+                    .with_fact(Fact("writer", signature, "load_approved", now))
                     .with_decision(Decision("mode", "page", now, reason="type world-page"))
                     .with_decision(Decision("queue", "loaded", now,
                                             reason=f"#{sid} {row['status']}, the page {target}")))

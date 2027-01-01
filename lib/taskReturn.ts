@@ -91,8 +91,9 @@ const DRAFT_HINT = "read each source with fetch_source_text (your receipts), the
 export const FIGURE_HINT = "read the canto at work_url with fetch_source_text (kind wikisource, lang it; your receipt), and the sources about the person or the creature the same way, " +
   "then deliver_task {task_id, request_id, evidence: {who: [{text, passages: [{consultation_id, span}]}], why: [{text, passages: [...]}]}}. " +
   "who tells who or what the figure was, inside and outside the work; why tells what its place and its punishment mean. No date and no coordinates. " +
-  "Write your own plain English, 2 to 8 paragraphs in all, each naming 1 to 3 passages it rests on. What happens in the work rests on its verses: copy them exactly as the receipt prints them, " +
+  "Write your own plain English, 2 to 8 paragraphs in all, each naming 1 to 3 passages it rests on. What happens in the work rests on its verses: copy whole verses exactly as the receipt prints them, " +
   "with the numbers printed beside them; the server removes the numbers and counts canto and lines itself. At least one passage must be verses of the original. " +
+  "A passage from a source that is not in the public domain is at most 80 words. " +
   "A meaning the work does not state is a reading: say whose it is, rest it on a commentator, and say so when commentators disagree. What the work leaves unsaid stays unsaid. " +
   "Nothing between quotation marks (double ones only) that is not in a passage of that paragraph. If get_task shows corrections, fix those points and deliver again with a NEW request_id.";
 

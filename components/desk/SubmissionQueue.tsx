@@ -7,6 +7,7 @@ import EnrichmentGate, { gateWord } from "./EnrichmentGate";
 import { gateRecord, gateTally } from "@/lib/enrichmentGate";
 import {
   appealReason,
+  changesPossible,
   INTENT_TYPES,
   mayRule,
   submissionNextStep,
@@ -274,13 +275,15 @@ export default function SubmissionQueue({
                       ? "Authorize with recorded override"
                       : "Authorize publication"}
               </button>
-              <button
-                className="desk-btn"
-                disabled={busy || !onVerdict}
-                onClick={() => rule(s, "changes")}
-              >
-                Request changes
-              </button>
+              {changesPossible(s.type) && (
+                <button
+                  className="desk-btn"
+                  disabled={busy || !onVerdict}
+                  onClick={() => rule(s, "changes")}
+                >
+                  Request changes
+                </button>
+              )}
               <button
                 className="desk-btn"
                 disabled={busy || !onVerdict}
