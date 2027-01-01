@@ -22,11 +22,12 @@ attribution required: "2k textures by Solar System Scope
 
 ## Rendering approach
 
-The three.js scene in `components/SolarSystem3D.tsx` (bloom-lit Sun via
-EffectComposer + UnrealBloomPass, hover OutlinePass, Phong-shaded planets,
-alpha-mapped Saturn ring, cinematic orbiting-follow camera) is adapted from
+The three.js scene in `components/SolarSystem3D.tsx` was first adapted from
 **N3rson/Solar-System-3D** (MIT license), re-typed into this React/TypeScript
-codebase and rebuilt around this app's own time/motion data (`t`, the probe's
+codebase. The Sun, corona, atmospheres, Saturn's ring, orbits and probe
+(`components/solar/bodies.ts`) and the camera (`lib/orrery-camera.ts`) have
+since been redrawn for this app; its bloom and outline passes are no longer
+used. The scene is built around this app's own time/motion data (`t`, the probe's
 AU-plane position from `lib/voyage-motion.ts`, and the planet ephemeris in
 `lib/planet-ephemeris.ts`) rather than the original project's static demo
 scene.
