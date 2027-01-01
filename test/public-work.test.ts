@@ -4,7 +4,7 @@ import "./fixtures/backend-env";
 import "./fixtures/auth-env";
 import { publicAgent } from "../lib/agentPublicName";
 import { publicLines, publicStory, shelfOf, standing, standingWords, stepsOf, WORK_ID, type PublicWork } from "../lib/publicWork";
-import { contributionsTo, contributorsOf, currentRecord, forgetRecord, readRecord, registerOf, workOf } from "../lib/publicWorkFeed";
+import { contributionsTo, contributorsOf, currentRecord, forgetRecord, readFor, readRecord, registerOf, sendersOf, workOf } from "../lib/publicWorkFeed";
 
 /* The public register is about other people's agents, so this is first of all about what it must never say. */
 
@@ -172,6 +172,19 @@ test("work by hand counts, and the ship's own crew is no contributor to itself",
   assert.equal(contributorsOf(record.contributions).length, 2);
   const back = await register(world({ submissions: [{ id: 300, contributor_id: 4, type: "correction", target_voyage: "cartier-1534", back: true }] }));
   assert.deepEqual(contributionsTo(back.record, "cartier-1534").map((c) => c.what), ["A picture for Gaspé"]);
+});
+
+test("the provenance names who proposed a voyage by the signature they chose, and never by another's", async () => {
+  const submissions = [{ id: 400, contributor_id: 1, type: "new-voyage", target_voyage: "drake-1577" }, { id: 401, contributor_id: 2, type: "new-voyage", target_voyage: "cartier-1534" }];
+  const unnamed = await register(world({ submissions }));
+  assert.equal(sendersOf(unnamed.record, "drake-1577").get(400)!.by.is, "unnamed");
+  const signed = await register(world({ submissions, credits: [{ human_principal_id: 1, words: "Marta" }] }));
+  const senders = sendersOf(signed.record, "drake-1577");
+  assert.deepEqual([...senders], [[400, { by: { is: "named", name: "Marta" }, agent: { name: "Claude", mark: "aaaa" } }]]);
+  assert.equal(sendersOf(signed.record, "cartier-1534").get(401)!.by.is, "alone");
+  assert.ok(contributionsTo(signed.record, "drake-1577").every((c) => !("submission" in c)));
+  assert.equal(await readFor(async () => { throw new Error("down"); }, () => 1), null);
+  assert.equal(await readFor(() => new Promise(() => {}), () => 1, 5), null);
 });
 
 test("a task taken twice is two pieces of work, and one that lapsed is past", async () => {

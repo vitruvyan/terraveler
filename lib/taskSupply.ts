@@ -20,7 +20,7 @@
  */
 import { ATLAS } from "@/lib/voyages";
 import { taskQueueEnabled } from "@/lib/agentCapabilities";
-import { deliveryHint, redeliveryHint, returnNotice, type ReturnedTask } from "@/lib/taskReturn";
+import { answeredAs, deliveryHint, redeliveryHint, returnNotice, type ReturnedTask } from "@/lib/taskReturn";
 
 export const taskSupplyEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
   taskQueueEnabled(env) && (env.TASK_SUPPLY_ENABLED ?? "").trim() === "1";
@@ -175,7 +175,7 @@ export function nextSteps(i: NextStepInput): NextStep[] {
       scenario: "returned_for_correction",
       why: returnNotice(t),
       call: { tool: "get_task", arguments: { task_id: t.task_id } },
-      then: redeliveryHint(t.task_type),
+      then: redeliveryHint(answeredAs(t.task_type, t.part)),
     });
   }
   // Then the link: nothing expires while it waits, but no promotion comes without it.
