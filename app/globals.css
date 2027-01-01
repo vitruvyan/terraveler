@@ -3468,6 +3468,26 @@ main.prose {
   font-size: 1.125rem;
   text-decoration: none;
 }
+/* A map among the voyages: set apart by a rule, because it is not one of them. */
+.vm-map {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap-min);
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--brass);
+  color: var(--ink);
+  text-decoration: none;
+}
+.vm-map > svg { flex: 0 0 auto; color: var(--brass); }
+.vm-map strong { display: block; font-family: var(--font-ui); font-size: var(--step-1); font-weight: 500; }
+.vm-map .vm-here { margin-left: auto; }
+@media (hover: hover) {
+  .vm-map:hover strong { color: var(--accent); }
+}
+.vm-map:focus-visible { outline: 2px solid var(--brass); outline-offset: -2px; }
+
 .vm-foot {
   grid-area: foot;
   display: flex;
@@ -3872,6 +3892,9 @@ main.prose {
 }
 .orrery3d-label.is-encounter { color: var(--brass-text); }
 .orrery3d-label.is-probe { color: var(--route); }
+.orrery3d-label.is-zone { font-size: var(--step--3); color: var(--brass-text); }
+/* A constellation is a custom of ours and not a thing that is there. */
+.orrery3d-label.is-sky { font-family: var(--font-ui); font-style: italic; color: var(--ink-soft); }
 .orrery3d-label.is-moon { font-size: var(--step--3); color: var(--ink-soft); }
 /* A moon under discussion often stands in front of its planet, where bare ink
    does not hold, so this one name brings its own ground. */
@@ -3901,7 +3924,7 @@ main.prose {
   border-radius: var(--radius-2);
 }
 .aim-btn,
-.aim-bodies button {
+.aim-table button {
   border: 0;
   border-radius: var(--radius-2);
   background: transparent;
@@ -3930,16 +3953,16 @@ main.prose {
 .aim-btn[aria-pressed="true"],
 .aim-btn[data-chosen],
 .aim-btn[aria-expanded="true"],
-.aim-bodies button[aria-pressed="true"] {
+.aim-table button[aria-pressed="true"] {
   background: color-mix(in srgb, var(--brass) 14%, transparent);
   color: var(--brass-text);
 }
 @media (hover: hover) {
   .aim-btn:hover,
-  .aim-bodies button:hover { color: var(--ink); background: color-mix(in srgb, var(--brass) 10%, transparent); }
+  .aim-table button:hover { color: var(--ink); background: color-mix(in srgb, var(--brass) 10%, transparent); }
 }
 .aim-btn:focus-visible,
-.aim-bodies button:focus-visible,
+.aim-table button:focus-visible,
 .aim-one:focus-visible { outline: 2px solid var(--brass); outline-offset: 1px; }
 /* A table of the bodies, in order from the Sun, set like an almanac's. It
    grows both ways from the middle of the map, since Saturn's moons make it
@@ -3952,14 +3975,13 @@ main.prose {
   max-height: calc(100dvh - 176px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  margin: 0;
   padding: 4px;
-  list-style: none;
   background: rgb(var(--paper-rgb));
   border: 1px solid var(--parchment-deep);
   border-radius: var(--radius-2);
 }
-.aim-bodies button {
+.aim-table { margin: 0; padding: 0; list-style: none; }
+.aim-table button {
   display: grid;
   grid-template-columns: 18px 1fr auto;
   align-items: center;
@@ -3983,7 +4005,156 @@ main.prose {
   list-style: none;
   border-left: 1px solid var(--brass);
 }
-.aim-moons button { grid-template-columns: 1fr auto; min-height: 26px; }
+.aim-table .aim-moons button { grid-template-columns: 1fr auto; min-height: 26px; }
+/* On a phone the same table fills a sheet, and a finger picks from it. */
+[data-layout="phone"] .aim-table button,
+[data-layout="phone"] .aim-table .aim-moons button { min-height: var(--tap-min); font-size: var(--step-0); }
+
+/* --- The solar system by itself (docs/NEUTRAL_MAP.md) ---
+   The day takes the place the voyage has in the transport bar: a date to set,
+   and the year it falls in to run a finger along. */
+.sky-stage { position: absolute; inset: 0; }
+.sky-date { display: flex; flex-direction: column; min-width: 150px; }
+.sky-date input {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  color-scheme: dark;
+  font-family: var(--font-mono);
+  font-size: var(--step-0);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.sky-date input:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.sky-today,
+.sky-year button {
+  flex: 0 0 auto;
+  min-height: 34px;
+  border: 1px solid var(--parchment-deep);
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--step--1);
+  cursor: pointer;
+}
+.sky-today { padding: 0 12px; }
+.sky-today:disabled { color: var(--ink-soft); cursor: default; }
+@media (hover: hover) {
+  .sky-today:not(:disabled):hover,
+  .sky-year button:hover { border-color: var(--brass); color: var(--brass-text); }
+}
+.sky-today:focus-visible,
+.sky-year button:focus-visible { outline: 2px solid var(--brass); outline-offset: 1px; }
+.sky-year { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
+.sky-year button { display: grid; place-items: center; width: 34px; }
+.sky-year-track { flex: 1 1 0; min-width: 0; }
+.sky-year-track input.scrubber { display: block; width: 100%; background-size: var(--done) 100%; }
+.sky-months {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 7px;
+  font-family: var(--font-mono);
+  font-size: var(--step--3);
+  color: var(--ink-soft);
+}
+[data-layout="phone"] .sky-year { flex: 1 1 100%; order: 5; }
+[data-layout="phone"] .sky-date { min-width: 0; flex: 1 1 0; }
+[data-layout="phone"] .sky-today,
+[data-layout="phone"] .sky-year button { min-height: var(--tap-min); }
+[data-layout="phone"] .sky-year button { width: var(--tap-min); }
+/* Under a finger the rule is drawn here: on a voyage's bar the chain of legs
+   does it, and the input gives up its own track and thumb. */
+@media (pointer: coarse) {
+  .sky-year-track input[type="range"].scrubber {
+    background-image:
+      linear-gradient(var(--brass), var(--brass)),
+      linear-gradient(var(--ink-faint), var(--ink-faint));
+    background-position: 0 50%;
+    background-size: var(--done) 4px, 100% 2px;
+    background-clip: border-box;
+  }
+}
+[data-layout="phone"] .sky-year-track input[type="range"].scrubber::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  background: var(--brass);
+}
+[data-layout="phone"] .sky-year-track input[type="range"].scrubber::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  background: var(--brass);
+}
+/* The switches answer in brass, as the view control across from them does. */
+.sky-layers { --accent: var(--brass); --accent-deep: var(--brass-text); }
+
+/* What a body is, and what the atlas tells of it. */
+.body-card { display: flex; flex-direction: column; gap: var(--space-4); }
+.body-card h2 { margin: 0; font-family: var(--font-display); font-size: var(--step-3); font-weight: 500; line-height: 1.1; }
+.body-facts { margin: 0; }
+.body-facts > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-4);
+  padding: 6px 0;
+  border-top: 1px solid var(--parchment-deep);
+}
+.body-facts dt { font-family: var(--font-ui); font-size: var(--step--1); color: var(--ink-soft); }
+.body-facts dd {
+  margin: 0;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.body-card h3 { margin: 0 0 var(--space-2); font-family: var(--font-ui); font-size: var(--step-0); font-weight: 600; }
+.body-note { margin: 0; font-family: var(--font-ui); font-size: var(--step-0); color: var(--ink-soft); }
+.body-doors, .body-moons { margin: 0; padding: 0; list-style: none; }
+.body-doors a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--tap-min);
+  padding: 6px 0;
+  border-top: 1px solid var(--parchment-deep);
+  color: var(--ink);
+  text-decoration: none;
+}
+.body-doors a > svg { flex: 0 0 auto; color: var(--brass); }
+.body-doors strong { display: block; font-family: var(--font-ui); font-size: var(--step-0); font-weight: 500; line-height: 1.25; color: var(--ink); }
+.body-doors span { font-family: var(--font-mono); font-size: var(--step--2); color: var(--ink-soft); }
+@media (hover: hover) {
+  .body-doors a:hover strong { color: var(--brass-text); }
+}
+.body-moons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.body-moons button {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--parchment-deep);
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--step--1);
+  cursor: pointer;
+}
+[data-layout="phone"] .body-moons button { min-height: var(--tap-min); }
+@media (hover: hover) {
+  .body-moons button:hover { border-color: var(--brass); color: var(--brass-text); }
+}
+.body-doors a:focus-visible,
+.body-moons button:focus-visible { outline: 2px solid var(--brass); outline-offset: 1px; }
+/* The card stands beside the body it is about, and may use the height there is. */
+.win.is-body .win-body { box-sizing: border-box; max-height: calc(100dvh - 72px - 46px - var(--edge, 14px) - var(--tv-bar-h, 96px) - 24px); }
+[data-layout="phone"] .win.is-body .win-body { max-height: none; }
+/* On a phone the card takes less of the screen than a log does, and the map
+   keeps to what is left: the body it is about stays in the middle of that. */
+[data-layout="phone"] .win.is-sheet.is-body { height: 40dvh; }
+[data-layout="phone"] .sky-stage.has-sheet { bottom: calc(var(--edge) + var(--tv-bar-h, 96px) + 40dvh - 1px); }
+
 /* The phone's one button stands on the note's line, at the other end of it. */
 .aim-one {
   position: absolute;

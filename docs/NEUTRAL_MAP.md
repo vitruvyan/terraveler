@@ -1,0 +1,77 @@
+# The neutral map
+
+The solar system has a page of its own, `/solar-system`. It is a **map, not a
+voyage**: the Sun, the planets, two dwarf planets, twenty moons, the asteroid belt
+and the real stars, on any day from 1800 to 2050.
+
+## The rule
+
+**The map is neutral. A voyage lights it up.**
+
+- The neutral map shows what is there. It names no mission, draws no route, marks
+  no encounter, and has no opinion about which day matters.
+- What was done there belongs to a voyage: the route, the craft, the moment of an
+  encounter, the distance of a pass, a speed, a photograph. It is drawn only after
+  the reader has chosen that voyage, and it comes from that voyage's data.
+- The one thing the neutral map may say about voyages is that they exist. The card
+  of a body lists them as doors. Opening one leaves the neutral map.
+
+So a new detail is placed by asking whether it would still be true had nobody ever
+gone. Saturn's distance today: yes, neutral. How near somebody passed Enceladus:
+no, a voyage's.
+
+## Where things are
+
+| What | Where |
+| --- | --- |
+| The scene, shared by the map and by every space voyage | `components/SolarSystem3D.tsx` |
+| Everything a voyage draws on it | `components/solar/voyage-layer.ts`, from the one optional prop `voyage` |
+| The flat map, where there is no WebGL | `components/SolarSystemMap.tsx`, same prop |
+| The page | `app/solar-system`, `components/SolarMapExperience.tsx` |
+| The date, the card | `components/map/SkyBar.tsx`, `components/map/BodyCard.tsx` |
+| The doors | `lib/solar-doors.ts`, worked out from the published voyages: nobody keeps a list |
+| Where bodies are | `lib/solar-ephemeris.ts` |
+| Sizes, days, years | `lib/solar-bodies.ts` |
+| From drawn proportions to true ones | `lib/orrery-truth.ts` |
+| The stars | `lib/sky.ts`, `components/solar/sky.ts`, `public/sky/` |
+
+`test/neutral-map.test.ts` fails if the page is given a voyage, if the scene draws a
+route or a craft outside the voyage layer, or if a mission is named on the neutral
+map.
+
+The address keeps what is on the map: `?date=1969-07-20&at=saturn`. A voyage can be
+opened on a day in the same way, `/voyage/<slug>?at=1981-08-26`; a door does so.
+
+## Two sets of places
+
+Under a voyage the planets go round on circles at their mean longitude, because the
+voyage's own stages were placed by that law and the route has to meet its planets.
+On the neutral map, where the day is the reader's, they follow their true ellipses,
+tilted as they are. Under a voyage there are no dwarf planets and no belt. Bringing
+a voyage onto the true ellipses means giving it its true trajectory first.
+
+## What is true and what is drawn
+
+Said on the map, in its note, and to be kept true:
+
+- **Planets**: JPL's approximate elements, tested against Horizons to within a
+  degree from 1800 to 2050. Ceres and Pluto: elements fitted to Horizons by
+  `scripts/fit_dwarf_elements.py`.
+- **Moons**: circles fitted to Horizons, good to about 11 degrees from 1950 to
+  2050 (Mimas from 1977 to 2030). Outside those years only the orbit is drawn, and
+  the card says so. A moon is never put where it may not have been.
+- **Proportions**: by default distances are compressed and globes swollen. "True
+  proportions" puts everything on one scale; what becomes too small to draw is
+  marked by a dot of fixed size, which marks a place and claims no size.
+- **The belt** is a tinted zone between its two edges, never rocks.
+- **Stars**: 5,044 from the Hipparcos catalogue, each at its place, brightness and
+  colour. The figures of the constellations are a custom, so they come on request,
+  in another ink than the orbits.
+- **How a globe is turned** on a given day is not worked out. Its tilt is.
+
+## Later
+
+When a voyage brings the data of an encounter (true trajectory, speed, pictures),
+they go in that voyage's data and are drawn by the voyage layer. The guide that
+tells an agent how to prepare them goes in the MCP then, with the first real
+example, and not before.

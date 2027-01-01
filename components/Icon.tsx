@@ -26,6 +26,11 @@
 
 export type IconName =
   | "globe"
+  | "constellation"
+  | "proportions"
+  | "names"
+  | "ceres"
+  | "pluto"
   | "moon"
   | "anchor"
   | "bootprint"
@@ -355,6 +360,33 @@ const PATHS: Record<IconName, React.ReactNode> = {
   "chevron-right": <path d="M9.4 6.6 14.8 12l-5.4 5.4" />,
 
   plus: <path d="M12 5v14M5 12h14" />,
+
+  /* Stars joined by a line: the Dipper's bowl and the start of its handle. */
+  constellation: (
+    <>
+      <path d="M4.600 7.200 9.800 9l3.400 3.800 6.400-.6-1.600 6-5.600-.8.800-4.600" />
+      <circle cx="4.600" cy="7.200" r="1.300" />
+      <circle cx="9.800" cy="9" r="1.300" />
+      <circle cx="19.600" cy="12.200" r="1.300" />
+      <circle cx="18" cy="18.200" r="1.300" />
+      <circle cx="12.400" cy="17.400" r="1.300" />
+    </>
+  ),
+  /* A globe and a speck, and the distance measured between them. */
+  proportions: (
+    <>
+      <circle cx="6.800" cy="9" r="3.800" />
+      <circle cx="19.600" cy="9" r="0.700" />
+      <path d="M6.800 18h12.800M6.800 15.800v4.400M19.600 15.800v4.400" />
+    </>
+  ),
+  /* A body with its name beside it. */
+  names: (
+    <>
+      <circle cx="6" cy="12" r="2.600" />
+      <path d="M11.600 9.800h8.800M11.600 14.200h5.600" />
+    </>
+  ),
   minus: <path d="M5 12h14" />,
 
   /* The whole system: orbits seen level and evenly, where the orrery mark
@@ -422,6 +454,18 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <path d="M9 3v14.400M5.900 6.200h6.400" />
       <path d="M9 11.400c1.200-2 3.100-3 4.900-2.500 2.500.7 3 3.300 1.700 5.700-1 1.900-2.300 2.800-1.900 4.600.300 1.400 1.700 1.800 3 .9" />
+    </>
+  ),
+  ceres: (
+    <>
+      <path d="M8.600 5.200a4.700 4.700 0 1 1 3.400 8" />
+      <path d="M12 13.200v7.400M8.800 17.200h6.400" />
+    </>
+  ),
+  pluto: (
+    <>
+      <path d="M8 20V4h4.600a4.300 4.300 0 0 1 0 8.600H8" />
+      <path d="M8 20h8.400" />
     </>
   ),
   uranus: (

@@ -7,6 +7,7 @@ import { ATLAS, voyageLogPath, type AtlasEntry } from "@/lib/voyages";
 import { IMAGINED, NATURES, natureOf, realmOf } from "@/lib/realms";
 import { PAINTED_WORLDS, shelves } from "@/lib/worlds";
 import { groupByEra } from "@/lib/atlasIndex";
+import { SOLAR_SYSTEM } from "@/lib/nav";
 
 export const metadata: Metadata = {
   title: "The Atlas",
@@ -103,6 +104,23 @@ export default async function Voyages({
                   </div>
                 </article>
               ))}
+              {/* A map and not a voyage, so it is beside them and not counted. */}
+              {realmOf(g.items[0]).id === "space" && (
+                <article className="ed-voyage-card">
+                  <a className="ed-voyage-main" href={SOLAR_SYSTEM.href}>
+                    <span className="ed-voyage-kicker">{realmOf(g.items[0]).label} · Map</span>
+                    <strong>{SOLAR_SYSTEM.label}</strong>
+                    <span className="voy-meta">On any day from 1800 to 2050</span>
+                    <span className="voy-blurb">
+                      The planets, their moons and the stars where they stood on the day you choose. Touch one to
+                      read what it is, and which voyages went there.
+                    </span>
+                  </a>
+                  <div className="ed-voyage-footer">
+                    <a className="ed-voyage-open" href={SOLAR_SYSTEM.href}>Open the map →</a>
+                  </div>
+                </article>
+              )}
             </div>
           </section>
         ))}
