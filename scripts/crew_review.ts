@@ -30,6 +30,7 @@ import { getVoyageBundle } from "@/lib/data";
 import { loadCrewReviewer, runCrewReview, type CrewPorts, type CrewReviewer } from "@/lib/crewReviewRunner";
 import { runVoyageReview } from "@/lib/voyageReview";
 import { submitAcceptedDrafts } from "@/lib/voyageCompile";
+import { openApprovedVoyages, openingDailyCap, openingTopics } from "@/lib/voyageOpening";
 import { submitAcceptedFigures } from "@/lib/figurePage";
 
 const ROOT = resolve(__dirname, "..");
@@ -116,6 +117,10 @@ async function main() {
 
   // Whole-voyage reviews of outside drafts (Carta v0.12 section 5): one voyage a round, two model calls.
   if (!voyageDraftingEnabled()) return;
+  // Approved voyages open to their Scribes first: no model call, and off unless VOYAGE_AUTO_OPEN_TOPICS names them.
+  const opened = await openApprovedVoyages({ sb: dataApi, rpc: dataRpc, carta: CARTA_VERSION },
+    { topics: openingTopics(process.env.VOYAGE_AUTO_OPEN_TOPICS), dailyCap: openingDailyCap(process.env.VOYAGE_AUTO_OPEN_DAILY), dryRun });
+  for (const o of opened) console.log(JSON.stringify({ opening: o }));
   const voyages = await runVoyageReview({ sb: dataApi, rpc: dataRpc, carta: CARTA_VERSION, log, fetchOwnReceipt, judge: (r) => judge(r, "voyage_review") },
     reviewer, { limit: 1, dryRun });
   for (const v of voyages) console.log(JSON.stringify(v));

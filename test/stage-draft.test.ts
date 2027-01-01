@@ -130,3 +130,12 @@ test("corrections reach the writer in the server's words only", () => {
   assert.deepEqual(publicContract({ draft_id: 3, stage_count: 9, correction_codes: ["wrong_date"], secret: 1 }), { draft_id: 3, stage_count: 9, correction_codes: ["wrong_date"] });
   assert.match(deliveryHint("write_stage"), /paragraphs/); assert.match(redeliveryHint("write_stage"), /corrections/);
 });
+
+test("a passage its licence would have cut is refused at the delivery, for a stage as for a figure", () => {
+  const long = `At Taiti ${"word ".repeat(80)}end.`, hash = createHash("sha256").update(long).digest("hex");
+  const run = (span: string, rights_class: string) => checkStageDraft(task, edit((d) => { d.paragraphs[1].passages = [{ consultation_id: B, span }]; }),
+    { ...ctx, registry: (u: string) => { const r = ctx.registry(u); return r && { ...r, rights_class }; }, receipts: [...ctx.receipts, { consultation_id: B, tool: "fetch_source_text", url: URL_OK, response_text: long, response_sha256: hash }] });
+  assert.equal(run(long, "cc_by_sa").findings[0]?.code, "passage_too_long");
+  assert.equal(run(long.slice(0, 300), "cc_by_sa").ok, true); assert.equal(run(long, "public_domain").ok, true);
+  assert.match(deliveryHint("write_stage") ?? "", /at most 80 words/);
+});

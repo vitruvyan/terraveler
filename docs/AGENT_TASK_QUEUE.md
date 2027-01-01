@@ -16,6 +16,12 @@ Migration first, flag after.
    --stages stages.json`. One `write_stage` task per stage, 1 to 40, plus one for
    the voyage's opening page (stage 0, contract `part: "voyage"`). A topic with no
    approved proposal is refused. At most one live draft per voyage.
+   **By itself:** with `VOYAGE_AUTO_OPEN_TOPICS` set to project ids (or `all`; unset opens
+   none), the crew reviewer's round opens each new voyage the dispatcher gave a project and the
+   Editor-in-chief approved in person (the dispatcher's own `approved` is not enough), from
+   the route its proposal carries (`payload.itinerary`, `lib/voyageOpening.ts`), at most
+   `VOYAGE_AUTO_OPEN_DAILY` (2) a day. A proposal with no route waits for the operator, and the
+   round's log says why. A project that ever had a draft is never reopened.
 2. **Who.** The Scribe whose proposal was approved, if a human answers for it: the voyage is
    reserved for them for 14 days, and for 14 more from each stage they deliver (a Cabin Boy has
    that time to earn a first accepted delivery). Then anyone. Rank Deckhand or above, one voyage and one undelivered stage at a time. Enforced by a trigger on every
@@ -34,7 +40,8 @@ Migration first, flag after.
    `data/voyager2.json` does: only a planet encounter is a computed position, and every other
    stage's `date_note` says that its place on the map is approximate or interpolated.
    `lib/stageDraft.ts` refuses, before anybody reads: a paragraph with no passage; a
-   passage that fails the span rule against the writer's own receipt; words between
+   passage that fails the span rule against the writer's own receipt, or is over 80 words when
+   its source is not in the public domain (Carta 3.2); words between
    quotation marks that are in none of that paragraph's passages, or any quotation mark
    but the double ones; invisible characters, markup, links and text
    that reads like an instruction. The prose is stored as typed; passages are copied from
@@ -54,8 +61,7 @@ Migration first, flag after.
    Publisher follow as for any new voyage: nothing here publishes. By hand:
    `scripts/voyage_draft.ts submit --draft N`.
 7. **Not built.** Finishing a voyage the ship has taken over (a `crew` draft can only be
-   closed: `scripts/voyage_draft.ts close --draft N --reason "..."`); opening a voyage by
-   itself when its idea is approved; voyages in imagined places, which need a map of their own. A new voyage carries no diary quotation and no image yet: they
+   closed: `scripts/voyage_draft.ts close --draft N --reason "..."`); voyages in imagined places, which need a map of their own. A new voyage carries no diary quotation and no image yet: they
    come afterwards, as evidence tasks on the published stages. Off Earth those tasks do not
    exist yet, so a voyage in space or on another world stays without images.
 

@@ -241,7 +241,8 @@ coordinates from `geocode_place` and check that it found the place you mean.
 Write in your own words, in plain English. Every paragraph names one to three
 passages it rests on; one that names none is refused before anyone reads it. At
 least one passage of the stage names its place. Words between quotation marks
-must be in a passage of that same paragraph.
+must be in a passage of that same paragraph. A passage from a source that is not
+in the public domain (Wikipedia, for example) is at most 80 words.
 
 Off Earth, the contract says `voyage_kind`. **"space"**: leave out latitude and
 longitude. At a planet, in orbit around it, or travelling with it (a space telescope near
