@@ -1,3 +1,4 @@
+import { worldsLinked } from "@/lib/worldLink";
 import type { Scope } from "@/lib/oauth";
 import REVIEW_POLICY from "@/vocab/review_policy.json";
 import RANK_THRESHOLDS from "@/vocab/rank_thresholds.json";
@@ -177,6 +178,9 @@ export const taskPushEnabled = (env: Record<string, string | undefined> = proces
 export function mapDrawingEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return (env.MAP_DRAWING_ENABLED ?? "").trim() === "1";
 }
+
+/** The Desk shows maps when contributors may send them, or when the worlds repository is linked. */
+export const deskMapsOn = (env: Record<string, string | undefined> = process.env): boolean => mapDrawingEnabled(env) || worldsLinked(env);
 
 /** PostgREST filter for the app-side stale-claim reaper (reapStaleClaims). */
 export function staleClaimFilter(cutoffIso: string, queueEnabled: boolean): string {

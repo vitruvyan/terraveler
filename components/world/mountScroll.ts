@@ -139,6 +139,7 @@ export function mountScroll(page: HTMLElement, data: ScrollData, onPanel: (panel
   const handOf = (id: string) => $(`.pw-hand[data-f="${id}"]`) ?? $(`.pw-lk[data-f="${id}"]`);
 
   function verse(box: HTMLElement, v: Lines) {
+    if (!v.original.length) return;
     const it = el("p", "pw-vit pw-rot");
     it.lang = "it";
     it.appendChild(spans(v.original));
@@ -266,7 +267,7 @@ export function mountScroll(page: HTMLElement, data: ScrollData, onPanel: (panel
     }
     const w = el("div", "pw-canto"), key = el("div", "pw-key"), tongue = el("div", "pw-tongue");
     w.dataset.t = "it";
-    const speakers = Object.keys(c.speakers);
+    const speakers = Object.keys(c.speakers).filter((s) => data.figures[s]);
     speakers.forEach((s, i) => {
       const b = el("button", `pw-voice${i % 2}`, `${data.figures[s].name} speaks`);
       b.type = "button";
