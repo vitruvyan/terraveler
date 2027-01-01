@@ -62,7 +62,7 @@ export const ITINERARY_SCHEMA = {
     travel: { type: "string", enum: TRAVEL, description: "earth only: how they travelled" },
     body: text("surface only: the world, for example Moon or Mars"),
     sources: {
-      type: "array", maxItems: MAX_SOURCES, description: "the sources you read, for the voyage as a whole",
+      type: "array", maxItems: MAX_SOURCES, description: "the sources you read, for the voyage as a whole; include its Wikipedia article, which orients the writers",
       items: {
         type: "object", required: ["url", "title"], additionalProperties: false,
         properties: { url: text("https address of the text or the record"), title: text("author, title, year"), covers: text("what of the voyage it tells") },
