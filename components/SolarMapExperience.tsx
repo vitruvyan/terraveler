@@ -62,7 +62,9 @@ export default function SolarMapExperience({ doors }: { doors: Doors }) {
   const [on, setOn] = useState<Record<Layer, boolean>>({ figures: false, truth: false, orbits: true, names: true });
   const [flat, setFlat] = useState(false);
   const [card, setCard] = useState<Place | null>(null);
-  const [table, setTable] = useState(false); // the phone's list of bodies
+  /* The list of bodies as a panel: on a phone, and wherever there is no 3D map
+     and so no view control to hold it. */
+  const [table, setTable] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const phone = useLayoutMode() === "phone";
   const barRef = useRef<HTMLDivElement | null>(null);
@@ -94,7 +96,7 @@ export default function SolarMapExperience({ doors }: { doors: Doors }) {
     window.history.replaceState(window.history.state, "", solarMapPath({ date: today ? undefined : day, at }));
   }, [day, today, playing, aim.view]);
 
-  const pace = aim.view === "system" ? PACE.system : PACE.body;
+  const pace = flat || aim.view === "system" ? PACE.system : PACE.body;
   useEffect(() => {
     if (!playing) return;
     let last = performance.now();
@@ -115,6 +117,10 @@ export default function SolarMapExperience({ doors }: { doors: Doors }) {
     setT(to);
   };
   const toggle = (id: Layer) => setOn((was) => ({ ...was, [id]: !was[id] }));
+  const toggleTable = () => {
+    setCard(null);
+    setTable((o) => !o);
+  };
   const layers = LAYERS.filter((l) => !flat || l.flat);
 
   return (
@@ -130,6 +136,17 @@ export default function SolarMapExperience({ doors }: { doors: Doors }) {
 
       {!phone && (
         <div className="lens-rail is-labelled sky-layers" role="group" aria-label="What the map shows">
+          {flat && (
+            <button
+              type="button"
+              className={`lens-btn lens-btn-ico${table ? " active" : ""}`}
+              aria-expanded={table}
+              onClick={toggleTable}
+            >
+              <Icon name="saturn" size={19} />
+              <span className="rail-label">Planets</span>
+            </button>
+          )}
           {layers.map((l) => (
             <button
               key={l.id}
@@ -198,8 +215,14 @@ export default function SolarMapExperience({ doors }: { doors: Doors }) {
           <BodyCard at={card} t={t} doors={doors[card] ?? []} onPick={lookAt} />
         </DraggableWindow>
       )}
-      {phone && table && !card && (
-        <DraggableWindow title="Planets and moons" className="is-body" onClose={() => setTable(false)}>
+      {(phone || flat) && table && !card && (
+        <DraggableWindow
+          title="Planets and moons"
+          className="is-body"
+          width={CARD_PX}
+          onClose={() => setTable(false)}
+          initial={{ right: "var(--aim-clear)", top: 72 }}
+        >
           <BodyTable
             view={cameraMode === "free" ? null : aim.view}
             onPick={(next) => lookAt(next)}
@@ -223,10 +246,7 @@ export default function SolarMapExperience({ doors }: { doors: Doors }) {
                 type="button"
                 className={`rail-tab${table ? " active" : ""}`}
                 aria-expanded={table}
-                onClick={() => {
-                  setCard(null);
-                  setTable((o) => !o);
-                }}
+                onClick={toggleTable}
               >
                 <Icon name="saturn" size={17} />
                 <span className="rail-label">Planets</span>

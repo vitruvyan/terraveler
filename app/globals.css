@@ -4190,7 +4190,8 @@ main.prose {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.orrery-wp { cursor: pointer; }
+.orrery-wp,
+.orrery-body { cursor: pointer; }
 .orrery-wp-dot {
   fill: var(--brass);
   stroke: var(--ink);

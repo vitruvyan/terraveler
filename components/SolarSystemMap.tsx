@@ -37,6 +37,7 @@ export default function SolarSystemMap({
   scale,
   showOrbits,
   showLabels,
+  onBodyClick,
 }: {
   /** The journey drawn over the map; without one the map is neutral. */
   voyage?: VoyageDrawing;
@@ -44,6 +45,9 @@ export default function SolarSystemMap({
   scale: ScaleMode;
   showOrbits: boolean;
   showLabels: boolean;
+  /** A planet was touched. By itself the map only: under a voyage they are a
+   *  legend. The list of bodies beside the map does the same from a keyboard. */
+  onBodyClick?: (key: PlanetName) => void;
 }) {
   const ship = voyage && auToScreen(voyage.shipAu.x, voyage.shipAu.y, scale);
 
@@ -83,27 +87,39 @@ export default function SolarSystemMap({
         </g>
       )}
 
-      {showLabels && (
+      {(showLabels || !voyage) && (
         <g className="orrery-labels">
           {REF_PLANETS.map((p) => {
             // Under a voyage they are a legend, in a column over the Sun; by
             // themselves they stand where they are on the day.
-            const [x, y] = voyage ? [0, p.r_au] : heliocentricAu(p.name.toLowerCase() as PlanetName, t);
+            const key = p.name.toLowerCase() as PlanetName;
+            const [x, y] = voyage ? [0, p.r_au] : heliocentricAu(key, t);
+            const pick = voyage || !onBodyClick ? undefined : () => onBodyClick(key);
             const at = auToScreen(x, y, scale);
             return (
-              <g key={p.name} transform={`translate(${at.x}, ${at.y})`}>
+              <g
+                key={p.name}
+                transform={`translate(${at.x}, ${at.y})`}
+                className={pick && "orrery-body"}
+                onClick={pick}
+              >
+                {pick && <circle r={14} fill="transparent" />}
                 <circle r={3.5} fill={p.color} className="orrery-planet-dot" />
-                <text x={7} y={3.5} className="orrery-planet-label">
-                  {p.name}
-                </text>
+                {showLabels && (
+                  <text x={7} y={3.5} className="orrery-planet-label">
+                    {p.name}
+                  </text>
+                )}
               </g>
             );
           })}
-          <g transform={`translate(${CENTER}, ${CENTER - projectRadius(HELIOPAUSE_AU, scale)})`}>
-            <text x={7} y={3.5} className="orrery-planet-label orrery-helio-label">
-              Heliopause · 119 AU
-            </text>
-          </g>
+          {showLabels && (
+            <g transform={`translate(${CENTER}, ${CENTER - projectRadius(HELIOPAUSE_AU, scale)})`}>
+              <text x={7} y={3.5} className="orrery-planet-label orrery-helio-label">
+                Heliopause · 119 AU
+              </text>
+            </g>
+          )}
         </g>
       )}
 

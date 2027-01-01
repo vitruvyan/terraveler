@@ -1515,7 +1515,16 @@ export default function SolarSystem3D(props: Props) {
   }, [webglOk]);
 
   if (webglOk === false) {
-    return <SolarSystemMap voyage={voyage} t={props.t} scale={scale} showOrbits={showOrbits} showLabels={showLabels} />;
+    return (
+      <SolarSystemMap
+        voyage={voyage}
+        t={props.t}
+        scale={scale}
+        showOrbits={showOrbits}
+        showLabels={showLabels}
+        onBodyClick={props.onBodyClick}
+      />
+    );
   }
 
   if (webglOk === null) {
