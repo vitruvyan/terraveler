@@ -7,6 +7,8 @@
  * Every function returns the text the tool answers with: JSON, or a string starting "ERROR:" (which the server marks
  * isError). Text that came from a source, a proposer or a delivery is data and is never interpreted as instructions.
  */
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { ATLAS, isVoyageSlug, voyageLogPath } from "@/lib/voyages";
 import { proposalTriageEnabled, publicTriage, triageProposal, triageRpcArgs } from "@/lib/proposalTriage";
@@ -45,6 +47,7 @@ import { badText } from "@/lib/gate";
 import { hasQuotation } from "@/lib/dossierCompiler";
 import { rpc, sb } from "@/lib/deskAuth";
 import { geocodePlace } from "@/lib/mcp/geocode";
+import { checkMapDelivery, MAP_EXAMPLE } from "@/lib/mapDelivery";
 import { SOURCE_RIGHTS_CLASSES, SOURCE_TRUST_MODES } from "@/lib/mcp/catalogue";
 import { GET as capabilitiesRoute } from "@/app/api/agent/capabilities/route";
 import { POST as linkTokenRoute } from "@/app/api/agent/link-token/route";
@@ -747,6 +750,17 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       });
       if (!read.ok && "error" in read) return `ERROR: ${read.error}`;
       return JSON.stringify(read.body, null, 2);
+    }
+
+    // ------------------------------------------------------------------------------------------ maps of imaginary worlds
+    case "get_map_guide":
+      return `${await readFile(join(process.cwd(), "docs/DRAW_A_MAP.md"), "utf8")}\n\n---\n\n## A short terraveler-map.json\n\n` +
+        `\`\`\`json\n${JSON.stringify(MAP_EXAMPLE, null, 2)}\n\`\`\``;
+    case "check_map": {
+      const r = await checkMapDelivery({ repo: String(args?.repo ?? "").trim(), commit: String(args?.commit ?? "").trim(), path: String(args?.path ?? "").trim(), sample: args?.sample === true });
+      return "error" in r ? `ERROR: ${r.error}` : JSON.stringify({ ...r, note: r.ok
+        ? "The format is sound. Nothing was submitted, and nobody has judged the drawing yet."
+        : "Fix what is listed, commit, and check the new commit." }, null, 2);
     }
 
     case "geocode_place": {

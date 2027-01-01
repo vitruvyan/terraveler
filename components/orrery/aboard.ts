@@ -4,7 +4,7 @@
  * crew stay in their rooms and the guest goes from one to the next, on foot, by the
  * ladder or round the rim. Places are the vessel's own (vessels/vessel.ts). */
 import * as THREE from "three";
-import type { CastId, StoryLine } from "@/lib/crewStory";
+import type { CastId, Storyboard, StoryLine } from "@/lib/crewStory";
 import type { VesselId } from "@/lib/crewSetting";
 import { Batch, TINT } from "./carpentry";
 import { Figure, type Pose } from "./company";
@@ -74,6 +74,7 @@ export class Aboard {
     /** The globe that holds her. */
     radius: number,
     print: THREE.Texture,
+    guestCoat: NonNullable<Storyboard["coat"]> = "bordeaux",
   ) {
     const { interior } = this, vessel = (this.vessel = build(interior));
     this.scale = (radius * (vessel.ringed ? 1 : 0.965)) / vessel.reach;
@@ -81,7 +82,7 @@ export class Aboard {
     if (vessel.contained) interior.uniforms.uBall.value.set(...vessel.centre, 0, (radius * 0.985) / this.scale);
 
     Object.entries(vessel.posts).forEach(([key, post], i) => {
-      const id = key as CastId, coat = id === "guest" ? TINT.bordeaux : id === "editor" ? TINT.indigo : TINT.none;
+      const id = key as CastId, coat = id === "guest" ? TINT[guestCoat] : id === "editor" ? TINT.indigo : TINT.none;
       const cutter = (surface?: Surface) => (id === "guest" ? this.roving(surface) : interior.engraving({ ...surface, room: post.room }));
       const figure = new Figure(id, coat, cutter);
       figure.group.scale.setScalar(1);

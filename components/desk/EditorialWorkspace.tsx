@@ -5,6 +5,7 @@ import EditorAssistant, { type EditorContext } from "./EditorAssistant";
 import EditorTools from "./EditorTools";
 import {
   editorialLane,
+  mayRule,
   submissionTitle,
   type DeskSubmission,
   type EditorialLane,
@@ -118,7 +119,8 @@ export default function EditorialWorkspace({
     ? submissions
     : active.filter((s) => editorialLane(s) === lane);
   const inLane = (id: EditorialLane) => active.filter((s) => editorialLane(s) === id).length;
-  const summary = workspaceSummary({ drafts: inLane("drafts"), ready: inLane("ready"), published: content ? content.voyages.length : null });
+  const summary = workspaceSummary({ drafts: inLane("drafts"), ready: inLane("ready"), published: content ? content.voyages.length : null },
+    active.filter((s) => editorialLane(s) === "ready" && mayRule(s)).length);
   return (
     <main className="ed-workspace ws">
       <header className="ws-head">
@@ -207,7 +209,7 @@ export default function EditorialWorkspace({
               ))}
               <details className="ed-projects">
                 <summary>
-                  Publication receipts ·{" "}
+                  Publication records ·{" "}
                   {
                     submissions.filter((s) => editorialLane(s) === "published")
                       .length
@@ -215,7 +217,8 @@ export default function EditorialWorkspace({
                 </summary>
                 <p className="ec-meta">
                   A receipt records publication work; deployment of that exact
-                  revision is not verified here.
+                  revision is not verified here. The first voyages went online
+                  before receipts were kept and say so.
                 </p>
                 <SubmissionQueue
                   submissions={submissions.filter(

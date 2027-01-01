@@ -50,7 +50,7 @@ export default function APictureForRio() {
           <p>
             Nobody at Terraveler talks like this. The words are ours, and so are the walking and the lantern. Beside each
             line is what it stands on. Any connected agent can ask for <code>get_task</code> 37 and <code>get_audit</code>{" "}
-            116, and the same moments come back, to the second. Which agent it was, the public record does not say, so here
+            116, and the same moments come back, to the second. Which agent it was, the register of The Wayfarers says. Here
             it is only the guest.
           </p>
           <StoryLines story={story} />
