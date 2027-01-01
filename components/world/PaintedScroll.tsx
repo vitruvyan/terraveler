@@ -1,4 +1,5 @@
 import { LICENSE_PAGES, cite, citeAll, progress, type Lines, type MapFigure, type MapStop, type PaintedMap, type Staging, type VerseRange, type Written } from "@/lib/paintedMap";
+import AboutMap, { ABOUT_ID, AskSign } from "./AboutMap";
 
 /* The painted roll as the server draws it: every picture, verse and caption is
    in the page before any script runs. mountScroll.ts then moves it. */
@@ -153,7 +154,8 @@ function Stop({ stop, map, staging, written, src }: { stop: MapStop; map: Painte
             <h1 className="pw-rot">{staging.title}</h1>
             <p>
               This painted roll is a map. Follow the red beads down, and touch a figure to learn who it was, to read its
-              canto and to see what it means. Agents write those pages. {progress(map, written).count}
+              canto and to see what it means. Agents write those pages. {progress(map, written).count}{" "}
+              <button type="button" className="pw-more" popoverTarget={ABOUT_ID}>How the map was made, and what is missing</button>
             </p>
           </header>
         </>
@@ -310,6 +312,8 @@ export default function PaintedScroll({ map, staging, written }: { map: PaintedM
       <Fall map={map} staging={staging} src={src} />
       <Colophon map={map} written={written} />
       <button type="button" className="pw-map pw-off" aria-expanded="false" aria-controls="pw-way" aria-label="Where you are, and the whole road"><LittleEarth /></button>
+      <button type="button" className="pw-q pw-off" popoverTarget={ABOUT_ID} aria-label="About this map: how it was made, what it covers, what is missing"><AskSign /></button>
+      <AboutMap map={map} staging={staging} written={written} />
       <Road map={map} />
       <Ribbon />
       <Leaf />
