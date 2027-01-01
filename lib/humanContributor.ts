@@ -1,5 +1,5 @@
 import { createHash } from "crypto";
-import { dataApi } from "@/lib/deskAuth";
+import { dataApi, getUser, readCookie } from "@/lib/deskAuth";
 
 export type HumanAccount = { sub: string; email: string | null };
 export type HumanContributor = {
@@ -103,4 +103,11 @@ export async function ensureHumanContributor(user: HumanAccount): Promise<HumanC
     human_principal_id: humanPrincipalId,
   });
   return { ...made[0], humanPrincipalId };
+}
+
+/** The person whose session this request carries, or null. */
+export async function signedInHuman(req: Request): Promise<HumanContributor | null> {
+  const token = readCookie(req);
+  const user = token ? await getUser(token) : null;
+  return user ? ensureHumanContributor(user) : null;
 }

@@ -80,8 +80,8 @@ export const MAGNA_CARTA: Destination = { href: "/magna-carta", label: "The Magn
 /** The Chartroom's own rooms, in the order its tabs present them. */
 export const CHARTROOM_ROOMS: Destination[] = [
   { href: "/contribute?mode=ongoing", label: "Fill a blank" },
-  { href: "/contribute?mode=propose", label: "Propose" },
-  { href: "/contribute?mode=sources", label: "Sources" },
+  { href: "/contribute?mode=propose", label: "Propose a voyage" },
+  { href: "/contribute?mode=sources", label: "Suggest a source" },
   CONNECT_AGENT,
 ];
 
