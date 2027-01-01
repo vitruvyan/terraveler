@@ -13,3 +13,12 @@
 .credit-said { margin-left: var(--space-3); font-style: italic; color: var(--state-ok); }
 .credit .credit-problem { margin-block: var(--space-3) 0; color: var(--accent); }
 .credit-closed { max-width: 34rem; color: var(--ink-soft); font-style: italic; }
+.credit .credit-see { padding-left: var(--space-4); border-left: 2px solid var(--brass); }
+.credit-see span { display: block; }
+.credit-see em { font-size: var(--step-1); line-height: 1.35; color: var(--ink); }
+.credit-see b { font-weight: 500; }
+.credit-see .wf-mark { display: inline; font-family: var(--font-mono); font-size: .72em; font-style: normal; color: var(--ink-soft); }
+.ac .credit { max-width: none; padding: var(--space-5) var(--space-6) var(--space-6); }
+[data-layout="phone"] .ac .credit { padding: var(--space-4); }
+.ac .credit p { font-size: var(--step-0); }
+.ac .credit .credit-see em { font-size: var(--step-2); }

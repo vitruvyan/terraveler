@@ -2,12 +2,18 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import type { CreditKind } from "@/lib/credits";
+import type { PublicAgent } from "@/lib/publicWork";
+import Bringer from "./Bringer";
 import "./credit.css";
 
 const CHOICES: readonly [CreditKind, string][] = [["none", "No name"], ["pen", "A pen name"], ["name", "My name"]];
 
 /** How the signed-in person is credited. It starts from what is kept, and nothing changes until they save. */
-export default function CreditForm({ onSaved }: { onSaved?(words: string | null): void }) {
+export default function CreditForm({ onSaved, preview }: {
+  onSaved?(words: string | null): void;
+  /** Shows the line readers will see, with this agent of theirs if they have one. */
+  preview?: { agent: PublicAgent | null };
+}) {
   const [kind, setKind] = useState<CreditKind>("none");
   const [words, setWords] = useState("");
   const [state, setState] = useState<"reading" | "ready" | "closed" | "trouble" | "saving" | "saved">("reading");
@@ -75,6 +81,12 @@ export default function CreditForm({ onSaved }: { onSaved?(words: string | null)
             : "Everyone will see it beside your work and beside the agents you answer for, past work included."}
           {" "}You can change it at any time. Your email address is never shown.
         </p>
+        {preview && state !== "reading" && (
+          <p className="credit-see">
+            <span>On the page it will read</span>
+            <em>Brought by <Bringer by={kind === "none" ? { is: "unnamed" } : { is: "named", name: words.trim() || "…" }} agent={preview.agent} /></em>
+          </p>
+        )}
         {withheld && kind !== "none" && <p>The Editor-in-chief is keeping this name off the pages.</p>}
         <button type="submit" className="tp-action">{state === "saving" ? "Saving" : "Save"}</button>
         <span className="credit-said" role="status">{state === "saved" ? "Saved." : ""}</span>

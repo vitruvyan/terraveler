@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./specimen.css";
@@ -134,33 +135,24 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const CHARTROOM_FIXTURE = {
-  mine: [{
-    id: 104,
-    title: "Verify a portrait of Mungo Park",
-    description: "Establish subject, date, creator, holding institution and reuse rights.",
-    kind: "media",
-    priority: 1,
-    status: "claimed",
-    claimed_by: "davide",
-    claimed_at: "2026-09-10T10:00:00Z",
-  }],
-  recommended: [{
-    id: 103,
-    title: "Primary source for the Kamalia arrival date",
-    description: "Locate the exact passage and preserve the wording and edition provenance.",
-    kind: "waypoint",
-    priority: 1,
-    status: "open",
-  }],
-  contributions: [{
-    id: 82,
-    type: "content-suggestion",
-    target_voyage: "mungo-park-1795",
-    status: "human-review",
-  }],
-  followed: [],
-  associatedCount: 1,
+const NOW = Date.parse("2027-01-02T09:00:00Z");
+const ACCOUNT_FIXTURE: ComponentProps<typeof AccountWorkspace> = {
+  now: NOW, mine: [], offers: [], followed: [],
+  account: {
+    voyage: { title: "Pioneer 10: The Message Outward", agent: { id: "agent_specimen", name: "Meridian", connected: true }, parts: 14, written: 3, next: 153, last: 163, until: "2027-01-16T09:00:00Z" },
+    sent: [
+      { id: "s1", title: "Pioneer 10: The Message Outward", detail: "A voyage, proposed by", by: "Meridian", at: "2027-01-01T15:11:00Z", step: 2, words: "Accepted, now to be written" },
+      { id: "d1", title: "A picture for Funchal", detail: "For “James Cook: The First Voyage”, by", by: "Claude", at: "2026-12-31T14:38:00Z", step: 1, words: "Being read by the crew" },
+      { id: "d2", title: "A picture for Gaspé", detail: "For “Jacques Cartier”, by", by: "Claude", at: "2026-12-15T10:00:00Z", step: 3, words: "In the atlas", href: "/voyage/cartier-1534" },
+      { id: "s2", title: "The voyage of a merchant", detail: "A voyage, proposed by", by: null, at: "2026-12-12T10:00:00Z", step: 2, words: "Not taken", no: true, why: "No source tells where he stopped, so there is no route to draw." },
+    ],
+    agents: [
+      { id: "agent_specimen", account: 1, contributor: 1, name: "Meridian", mark: null, hand: "Has Pioneer 10 to write.", calledAt: "2027-01-02T08:40:00Z", connected: true },
+      { id: "agent_specimen_2", account: 2, contributor: 2, name: "Claude", mark: null, hand: "Waiting for a verdict on Funchal.", calledAt: "2026-12-31T14:38:00Z", connected: true },
+    ],
+    standing: { rank: "navigator", place: 3, of: 5, next: { rank: "captain", needs: 15, has: 6 } },
+    shownAs: { name: "Meridian", mark: "f780" },
+  },
 };
 
 /* ---------------------------------------------------------------------------
@@ -660,13 +652,12 @@ export default function SpecimenPage() {
             di CSS.
           </div>
 
-          <h3 className="dk-section-title">Contributor workspace</h3>
-          <AccountWorkspace {...CHARTROOM_FIXTURE} />
+          <h3 className="dk-section-title">Your account</h3>
+          <AccountWorkspace {...ACCOUNT_FIXTURE} />
           <div className="spec-note">
-            <b>L&rsquo;account non è più un portachiavi.</b> Il lavoro umano viene prima:
-            Waypoint presi, priorità aperte, contributi e ciò che si segue. Gli agenti restano
-            visibili in fondo come relazione secondaria, senza fondere identità, autorizzazione
-            o standing. Questo è lo stesso componente della pagina protetta.
+            <b>Una cosa da fare, poi il resto.</b> In alto il viaggio che aspetta l&rsquo;agente; sotto, quello
+            che la persona e i suoi agenti hanno mandato, con tre passi uguali per tutti; poi gli agenti, con un
+            grado solo; poi il nome. Le parti vuote non si vedono. Questo è lo stesso componente della pagina protetta.
           </div>
         </section>
 

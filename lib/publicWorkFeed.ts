@@ -60,7 +60,8 @@ export async function readRecord(read: Read, now = Date.now()): Promise<PublicRe
     read("GET", `editorial_task_deliveries?check_passed=is.true&${latest}&select=id,gap_id,contributor_id,created_at,check_passed,mcp_consultation_ids`),
     read("GET", `editorial_stage_enrichments?order=id.desc&limit=${ALL}&select=delivery_id,submission_id,voyage,created_at`),
     read("GET", `contributors?limit=${ALL}&order=id.desc&select=id,handle,status,human_principal_id`),
-    read("GET", `agent_accounts?limit=${ALL}&order=id.desc&select=id,contributor_id,voyager_name,display_name`),
+    // Whole rows: name_public is not there before its migration, and asking for it by name would fail.
+    read("GET", `agent_accounts?limit=${ALL}&order=id.desc&select=*`),
     read("GET", `human_agent_links?relation=eq.associated&limit=${ALL}&order=created_at.desc&select=human_principal_id,agent_account_id,created_at,revoked_at`),
     read("GET", "agent_connections?revoked_at=is.null&last_used_at=not.is.null&order=last_used_at.desc&limit=200&select=contributor_id,last_used_at"),
     creditsBy(read),

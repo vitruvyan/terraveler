@@ -135,8 +135,9 @@ test("human consent can reuse an associated agent instead of silently cloning id
   const approve = await read("../app/api/oauth/approve/route.ts");
   assert.equal(page.includes("contribute to Terraveler as you"), false);
   assert.match(page, /separate from yours/);
-  assert.match(form, /Or connect it as an agent you already have/, "reusing an agent is the explicit secondary choice");
-  assert.match(form, /useState<string>\("new"\)/, "a new agent is the default");
+  assert.match(form, /Which agent is it\?/, "the agents one has are listed, and the choice is the person's");
+  assert.match(form, /last && linked \? String\(last\.account\) : "new"/, "the one it worked as last time comes chosen, otherwise a new one");
+  assert.match(form, /Readers will see it/, "a name that will be public is asked for as one");
   assert.match(form, /agent_account_id:/);
   assert.match(approve, /human_agent_links\?human_principal_id/,
     "the browser may select only an agent already associated with that human");

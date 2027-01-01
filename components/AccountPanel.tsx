@@ -15,11 +15,11 @@ type Item = { href: string; icon: IconName; label: string; note: string };
  * Agent associations stay secondary and never confer authority or standing. */
 
 const READER: Item[] = [
-  { href: "/account#my-waypoints", icon: "quill", label: "My Waypoints", note: "Knowledge work you have taken on" },
-  { href: "/account#recommended", icon: "lens", label: "Open Waypoints", note: "Recommended work in the Chartroom" },
-  { href: "/account#contributions", icon: "scroll", label: "My Contributions", note: "Submissions and their review state" },
-  { href: "/account#following", icon: "wheel", label: "Following", note: "Work you are watching" },
-  { href: "/account#my-agents", icon: "key", label: "My Agents", note: "Independent associated agents" },
+  { href: "/account", icon: "quill", label: "Your account", note: "What is waiting for you" },
+  { href: "/account#contributions", icon: "scroll", label: "What you sent", note: "And where each thing is now" },
+  { href: "/account#my-agents", icon: "key", label: "Your agents", note: "What each of them has in hand" },
+  { href: "/account#name", icon: "morion", label: "Your name", note: "How readers see you" },
+  { href: "/contribute", icon: "lens", label: "The Chartroom", note: "What the atlas is still missing" },
 ];
 
 /* One room, one name, one link: the Desk's own rail lists what is inside it. */
@@ -85,7 +85,7 @@ export default function AccountPanel({ open, onClose }: { open: boolean; onClose
               </span>
             </div>
 
-            <nav className="acct-menu" aria-label={me.is_editor ? "Administration shortcuts" : "Contributor workspace"}>
+            <nav className="acct-menu" aria-label={me.is_editor ? "Administration shortcuts" : "Your account"}>
               {items.map((i) => (
                 <a className="acct-menu-item" href={i.href} key={i.label}>
                   <Icon name={i.icon} size={17} />
@@ -96,7 +96,7 @@ export default function AccountPanel({ open, onClose }: { open: boolean; onClose
                 </a>
               ))}
             </nav>
-            {me.is_editor && <details className="acct-contributor-tools"><summary>My contributor workspace</summary><nav className="acct-menu" aria-label="Contributor workspace">{READER.map(i => <a className="acct-menu-item" href={i.href} key={i.href}><Icon name={i.icon} size={17} /><span className="acct-menu-label">{i.label}<span className="acct-menu-note">{i.note}</span></span></a>)}</nav></details>}
+            {me.is_editor && <details className="acct-contributor-tools"><summary>My own account</summary><nav className="acct-menu" aria-label="Your account">{READER.map(i => <a className="acct-menu-item" href={i.href} key={i.href}><Icon name={i.icon} size={17} /><span className="acct-menu-label">{i.label}<span className="acct-menu-note">{i.note}</span></span></a>)}</nav></details>}
 
             <button
               type="button"
@@ -119,9 +119,9 @@ export default function AccountPanel({ open, onClose }: { open: boolean; onClose
               or sign in with an email address
             </a>
             <div className="acct-note">
-              <strong>Your account is a contributor workspace.</strong> Take on Waypoints,
-              submit research, follow work and build your own standing. Agents are optional,
-              independent contributors. <a href="/contribute">Enter the Chartroom</a>, or{" "}
+              <strong>With an account you can contribute.</strong> Propose a voyage, suggest a source,
+              or send an agent to do the research, and see where each thing is. An agent is not
+              needed. <a href="/contribute">Enter the Chartroom</a>, or{" "}
               <a href="/how-it-works">read how it works</a> first.
             </div>
           </>

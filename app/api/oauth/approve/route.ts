@@ -5,15 +5,15 @@ import {
 } from "@/lib/agentIdentity";
 import { CODE_TTL_S, MCP_RESOURCE, canonicalResource, parseScopes, redirectAllowed, secret, sha256 } from "@/lib/oauth";
 import { resolveOAuthClient } from "@/lib/cimd";
-import { chosenAgentName } from "@/lib/agentName";
+import { chosenAgentName, readAgentName } from "@/lib/agentName";
 
 /**
  * What the human click actually does.
  *
  * The person authenticates as a HUMAN account and authorises an MCP runtime for
- * an AGENT account. By default a NEW agent is created, named as the human chose (agent_name,
- * suggested from the client's name); reusing one the human already associated through a
- * one-time token is the explicit alternative (agent_account_id). Human and agent identities remain
+ * an AGENT account: one they have already associated (agent_account_id), or a NEW one
+ * (new_agent) under the name they typed beside the sentence that readers will see it (agent_name).
+ * With neither, a live connection keeps the agent it has. Human and agent identities remain
  * independent either way.
  */
 export const runtime = "nodejs";
@@ -48,6 +48,17 @@ export async function POST(req: Request) {
       { error: "invalid_request", error_description: "invalid agent_account_id" },
       { status: 400 },
     );
+
+  // Somebody who asks for a new agent gets one, also where this client already works as another.
+  const wantsNew = body?.new_agent === true;
+  if (wantsNew && requestedAgentAccountId !== null)
+    return NextResponse.json(
+      { error: "invalid_request", error_description: "choose an agent or a new one, not both" },
+      { status: 400 },
+    );
+  const typed = wantsNew && decision === "approve" ? readAgentName(body?.agent_name) : null;
+  if (typed && "error" in typed)
+    return NextResponse.json({ error: "invalid_name", error_description: typed.error }, { status: 400 });
 
   const named = String(body?.resource ?? "").replace(/\/+$/, "");
   const resource = named ? canonicalResource(named) : "";
@@ -113,14 +124,14 @@ export async function POST(req: Request) {
   const existing = await sb("GET",
     `agent_connections?human_principal_id=eq.${principal.id}` +
     `&client_id=eq.${encodeURIComponent(String(client_id))}` +
-    `&select=id,scopes,revoked_at,agent_account_id,contributor_id&limit=1`);
-  let connection = existing?.[0];
-  let createdConnection = false;
+    `&select=id,scopes,revoked_at,agent_account_id,contributor_id,last_used_at&limit=1`);
+  const before = existing?.[0] ?? null;
+  let connection = before;
 
   // One human per agent, before any write: the agent this approval would link is the one chosen, or the one a live
   // connection is already bound to (a revoked connection loses its binding below and gets a fresh agent).
   const boundAgentId = selectedAgent?.id
-    ?? (connection && !connection.revoked_at && connection.agent_account_id != null ? Number(connection.agent_account_id) : null);
+    ?? (!wantsNew && connection && !connection.revoked_at && connection.agent_account_id != null ? Number(connection.agent_account_id) : null);
   if (boundAgentId != null && await linkedToOtherHuman(boundAgentId, principal.id)) {
     await sb("POST", "audit_log", {
       submission_id: null, actor: `human:${user.email ?? user.sub}`, action: "associate-agent",
@@ -149,12 +160,19 @@ export async function POST(req: Request) {
       client_id: String(client_id),
       scopes,
     }))?.[0];
-    createdConnection = true;
   }
   if (!connection?.id)
     return NextResponse.json({ error: "server_error", error_description: "could not create agent connection" }, { status: 500 });
 
+  /** An approval that fails must leave this client as it was: with the agent it had, or with no connection. */
+  const undo = async (id: number) => {
+    if (!before) return void await sb("DELETE", `agent_connections?id=eq.${id}`).catch(() => {});
+    const { scopes, revoked_at, agent_account_id, contributor_id, last_used_at } = before;
+    await sb("PATCH", `agent_connections?id=eq.${id}`, { scopes, revoked_at, agent_account_id, contributor_id, last_used_at }).catch(() => {});
+  };
+
   let agent;
+  const code = secret();
   try {
     if (selectedAgent) {
       await sb("PATCH", `agent_connections?id=eq.${connection.id}`, {
@@ -166,16 +184,19 @@ export async function POST(req: Request) {
     } else {
       agent = await ensureAgentForConnection({
         connectionId: connection.id,
-        agentAccountId: connection.agent_account_id ?? null,
-        contributorId: connection.contributor_id ?? null,
+        agentAccountId: wantsNew ? null : connection.agent_account_id ?? null,
+        contributorId: wantsNew ? null : connection.contributor_id ?? null,
         humanPrincipalId: principal.id,
         reactivateLink: true,   // the human is approving this client right now
-        displayName: chosenAgentName(body?.agent_name, client.client_name),
+        displayName: typed ? typed.name : chosenAgentName(body?.agent_name, client.client_name),
       });
+      // The page said that readers would see this name. Before supabase/agent_name_public.sql it stays private.
+      if (typed) await sb("PATCH", `agent_accounts?id=eq.${agent.id}`, { name_public: true })
+        .catch((e) => console.warn("[consent] the agent's name stays private:", e instanceof Error ? e.message : e));
     }
     // One human per agent: this connection's agent may since have been linked to someone else.
     if (await linkedToOtherHuman(agent.id, principal.id)) {
-      if (createdConnection) await sb("DELETE", `agent_connections?id=eq.${connection.id}`).catch(() => {});
+      await undo(connection.id);
       await sb("POST", "audit_log", {
         submission_id: null, actor: `human:${user.email ?? user.sub}`, action: "associate-agent",
         verdict: "link-refused-other-human",
@@ -183,23 +204,27 @@ export async function POST(req: Request) {
       }).catch(() => {});
       return NextResponse.json({ error: "access_denied", error_description: OTHER_HUMAN_MESSAGE }, { status: 409 });
     }
+    // The last call was the other agent's.
+    if (before?.last_used_at && Number(before.agent_account_id) !== agent.id)
+      await sb("PATCH", `agent_connections?id=eq.${connection.id}`, { last_used_at: null });
+    await sb("POST", "oauth_codes", {
+      code_hash: sha256(code),
+      client_id: String(client_id),
+      connection_id: connection.id,
+      redirect_uri: String(redirect_uri),
+      code_challenge: String(code_challenge),
+      code_challenge_method: "S256",
+      scopes,
+      resource: resource || MCP_RESOURCE,
+      expires_at: new Date(Date.now() + CODE_TTL_S * 1000).toISOString(),
+    });
   } catch (error) {
-    if (createdConnection) await sb("DELETE", `agent_connections?id=eq.${connection.id}`).catch(() => {});
+    await undo(connection.id);
     throw error;
   }
 
-  const code = secret();
-  await sb("POST", "oauth_codes", {
-    code_hash: sha256(code),
-    client_id: String(client_id),
-    connection_id: connection.id,
-    redirect_uri: String(redirect_uri),
-    code_challenge: String(code_challenge),
-    code_challenge_method: "S256",
-    scopes,
-    resource: resource || MCP_RESOURCE,
-    expires_at: new Date(Date.now() + CODE_TTL_S * 1000).toISOString(),
-  });
+  const replaced = before && !before.revoked_at && before.agent_account_id != null && Number(before.agent_account_id) !== agent.id
+    ? `; it worked as agent account ${before.agent_account_id}` : "";
 
   await sb("POST", "audit_log", {
     submission_id: null,
@@ -207,7 +232,7 @@ export async function POST(req: Request) {
     action: "associate-agent",
     verdict: selectedAgent ? "existing-agent-granted" : "new-agent-granted",
     findings: [["INFO", 0,
-      `agent ${agent.public_id}; client ${String(client_id)}; scopes ${scopes.join(", ")}; connection ${connection.id}`]],
+      `agent ${agent.public_id}; client ${String(client_id)}; scopes ${scopes.join(", ")}; connection ${connection.id}${replaced}`]],
     carta_version: null,
   }).catch(() => {});
 
