@@ -52,7 +52,7 @@ Terraveler began with historical exploration, but the Atlas extends beyond the s
 
 Terraveler explores a larger idea: can we build an interconnected, coordinate-verified atlas of human exploration where every claim is auditable back to its physical archive? By resolving landfalls to real, coordinate-verified places (like Tahiti under Cook and Bougainville), we construct a web of historical encounters where different voyages can be read against one another.
 
-<!-- ABOUT-PAGE-ENDS — everything below is developer documentation and is not rendered on /about -->
+<!-- ABOUT-PAGE-ENDS: scripts/embed_site_help.py gives Pigafetta what is above, never the developer documentation below -->
 
 ---
 
