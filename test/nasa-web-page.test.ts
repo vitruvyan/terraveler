@@ -71,6 +71,13 @@ test("NASA web: a rights line in a credit paragraph, or after the end mark, stil
   assert.equal(nasaTextRefusal("The mission returned.\n\nLeft: a model. Credits: NASA, courtesy of Johns Hopkins University."), null);
 });
 
+test("NASA web: a byline typed in the text is held against the same outside names as the page's own", () => {
+  for (const line of ["By Jane Doe, Caltech.", "By José Díaz, ESA", "BY JANE DOE, ACME CORPORATION", "Story by Jane Doe, Lunar Observatory", "Written by: Jane Doe, University of Arizona"])
+    assert.ok(nasaTextRefusal(`${line}\n\nThe mission returned.`), line);
+  for (const line of ["By Jane Doe, Johnson Space Center", "By April, ESA had built the lander.", "The lander was built by ESA."])
+    assert.equal(nasaTextRefusal(`${line}\n\nThe mission returned.`), null, line);
+});
+
 test("NASA web: credited captions and press contacts are not part of the prose", () => {
   assert.equal(nasaProse("The crew landed.\n\nLeft: a model. Credits: NASA, Johns Hopkins University.\n\nThey left.\n\n-end-\n\nA Person\n202-555-0100"), "The crew landed.\n\nThey left.");
 });

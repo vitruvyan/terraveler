@@ -49,8 +49,9 @@
     "\\bcourtesy of\\b",
     "\\babout the authors?\\b",
     "\\bguest (?:author|blog|post|writer)",
-    "\\b(?:article|story|feature|post|text|release|blog)(?: was| is)? written by\\b",
-    "(?:^|[.\\n])\\s*(?:story |text |article )?(?:written )?by:? [A-Z][\\w.]+ [A-Z][^\\n]{0,80}\\b(?:Universit|Institut|Laborator|JPL|APL)"
+    "\\b(?:article|story|feature|post|text|release|blog)(?: was| is)? written by\\b"
   ],
+  "_inline_byline": "A byline typed in the article's own text, matched with its letter case; what it says is then held against outside_names, like the page's own byline.",
+  "inline_byline": "(?:^|[.\\n])\\s*(?:(?:[Ss]tory|[Tt]ext|[Aa]rticle) )?(?:[Ww]ritten )?[Bb][Yy]:? \\p{Lu}[\\p{L}.'’-]+ \\p{Lu}[^\\n]{0,120}",
   "max_page_bytes": 4194304
 }

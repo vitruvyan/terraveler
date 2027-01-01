@@ -12,6 +12,7 @@ export const NASA_WEB_MAX_BYTES = RULE.max_page_bytes;
 const PATH_RE = new RegExp(RULE.path_pattern);
 const REFUSED = RULE.refused_if_text_matches.map((p) => new RegExp(p, "i"));
 const REFUSED_ANYWHERE = RULE.refused_anywhere.map((p) => new RegExp(p, "i"));
+const INLINE_BYLINE = new RegExp(RULE.inline_byline, "gu");
 const OUTSIDE = new RegExp(RULE.outside_names, "i");
 const CAPTION = new RegExp(RULE.caption_paragraph, "i");
 const CENTERS = new Map(RULE.signing_centers.map((c) => [centerKey(c), c]));
@@ -103,6 +104,10 @@ export function nasaTextRefusal(whole: string): string | null {
   for (const [re, text] of [...REFUSED_ANYWHERE.map((re) => [re, whole] as const), ...REFUSED.map((re) => [re, prose] as const)]) {
     const hit = re.exec(text);
     if (hit) return `its text says ${JSON.stringify(hit[0])}, a sign of an outside author or of a copyright`;
+  }
+  for (const [line] of whole.matchAll(INLINE_BYLINE)) {
+    const org = OUTSIDE.exec(line);
+    if (org) return `a byline in its text names ${JSON.stringify(org[0])}, which is outside NASA's field centers`;
   }
   return null;
 }
