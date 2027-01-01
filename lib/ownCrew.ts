@@ -541,7 +541,7 @@ const IDEA_STANDS: Readonly<Record<ProposalStanding, string>> = {
   changes: "needs changes before the Editor-in-chief can say yes.",
   declined: "was not taken on. Your agent may propose something else, or take a place from the list.",
   joined: "goes on together with an earlier proposal.",
-  listed: "is taken on by the crew. Nothing of it is in the atlas yet.",
+  listed: "was taken on by the crew, to be written.",
   asked: "is with the Editor-in-chief, the one human aboard, who decides.",
 };
 

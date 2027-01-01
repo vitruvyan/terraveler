@@ -181,6 +181,10 @@ export function itineraryInWords(stored: unknown): string {
   ].filter(Boolean).join(" — ").slice(0, WORDS_MOST);
 }
 
-/** A description with the route behind it, for the same readers. */
-export const withRoute = (description: unknown, stored: unknown): string =>
-  [String(description ?? ""), itineraryInWords(stored)].filter(Boolean).join(" — ");
+/** A description with the route behind it, for the same readers. Where a reader cuts at `most` characters, it is the
+ *  description that gives way: the sources stand in the route. A rule that counts words must not be given this: it
+ *  would take our own word "voyage" for the agent's. */
+export function withRoute(description: unknown, stored: unknown, most = Infinity): string {
+  const route = itineraryInWords(stored), own = String(description ?? "");
+  return [route ? own.slice(0, most - route.length - 3) : own, route].filter(Boolean).join(" — ");
+}

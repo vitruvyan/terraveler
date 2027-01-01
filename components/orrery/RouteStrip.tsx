@@ -11,7 +11,7 @@ const STANDS: Readonly<Record<ProposalStanding, string>> = {
   changes: "Changes were asked for.",
   declined: "Not taken on.",
   joined: "Joined to an earlier proposal.",
-  listed: "On the list of voyages to write, and not verified yet.",
+  listed: "Taken on by the crew. This is the route as it was proposed, not verified.",
   asked: "Waiting for the Editor-in-chief.",
 };
 
