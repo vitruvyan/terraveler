@@ -223,7 +223,7 @@ export async function accountOf(read: Read, person: { humanPrincipalId: number; 
     latest.length ? read("GET", `editorial_stage_enrichments?delivery_id=in.(${list(latest.map((d) => d.id))})&select=delivery_id,submission_id,created_at`) : [],
     ideas.length ? read("GET", `editorial_topic_submissions?submission_id=in.(${list(ideas.map((s) => s.id))})&select=submission_id,topic_id`).catch(() => []) : [],
     ideas.length ? read("GET", `editorial_idea_dispatch?decision=eq.merge&submission_id=in.(${list(ideas.map((s) => s.id))})&select=submission_id`).catch(() => []) : [],
-    submissions.length ? read("GET", `editorial_stage_enrichments?submission_id=in.(${list(submissions.map((s) => s.id))})&select=submission_id`) : [],
+    submissions.length ? read("GET", `editorial_stage_enrichments?submission_id=in.(${list(submissions.map((s) => s.id))})&select=submission_id,delivery_id`) : [],
     no.length ? read("GET", `audit_log?submission_id=in.(${list(no)})&action=eq.verdict&actor=eq.editor-in-chief&order=id.asc&select=submission_id,verdict,findings`) : [],
     voyages.length ? read("GET", `submissions?id=in.(${list(voyages)})&select=id,status`) : [],
   ]) as any[][];
@@ -237,13 +237,19 @@ export async function accountOf(read: Read, person: { humanPrincipalId: number; 
   }
 
   const sent: Sent[] = [], waiting = new Map<number, string>();
-  // What the ship made of a delivery, or of a voyage's parts, is told with the delivery or with the idea.
-  const twice = new Set([...fromDeliveries.map((e) => Number(e.submission_id)), ...drafts.map((d) => d.submission)]);
+  const draftOf = (idea: number) => {
+    const topic = Number(topics.find((t) => Number(t.submission_id) === idea)?.topic_id);
+    return topic ? drafts.find((d) => d.topic === topic) : undefined;
+  };
+  // What the ship made of a delivery, or of a voyage's parts, is told with the delivery or with the idea, if that is among the latest.
+  const twice = new Set([
+    ...fromDeliveries.filter((e) => deliveries.some((d) => Number(d.id) === Number(e.delivery_id))).map((e) => Number(e.submission_id)),
+    ...ideas.map((s) => draftOf(Number(s.id))?.submission),
+  ]);
   for (const s of submissions) {
     const id = Number(s.id);
     if (twice.has(id)) continue;
-    const topic = Number(topics.find((t) => Number(t.submission_id) === id)?.topic_id);
-    const draft = topic ? drafts.find((d) => d.topic === topic) : undefined;
+    const draft = draftOf(id);
     const standing: Standing = draft ? draftStanding(draft, printed, written.find((w) => Number(w.id) === draft.submission)?.status)
       : printed.has(id) ? { step: 3, words: "In the atlas" }
       : merged.some((m) => Number(m.submission_id) === id) ? { step: 2, words: "Joined to one like it" }

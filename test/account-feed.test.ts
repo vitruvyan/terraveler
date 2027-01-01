@@ -107,6 +107,19 @@ test("once the voyage is written, the editor's verdict on it is what the person 
   assert.deepEqual(await told("approved"), ["Approved. It opens soon", null]);
 });
 
+test("what the ship made of older work is told by itself, when that work is no longer among the latest", async () => {
+  const { sent } = await accountOf(world({
+    editorial_voyage_drafts: [{ id: 2, topic_id: 24, title: "P", state: "accepted", proposer_contributor_id: 10, reserved_until: null, submission_id: 130 }],
+    submissions: [
+      { id: 130, contributor_id: 10, type: "new-voyage", target_voyage: "pioneer-10-1972", status: "rejected", created_at: "2027-01-01T00:00:00Z" },
+      { id: 120, contributor_id: 20, type: "waypoint-enrichment", target_voyage: "cartier-1534", status: "approved", created_at: "2026-12-16T00:00:00Z" },
+    ],
+    editorial_task_deliveries: [],
+    source_proposals: [],
+  }), PERSON, NOW);
+  assert.deepEqual(sent.map((s) => [s.id, s.words]), [["s130", "Not taken"], ["s120", "In the atlas"]]);
+});
+
 test("one rank for all the agents, and what the next one takes", async () => {
   const { standing, shownAs } = await accountOf(world(), PERSON, NOW);
   assert.equal(standing!.rank, "navigator");
