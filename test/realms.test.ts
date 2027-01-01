@@ -3,15 +3,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ATLAS } from "../lib/voyages";
+import { listTitle, listYears } from "../lib/atlasIndex";
 import {
-  REALMS, realmOf, realmsWithCounts, natureOf, naturesOnOffer, modeOf, type Realm,
+  IMAGINED, REALMS, realmOf, realmsWithCounts, natureOf, naturesOnOffer, modeOf, type Realm,
 } from "../lib/realms";
 
 const ROOT = join(import.meta.dirname, "..");
 
-test("today: three realms, labelled Earth · Worlds · Space, with the atlas's counts", () => {
+test("today: three realms, labelled Earth · Other worlds · Space, with the atlas's counts", () => {
   const r = realmsWithCounts(ATLAS);
-  assert.deepEqual(r.map((x) => x.realm.label), ["Earth", "Worlds", "Space"]);
+  assert.deepEqual(r.map((x) => x.realm.label), ["Earth", "Other worlds", "Space"]);
   assert.equal(r.reduce((n, x) => n + x.count, 0), ATLAS.length);
 });
 
@@ -58,4 +59,18 @@ test("realm labels are not spelled outside the registry", () => {
     assert.doesNotMatch(src, /Age of Sail|Other worlds|Space voyages/, f);
   }
   assert.equal(new Set(REALMS.map((r) => r.id)).size, REALMS.length);
+});
+
+test("the switcher's list prints years once, and a title without the years it repeats", () => {
+  assert.equal(listTitle("The Rihla of Ibn Battuta (1325-1354)"), "The Rihla of Ibn Battuta");
+  assert.equal(listTitle("Faxian's Journey to the Buddhist Kingdoms (399-414)"), "Faxian's Journey to the Buddhist Kingdoms");
+  assert.equal(listTitle("Leo Africanus in Africa (c. 1510-1520)"), "Leo Africanus in Africa");
+  assert.equal(listTitle("Voyager 2: The Grand Tour of the Giant Planets (1977– )"), "Voyager 2: The Grand Tour of the Giant Planets");
+  assert.equal(listTitle("The Odyssey (Book 9)"), "The Odyssey (Book 9)");
+  assert.deepEqual(["1577–1580", "1524–1524", "1977–", "1497", "about 1321"].map(listYears), ["1577–1580", "1524", "since 1977", "1497", "about 1321"]);
+  for (const v of ATLAS) assert.ok(listTitle(v.title).length > 5 && listYears(v.years).length <= 10, v.slug);
+});
+
+test("a world says what it holds in one line of the switcher", () => {
+  for (const r of [...REALMS, IMAGINED]) assert.ok(r.descriptor.length <= 32, `${r.id}: ${r.descriptor.length}`);
 });

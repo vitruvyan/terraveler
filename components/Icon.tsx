@@ -26,6 +26,7 @@
 
 export type IconName =
   | "globe"
+  | "moon"
   | "anchor"
   | "bootprint"
   | "map"
@@ -62,6 +63,17 @@ export type IconName =
   | "chevron-right";
 
 const PATHS: Record<IconName, React.ReactNode> = {
+  /* Other worlds: a body with craters and no graticule, so that beside the
+     globe it says "ground that nobody has ruled lines on". */
+  moon: (
+    <>
+      <circle cx="12" cy="12" r="8.6" />
+      <circle cx="9" cy="9.3" r="2.1" />
+      <circle cx="15.2" cy="13.4" r="1.5" />
+      <circle cx="9.6" cy="15.8" r="1" />
+    </>
+  ),
+
   /* The atlas itself: a sphere reduced to its graticule, the way a globe is
      drawn on a title page rather than photographed. */
   globe: (
