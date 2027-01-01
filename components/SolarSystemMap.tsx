@@ -2,10 +2,9 @@
 
 /**
  * The flat SVG orrery — retained as the low-power/no-WebGL FALLBACK for
- * components/SolarSystem3D.tsx (the immersive three.js orrery). Behavior here
- * is unchanged from before the 3D build; only the scale math moved out to
- * lib/orrery-scale.ts, which is now the single source of truth shared by both
- * renderers.
+ * components/SolarSystem3D.tsx (the immersive three.js orrery). The scale math is
+ * in lib/orrery-scale.ts, shared by both renderers. Like the 3D map it draws a
+ * journey only when it is given one.
  */
 import {
   SIZE,
@@ -17,10 +16,11 @@ import {
   auToScreen,
   samplePath,
   type ScaleMode,
-  type MilestonePoint,
 } from "@/lib/orrery-scale";
+import type { VoyageDrawing } from "@/components/solar/voyage-layer";
+import type { PlanetName } from "@/lib/planet-ephemeris";
+import { heliocentricAu } from "@/lib/solar-ephemeris";
 
-export type { ScaleMode, MilestonePoint };
 
 function pathPoints(coords: [number, number][], scale: ScaleMode): string {
   return samplePath(coords)
@@ -32,31 +32,20 @@ function pathPoints(coords: [number, number][], scale: ScaleMode): string {
 }
 
 export default function SolarSystemMap({
-  fullPath,
-  donePath,
-  shipAu,
-  waypoints,
-  activeArrival,
+  voyage,
+  t,
   scale,
   showOrbits,
   showLabels,
-  onWaypointClick,
 }: {
-  /** Every leg's AU-plane position, in seq order — the dashed full route. */
-  fullPath: [number, number][];
-  /** The AU-plane positions traveled so far — the solid route. */
-  donePath: [number, number][];
-  /** Current probe position, AU-plane. */
-  shipAu: { x: number; y: number };
-  /** Clickable milestones (real flybys + the heliopause marker). */
-  waypoints: MilestonePoint[];
-  activeArrival: number;
+  /** The journey drawn over the map; without one the map is neutral. */
+  voyage?: VoyageDrawing;
+  t: number;
   scale: ScaleMode;
   showOrbits: boolean;
   showLabels: boolean;
-  onWaypointClick: (arrival: number) => void;
 }) {
-  const ship = auToScreen(shipAu.x, shipAu.y, scale);
+  const ship = voyage && auToScreen(voyage.shipAu.x, voyage.shipAu.y, scale);
 
   return (
     <svg
@@ -64,7 +53,7 @@ export default function SolarSystemMap({
       viewBox={`0 0 ${SIZE} ${SIZE}`}
       preserveAspectRatio="xMidYMid meet"
       role="img"
-      aria-label="Solar system orrery showing Voyager 2's trajectory"
+      aria-label={voyage ? `Solar system orrery with the route of ${voyage.probeName}` : "The solar system"}
     >
       <defs>
         <radialGradient id="sun-glow" cx="50%" cy="50%" r="50%">
@@ -97,9 +86,12 @@ export default function SolarSystemMap({
       {showLabels && (
         <g className="orrery-labels">
           {REF_PLANETS.map((p) => {
-            const R = projectRadius(p.r_au, scale);
+            // Under a voyage they are a legend, in a column over the Sun; by
+            // themselves they stand where they are on the day.
+            const [x, y] = voyage ? [0, p.r_au] : heliocentricAu(p.name.toLowerCase() as PlanetName, t);
+            const at = auToScreen(x, y, scale);
             return (
-              <g key={p.name} transform={`translate(${CENTER}, ${CENTER - R})`}>
+              <g key={p.name} transform={`translate(${at.x}, ${at.y})`}>
                 <circle r={3.5} fill={p.color} className="orrery-planet-dot" />
                 <text x={7} y={3.5} className="orrery-planet-label">
                   {p.name}
@@ -115,26 +107,30 @@ export default function SolarSystemMap({
         </g>
       )}
 
-      <polyline points={pathPoints(fullPath, scale)} className="orrery-path-full" />
-      <polyline points={pathPoints(donePath, scale)} className="orrery-path-done" />
+      {voyage && (
+        <>
+          <polyline points={pathPoints(voyage.fullPath, scale)} className="orrery-path-full" />
+          <polyline points={pathPoints(voyage.donePath, scale)} className="orrery-path-done" />
+        </>
+      )}
 
       <circle cx={CENTER} cy={CENTER} r={26} fill="url(#sun-glow)" />
       <circle cx={CENTER} cy={CENTER} r={R_SUN} className="orrery-sun" />
 
-      {waypoints.map((m) => {
+      {voyage?.waypoints.map((m) => {
         const p = auToScreen(m.x, m.y, scale);
         const hasMedia = !!m.wp.media && m.wp.media.length > 0;
         return (
           <g
             key={m.wp.id}
             transform={`translate(${p.x}, ${p.y})`}
-            className={`orrery-wp conf-${m.wp.confidence} ${m.arrival === activeArrival ? "active" : ""}`}
-            onClick={() => onWaypointClick(m.arrival)}
+            className={`orrery-wp conf-${m.wp.confidence} ${m.arrival === voyage.activeArrival ? "active" : ""}`}
+            onClick={() => voyage.onWaypointClick(m.arrival)}
             role="button"
             tabIndex={0}
             aria-label={m.wp.body}
             onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") onWaypointClick(m.arrival);
+              if (e.key === "Enter" || e.key === " ") voyage.onWaypointClick(m.arrival);
             }}
           >
             <circle r={hasMedia ? 7 : 5.5} className="orrery-wp-dot" />
@@ -143,9 +139,11 @@ export default function SolarSystemMap({
         );
       })}
 
-      <g transform={`translate(${ship.x}, ${ship.y})`} className="probe-marker">
-        <path d="M0,-8 L6,6 L0,3 L-6,6 Z" />
-      </g>
+      {ship && (
+        <g transform={`translate(${ship.x}, ${ship.y})`} className="probe-marker">
+          <path d="M0,-8 L6,6 L0,3 L-6,6 Z" />
+        </g>
+      )}
     </svg>
   );
 }

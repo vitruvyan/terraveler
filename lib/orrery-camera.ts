@@ -13,7 +13,7 @@
  */
 import { R_SUN, type ScaleMode } from "@/lib/orrery-scale";
 import type { MoonName } from "@/lib/moon-ephemeris";
-import type { PlanetName } from "@/lib/planet-ephemeris";
+import type { BodyName } from "@/lib/solar-ephemeris";
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
@@ -23,7 +23,7 @@ export const CAMERA_FOV = 40;
 
 /** Schematic radii, in world units on the log scale. NOT on the scale of the
  *  distances: at true size nothing but the Sun would cover a pixel. */
-export const PLANET_RADII: Record<PlanetName, number> = {
+export const PLANET_RADII: Record<BodyName, number> = {
   mercury: 1.4,
   venus: 2.1,
   earth: 2.2,
@@ -32,6 +32,8 @@ export const PLANET_RADII: Record<PlanetName, number> = {
   saturn: 6.2,
   uranus: 4.3,
   neptune: 4.2,
+  ceres: 0.9,
+  pluto: 1.2,
 };
 
 /** On the linear scale Mercury orbits at 3.6 units and Earth at 9.3, inside
@@ -45,7 +47,7 @@ export function sunRadius(scale: ScaleMode): number {
 }
 
 /** What the reader asked to look at. */
-export type OrreryView = "system" | "probe" | "sun" | PlanetName | MoonName;
+export type OrreryView = "system" | "probe" | "sun" | BodyName | MoonName;
 
 /** The far limit of any zoom, by hand or by button. */
 export const FARTHEST = 1100;
@@ -147,11 +149,12 @@ function moonRoom(at: Encounter, aspect: number): number {
   return Math.max((at.moons.across * 0.9) / (half * aspect), at.moons.up / half);
 }
 
-/** The whole system from above and to one side of the launch, half-lit. */
-export function overviewShot(launch: { x: number; z: number }, aspect: number, sway: number): Shot {
+/** The whole system from above and to one side of the launch, half-lit.
+ *  `stretch` is how much wider it is than on the log scale. */
+export function overviewShot(launch: { x: number; z: number }, aspect: number, sway: number, stretch = 1): Shot {
   return {
-    target: { x: 0, y: -10, z: 0 },
-    distance: 430 * standBack(aspect, 1.6),
+    target: { x: 0, y: -10 * stretch, z: 0 },
+    distance: 430 * stretch * standBack(aspect, 1.6),
     azimuth: Math.atan2(launch.z, launch.x) + rad(62) + sway * rad(14),
     elevation: rad(31),
   };
@@ -228,7 +231,7 @@ export function planetShot(at: Encounter, reach: number, aspect: number, sway: n
 }
 
 /** How much further than its globe a planet's furniture reaches. */
-export const PLANET_REACH: Partial<Record<PlanetName, number>> = { saturn: 1.35 };
+export const PLANET_REACH: Partial<Record<BodyName, number>> = { saturn: 1.35 };
 
 /**
  * One moon, with its planet behind it. It is lit from the side like a planet,
@@ -257,10 +260,10 @@ export function moonShot(
 }
 
 /** The Sun alone, near enough to read its surface. */
-export function sunShot(launch: { x: number; z: number }, scale: ScaleMode, aspect: number, sway: number): Shot {
+export function sunShot(launch: { x: number; z: number }, radius: number, aspect: number, sway: number): Shot {
   return {
     target: { x: 0, y: 0, z: 0 },
-    distance: sunRadius(scale) * 6.5 * standBack(aspect, 1.35),
+    distance: radius * 6.5 * standBack(aspect, 1.35),
     azimuth: Math.atan2(launch.z, launch.x) + rad(62) + sway * rad(14),
     elevation: rad(14),
   };
@@ -271,7 +274,7 @@ export function sunShot(launch: { x: number; z: number }, scale: ScaleMode, aspe
  * since a following shot aims a little sunward of the probe, and an enlarged
  * view of the gap beside the thing is not what anyone asked to see.
  */
-export function zoomShot(shot: Shot, zoom: number, subject: { x: number; y: number; z: number }, nearest: number): Shot {
+export function zoomShot(shot: Shot, zoom: number, subject: { x: number; y: number; z: number }, nearest: number, farthest = FARTHEST): Shot {
   const k = Math.min(1, Math.max(0, 1 - zoom));
   return {
     ...shot,
@@ -280,7 +283,7 @@ export function zoomShot(shot: Shot, zoom: number, subject: { x: number; y: numb
       y: shot.target.y + (subject.y - shot.target.y) * k,
       z: shot.target.z + (subject.z - shot.target.z) * k,
     },
-    distance: Math.min(FARTHEST, Math.max(nearest, shot.distance * zoom)),
+    distance: Math.min(farthest, Math.max(nearest, shot.distance * zoom)),
   };
 }
 
@@ -315,6 +318,49 @@ export function flightShot(from: Shot, to: Shot, k: number): Shot {
     elevation: Math.min(rad(80), mix(from.elevation, to.elevation) + climb * rad(34) * Math.min(1, travel / 60)),
   };
 }
+
+/**
+ * The same flight where the thing is smaller than the way there by a factor of
+ * thousands, as it is at true proportions. Distance and ground then have to be
+ * covered in that order: back, across, and in again, or the eye is carried off
+ * before it has seen what it is leaving. This is the path of Van Wijk and Nuij,
+ * "Smooth and efficient zooming and panning" (2003).
+ */
+export function deepFlightShot(from: Shot, to: Shot, k: number): Shot {
+  const level = flightShot(from, to, k);
+  const e = k * k * (3 - 2 * k);
+  const { bend, start, length, travel } = deepPath(from, to);
+  if (travel < 1e-9) return level;
+  const s = e * length;
+  const across =
+    (from.distance / (2 * travel)) * (Math.cosh(start) * Math.tanh(bend * s + start) - Math.sinh(start));
+  const mix = (a: number, b: number) => a + (b - a) * (k >= 1 ? 1 : Math.min(1, across));
+  return {
+    ...level,
+    target: {
+      x: mix(from.target.x, to.target.x),
+      y: mix(from.target.y, to.target.y),
+      z: mix(from.target.z, to.target.z),
+    },
+    distance: k >= 1 ? to.distance : (from.distance * Math.cosh(start)) / Math.cosh(bend * s + start),
+  };
+}
+function deepPath(from: Shot, to: Shot) {
+  const bend = Math.SQRT2;
+  const travel = Math.hypot(
+    to.target.x - from.target.x,
+    to.target.y - from.target.y,
+    to.target.z - from.target.z
+  );
+  if (travel < 1e-9) return { bend, start: 0, length: Math.abs(Math.log(to.distance / from.distance)) / bend, travel };
+  const [w0, w1] = [from.distance, to.distance];
+  const spread = w1 * w1 - w0 * w0;
+  const start = -Math.asinh((spread + 4 * travel * travel) / (4 * w0 * travel));
+  const end = -Math.asinh((spread - 4 * travel * travel) / (4 * w1 * travel));
+  return { bend, start, length: (end - start) / bend, travel };
+}
+/** How many times over the view changes on the way: what the flight's time is set by. */
+export const deepFlightLength = (from: Shot, to: Shot) => deepPath(from, to).length;
 
 export function cameraPosition(shot: Shot): { x: number; y: number; z: number } {
   const flat = shot.distance * Math.cos(shot.elevation);

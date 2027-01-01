@@ -126,7 +126,7 @@ const planetShots = (t: number, scale: ScaleMode) => {
   });
   const shots: Record<string, Shot> = {
     system: overviewShot(launch, 16 / 9, 0),
-    sun: sunShot(launch, scale, 16 / 9, 0),
+    sun: sunShot(launch, sunRadius(scale), 16 / 9, 0),
     ...Object.fromEntries(bodies.map((b) => [b.key, b.shot])),
   };
   return { bodies, shots };

@@ -2,8 +2,8 @@
  * The graduated circle round the 3D orrery: heliocentric ecliptic longitude,
  * J2000, the same angle every position on the map is computed from. It is the
  * one drawn thing in a photographed scene, and it is there to be read: each
- * planet has an index on it in its own colour, and a hand runs from the Sun
- * through the probe to the degree the probe stands at.
+ * planet has an index on it in its own colour. Under a voyage a hand also runs
+ * from the Sun through the craft to the degree the craft stands at.
  */
 import * as THREE from "three";
 
@@ -21,6 +21,8 @@ export interface DegreeCircle {
   /** World positions; only their direction from the Sun is used. */
   setPlanet(i: number, x: number, z: number): void;
   setProbe(x: number, z: number): void;
+  /** The hand and its index, which are about a craft and not about the map. */
+  probeShown(on: boolean): void;
   /** Numerals are drawn on canvases, so they wait for the face to load. */
   letter(fontFamily: string): void;
 }
@@ -106,6 +108,9 @@ export function buildDegreeCircle(opts: {
     },
     setProbe(x, z) {
       probe.rotation.y = hand.rotation.y = heading(x, z);
+    },
+    probeShown(on) {
+      probe.visible = hand.visible = on;
     },
     letter(fontFamily) {
       for (const old of [...numerals.children] as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[]) {

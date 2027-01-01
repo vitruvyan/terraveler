@@ -6,8 +6,9 @@
  */
 import * as THREE from "three";
 import { eclipticToWorld, buildAir, buildCircle } from "@/components/solar/bodies";
-import { moonDirection, moonPole, moonsOf, type MoonName } from "@/lib/moon-ephemeris";
+import { moonDirection, moonPlaced, moonPole, moonsOf, type MoonName } from "@/lib/moon-ephemeris";
 import { moonOrbit, moonRadius } from "@/lib/orrery-moons";
+import { moonOrbitAt, moonRadiusAt } from "@/lib/orrery-truth";
 import type { PlanetName } from "@/lib/planet-ephemeris";
 
 /** What a moon looks like until its map comes, and always for the ones without
@@ -76,8 +77,11 @@ export interface MoonModel {
   mesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshLambertMaterial>;
   /** Never drawn: a target the size of a fingertip rather than of a moon. */
   hit: THREE.Mesh;
-  /** Drawn radius before the scene's own scale. */
+  /** Radius and distance from the planet as they are drawn now, in world units. */
   radius: number;
+  orbit: number;
+  /** Whether its circle can be trusted for the day on the map. */
+  placed: boolean;
 }
 
 export interface MoonSystem {
@@ -85,6 +89,9 @@ export interface MoonSystem {
   moons: MoonModel[];
   /** Stand every moon where it was at `t`. */
   place(t: number): void;
+  /** Sizes and distances: 0 as drawn, 1 as they are. `planetScale` is that of
+   *  the planet's own group, which the moons stand in. */
+  fit(k: number, planetScale: number): void;
   /** 0 hides the system; `running` leaves only the orbits, because at the
    *  speed the clock runs a moon is everywhere on its orbit at once. */
   show(presence: number, running: boolean, orbits: boolean): void;
@@ -108,14 +115,12 @@ export function buildMoons(planet: PlanetName, brass: THREE.Color): MoonSystem |
       new THREE.SphereGeometry(radius, 48, 32),
       new THREE.MeshLambertMaterial({ color: TONE[key] })
     );
-    const shape = SHAPE[key];
-    if (shape) mesh.scale.set(...shape);
     if (key === "titan") mesh.add(buildAir(radius * 1.06, 0xe0a050));
     const hit = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial());
     hit.visible = false; // the raycaster still finds it
     hit.userData = { kind: "body", view: key };
     group.add(mesh, hit);
-    return { key, mesh, hit, radius };
+    return { key, mesh, hit, radius, orbit: moonOrbit(key), placed: true };
   });
 
   const up = new THREE.Vector3(0, 1, 0);
@@ -124,6 +129,7 @@ export function buildMoons(planet: PlanetName, brass: THREE.Color): MoonSystem |
   const side = new THREE.Vector3();
   const basis = new THREE.Matrix4();
   let placed = NaN;
+  let within = 1;
 
   return {
     group,
@@ -132,10 +138,11 @@ export function buildMoons(planet: PlanetName, brass: THREE.Color): MoonSystem |
       if (t === placed) return;
       placed = t;
       moons.forEach((m, i) => {
+        m.placed = moonPlaced(m.key, t);
         eclipticToWorld(moonPole(m.key, t), pole);
         eclipticToWorld(moonDirection(m.key, t), facing);
         rings[i].quaternion.setFromUnitVectors(up, pole);
-        m.mesh.position.copy(facing).multiplyScalar(moonOrbit(m.key));
+        m.mesh.position.copy(facing).multiplyScalar(m.orbit / within);
         m.hit.position.copy(m.mesh.position);
         // The middle of every map is the face turned to the planet, and three
         // wraps the middle of a map onto +x.
@@ -144,11 +151,24 @@ export function buildMoons(planet: PlanetName, brass: THREE.Color): MoonSystem |
         m.mesh.quaternion.setFromRotationMatrix(basis.makeBasis(facing, pole, side));
       });
     },
+    fit(k, planetScale) {
+      within = planetScale;
+      placed = NaN;
+      moons.forEach((m, i) => {
+        // Drawn, they keep their planet's own scale; true, they have theirs.
+        m.orbit = k > 0 ? moonOrbitAt(m.key, k) : moonOrbit(m.key) * planetScale;
+        m.radius = k > 0 ? moonRadiusAt(m.key, k) : moonRadius(m.key) * planetScale;
+        rings[i].scale.setScalar(m.orbit / planetScale / moonOrbit(m.key));
+        m.mesh.scale
+          .set(...(SHAPE[m.key] ?? [1, 1, 1]))
+          .multiplyScalar(m.radius / planetScale / moonRadius(m.key));
+      });
+    },
     show(presence, running, withOrbits) {
       group.visible = presence > 0.01;
       orbits.visible = withOrbits;
       line.opacity = presence * (running ? 0.6 : 0.34);
-      for (const m of moons) m.mesh.visible = !running && presence > 0.5;
+      for (const m of moons) m.mesh.visible = m.placed && !running && presence > 0.5;
     },
   };
 }
