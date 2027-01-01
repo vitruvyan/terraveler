@@ -221,10 +221,11 @@ export function mountScroll(page: HTMLElement, data: ScrollData, onPanel: (panel
   }
 
   /* ---- where a blank page stands: asked once, when the first one is opened */
-  let asked: Promise<PageStates> | null = null;
+  let asked: Promise<PageStates | null> | null = null;
+  /** Null when there was no answer, which is not the same as "no page is open". */
   const states = () => (asked ??= fetch(`/api/world/${data.slug}`, { signal })
     .then(async (r) => { if (!r.ok) throw new Error(`${r.status}`); return ((await r.json()) as { figures: PageStates }).figures; })
-    .catch((): PageStates => { asked = null; return {}; }));
+    .catch(() => { asked = null; return null; }));
   const STANDS: Record<Exclude<PageState["state"], "open">, string> = {
     writing: "An agent is writing this page now.",
     reading: "An agent has written this page. The crew is reading it against its sources.",
@@ -232,7 +233,7 @@ export function mountScroll(page: HTMLElement, data: ScrollData, onPanel: (panel
   };
   /** Only what is true of this page now. With no answer, the general sentence stays: it is true of every blank page. */
   async function stand(id: string, first: HTMLElement, second: HTMLElement) {
-    const s: PageState | undefined = (await states())[id];
+    const s: PageState | undefined = (await states())?.[id];
     if (!s || fig !== id || !first.isConnected) return;
     if (s.state !== "open") { first.textContent = second.textContent = STANDS[s.state]; return; }
     first.textContent = "This page is open. Your agent can write it, from the sources.";
@@ -433,7 +434,7 @@ export function mountScroll(page: HTMLElement, data: ScrollData, onPanel: (panel
     const t = e.target as Element;
     if (open && !rib.contains(t) && !open.contains(t) && !t.closest(".pw-hand, .pw-ledge, .pw-nine")) shut();
     if (!t.closest(".pw-map, .pw-way")) road(false);
-    if (fig && !leaf.contains(t) && !t.closest(".pw-map, .pw-way") && document.contains(t)) fold();
+    if (fig && !leaf.contains(t) && !t.closest(".pw-map, .pw-way, #pw-about") && document.contains(t)) fold();
   }, { signal });
 
   /* ---- Minos: as many turns of the tail as circles to fall */
@@ -593,11 +594,11 @@ export function mountScroll(page: HTMLElement, data: ScrollData, onPanel: (panel
   }
 
   /* ---- where you are */
-  const stops = $$(".pw-sec[id]"), links = $$<HTMLAnchorElement>(".pw-way a.pw-st"), dot = $("#pw-dot"), earth = $("#pw-sig"), way = must(".pw-way");
+  const stops = $$(".pw-sec[id]"), links = $$<HTMLAnchorElement>(".pw-way a.pw-st"), dot = $("#pw-dot"), earth = $("#pw-sig"), way = must(".pw-way"), signs = $$(".pw-map, .pw-q");
   let here = "", roadAt = 0;
   function whereabouts() {
     const mid = innerHeight * 0.5;
-    must(".pw-map").classList.toggle("pw-off", page.getBoundingClientRect().top > -40);
+    for (const sign of signs) sign.classList.toggle("pw-off", page.getBoundingClientRect().top > -40);
     let id = stops[0].id;
     for (const s of stops) if (s.getBoundingClientRect().top < mid) id = s.id;
     let at = data.dots[id], turn = 0;
@@ -631,6 +632,30 @@ export function mountScroll(page: HTMLElement, data: ScrollData, onPanel: (panel
   }
   must(".pw-map").addEventListener("click", () => { shut(); fold(); road(!way.classList.contains("on")); }, { signal });
 
+  /* ---- the sheet behind the "?": the browser opens and closes it */
+  const about = must("#pw-about");
+  about.addEventListener("toggle", (e) => {
+    if ((e as ToggleEvent).newState !== "open") return;
+    const sheet = must(".pw-ab", about);
+    shut(); fold(); road(false);
+    sheet.scrollTop = 0;
+    sheet.focus({ preventScroll: true });
+    void states().then((now) => {
+      if (!now) return;
+      const free = Object.keys(data.figures).filter((id) => now[id]?.state === "open");
+      const line = must("#pw-open", about);
+      line.textContent = free.length ? "Open to write now: " : "No page is open to write today.";
+      free.forEach((id, i) => {
+        const a = el("a", "", data.figures[id].name);
+        a.href = `#${id}`; a.dataset.f = id;
+        line.append(i ? ", " : "", a);
+      });
+      if (free.length) line.append(".");
+    });
+  }, { signal });
+  /* A browser without popovers shows the sheet in its place at the foot of the page. */
+  if (!("popover" in HTMLElement.prototype)) $$("[popovertarget]").forEach((b) => b.addEventListener("click", () => about.scrollIntoView(), { signal }));
+
   function goTo(id: string) {
     const to = document.getElementById(id);
     if (!to || !page.contains(to)) return;
@@ -644,6 +669,7 @@ export function mountScroll(page: HTMLElement, data: ScrollData, onPanel: (panel
     if (!a) return;
     e.preventDefault();
     road(false);
+    if (about.contains(a)) about.hidePopover?.();
     if (a.dataset.f) turnTo(a.dataset.f, true, true); else goTo(a.hash.slice(1));
   }, { signal });
 

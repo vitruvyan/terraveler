@@ -68,6 +68,9 @@ export interface Staging {
   minos: { stop: string; tail: string; ledges: { circle: number; y: number; at: number; w: number }[]; circles: Circle[] };
   geryon: { stop: string; figure: string; pit: string; sprite: string };
   fall: { stop: string; figure: string; then: string; globe: string; sides: [string, string]; plates: (Lines & { id: string; caption: string; rests: VerseRange[] })[]; end: Lines };
+  /** How many cantos the work has, and what waits in each one that no stop shows yet. */
+  cantos: number;
+  missing: { canto: string; waits: string; rests: VerseRange[] }[];
 }
 
 /** Verses of a canto we hold need only their numbers. An agent's carry their own words, so that they stand without it. */
@@ -124,6 +127,32 @@ export function progress(map: PaintedMap, written: Written): { count: string; ou
     count: done.length === 0 ? "None is written yet." : done.length === all.length ? "All of them are written." : `${n} ${done.length === 1 ? "is" : "are"} written so far${names}; the ruled ones are waiting.`,
     ours: listed(done.filter((f) => !written.pages[f.id].by).map((f) => f.name)), byAgents, pages: done.length, figures: all.length,
   };
+}
+
+const ROMAN = [["X", 10], ["IX", 9], ["V", 5], ["IV", 4], ["I", 1]] as const;
+export function roman(n: number): string {
+  let out = "";
+  for (const [sign, worth] of ROMAN) for (; n >= worth; n -= worth) out += sign;
+  return out;
+}
+
+export interface CantoCover {
+  canto: string;
+  /** The first stop the canto belongs to. Absent when the road does not pass through it yet. */
+  stop?: string;
+  figures: { id: string; name: string; written: boolean }[];
+}
+
+/** Every canto of the work, with the stop that shows it and the figures met there. Read from the map, so that it is true after a stop or a page is added. */
+export function coverage(map: PaintedMap, staging: Staging, written: Written): CantoCover[] {
+  const all: CantoCover[] = Array.from({ length: staging.cantos }, (_, i) => ({ canto: roman(i + 1), figures: [] }));
+  const place = (numeral: string) => all.findIndex((c) => c.canto === numeral);
+  for (const stop of map.stops) {
+    const [first, last = first] = (stop.locus.match(/\b[IVXLC]+\b/g) ?? []).map(place);
+    for (let i = first; i <= last; i++) all[i].stop ??= stop.id;
+    for (const f of stop.figures ?? []) all[place(written.figures[f.id].canto)].figures.push({ id: f.id, name: f.name, written: !!written.pages[f.id] });
+  }
+  return all;
 }
 
 /** Everything the page needs after it is drawn. */
