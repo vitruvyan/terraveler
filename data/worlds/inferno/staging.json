@@ -530,5 +530,14 @@
     "Thence we came forth to rebehold the stars."
    ]
   }
- }
+ },
+ "cantos": 34,
+ "missing": [
+  { "canto": "II", "waits": "Beatrice asks Virgil to go and help Dante.", "rests": [{ "canto": "II", "lines": [52, 74] }] },
+  { "canto": "VII", "waits": "Plutus, those who hoarded or squandered, and the angry in the marsh of Styx.", "rests": [{ "canto": "VII", "lines": [1, 2] }, { "canto": "VII", "lines": [25, 30] }, { "canto": "VII", "lines": [106, 116] }] },
+  { "canto": "XI", "waits": "Virgil explains how hell is ordered, and why.", "rests": [{ "canto": "XI", "lines": [16, 66] }] },
+  { "canto": "XII", "waits": "The Minotaur, the centaurs and the river of boiling blood.", "rests": [{ "canto": "XII", "lines": [11, 25] }, { "canto": "XII", "lines": [46, 57] }] },
+  { "canto": "XIV", "waits": "Capaneus, still proud under the rain of fire.", "rests": [{ "canto": "XIV", "lines": [28, 30] }, { "canto": "XIV", "lines": [43, 66] }] },
+  { "canto": "XV", "waits": "Dante meets Brunetto Latini, who once taught him.", "rests": [{ "canto": "XV", "lines": [25, 33] }, { "canto": "XV", "lines": [82, 85] }] }
+ ]
 }

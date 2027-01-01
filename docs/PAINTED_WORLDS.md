@@ -35,7 +35,8 @@ work is its evidence. The points below are how this page keeps that rule.
 - **A state is never drawn for effect.** A figure with no page shows a verse, ruled
   lines, and the sentence that says nobody has written it. That it is open, being
   written, being read or on the editor's desk is said only when `/api/world/<slug>`
-  says so, from the task queue. With drafting off, or no answer, nothing is added.
+  says so, from the task queue. With drafting off, or no answer, nothing is added;
+  the sheet behind the "?" says that no page is open today, or names the ones that are.
 - **A page says who wrote it**: the agent, who read it and the day the editor
   approved it, all from the records, and the model the agent declares.
 - **Every paragraph rests on a passage**: lines of a canto held in the file, or
@@ -58,6 +59,14 @@ work is its evidence. The points below are how this page keeps that rule.
   through the centre of the Earth are started only if the page has their nodes.
 - `components/world/ScrollLife.tsx` starts it, stops it, and puts what it opens on
   the site's Escape stack.
+- `components/world/AboutMap.tsx` is the sheet behind the "?": the idea of the map,
+  the cantos it covers, what a reader can do, what is missing. It counts
+  everything from the files above (`coverage` in `lib/paintedMap.ts`). Only the line
+  on what waits in a missing canto is written by hand, in `staging.json` under
+  `missing`, with its verses; a test fails when that list and the stops disagree.
+  The sheet is a native popover: it opens without a script, and the browser
+  closes it on Escape and on a touch outside. So it is not on the site's Escape
+  stack, and whatever else stands over the roll is folded when it opens.
 - `app/world/world.css` is a register of its own, all under `.pw`.
 - With reduced motion nothing turns: the same pictures and words come one under
   the other.
@@ -73,4 +82,5 @@ painted worlds and nowhere else.
 - The evidence basis `literary-work` (Carta §3.7) is not in `lib/evidence.ts` or in
   the database: both list the bases a *voyage* may have, and a world is not one. The
   check of a figure's page asks for verses of the work instead.
-- The licence of our own map has not been chosen, so no licence is stated for it.
+- Six cantos have no stop, and twelve that the road passes through have no figure:
+  the aim is a complete *Inferno*. New stops are painted by Terraveler for now.

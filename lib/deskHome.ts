@@ -3,7 +3,7 @@
    A projection that could not be read is `null`, never an empty list: an
    unread queue is unknown, not healthy. */
 
-export type DecisionKind = "appeal" | "verdict" | "draft" | "blocked" | "brief" | "delivery" | "returned" | "source" | "claim" | "offer";
+export type DecisionKind = "appeal" | "verdict" | "draft" | "blocked" | "brief" | "delivery" | "returned" | "source" | "claim" | "offer" | "map";
 
 export type DeskDecision = {
   kind: DecisionKind;
@@ -49,7 +49,7 @@ export type DeskHomeData = {
 };
 
 export const DECISION_LABEL: Record<DecisionKind, string> = {
-  appeal: "Appeal", verdict: "Verdict", draft: "Draft", blocked: "Blocked", brief: "No brief", delivery: "Delivery", returned: "Returned twice", source: "Source", claim: "Overdue claim", offer: "No taker",
+  appeal: "Appeal", verdict: "Verdict", draft: "Draft", blocked: "Blocked", brief: "No brief", delivery: "Delivery", returned: "Returned twice", source: "Source", claim: "Overdue claim", offer: "No taker", map: "Map",
 };
 
 /** Kinds that are a work standing at the editor's stage. A source proposal or a single task of the queue is a decision, not a work. */

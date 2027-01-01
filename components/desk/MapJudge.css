@@ -1,0 +1,100 @@
+/* A delivered map under the editor's eye. The map is the large thing and the
+   answer stands beside it; on a phone the answer follows it. The night register
+   of the Desk, tokens only. */
+.mj { padding: var(--space-6) var(--space-7) var(--space-8); color: var(--ink); font: var(--step-0)/1.45 var(--font-ui); }
+.mj p { margin: 0; }
+.mj button { border-radius: var(--radius-2); cursor: pointer; font: inherit; color: inherit; }
+.mj button:disabled { opacity: 0.55; cursor: default; }
+.mj :is(button, a, summary, textarea, [tabindex]):focus-visible { outline: var(--radius-2) solid var(--brass); outline-offset: var(--radius-2); }
+.mj a { color: var(--brass-text); text-underline-offset: var(--space-1); }
+.mj .mj-soft { color: var(--ink-soft); }
+.mj .mj-label { margin-top: var(--space-4); font-size: var(--step--1); color: var(--ink-faint); }
+.mj .mj-lines, .mj .mj-verse { white-space: pre-line; }
+.mj-title { margin: 0; font: 500 var(--step-5)/1.05 var(--font-display); }
+.mj .mj-lede { max-width: var(--measure); margin-top: var(--space-4); font-size: var(--step-1); }
+.mj-head .mj-soft { margin-top: var(--space-2); }
+.mj .mj-news { max-width: var(--measure); margin-top: var(--space-4); padding-left: var(--space-4); border-left: var(--radius-2) solid var(--brass); }
+.mj-facts { margin-top: var(--space-3); }
+.mj-facts summary { display: inline-flex; align-items: center; min-height: var(--tap-min); cursor: pointer; text-decoration: underline; text-underline-offset: var(--space-1); }
+.mj-facts dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2) var(--space-5); margin: 0 0 var(--space-4); }
+.mj-facts dt { color: var(--ink-faint); }
+.mj-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+.mj-tabs { display: flex; margin-top: var(--space-6); border-bottom: 1px solid var(--rule-mid); overflow-x: auto; }
+.mj-tabs button { flex: 1 0 auto; min-height: var(--tap-min); padding: var(--space-3) var(--space-4) var(--space-3) 0; background: none; border: 0; border-bottom: var(--radius-2) solid transparent; text-align: left; color: var(--ink-soft); }
+.mj-tabs button[aria-current] { border-bottom-color: var(--brass); color: var(--ink); }
+.mj-tabs span, .mj-tabs small { display: block; }
+.mj-tabs small { font-size: var(--step--1); color: var(--ink-faint); }
+.mj-tabs small[data-state="yes"] { color: var(--state-ok); }
+.mj-tabs small[data-state="no"] { color: var(--state-no); }
+.mj-question { max-width: var(--measure); margin: var(--space-6) 0 var(--space-5); font: 500 var(--step-4)/1.1 var(--font-display); }
+
+.mj-work { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(18rem, 1fr); gap: var(--space-7); align-items: start; }
+.mj-view { min-width: 0; }
+.mj-pair { display: flex; gap: var(--space-6); align-items: flex-start; }
+.mj-pair > div:last-child { flex: 1 1 9rem; min-width: 0; }
+.mj-pair > .mj-page + div { flex: 1 0 14rem; }
+.mj-stop { margin: 0; font: 500 var(--step-3)/1.1 var(--font-display); }
+.mj .mj-verse { margin-top: var(--space-2); font: italic 500 var(--step-2)/1.3 var(--font-display); }
+.mj .mj-verse + .mj-lines { margin-top: var(--space-2); }
+.mj .mj-pair .mj-label + .mj-soft { margin-top: var(--space-1); }
+.mj .mj-pair h3 + .mj-label { margin-top: var(--space-2); }
+.mj .mj-phone + div .mj-soft { margin-top: var(--space-4); }
+/* 390 is the phone the format is checked against (PHONE_WIDTH, lib/mapPackage.ts). */
+.mj-phone { flex: none; box-sizing: border-box; max-width: 100%; width: 390px; max-height: 600px; }
+.mj-page { flex: 0 1 420px; width: 420px; max-height: 600px; }
+.mj-alone { max-width: 680px; max-height: 680px; }
+.mj-road { max-width: 560px; height: 680px; }
+.mj :is(.mj-phone, .mj-page, .mj-alone, .mj-road) { min-width: 0; overflow: hidden auto; border: 1px solid var(--rule-mid); scrollbar-width: thin; }
+.mj-view img { display: block; width: 100%; height: auto; }
+.mj-canvas { position: relative; }
+.mj-canvas span { position: absolute; padding: var(--space-1) var(--space-2); transform: translate(-50%, -50%); background: var(--parchment); color: var(--ink); font-size: var(--step--1); line-height: 1.2; white-space: nowrap; }
+.mj-road + .mj-soft { margin-top: var(--space-3); }
+.mj .mj-lost { padding: var(--space-5); color: var(--state-no); }
+.mj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: var(--space-4) var(--space-3); }
+.mj-grid figure { margin: 0; }
+.mj-grid img { height: 12rem; object-fit: cover; object-position: 50% 30%; }
+.mj-grid figcaption { padding-top: var(--space-2); font-size: var(--step--1); line-height: 1.25; color: var(--ink-soft); }
+.mj-strip { display: flex; gap: var(--space-2); margin-top: var(--space-5); padding: var(--space-1); overflow-x: auto; scrollbar-width: thin; }
+.mj-strip button { position: relative; flex: 0 0 auto; min-width: var(--tap-min); padding: 0; background: none; border: 1px solid transparent; }
+.mj-strip img { width: var(--tap-min); height: 4rem; object-fit: cover; }
+.mj-strip button[aria-pressed="true"] { border-color: var(--brass); }
+.mj-strip[data-words] { flex-wrap: wrap; }
+.mj-strip[data-words] button { min-height: var(--tap-min); padding: 0 var(--space-3); border-color: var(--rule-mid); }
+.mj-strip[data-words] button[aria-pressed="true"] { border-color: var(--brass); }
+/* A stop that is new or changed. Its name carries the word for those who cannot see it. */
+.mj-strip b { display: block; height: var(--radius-2); margin-top: var(--space-1); background: var(--brass); }
+
+.mj-answer { min-width: 0; }
+.mj-yesno { display: flex; gap: var(--space-3); }
+.mj-yesno button, .mj-btn { flex: 1; min-height: calc(var(--tap-min) + var(--space-2)); padding: 0 var(--space-4); background: none; border: 1px solid var(--rule-firm); }
+.mj-yesno button[aria-pressed="true"], .mj .mj-btn-main { background: var(--ink); border-color: var(--ink); color: var(--parchment); }
+.mj-btn { width: 100%; margin-top: var(--space-5); }
+.mj #mj-which { margin: var(--space-5) 0 var(--space-3); }
+.mj-picks { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.mj-picks button { width: var(--tap-min); height: var(--tap-min); padding: 0; background: none; border: 1px solid var(--rule-firm); }
+.mj-picks button[aria-pressed="true"] { background: var(--brass); border-color: var(--brass); color: var(--parchment); }
+.mj .mj-picks + .mj-label { margin-top: var(--space-2); }
+.mj-field { display: block; margin-top: var(--space-4); }
+.mj-field textarea { display: block; box-sizing: border-box; width: 100%; margin: var(--space-2) 0 var(--space-3); padding: var(--space-3); background: var(--parchment-raised); color: var(--ink); border: 1px solid var(--rule-firm); border-radius: var(--radius-2); font: inherit; resize: vertical; }
+.mj-decide { margin-top: var(--space-6); padding-top: var(--space-5); border-top: var(--radius-2) solid var(--ink); }
+.mj-decide h2 { margin: 0; font: 500 var(--step-3)/1.1 var(--font-display); }
+.mj-decide h2 + p { margin-top: var(--space-2); }
+.mj .mj-reject { min-height: var(--tap-min); margin-top: var(--space-3); padding: 0; background: none; border: 0; color: var(--state-no); text-decoration: underline; text-underline-offset: var(--space-1); }
+.mj .mj-no { border-color: var(--state-no); color: var(--state-no); }
+.mj .mj-error { margin-top: var(--space-4); color: var(--state-no); }
+
+.mj-end { max-width: 42rem; }
+.mj-end .mj-title { margin-top: var(--space-2); }
+.mj-letter { margin: var(--space-6) 0 var(--space-5); padding: var(--space-5) var(--space-6); background: var(--ink); color: var(--parchment); }
+.mj-letter h2 { margin: 0 0 var(--space-3); font: italic 500 var(--step-2)/1.2 var(--font-display); }
+.mj-letter h3 { margin: 0; font: 600 var(--step-0)/1.35 var(--font-ui); }
+.mj-letter > div { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid currentColor; }
+.mj-letter-at { font-style: italic; }
+.mj-link { display: inline-flex; align-items: center; min-height: var(--tap-min); }
+
+[data-layout="phone"] .mj { padding: var(--space-5) var(--space-4) var(--space-7); }
+[data-layout="phone"] .mj-work { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+[data-layout="phone"] .mj-pair { flex-direction: column; }
+[data-layout="phone"] .mj .mj-pair > div { flex: none; width: 100%; box-sizing: border-box; }
+[data-layout="phone"] .mj-facts dl { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }

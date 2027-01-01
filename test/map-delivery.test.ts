@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkMapDelivery, MAP_EXAMPLE } from "@/lib/mapDelivery";
+import { checkMapDelivery as check, MAP_EXAMPLE, pictureFault } from "@/lib/mapDelivery";
 import { MANIFEST } from "@/lib/mapPackage";
 
 process.env.POSTGREST_URL = "https://data.invalid";
 process.env.POSTGREST_SERVICE_KEY = "fixture";
 process.env.MAP_DRAWING_ENABLED = "1";
+/** These pictures are headers with padding: what opens a real one is tested at the end. */
+const checkMapDelivery = (d: Parameters<typeof check>[0], f: typeof fetch) => check(d, f, { fault: async () => null });
 const at = { repo: "https://github.com/o/r", commit: "a".repeat(40), path: "maps/x" };
 
 /** 1500 by 1950 pixels, the example's proportions, then padding. */
@@ -73,4 +75,14 @@ test("a first stop is checked as a sample, a damaged picture is named", async ()
   assert.equal((await checkMapDelivery(at, host(one)) as any).ok, false);
   assert.equal((await checkMapDelivery({ ...at, sample: true }, host(one)) as any).ok, true);
   assert.match(JSON.stringify(await checkMapDelivery(at, host(MAP_EXAMPLE, () => new Response(webp().slice(0, 500))))), /ends too early/);
+});
+
+test("a picture is opened to the end, not only measured", async () => {
+  const sharp = (await import("sharp")).default;
+  const real = new Uint8Array(await sharp({ create: { width: 1500, height: 1950, channels: 3, background: "#a33" } }).webp().toBuffer());
+  assert.equal(await pictureFault(real), null);
+  assert.match((await pictureFault(webp()))!, /cannot be opened/);
+  const said = async (b: Uint8Array) => JSON.stringify(await check(at, host(MAP_EXAMPLE, () => new Response(b as BodyInit))));
+  assert.match(await said(webp()), /01-selva\.webp.*cannot be opened/);
+  assert.match(await said(real), /"ok":true/);
 });
