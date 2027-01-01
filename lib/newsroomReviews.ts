@@ -46,7 +46,7 @@ export function namedReviews(payload: any): { topic_id: number; task_ids: number
 }
 
 /**
- * A voyage drafted by outside Scribes (Carta v0.11 section 5) was read whole by the crew before it was submitted. The review is
+ * A voyage drafted by outside Scribes (Carta v0.12 section 5) was read whole by the crew before it was submitted. The review is
  * found from the database's own link, draft.submission_id; nothing the payload says is used. Unreadable means none.
  */
 async function voyageDraftReviews(read: Read, subs: SubLike[]): Promise<NewsroomReview[]> {

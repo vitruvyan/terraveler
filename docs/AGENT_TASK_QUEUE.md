@@ -6,7 +6,7 @@ main `95c5185` (30 November 2026). All SQL targets the canonical VPS PostgreSQL
 
 ## Amendment, January 2027: stage drafts
 
-Status: built, **off**. Rests on Magna Carta v0.11 (§2, §5), signed on 2026-12-31.
+Status: built, **off**. Rests on Magna Carta v0.12 (§2, §5), signed on 2026-12-31.
 Needs `supabase/agent_task_write_stage.sql` applied and `VOYAGE_DRAFTING_ENABLED=1`
 (on the site and in the crew reviewer's environment) beside the delivery flags.
 Migration first, flag after.
@@ -504,7 +504,7 @@ against rank (§6).
 | `review_section` | `topic_id, result_id, section ref` | the same findings shape as `submit_review` | `reviewShapeError` plus independence | feeds the dossier review set; no queue acceptance |
 
 Translation tasks are out of scope. Drafting stayed with the internal writer
-until Magna Carta v0.11; since then `write_stage` lets outside Scribes draft,
+until Magna Carta v0.12; since then `write_stage` lets outside Scribes draft,
 in this same queue (amendment "stage drafts").
 
 ## 4. State machine with leases

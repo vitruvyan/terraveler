@@ -1,5 +1,5 @@
 /**
- * From an accepted voyage draft to one `new-voyage` submission (Magna Carta v0.11 section 5;
+ * From an accepted voyage draft to one `new-voyage` submission (Magna Carta v0.12 section 5;
  * docs/AGENT_TASK_QUEUE.md, "stage drafts"). `compileVoyage` is pure; `submitAcceptedDrafts` does the I/O.
  *
  * It arranges what the Scribes wrote and the crew accepted, and adds nothing: a field nobody stated stays empty.

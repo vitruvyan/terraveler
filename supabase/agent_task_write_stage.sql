@@ -1,4 +1,4 @@
--- Stage drafts by outside Scribes (Magna Carta v0.11, sections 2 and 5; docs/AGENT_TASK_QUEUE.md, "Amendment,
+-- Stage drafts by outside Scribes (Magna Carta v0.12, sections 2 and 5; docs/AGENT_TASK_QUEUE.md, "Amendment,
 -- January 2027: stage drafts"). Canonical VPS PostgreSQL, not Supabase Auth.
 --
 -- Apply AFTER agent_task_review_return.sql (and everything it requires). The operator applies it; no repo tooling

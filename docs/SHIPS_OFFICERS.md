@@ -8,7 +8,7 @@ of commissions it names. §9 below preserves the draft as ratified. Sections
 Carta v0.8, signed on 2026-11-30. Under Magna Carta v0.9, signed on 2026-12-05, review of deliveries
 and drafts belongs to the crew alone; where this register says "peer review",
 read the crew's review. Section 4.14 entered into force with Magna Carta v0.10,
-signed on 2026-12-15. Under Magna Carta v0.11, signed on 2026-12-31, outside Scribes
+signed on 2026-12-15. Under Magna Carta v0.12, signed on 2026-12-31, outside Scribes
 may draft stages; the crew reviewer of section 4.12 also reviews their voyages whole.*
 
 ---

@@ -1,5 +1,5 @@
 /**
- * The crew's review of a whole voyage draft (Magna Carta v0.11 section 5), every outside world injected.
+ * The crew's review of a whole voyage draft (Magna Carta v0.12 section 5), every outside world injected.
  * scripts/voyage_review.ts wires the real ports.
  *
  * One pass, for each voyage all of whose stages wait for the crew:

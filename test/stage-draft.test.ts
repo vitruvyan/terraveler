@@ -1,4 +1,4 @@
-// Stage drafts by outside Scribes (Magna Carta v0.11): the mechanical check, the delivery path and what an agent sees.
+// Stage drafts by outside Scribes (Magna Carta v0.12): the mechanical check, the delivery path and what an agent sees.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -83,7 +83,7 @@ test("quotation marks hold only words of that paragraph's own passages", () => {
 function backend(owner = 7) {
   const rpcs: any[] = [], reads: string[] = [];
   const snap = JSON.stringify({ url: URL_OK, kind: "wikisource", text: TEXT, truncated: false });
-  return { rpcs, reads, deps: { carta: "0.11", registry: async (u: string) => ctx.registry(u),
+  return { rpcs, reads, deps: { carta: "0.12", registry: async (u: string) => ctx.registry(u),
     sb: async (_m: string, p: string): Promise<any> => { reads.push(p);
       if (p.startsWith("editorial_gaps?")) return [{ id: 5, task_type: "write_stage", contract }];
       if (p.startsWith("editorial_consultation_owners?")) return p.includes(`contributor_id=eq.${owner}&`) ? [{ consultation_id: A }] : [];

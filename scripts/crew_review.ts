@@ -113,7 +113,7 @@ async function main() {
   console.log(`crew review: ${items.length} task(s), ${items.filter((i) => i.action === "error").length} error(s)`);
   if (items.some((i) => i.action === "error")) process.exitCode = 1;
 
-  // Whole-voyage reviews of outside drafts (Carta v0.11 section 5): one voyage a round, two model calls.
+  // Whole-voyage reviews of outside drafts (Carta v0.12 section 5): one voyage a round, two model calls.
   if (!voyageDraftingEnabled()) return;
   const voyages = await runVoyageReview({ sb: dataApi, rpc: dataRpc, carta: CARTA_VERSION, log, fetchOwnReceipt, judge: (r) => judge(r, "voyage_review") },
     reviewer, { limit: 1, dryRun });

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The crew reads a whole voyage draft (Magna Carta v0.11 section 5; docs/AGENT_TASK_QUEUE.md, "stage drafts").
+"""The crew reads a whole voyage draft (Magna Carta v0.12 section 5; docs/AGENT_TASK_QUEUE.md, "stage drafts").
 
 Outside Scribes wrote the stages; code has already refused any paragraph without a passage and located every
 passage in the source (lib/stageDraft.ts, lib/voyageReview.ts). What is left is judgement, asked in two reads, one

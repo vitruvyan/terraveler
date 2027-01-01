@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * Opens an approved voyage to outside Scribes, or closes a voyage draft (Magna Carta v0.11 section 5;
+ * Opens an approved voyage to outside Scribes, or closes a voyage draft (Magna Carta v0.12 section 5;
  * docs/AGENT_TASK_QUEUE.md, "stage drafts"). Run by the operator, by hand.
  *
  *   npx tsx scripts/voyage_draft.ts open --topic 21 --voyage pioneer-10-1972 --title "Pioneer 10" --stages stages.json [--kind space | --kind surface --body moon]

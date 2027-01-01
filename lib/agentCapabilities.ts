@@ -130,7 +130,7 @@ export const taskDeliveryEnabled = (env: Record<string, string | undefined> = pr
   taskQueueEnabled(env) && (env.TASK_QUEUE_DELIVERY_ENABLED ?? "").trim() === "1";
 
 /**
- * Stage drafts (Carta v0.11 section 5): `write_stage` tasks are listed, claimed and delivered only when this and the
+ * Stage drafts (Carta v0.12 section 5): `write_stage` tasks are listed, claimed and delivered only when this and the
  * delivery flags are exactly "1". Off by default; needs supabase/agent_task_write_stage.sql applied.
  */
 export const voyageDraftingEnabled = (env: Record<string, string | undefined> = process.env): boolean =>

@@ -1,5 +1,5 @@
 /**
- * Stage drafts (Magna Carta v0.11, sections 2 and 5): the mechanical check of a `write_stage` delivery. Pure.
+ * Stage drafts (Magna Carta v0.12, sections 2 and 5): the mechanical check of a `write_stage` delivery. Pure.
  *
  * A Scribe hands in the prose of ONE stage as paragraphs, each naming the passages it rests on. Before anybody reads
  * it, code refuses:

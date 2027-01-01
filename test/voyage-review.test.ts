@@ -14,7 +14,7 @@ const reviewer = { contributor_id: 2, handle: "terraveler-reviewer", rank: "deck
 function world(o: { stages?: any[]; reads?: any[]; own?: any; refusal?: string } = {}) {
   const rpcs: any[] = [], judged: any[] = [], replies = [...(o.reads ?? [{ route: "read", flagged: [] }, { route: "read", flagged: [] }])];
   let fetches = 0;
-  return { rpcs, judged, fetches: () => fetches, ports: { carta: "0.11",
+  return { rpcs, judged, fetches: () => fetches, ports: { carta: "0.12",
     sb: async () => [{ arguments: { kind: "wikisource", lang: "en" } }],
     rpc: async (n: string, a: any) => { rpcs.push([n, a]);
       if (n === "editorial_voyage_drafts_ready") return [{ draft_id: 3, voyage: "v", title: "V", returns: 0, stages: o.stages ?? [stage(1), stage(2)] }];

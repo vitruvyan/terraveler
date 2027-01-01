@@ -10,7 +10,7 @@ const names = ['editorial_workflow', 'editorial_mcp_plans', 'chartroom_waypoints
  'agent_task_assign', 'agent_task_create', 'agent_task_supply', 'agent_task_delivery', 'agent_task_review', 'agent_task_review_crew_only',
  'agent_task_find_image', 'agent_task_review_return', 'agent_task_fallback', 'agent_task_write_stage'];
 const sql = Object.fromEntries(await Promise.all(names.map(async n => [n, await readFile(new URL(`../supabase/${n}.sql`, import.meta.url), 'utf8')])));
-const CARTA = '0.11';
+const CARTA = '0.12';
 const QUOTA = { 'cabin-boy': 50, deckhand: 50 };
 const LIMITS = JSON.stringify({ 'cabin-boy': 5, deckhand: 5 });
 const scalar = async (db, q, a = []) => Object.values((await db.query(q, a)).rows[0])[0];
