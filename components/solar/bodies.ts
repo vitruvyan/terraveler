@@ -1,6 +1,6 @@
 /**
- * The things the 3D orrery is made of: Sun, stars, planets, Saturn's ring,
- * orbit rings and the probe. Each builder returns plain three.js objects; the
+ * The things the 3D orrery is made of: Sun, planets, Saturn's ring, orbits,
+ * the asteroid belt and the probe. The stars are in components/solar/sky.ts. Each builder returns plain three.js objects; the
  * scene, the clock and the camera belong to components/SolarSystem3D.tsx.
  *
  * The Sun is drawn, not bloomed. It used to be a flat colour pushed past white
@@ -9,7 +9,8 @@
  * its edge and its surface, and the corona is a separate, measured fall-off.
  */
 import * as THREE from "three";
-import { planetPole, type PlanetName } from "@/lib/planet-ephemeris";
+import { planetPole } from "@/lib/planet-ephemeris";
+import type { BodyName } from "@/lib/solar-ephemeris";
 
 /** Ecliptic axes to the scene's: the ecliptic lies flat and its north is up. */
 export function eclipticToWorld([x, y, z]: readonly number[], out = new THREE.Vector3()): THREE.Vector3 {
@@ -17,7 +18,7 @@ export function eclipticToWorld([x, y, z]: readonly number[], out = new THREE.Ve
 }
 
 /** Rim colours, only for the worlds whose air is what you see from outside. */
-const AIR: Partial<Record<PlanetName, number>> = {
+const AIR: Partial<Record<BodyName, number>> = {
   venus: 0xf0d9a4,
   earth: 0x7fb8ff,
   uranus: 0xb4ecf2,
@@ -126,61 +127,6 @@ export function buildSun(radius: number): Sun {
   };
 }
 
-// --- stars --------------------------------------------------------------------
-
-/** A quiet, seeded sky: the same on every visit, and NOT a star chart. */
-export function buildStars(count: number, pixelRatio: number): THREE.Points {
-  let seed = 19770820;
-  const rnd = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  const pos = new Float32Array(count * 3);
-  const col = new Float32Array(count * 3);
-  const size = new Float32Array(count);
-  const tints = [new THREE.Color(0xffffff), new THREE.Color(0xcfe0ff), new THREE.Color(0xffe6c4)];
-  for (let i = 0; i < count; i++) {
-    const y = rnd() * 2 - 1;
-    const a = rnd() * Math.PI * 2;
-    const flat = Math.sqrt(1 - y * y);
-    pos.set([2500 * flat * Math.cos(a), 2500 * y, 2500 * flat * Math.sin(a)], i * 3);
-    // Many faint, few bright, as in any real sky.
-    const bright = Math.pow(rnd(), 5);
-    const tint = tints[Math.floor(rnd() * tints.length)];
-    const light = 0.34 + bright * 0.66;
-    col.set([tint.r * light, tint.g * light, tint.b * light], i * 3);
-    size[i] = (1.3 + bright * 1.9) * pixelRatio;
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute("aColor", new THREE.BufferAttribute(col, 3));
-  geo.setAttribute("aSize", new THREE.BufferAttribute(size, 1));
-  const mat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    vertexShader: /* glsl */ `
-      attribute vec3 aColor;
-      attribute float aSize;
-      varying vec3 vColor;
-      void main() {
-        vColor = aColor;
-        gl_PointSize = aSize;
-        vec4 at = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        gl_Position = at.xyww; // on the far plane, so everything stands before it
-      }`,
-    fragmentShader: /* glsl */ `
-      varying vec3 vColor;
-      void main() {
-        float d = length(gl_PointCoord - 0.5) * 2.0;
-        gl_FragColor = vec4(vColor, 1.0 - smoothstep(0.45, 1.0, d));
-      }`,
-  });
-  const points = new THREE.Points(geo, mat);
-  points.frustumCulled = false;
-  points.renderOrder = -1;
-  return points;
-}
-
 // --- planets ------------------------------------------------------------------
 
 export interface PlanetModel {
@@ -200,7 +146,7 @@ export interface EarthExtras {
   night: { value: THREE.Texture };
 }
 
-export function buildPlanet(key: PlanetName, radius: number, color: string): PlanetModel {
+export function buildPlanet(key: BodyName, radius: number, color: string): PlanetModel {
   const pivot = new THREE.Group();
   const axis = new THREE.Group();
   // The true direction, not only the true angle: a planet's moons and rings
@@ -278,23 +224,28 @@ export function buildAir(radius: number, color: number): THREE.Mesh {
     uniforms: { uColor: { value: new THREE.Color(color) } },
     vertexShader: /* glsl */ `
       varying vec3 vN;
-      varying vec3 vW;
+      varying vec3 vSun;
+      varying vec3 vToEye;
       void main() {
-        vec4 w = modelMatrix * vec4(position, 1.0);
-        vW = w.xyz;
-        vN = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * viewMatrix * w;
+        // Never through world space: at true proportions the globe is smaller
+        // than the last digit of its own distance from the Sun.
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vToEye = -mv.xyz;
+        vSun = (viewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz - mv.xyz;
+        vN = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uColor;
       varying vec3 vN;
-      varying vec3 vW;
+      varying vec3 vSun;
+      varying vec3 vToEye;
       void main() {
         vec3 n = normalize(vN);
-        float mu = clamp(dot(n, normalize(cameraPosition - vW)), 0.0, 1.0);
+        float mu = clamp(dot(n, normalize(vToEye)), 0.0, 1.0);
         // Strongest at the planet's own edge, gone by the edge of the shell.
         float rim = pow(1.0 - mu, 2.2) * smoothstep(0.0, 0.32, mu);
-        float day = smoothstep(-0.25, 0.6, dot(n, normalize(-vW)));
+        float day = smoothstep(-0.25, 0.6, dot(n, normalize(vSun)));
         gl_FragColor = vec4(uColor * rim * day * 0.75, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -319,25 +270,24 @@ function buildSaturnRing(radius: number): THREE.Mesh<THREE.RingGeometry, THREE.S
     },
     vertexShader: /* glsl */ `
       varying vec2 vP;
-      varying vec3 vW;
+      varying vec3 vFromPlanet;
       void main() {
         vP = position.xy;
-        vec4 w = modelMatrix * vec4(position, 1.0);
-        vW = w.xyz;
-        gl_Position = projectionMatrix * viewMatrix * w;
+        vFromPlanet = mat3(modelMatrix) * position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D uMap;
       uniform float uReady, uInner, uOuter, uPlanetRadius;
       uniform vec3 uPlanet;
       varying vec2 vP;
-      varying vec3 vW;
+      varying vec3 vFromPlanet;
       void main() {
         float u = clamp((length(vP) - uInner) / (uOuter - uInner), 0.0, 1.0);
         vec4 ice = mix(vec4(0.62, 0.52, 0.38, 0.55), texture2D(uMap, vec2(u, 0.5)), uReady);
         // Saturn's own shadow, cast across the far side of its rings.
-        vec3 ray = normalize(-vW);
-        vec3 toPlanet = uPlanet - vW;
+        vec3 ray = normalize(-(uPlanet + vFromPlanet));
+        vec3 toPlanet = -vFromPlanet;
         float along = dot(toPlanet, ray);
         float miss = length(toPlanet - ray * along);
         float shade = along > 0.0 ? smoothstep(uPlanetRadius * 0.96, uPlanetRadius * 1.04, miss) : 1.0;
@@ -354,31 +304,31 @@ function buildSaturnRing(radius: number): THREE.Mesh<THREE.RingGeometry, THREE.S
 
 export interface Orbit {
   line: THREE.Line<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** Lay the line through these ORBIT_STEPS + 1 points, in the order the body
+   *  goes through them and closed on the first. */
+  shape(points: THREE.Vector3[]): void;
   /** Where the planet is now, and how wide it is drawn: the orbit is brightest
-   *  just behind it, and breaks off before it would run the planet through. */
-  setHead(x: number, z: number, drawnRadius: number): void;
+   *  just behind it, and breaks off before it would run the planet through.
+   *  `fade` takes the whole line down to nothing. */
+  setHead(at: THREE.Vector3, drawnRadius: number, fade?: number): void;
 }
 
 const TURN = Math.PI * 2;
+export const ORBIT_STEPS = 256;
 
-export function buildOrbit(radius: number, color: string, rest: THREE.Color): Orbit {
-  const SEG = 256;
-  const pos = new Float32Array((SEG + 1) * 3);
-  const angle = new Float32Array(SEG + 1);
-  for (let s = 0; s <= SEG; s++) {
-    const a = (s / SEG) * TURN;
-    pos.set([radius * Math.cos(a), 0, -radius * Math.sin(a)], s * 3);
-    angle[s] = a;
-  }
+export function buildOrbit(color: string, rest: THREE.Color): Orbit {
+  const pos = new THREE.BufferAttribute(new Float32Array((ORBIT_STEPS + 1) * 3), 3);
+  const angle = new THREE.BufferAttribute(new Float32Array(ORBIT_STEPS + 1), 1);
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute("aAngle", new THREE.BufferAttribute(angle, 1));
+  geo.setAttribute("position", pos);
+  geo.setAttribute("aAngle", angle);
   const mat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     uniforms: {
       uHead: { value: 0 },
       uGap: { value: 0 },
+      uFade: { value: 1 },
       uRest: { value: rest },
       uTrail: { value: new THREE.Color(color) },
     },
@@ -390,7 +340,7 @@ export function buildOrbit(radius: number, color: string, rest: THREE.Color): Or
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uHead, uGap;
+      uniform float uHead, uGap, uFade;
       uniform vec3 uRest, uTrail;
       varying float vAngle;
       void main() {
@@ -398,15 +348,139 @@ export function buildOrbit(radius: number, color: string, rest: THREE.Color): Or
         float trail = pow(1.0 - behind, 5.0);
         float away = min(behind, 1.0 - behind);
         float clear = smoothstep(uGap, uGap * 1.9 + 0.0001, away);
-        gl_FragColor = vec4(mix(uRest, uTrail, trail), (0.20 + 0.65 * trail) * clear);
+        gl_FragColor = vec4(mix(uRest, uTrail, trail), (0.20 + 0.65 * trail) * clear * uFade);
         #include <colorspace_fragment>
       }`,
   });
+  const longitude = (x: number, z: number) => Math.atan2(-z, x);
+  const line = new THREE.Line(geo, mat);
+  line.frustumCulled = false; // its bounds would be those of the first shape
   return {
-    line: new THREE.Line(geo, mat),
-    setHead(x, z, drawnRadius) {
-      mat.uniforms.uGap.value = (drawnRadius * 1.15) / (radius * TURN);
-      mat.uniforms.uHead.value = (Math.atan2(-z, x) + TURN) % TURN;
+    line,
+    shape(points) {
+      let last = longitude(points[0].x, points[0].z);
+      points.forEach((p, i) => {
+        pos.setXYZ(i, p.x, p.y, p.z);
+        // Counted on from the point before, never starting again at the half turn.
+        const turn = longitude(p.x, p.z) - last;
+        last += turn - TURN * Math.round(turn / TURN);
+        angle.setX(i, last);
+      });
+      pos.needsUpdate = angle.needsUpdate = true;
+    },
+    setHead(at, drawnRadius, fade = 1) {
+      mat.uniforms.uGap.value = (drawnRadius * 1.15) / (Math.max(1e-9, at.length()) * TURN);
+      mat.uniforms.uHead.value = longitude(at.x, at.z);
+      mat.uniforms.uFade.value = fade;
+    },
+  };
+}
+
+// --- the asteroid belt --------------------------------------------------------
+
+export interface Belt {
+  mesh: THREE.Mesh;
+  /** Its two edges, in world units. */
+  reach(inner: number, outer: number): void;
+}
+
+/**
+ * The belt as a tint on the chart and not as rocks. There are over a million of
+ * them, and between one and the next lie about a million kilometres: a belt of
+ * boulders would be the one untrue thing in the scene.
+ */
+export function buildBelt(color: THREE.Color): Belt {
+  const STEPS = 180;
+  const turn: number[] = [];
+  const index: number[] = [];
+  for (let s = 0; s <= STEPS; s++) {
+    const a = (s / STEPS) * TURN;
+    turn.push(Math.cos(a), Math.sin(a), 0, Math.cos(a), Math.sin(a), 1);
+    if (s < STEPS) index.push(s * 2, s * 2 + 1, s * 2 + 2, s * 2 + 1, s * 2 + 3, s * 2 + 2);
+  }
+  const geo = new THREE.BufferGeometry();
+  // Direction from the Sun, and which edge: the shader gives the distance.
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(turn, 3));
+  geo.setIndex(index);
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: { uInner: { value: 1 }, uOuter: { value: 2 }, uColor: { value: color } },
+    vertexShader: /* glsl */ `
+      uniform float uInner, uOuter;
+      varying float vAcross;
+      void main() {
+        vAcross = position.z;
+        float r = mix(uInner, uOuter, position.z);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position.x * r, 0.0, position.y * r, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      varying float vAcross;
+      void main() {
+        float body = smoothstep(0.0, 0.35, vAcross) * (1.0 - smoothstep(0.65, 1.0, vAcross));
+        gl_FragColor = vec4(uColor, 0.13 * body);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  return {
+    mesh,
+    reach(inner, outer) {
+      mat.uniforms.uInner.value = inner;
+      mat.uniforms.uOuter.value = outer;
+    },
+  };
+}
+
+// --- pins ---------------------------------------------------------------------
+
+export interface Pins {
+  points: THREE.Points;
+  /** From the camera; `alpha` 0 leaves it out. */
+  set(i: number, from: THREE.Vector3, alpha: number): void;
+}
+
+/** A dot of fixed size on a thing too small to see. It marks the place and says
+ *  nothing of the size, which is the whole point of the true scale. */
+export function buildPins(pins: { color: THREE.ColorRepresentation; px: number }[], pixelRatio: number): Pins {
+  const at = new THREE.BufferAttribute(new Float32Array(pins.length * 3), 3);
+  const alpha = new THREE.BufferAttribute(new Float32Array(pins.length), 1);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", at);
+  geo.setAttribute("aAlpha", alpha);
+  geo.setAttribute("aColor", new THREE.Float32BufferAttribute(pins.flatMap((p) => new THREE.Color(p.color).toArray()), 3));
+  geo.setAttribute("aSize", new THREE.Float32BufferAttribute(pins.map((p) => p.px * pixelRatio), 1));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    vertexShader: /* glsl */ `
+      attribute float aAlpha, aSize;
+      attribute vec3 aColor;
+      varying vec4 vInk;
+      void main() {
+        vInk = vec4(aColor, aAlpha);
+        gl_PointSize = aSize;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec4 vInk;
+      void main() {
+        float d = length(gl_PointCoord - 0.5) * 2.0;
+        gl_FragColor = vec4(vInk.rgb, vInk.a * (1.0 - smoothstep(0.7, 1.0, d)));
+        #include <colorspace_fragment>
+      }`,
+  });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  return {
+    points,
+    set(i, from, a) {
+      at.setXYZ(i, from.x, from.y, from.z);
+      alpha.setX(i, a);
+      at.needsUpdate = alpha.needsUpdate = true;
     },
   };
 }

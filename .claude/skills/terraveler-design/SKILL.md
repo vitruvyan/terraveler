@@ -164,6 +164,13 @@ exception.
   a single token is keyed to the body, and the body's real colour arrives
   through the map tiles, where it is true rather than asserted.
 
+- **A map is neutral until a voyage is chosen.** The solar system at
+  `/solar-system` shows what is there: bodies, orbits, moons, stars, a date. What
+  somebody did there (a route, a craft, an encounter, its speeds and pictures) is
+  drawn only when the reader opens that voyage, from that voyage's own data. The
+  neutral map may say that voyages exist, as doors on a body's card, and nothing
+  more. `docs/NEUTRAL_MAP.md` has the rule and `test/neutral-map.test.ts` holds it.
+
 - **Measure the ground before choosing ink for it.** Worlds was drawn first as
   dark basalt, on the reasonable assumption that everything past Earth is
   dark. The lunar basemap renders at **151/255** — the Moon is a pale body,
