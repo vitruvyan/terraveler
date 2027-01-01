@@ -1,4 +1,5 @@
-import { LICENSE_PAGES, cite, citeAll, progress, type Lines, type MapFigure, type MapStop, type PaintedMap, type Staging, type VerseRange, type Written } from "@/lib/paintedMap";
+import { Fragment } from "react";
+import { LICENSE_PAGES, cite, citeAll, otherHands, progress, type Lines, type MapFigure, type MapStop, type PaintedMap, type Staging, type VerseRange, type World, type Written } from "@/lib/paintedMap";
 import AboutMap, { ABOUT_ID, AskSign } from "./AboutMap";
 
 /* The painted roll as the server draws it: every picture, verse and caption is
@@ -63,6 +64,10 @@ function Nine({ chosen, hidden }: { chosen?: number; hidden?: boolean }) {
   );
 }
 
+/** Whoever painted a stop, when it was not the author of the map. */
+const Signed = ({ by }: { by: { name: string; url?: string } }) =>
+  by.url ? <a href={by.url} rel="nofollow ugc noopener noreferrer" target="_blank">{by.name}</a> : <>{by.name}</>;
+
 function Stop({ stop, map, staging, written, src }: { stop: MapStop; map: PaintedMap; staging: Staging; written: Written; src: (f: string) => string }) {
   const look = staging.stops[stop.id];
   const i = map.stops.indexOf(stop), first = i === 0;
@@ -81,7 +86,9 @@ function Stop({ stop, map, staging, written, src }: { stop: MapStop; map: Painte
 
   const band = (
     <div key="band" className={`pw-band${first ? " pw-withN" : ""}`} style={vars({ "--bg": look.ground, "--fg": look.ink === "pale" ? PALE : INK })}>
-      <div className="pw-where"><b>{stop.where}</b><span className="pw-mono">{q ? cite(q.locus) : stop.locus}</span></div>
+      <div className="pw-where"><b>{stop.where}</b><span className="pw-mono">{q ? cite(q.locus) : stop.locus}</span>
+        {stop.drawn_by && <span className="pw-by">Painted by <Signed by={stop.drawn_by} /></span>}
+      </div>
       {q && (
         <>
           <div className="pw-v">
@@ -98,7 +105,7 @@ function Stop({ stop, map, staging, written, src }: { stop: MapStop; map: Painte
           {q.english && <English v={{ english: q.english }} />}
         </>
       )}
-      <div className="pw-prose"><p className="pw-gl">{look.caption}</p><Rests on={look.rests} /></div>
+      {look.caption && <div className="pw-prose"><p className="pw-gl">{look.caption}</p><Rests on={look.rests} /></div>}
     </div>
   );
 
@@ -275,7 +282,7 @@ function Leaf() {
 
 function Colophon({ map, written }: { map: PaintedMap; written: Written }) {
   const { pages, figures, ours, byAgents } = progress(map, written);
-  const licence = LICENSE_PAGES[map.license as keyof typeof LICENSE_PAGES];
+  const licence = LICENSE_PAGES[map.license as keyof typeof LICENSE_PAGES], hands = otherHands(map);
   return (
     <section className="pw-colo" aria-label="How this map was made">
       <div className="pw-cols">
@@ -288,8 +295,11 @@ function Colophon({ map, written }: { map: PaintedMap; written: Written }) {
         <div>
           <h2>What the painting adds</h2>
           <p>The poem does not tell how Dante crosses the Acheron, or how he gets from the second circle to the third. There the beads are ours. So are Lucifer’s crown, which comes from the word emperor, and the blank banner.</p>
-          <p>The figures are new, drawn in code by an AI model after a close look at three illuminated Commedie: Priamo della Quercia, British Library, Yates Thompson 36; Bartolomeo di Fruosino, BnF, Italien 74; and Bodleian Library, Holkham misc. 48.</p>
-          <p>The painting is by {map.author.name}, under <a href={licence.url} rel="license noreferrer" target="_blank">{licence.name}</a>.</p>
+          <p>Our figures are new, drawn in code by an AI model after a close look at three illuminated Commedie: Priamo della Quercia, British Library, Yates Thompson 36; Bartolomeo di Fruosino, BnF, Italien 74; and Bodleian Library, Holkham misc. 48.</p>
+          {hands.length > 0 && (
+            <p>Some stops were painted by others: {hands.map((h, i) => <Fragment key={i}>{i > 0 && "; "}{h.places.join(", ")} by <Signed by={h} /> ({h.made_with})</Fragment>)}.</p>
+          )}
+          <p>The {hands.length ? "rest of the " : ""}painting is by {map.author.name}{hands.length ? ". All of it is" : ","} under <a href={licence.url} rel="license noreferrer" target="_blank">{licence.name}</a>.</p>
         </div>
         <div>
           <h2>Words and letters</h2>
@@ -301,8 +311,9 @@ function Colophon({ map, written }: { map: PaintedMap; written: Written }) {
   );
 }
 
-export default function PaintedScroll({ map, staging, written }: { map: PaintedMap; staging: Staging; written: Written }) {
-  const src = (file: string) => `/worlds/${map.slug}/${file}`;
+/** Takes a world that `completed` has been over: every stop of the road has its staging, every figure its verse. */
+export default function PaintedScroll({ map, staging, written, pictures }: World) {
+  const src = (file: string) => pictures?.[file] ?? `/worlds/${map.slug}/${file}`;
   const road = map.stops.filter((s) => staging.stops[s.id]);
   return (
     <main className="pw" style={vars({ "--lozenges": `url("${src("stage/lozenges.webp")}")` })}>

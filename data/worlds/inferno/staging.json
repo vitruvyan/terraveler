@@ -1,5 +1,6 @@
 {
  "title": "Inferno",
+ "first": "selva",
  "opening": "stage/gold.webp",
  "initial": "stage/initial-n.webp",
  "stops": {
