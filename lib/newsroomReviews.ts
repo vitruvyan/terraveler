@@ -45,9 +45,28 @@ export function namedReviews(payload: any): { topic_id: number; task_ids: number
   return ids.length ? { topic_id: topic, task_ids: ids, writer_result_id: writer } : null;
 }
 
+/**
+ * A voyage drafted by outside Scribes (Carta v0.12 section 5) was read whole by the crew before it was submitted. The review is
+ * found from the database's own link, draft.submission_id; nothing the payload says is used. Unreadable means none.
+ */
+async function voyageDraftReviews(read: Read, subs: SubLike[]): Promise<NewsroomReview[]> {
+  const ids = subs.filter((s) => s.payload?.meta?.type === "new-voyage").map((s) => Number(s.id)).filter((n) => Number.isSafeInteger(n) && n > 0);
+  if (!ids.length) return [];
+  try {
+    const drafts = await read("GET", `editorial_voyage_drafts?submission_id=in.(${ids.join(",")})&state=eq.accepted&select=id,submission_id`);
+    if (!Array.isArray(drafts) || !drafts.length) return [];
+    const reviews = await read("GET", `editorial_voyage_draft_reviews?draft_id=in.(${drafts.map((d: any) => Number(d.id)).join(",")})&outcome=eq.accepted&select=id,draft_id,model,created_at`);
+    return (Array.isArray(reviews) ? reviews : []).map((r: any) => ({
+      submission_id: Number(drafts.find((d: any) => Number(d.id) === Number(r.draft_id)).submission_id), task_id: Number(r.id),
+      reviewer: { handle: "crew review of the whole voyage" }, verdict: "confirm" as const, newsroom_verdict: "accepted", findings: [],
+      created_at: r.created_at ?? null, source: "newsroom" as const }));
+  } catch { return []; }
+}
+
 /** Newsroom reviews for each submission, verified against the database. Unreadable means none. */
 export async function newsroomReviewsFor(read: Read, subs: SubLike[]): Promise<Map<number, NewsroomReview[]>> {
   const out = new Map<number, NewsroomReview[]>();
+  for (const r of await voyageDraftReviews(read, subs)) out.set(r.submission_id, [...(out.get(r.submission_id) ?? []), r]);
   const candidates = subs.map((s) => ({ s, n: namedReviews(s.payload) })).filter((x) => x.n);
   if (!candidates.length) return out;
   let tasks: any[] = [], results: any[] = [], writers: any[] = [], named: typeof candidates = [];

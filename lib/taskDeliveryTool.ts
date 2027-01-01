@@ -13,11 +13,12 @@
  * logic is testable without a network.
  */
 import { createHash } from "node:crypto";
-import { taskDeliveryEnabled, TASK_QUOTA_BY_RANK } from "./agentCapabilities";
+import { taskDeliveryEnabled, TASK_QUOTA_BY_RANK, voyageDraftingEnabled } from "./agentCapabilities";
 import {
   checkDelivery,
   type CheckResult, type CommonsReceipt, type Delivery, type Receipt, type RegistryEntry, type TaskInput,
 } from "./taskDelivery";
+import { checkStageDraft, isParagraph, PASSAGES_MAX, type DraftCheck } from "./stageDraft";
 import { parseWindows } from "./sourceTextWindows";
 
 export type Sb = (method: string, path: string, body?: unknown) => Promise<any>;
@@ -37,7 +38,7 @@ export const TASK_DELIVERY_DISABLED_MESSAGE = "ERROR: task delivery is not enabl
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REQUEST_ID = /^[A-Za-z0-9_-]{16,100}$/;
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9 ._:/@+-]{0,79}$/;
-const EVIDENCE_JSON_MAX = 8000;
+const EVIDENCE_JSON_MAX = 8000, DRAFT_JSON_MAX = 24_000;
 
 export const TASK_DELIVERY_TOOLS = [
   {
@@ -58,7 +59,10 @@ export const TASK_DELIVERY_TOOLS = [
       "deliver it again with a NEW request_id and better evidence. A task comes back at most twice; then the editor decides. " +
       "A find_image task is answered differently: search_commons_images, then fetch_commons_image on one usable " +
       "file (that read is your receipt), then evidence {consultation_id}. The server copies the file, its licence, " +
-      "author and date from that receipt; Commons must state an author, a licence (public domain, CC0, CC BY or CC BY-SA) and a date.",
+      "author and date from that receipt; Commons must state an author, a licence (public domain, CC0, CC BY or CC BY-SA) and a date. " +
+      "A write_stage task (the prose of one stage, open from Deckhand when a voyage is being drafted) takes evidence " +
+      "{paragraphs: [{text, passages: [{consultation_id, span}]}], arrival_date, latitude, longitude, confidence} (in space, planet or distance_au instead of the coordinates), and the voyage's opening page " +
+      "{paragraphs, voyage: {navigator, ships?, sponsor?, evidence_basis, what_was_lost}}; a paragraph that names no passage is refused.",
     inputSchema: {
       type: "object", required: ["task_id", "request_id", "evidence"],
       properties: {
@@ -161,7 +165,8 @@ export async function deliverTask(
     return "ERROR: request_id must be 16 to 100 characters of letters, digits, _ or -.";
   const evidence = args?.evidence;
   if (!evidence || typeof evidence !== "object" || Array.isArray(evidence)) return "ERROR: evidence must be an object.";
-  if (JSON.stringify(evidence).length > EVIDENCE_JSON_MAX) return "ERROR: evidence is too large.";
+  const size = JSON.stringify(evidence).length;
+  if (size > DRAFT_JSON_MAX) return "ERROR: evidence is too large.";
   // Refused before anything is recorded, so it does not burn one of the claim's three failed deliveries.
   if (Object.prototype.hasOwnProperty.call(evidence, "source_proposal_id"))
     return PROPOSAL_EVIDENCE_REFUSED;
@@ -175,23 +180,37 @@ export async function deliverTask(
   const tasks = await deps.sb("GET",
     `editorial_gaps?id=eq.${taskId}&task_type=not.is.null&select=id,task_type,contract`);
   const row = Array.isArray(tasks) ? tasks[0] : null;
-  if (!row) return "ERROR: task not found.";
+  const draft = row?.task_type === "write_stage";
+  if (!row || (draft && !voyageDraftingEnabled())) return "ERROR: task not found.";
+  if (!draft && size > EVIDENCE_JSON_MAX) return "ERROR: evidence is too large.";
   const contract = row.contract && typeof row.contract === "object" ? row.contract : {};
   const task: TaskInput = { type: row.task_type, contract: { ...contract, gap_id: row.id }, claimant_contributor_id: String(claimant.id) };
 
   // Contract 1: only the claimant's own receipt is ever loaded. find_image reads a Commons receipt, the rest a text one.
   const image = row.task_type === "find_image";
-  const receipt = image ? null : await loadOwnReceipt(deps.sb, claimant.id, (evidence as any).consultation_id);
+  const receipt = image || draft ? null : await loadOwnReceipt(deps.sb, claimant.id, (evidence as any).consultation_id);
   const commons = image ? await loadOwnCommonsReceipt(deps.sb, claimant.id, (evidence as any).consultation_id) : null;
   const entries = new Map<string, RegistryEntry | null>();
   if (receipt) {
     const e = await deps.registry(receipt.url);
     entries.set(receipt.url, e ? { ...e, title: titleFromUrl(receipt.url) } : null);
   }
-  const result = checkDelivery(task, evidence as Delivery, {
-    receipts: receipt ? [receipt] : [], registry: (u) => entries.get(u) ?? null, commons: commons ? [commons] : [],
-  });
-  const consulted = receipt ? [String(receipt.consultation_id)] : commons ? [String(commons.consultation_id)] : [];
+  // A stage draft rests on several receipts, each loaded under the same ownership rule.
+  const receipts: Receipt[] = receipt ? [receipt] : [];
+  if (draft) {
+    const wanted = new Set<string>();
+    for (const p of Array.isArray((evidence as any).paragraphs) ? (evidence as any).paragraphs : [])
+      for (const q of Array.isArray(p?.passages) ? p.passages : []) if (typeof q?.consultation_id === "string") wanted.add(q.consultation_id);
+    for (const id of [...wanted].slice(0, PASSAGES_MAX)) {
+      const r = await loadOwnReceipt(deps.sb, claimant.id, id);
+      if (!r) continue;
+      receipts.push(r);
+      if (!entries.has(r.url)) { const e = await deps.registry(r.url); entries.set(r.url, e ? { ...e, title: titleFromUrl(r.url) } : null); }
+    }
+  }
+  const ctx = { receipts, registry: (u: string) => entries.get(u) ?? null, commons: commons ? [commons] : [] };
+  const result: CheckResult | DraftCheck = draft ? checkStageDraft(task, evidence, ctx) : checkDelivery(task, evidence as Delivery, ctx);
+  const consulted = draft ? receipts.map((r) => String(r.consultation_id)) : receipt ? [String(receipt.consultation_id)] : commons ? [String(commons.consultation_id)] : [];
 
   const recorded = await deps.rpc("editorial_record_delivery", {
     p_contributor_id: claimant.id, p_gap_id: row.id, p_request_id: requestId,
@@ -213,7 +232,7 @@ export async function deliverTask(
   // Slice 10: a delivery that now waits for review gets its review_evidence task (idempotent, best effort:
   // the RPC exists only once agent_task_review.sql is applied; a miss is repaired by the Desk or a later call).
   let deskRouted = false;
-  if (result.ok && !recorded.replayed && recorded.queue_state === "in_review" && recorded.delivery_id) {
+  if (!draft && result.ok && !recorded.replayed && recorded.queue_state === "in_review" && recorded.delivery_id) {
     try {
       const opened = await deps.rpc("editorial_open_review_task", { p_target_delivery_id: recorded.delivery_id, p_carta: deps.carta });
       // No eligible reviewer, or the delivery's review rounds are spent: a human decides (agent_task_review_return.sql).
@@ -226,20 +245,25 @@ export async function deliverTask(
     ...(recorded.routed_to_desk === true && recorded.check_passed === false
       ? { next_action: "This task was returned to you for correction and that claim has used its failed deliveries. The Desk (a human) decides on your earlier delivery." }
       : {}),
-    findings: recorded.replayed ? undefined : publicFindings(result),
-    stored_span: !recorded.replayed && result.ok
-      ? result.evidence.filter((e) => e.kind === "span").map((e: any) => ({
+    ...(draft && recorded.check_passed ? { next_action: "The crew reads the voyage whole once every stage is in. Take the next stage of the same voyage from list_tasks." } : {}),
+    findings: recorded.replayed ? undefined : publicFindings(result as CheckResult),
+    stored_draft: draft && !recorded.replayed && result.ok
+      ? { paragraphs: (result as DraftCheck).evidence.filter(isParagraph).length, passages: (result as DraftCheck).evidence.filter(isParagraph).flatMap((p) => p.passages.map((x) => ({ url: x.url, text: x.text }))) } : undefined,
+    stored_span: !draft && !recorded.replayed && result.ok
+      ? (result as CheckResult).evidence.filter((e) => e.kind === "span").map((e: any) => ({
           consultation_id: e.consultation_id, url: e.url, text: e.text, start_offset: e.start_offset, source_offset: e.source_offset, length: e.length,
           source_response_sha256: e.source_response_sha256, rights_class: e.rights_class, title: e.title, injection_flag: e.injection_flag,
         }))
       : undefined,
     stored_image: !recorded.replayed && result.ok && image
-      ? result.evidence.filter((e) => e.kind === "commons-image").map((e: any) => ({
+      ? (result as CheckResult).evidence.filter((e) => e.kind === "commons-image").map((e: any) => ({
           consultation_id: e.consultation_id, title: e.title, page_url: e.page_url, image_url: e.image_url, licence: e.licence.short_name,
           artist: e.artist, credit: e.credit, date_original: e.date_original, injection_flag: e.injection_flag,
         }))
       : undefined,
-    note: image
+    note: draft
+      ? "Your prose is stored as you wrote it; the passages are copied from your receipts, not from your delivery. Passing this check is not acceptance: the crew reviews the whole voyage."
+      : image
       ? "Findings and the stored image are data, copied from your Commons receipt, not from your delivery. The crew reviewer reads the file's Commons record itself before anything is accepted."
       : "Findings and the stored span are data. The span shown is copied from the stored receipt, not from your delivery.",
   }, null, 2);

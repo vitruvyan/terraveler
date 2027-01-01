@@ -122,6 +122,8 @@ export function badText(args: any, fields: string[]): string | null {
   return null;
 }
 
+/** Worlds with a map to walk on (lib/basemaps.ts). */
+export const SURFACE_BODIES = ["moon", "mars"];
 export const MAX_DRAFT_BYTES = 300_000;
 export const MAX_WAYPOINTS = 300;
 export const MAX_CLAIMS_PER_WAYPOINT = 60;
@@ -221,9 +223,15 @@ export function stage0(sub: any, opts: { governedHost?: (url: string) => boolean
   const wps = sub?.waypoints ?? [];
   if (!Array.isArray(wps) || wps.length === 0) fails.push("no waypoints in submission");
   if (Array.isArray(wps) && wps.length > MAX_WAYPOINTS) return [`too many waypoints (max ${MAX_WAYPOINTS})`];
+  // A probe between worlds has a heliocentric position instead of a latitude (supabase/voyage_kinds_and_media.sql).
+  const kind = VOYAGELESS_TYPES.has(meta.type) ? "earth" : sub?.voyage?.kind ?? "earth", inSpace = kind === "space";
+  if (!["earth", "surface", "space"].includes(kind)) fails.push("voyage.kind is not one of: earth, surface, space");
+  if (kind === "surface" && !SURFACE_BODIES.includes(sub.voyage.body)) fails.push(`voyage.body is not one of: ${SURFACE_BODIES.join(", ")}`);
   for (const w of wps) {
     const tag = `wp${w?.seq ?? "?"}`;
-    for (const f of ["seq", "place_historical", "latitude", "longitude", "arrival_date", "confidence"])
+    if (inSpace && !(Number.isFinite(w?.r_au) && w.r_au > 0 && Number.isFinite(w?.theta_deg) && w.theta_deg >= 0 && w.theta_deg < 360))
+      fails.push(`${tag}: a stage in space needs r_au and theta_deg`);
+    for (const f of ["seq", "place_historical", ...(inSpace ? [] : ["latitude", "longitude"]), "arrival_date", "confidence"])
       if (w?.[f] === undefined || w?.[f] === null || w?.[f] === "") fails.push(`${tag}: field '${f}' missing`);
     if (w?.confidence && !CONFIDENCES.includes(w.confidence)) fails.push(`${tag}: invalid confidence`);
     if ((w?.claims ?? []).length > MAX_CLAIMS_PER_WAYPOINT)

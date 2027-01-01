@@ -140,7 +140,8 @@ export const leaseHours = (type: string): number | null => TASK_LEASE_HOURS[type
  * `waypoint-enrichment` submission for that voyage; no compile yet means every accepted task is new.
  */
 async function newEvidence(rows: any[], decisions: any[], read: Read): Promise<number> {
-  const accepted = rows.filter((r) => r.queue_state === "accepted" && r.accepted_delivery_id != null);
+  const accepted = rows.filter((r) => r.queue_state === "accepted" && r.task_type !== "write_stage" && // a stage draft is never evidence (Carta 5)
+    r.accepted_delivery_id != null);
   if (!accepted.length) return 0;
   const acceptedAt = new Map<number, number>();
   for (const d of decisions) if (d.decision === "accepted") acceptedAt.set(Number(d.delivery_id), Date.parse(String(d.created_at)));

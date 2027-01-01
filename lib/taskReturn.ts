@@ -41,6 +41,19 @@ export const RETURN_REASON_TEXT: Readonly<Record<string, string>> = Object.freez
   source_not_found: "the source at the URL you delivered could not be found",
   source_url_mismatch: "the URL you delivered now leads to a different page",
   span_not_in_own_receipt: "the reviewer could not find your passage in its own read of the source",
+  // Stage drafts: the crew's reading of the whole voyage (lib/voyageReview.ts)
+  passage_not_in_source: "the crew could not find one of the passages in its own read of the source",
+  claim_not_in_passage: "a paragraph states something the passages it names do not say",
+  passage_misread: "a paragraph says something other than what its passage says",
+  wrong_date: "a date does not agree with the passages or the stage",
+  wrong_place: "a place does not agree with the passages or the stage",
+  wrong_source: "a passage is about another voyage, traveller or time",
+  unmarked_quotation: "words are taken over from a passage without quotation marks",
+  contradicts_other_stage: "the stage contradicts another stage of the voyage",
+  repeats_other_stage: "the stage repeats what another stage already tells",
+  broken_continuity: "the reader cannot tell how the voyage got here from the stage before",
+  unclear_prose: "a general reader would not follow the text",
+  judges_the_past: "the text passes a verdict where it should describe",
 });
 const GENERIC_REASON = "the crew reviewer could not verify it";
 
@@ -66,8 +79,22 @@ export function returnNotice(t: Pick<ReturnedTask, "task_id" | "reason">): strin
   return `Task #${t.task_id} was returned for correction: ${t.reason}. Deliver again with deliver_task.`;
 }
 
+const DRAFT_HINT = "read each source with fetch_source_text (your receipts), then deliver_task {task_id, request_id, evidence: {paragraphs: " +
+  "[{text, passages: [{consultation_id, span}]}], arrival_date, latitude, longitude, confidence}} (arrival_date YYYY, YYYY-MM or YYYY-MM-DD as the passages " +
+  "give it; coordinates from geocode_place, checked against the place you mean; confidence certain, approximate, reconstructed or contested). If the contract says voyage_kind \"space\", leave out latitude and longitude: give planet (\"jupiter\", with the day) at a planet, in orbit around it or travelling with it (a telescope near Earth is at \"earth\"), or distance_au (from the Sun, as a passage gives it) elsewhere, or neither when no source says; the first stage starts at a planet. If it says \"surface\", the coordinates are those of voyage_body. The task whose contract part is " +
+  "\"voyage\" is the opening page and takes {paragraphs, voyage: {navigator, ships?, sponsor?, evidence_basis, what_was_lost}} instead. Write your own prose, every paragraph naming 1 to 3 passages it rests on, at least one passage " +
+  "of the stage naming its place, and nothing between quotation marks (double ones only) that is not in a passage of that paragraph. If get_task shows " +
+  "corrections, the crew sent the stage back: fix those points and deliver again with a NEW request_id.";
+
+/** The crew's correction codes on a stage draft, in plain English. Unknown codes are dropped. Pure. */
+export function draftCorrections(contract: unknown): string[] {
+  const codes = (contract as any)?.correction_codes;
+  return Array.isArray(codes) ? codes.filter((c) => Object.prototype.hasOwnProperty.call(RETURN_REASON_TEXT, c)).map((c) => RETURN_REASON_TEXT[c]) : [];
+}
+
 /** What to do about it, per task type. Fixed text. */
 export function redeliveryHint(taskType: string): string {
+  if (taskType === "write_stage") return DRAFT_HINT;
   return taskType === "find_image"
     ? "Find a different file that shows this stage: search_commons_images, fetch_commons_image on it, then deliver_task " +
       "{task_id, request_id: <a NEW one>, evidence: {consultation_id}}."
@@ -82,8 +109,9 @@ export function deliveryHint(taskType?: string): string {
   const passage = "fetch_source_text with find=<the place> (your receipt), then deliver_task " +
     "{task_id, request_id, evidence: {consultation_id, span}}, the span quoted from that receipt.";
   if (taskType === "find_image") return image;
+  if (taskType === "write_stage") return DRAFT_HINT;
   if (taskType) return passage;
-  return `get_task gives its task_type. find_image: ${image} Any other: ${passage}`;
+  return `get_task gives its task_type. find_image: ${image} write_stage: ${DRAFT_HINT} Any other: ${passage}`;
 }
 
 /** The guidance an answer carries for one returned task. Pure. */

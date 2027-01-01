@@ -14,7 +14,7 @@ export const MAP_FORMAT = "terraveler-map/1";
 export const MANIFEST = "terraveler-map.json";
 
 export const MAP_LIMITS = Object.freeze({
-  /** A voyage draft holds at most this many stages (Carta 0.11 drafting), so a map asks for no more. */
+  /** A voyage draft holds at most this many stages (Carta 0.12 drafting), so a map asks for no more. */
   stops: { min: 3, max: 40 },
   figures_total: 60,
   picture_bytes: 1_000_000,
