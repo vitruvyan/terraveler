@@ -11,7 +11,7 @@ import { spaceRoute, type SpaceStage } from "./spaceRoute";
 import { factsOf, isParagraph, type DraftItem, type DraftPassage } from "./stageDraft";
 import type { RpcFn, Sb } from "./taskDeliveryTool";
 
-export type AcceptedPart = { contract: Record<string, any>; items: DraftItem[]; agent_key: string | null; model: string | null };
+export type AcceptedPart = { contract: Record<string, any>; items: DraftItem[]; agent_key: string | null; model: string | null; contributor_id?: number };
 export type VoyageInput = {
   draft_id: number; topic_id: number; voyage: string; title: string; carta: string; parts: AcceptedPart[];
   /** sha256 of each stored receipt, by consultation id. */
@@ -23,10 +23,10 @@ export type VoyageInput = {
 export type VoyageItem = { draft_id: number; voyage: string; submission_id?: number; problems?: string[]; payload?: any };
 
 // A class whose licence version we cannot name is declared unknown, never guessed: Carta 3.2 then caps the excerpt.
-const licence = (rights: string | null) => (rights === "public_domain" ? "Public domain" : "unknown");
+export const licence = (rights: string | null) => (rights === "public_domain" ? "Public domain" : "unknown");
 const fold = (s: unknown) => String(s ?? "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 /** Cut to the gate's own count: whole words, or characters in scripts written without spaces. */
-function excerpt(p: DraftPassage): string {
+export function excerpt(p: DraftPassage): string {
   if (licence(p.rights_class) !== "unknown" || quoteWords(p.text) <= QUOTE_WORD_CAP) return p.text;
   const words = p.text.split(/\s+/).slice(0, QUOTE_WORD_CAP).join(" ");
   let chars = [...words];
@@ -92,7 +92,7 @@ const rows = async (sb: Sb, path: string): Promise<any[]> => {
   return r;
 };
 
-async function readDraft(sb: Sb, d: any, carta: string): Promise<VoyageInput> {
+export async function readDraft(sb: Sb, d: any, carta: string): Promise<VoyageInput> {
   const tasks = await rows(sb, `editorial_gaps?draft_id=eq.${d.id}&task_type=eq.write_stage&select=contract,accepted_delivery_id&limit=50`);
   const deliveries = new Map((await rows(sb, `editorial_task_deliveries?id=in.(${ids(tasks.map((t) => t.accepted_delivery_id)).join(",") || 0})&select=id,contributor_id,declared_model,evidence,mcp_consultation_ids`)).map((x) => [Number(x.id), x]));
   if (!tasks.length || tasks.some((t) => !deliveries.has(Number(t.accepted_delivery_id)))) throw new Error("a stage has no accepted delivery");
@@ -106,13 +106,14 @@ async function readDraft(sb: Sb, d: any, carta: string): Promise<VoyageInput> {
   const [proposer] = d.proposer_contributor_id ? await rows(sb, `contributors?id=eq.${Number(d.proposer_contributor_id)}&select=handle`) : [];
   return { draft_id: Number(d.id), ideator: proposer?.handle ?? null, topic_id: Number(d.topic_id), voyage: d.voyage, title: d.title, carta, receipts,
     review: review ? { id: Number(review.id), reviewer: String(reviewer?.handle ?? "") } : null,
-    parts: tasks.map((t) => { const x = deliveries.get(Number(t.accepted_delivery_id)); return { contract: t.contract, items: x.evidence?.items ?? [], agent_key: keys.get(Number(x.contributor_id)) ?? null, model: x.declared_model ?? null }; }) };
+    parts: tasks.map((t) => { const x = deliveries.get(Number(t.accepted_delivery_id)); return { contract: t.contract, items: x.evidence?.items ?? [], agent_key: keys.get(Number(x.contributor_id)) ?? null, model: x.declared_model ?? null, contributor_id: Number(x.contributor_id) }; }) };
 }
 
-/** Every accepted draft not yet sent (or the one named) becomes a submission. One that cannot is reported each round, never dropped. */
+/** A draft with no topic is the page of a figure, and lib/figurePage.ts sends it.
+ * Every accepted draft not yet sent (or the one named) becomes a submission. One that cannot is reported each round, never dropped. */
 export async function submitAcceptedDrafts(deps: { sb: Sb; rpc: RpcFn; carta: string }, opts: { draftId?: number; dryRun?: boolean } = {}): Promise<VoyageItem[]> {
   const out: VoyageItem[] = [];
-  const drafts = await rows(deps.sb, `editorial_voyage_drafts?state=eq.accepted&submission_id=is.null${opts.draftId ? `&id=eq.${opts.draftId}` : ""}&order=id.asc&limit=50&select=id,topic_id,voyage,title,proposer_contributor_id`);
+  const drafts = await rows(deps.sb, `editorial_voyage_drafts?state=eq.accepted&submission_id=is.null&topic_id=not.is.null${opts.draftId ? `&id=eq.${opts.draftId}` : ""}&order=id.asc&limit=50&select=id,topic_id,voyage,title,proposer_contributor_id`);
   for (const d of drafts) {
     const item: VoyageItem = { draft_id: Number(d.id), voyage: d.voyage };
     out.push(item);

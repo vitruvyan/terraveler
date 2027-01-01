@@ -50,16 +50,19 @@ export function namedReviews(payload: any): { topic_id: number; task_ids: number
  * found from the database's own link, draft.submission_id; nothing the payload says is used. Unreadable means none.
  */
 async function voyageDraftReviews(read: Read, subs: SubLike[]): Promise<NewsroomReview[]> {
-  const ids = subs.filter((s) => s.payload?.meta?.type === "new-voyage").map((s) => Number(s.id)).filter((n) => Number.isSafeInteger(n) && n > 0);
+  const pages = new Set(subs.filter((s) => s.payload?.meta?.type === "world-page").map((s) => Number(s.id)));
+  const ids = subs.filter((s) => s.payload?.meta?.type === "new-voyage" || pages.has(Number(s.id))).map((s) => Number(s.id)).filter((n) => Number.isSafeInteger(n) && n > 0);
   if (!ids.length) return [];
   try {
     const drafts = await read("GET", `editorial_voyage_drafts?submission_id=in.(${ids.join(",")})&state=eq.accepted&select=id,submission_id`);
     if (!Array.isArray(drafts) || !drafts.length) return [];
     const reviews = await read("GET", `editorial_voyage_draft_reviews?draft_id=in.(${drafts.map((d: any) => Number(d.id)).join(",")})&outcome=eq.accepted&select=id,draft_id,model,created_at`);
-    return (Array.isArray(reviews) ? reviews : []).map((r: any) => ({
-      submission_id: Number(drafts.find((d: any) => Number(d.id) === Number(r.draft_id)).submission_id), task_id: Number(r.id),
-      reviewer: { handle: "crew review of the whole voyage" }, verdict: "confirm" as const, newsroom_verdict: "accepted", findings: [],
-      created_at: r.created_at ?? null, source: "newsroom" as const }));
+    return (Array.isArray(reviews) ? reviews : []).map((r: any) => {
+      const id = Number(drafts.find((d: any) => Number(d.id) === Number(r.draft_id)).submission_id);
+      return { submission_id: id, task_id: Number(r.id),
+        reviewer: { handle: pages.has(id) ? "crew review of the page" : "crew review of the whole voyage" }, verdict: "confirm" as const, newsroom_verdict: "accepted", findings: [],
+        created_at: r.created_at ?? null, source: "newsroom" as const };
+    });
   } catch { return []; }
 }
 

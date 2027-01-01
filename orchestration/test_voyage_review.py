@@ -18,7 +18,12 @@ STAGES = [{"task_id": i, "contract": {"waypoint_seq": i, "place_historical": "Ta
           for i in (1, 2)]
 
 
-def go(reply, read="facts"):
+PAGE = [{"task_id": 1, "contract": {"part": "figure", "voyage_kind": "imagined", "figure_name": "Count Ugolino", "work_title": "Commedia"}, "stated": {},
+         "paragraphs": [{"text": "He names himself.", "list": "who", "passages": [{"text": "Tu dei saper", "locus": "Canto XXXIII, 13-15"}]},
+                        {"text": "One reader holds that he ate them.", "list": "why", "passages": [{"text": "some readers"}]}]}]
+
+
+def go(reply, read="facts", stages=STAGES):
     seen = []
 
     def model(system, user):
@@ -26,7 +31,7 @@ def go(reply, read="facts"):
         if isinstance(reply, Exception):
             raise reply
         return reply if isinstance(reply, str) else json.dumps(reply)
-    cfg = V.VoyageConfig(read=read, voyage={"voyage": "v", "title": "V"}, stages=STAGES, model_call=model, model="fixture")
+    cfg = V.VoyageConfig(read=read, voyage={"voyage": "v", "title": "V"}, stages=stages, model_call=model, model="fixture")
     return V.run_read(cfg, 3, run_id="voyage-review-test"), seen
 
 
@@ -59,6 +64,20 @@ class VoyageReview(unittest.TestCase):
         self.assertEqual(block["untrusted_proposal"], {"title": "V"})
         self.assertNotIn("place_historical", block["stages"][0]["contract"])
         self.assertEqual(block["stages"][0]["untrusted_proposal"]["place_historical"], "Taiti")
+
+    def test_the_page_of_a_figure_has_rules_of_its_own(self):
+        flagged = {"stages_read": [1], "flagged": [{"task_id": 1, "codes": ["interpretation_as_fact"]}]}
+        out, seen = go(flagged, "facts", PAGE)
+        self.assertEqual((out["route"], out["flagged"]), ("read", flagged["flagged"]))
+        self.assertIn("THIS DRAFT IS THE PAGE OF ONE FIGURE", seen[0][0])
+        self.assertIn("THIS DRAFT IS THE PAGE OF ONE FIGURE", go({}, "style", PAGE)[1][0][0])
+        self.assertNotIn("PAGE OF ONE FIGURE", go({})[1][0][0])
+        stage = json.loads(seen[0][1])["stages"][0]
+        self.assertEqual([p["list"] for p in stage["untrusted_draft"]["paragraphs"]], ["who", "why"])
+        self.assertEqual(stage["untrusted_draft"]["paragraphs"][0]["passages"][0]["locus"], "Canto XXXIII, 13-15")
+        self.assertEqual((stage["untrusted_proposal"]["figure_name"], stage["untrusted_proposal"]["work_title"]), ("Count Ugolino", "Commedia"))
+        # a meaning given as a fact is a matter of fact, not of style
+        self.assertEqual(go(flagged, "style", PAGE)[0]["route"], "human")
 
 
 if __name__ == "__main__":

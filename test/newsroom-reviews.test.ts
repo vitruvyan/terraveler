@@ -78,6 +78,14 @@ test("the verdict guard counts newsroom reviews: two change requests block appro
   assert.equal(patched.length, 0, "nothing written when the dossier blocks");
 });
 
+test("a page of a painted world cannot be sent back: nobody would receive the request", async () => {
+  const sent: string[] = [], before = globalThis.fetch;
+  globalThis.fetch = (async (_u: string, init: any) => { sent.push(init?.method ?? "GET"); const body = [{ status: "human-review", type: "world-page", contributor_id: 1, payload: {} }]; return { ok: true, status: 200, text: async () => JSON.stringify(body), json: async () => body }; }) as any;
+  const { resolveVerdict } = await import("../lib/deskVerdict"), r = await resolveVerdict(44, "changes");
+  globalThis.fetch = before;
+  assert.equal(r.ok, false); assert.equal((r as any).status, 409); assert.deepEqual(sent, ["GET"]);
+});
+
 test("a voyage drafted by Scribes carries the crew's whole-voyage review, found from the database alone", async () => {
   const read = (drafts: any[]) => async (_m: "GET", p: string): Promise<any> =>
     p.startsWith("editorial_voyage_drafts?") ? drafts : p.startsWith("editorial_voyage_draft_reviews?") ? [{ id: 9, draft_id: 3, model: "gpt-5.5", created_at: "2027-01-01" }] : [];

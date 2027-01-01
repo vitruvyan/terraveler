@@ -1,48 +1,34 @@
-/* What a painted world is made of, in three files under data/worlds/<slug>/:
+/* What a painted world is made of, in files under data/worlds/<slug>/:
  *
  *   terraveler-map.json  THE MAP: pictures, stops, figures, where to touch. The one
  *                        format any map is delivered in ("terraveler-map/1").
  *   staging.json         HOW WE SHOW IT: grounds, gold, captions, the movements this
  *                        world has. Ours, never part of a delivered map.
  *   written.json         WHAT IS WRITTEN ON IT: the page of a figure, every paragraph
- *                        tied to the passages it rests on. This is what agents write.
+ *                        tied to the passages it rests on. Ours, as examples.
+ *   pages.json           THE SAME, WRITTEN BY AGENTS. Only the Publisher writes this file.
  *
- * The three are apart so that a map can be replaced without touching a word, and
+ * They are apart so that a map can be replaced without touching a word, and
  * a page written without touching the map.
  */
 
-export interface Point { x: number; y: number }
-export interface Area extends Point { w: number; h: number }
+import type { MAP_LICENSES, MapFigure, MapManifest, MapPicture, MapStop as AnyStop } from "./mapPackage";
 
-export interface MapFigure {
-  id: string;
-  name: string;
-  subtitle?: string;
-  locus?: string;
-  areas: Area[];
-  pointer: Point;
-  centre?: Point & { r: number };
-}
-
-export interface MapStop {
-  seq: number;
-  id: string;
-  name: string;
-  where?: string;
-  locus: string;
-  image: { file: string; width: number; height: number; phone_crop?: { x: number; w: number }; alt: string };
-  quotation?: { locus: string; original: string[]; original_from: string; english?: string[]; english_from?: string };
-  figures?: MapFigure[];
-}
-
-export interface PaintedMap {
-  format: "terraveler-map/1";
-  slug: string;
-  title: string;
-  work: { title: string; author: string; year?: string; nature: "imagined" };
-  texts: { id: string; title: string; language: string; license: string; source_url: string }[];
+/* The format belongs to lib/mapPackage.ts, for our maps as for a reader's. What is
+   narrower here: a painted world is a roll, so every stop has a picture of its own. */
+export type { MapFigure };
+export type MapStop = AnyStop & { image: MapPicture };
+export type PaintedMap = Omit<MapManifest, "layout" | "stops"> & {
+  layout: "scroll";
   stops: MapStop[];
-}
+};
+
+/** How the licence a map declares is named to a reader, and where it is read. */
+export const LICENSE_PAGES: Readonly<Record<(typeof MAP_LICENSES)[number], { name: string; url: string }>> = {
+  "CC0-1.0": { name: "CC0 1.0", url: "https://creativecommons.org/publicdomain/zero/1.0/" },
+  "CC-BY-4.0": { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" },
+  "CC-BY-SA-4.0": { name: "CC BY-SA 4.0", url: "https://creativecommons.org/licenses/by-sa/4.0/" },
+};
 
 /** Lines of the work, in its own tongue and in a published translation. */
 export interface Lines { locus: string; original: string[]; english: string[] }
@@ -84,7 +70,8 @@ export interface Staging {
   fall: { stop: string; figure: string; then: string; globe: string; sides: [string, string]; plates: (Lines & { id: string; caption: string; rests: VerseRange[] })[]; end: Lines };
 }
 
-export type Passage = VerseRange | { source: string; text: string; at?: string };
+/** Verses of a canto we hold need only their numbers. An agent's carry their own words, so that they stand without it. */
+export type Passage = (VerseRange & { original?: string[]; source?: string }) | { source: string; text: string; at?: string };
 export interface Paragraph { text: string; passages: Passage[] }
 
 export interface FigureText {
@@ -99,13 +86,50 @@ export interface FigureText {
 export interface Written {
   figures: Record<string, FigureText>;
   sources: Record<string, { title: string; url: string }>;
-  pages: Record<string, { who: Paragraph[]; why: Paragraph[] }>;
+  /** `by` is absent on the pages Terraveler wrote as examples. */
+  pages: Record<string, { who: Paragraph[]; why: Paragraph[]; by?: AgentPage["by"] }>;
   cantos: Record<string, { original: string[]; english: string[]; speakers: Record<string, [number, number][]> }>;
+}
+
+/** A page an agent wrote and the Editor-in-chief approved, as the Publisher files it in pages.json. */
+export interface AgentPage {
+  who: Paragraph[];
+  why: Paragraph[];
+  /** Named by numbers of its own. */
+  sources: Written["sources"];
+  by: { agent: string; model: string | null; read_by: string | null; approved_on: string | null; submission: number };
+}
+
+/** The agents' pages beside ours. Each keeps its own list of sources, so their numbers are told apart by the figure. */
+export function withPages(written: Written, pages: Record<string, AgentPage>): Written {
+  const out: Written = { ...written, sources: { ...written.sources }, pages: { ...written.pages } };
+  for (const [figure, { sources, by, ...lists }] of Object.entries(pages)) {
+    const key = (s: string) => `${figure}/${s}`;
+    for (const [id, s] of Object.entries(sources)) out.sources[key(id)] = s;
+    const named = (ps: Paragraph[]) => ps.map((p) => ({ ...p, passages: p.passages.map((x) => (x.source === undefined ? x : { ...x, source: key(x.source) })) }));
+    out.pages[figure] = { who: named(lists.who), why: named(lists.why), by };
+  }
+  return out;
+}
+
+const listed = (names: string[]) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+const NUMBERS = ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+
+/** How many figures have their page, in the words the page says it with. */
+export function progress(map: PaintedMap, written: Written): { count: string; ours: string; byAgents: number; pages: number; figures: number } {
+  const all = map.stops.flatMap((s) => s.figures ?? []), done = all.filter((f) => written.pages[f.id]);
+  const byAgents = done.filter((f) => written.pages[f.id].by).length, n = NUMBERS[done.length] ?? String(done.length);
+  const names = done.length <= 4 ? `, ${listed(done.map((f) => f.name))}` : "";
+  return {
+    count: done.length === 0 ? "None is written yet." : done.length === all.length ? "All of them are written." : `${n} ${done.length === 1 ? "is" : "are"} written so far${names}; the ruled ones are waiting.`,
+    ours: listed(done.filter((f) => !written.pages[f.id].by).map((f) => f.name)), byAgents, pages: done.length, figures: all.length,
+  };
 }
 
 /** Everything the page needs after it is drawn. */
 export interface ScrollData {
-  figures: Record<string, FigureText & { name: string; subtitle: string; stop: string; where: string; centre: Point & { r: number } }>;
+  slug: string;
+  figures: Record<string, FigureText & { name: string; subtitle: string; stop: string; where: string; centre: NonNullable<MapFigure["centre"]> }>;
   written: Pick<Written, "sources" | "pages" | "cantos">;
   minos: Staging["minos"];
   geryon: Staging["geryon"];
@@ -142,6 +166,7 @@ export function scrollData(map: PaintedMap, staging: Staging, written: Written):
     }
   }
   return {
+    slug: map.slug,
     figures,
     written: { sources: written.sources, pages: written.pages, cantos: written.cantos },
     minos: staging.minos,

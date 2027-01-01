@@ -1,0 +1,81 @@
+{
+ "about": "Real answers of fetch_source_text for the page of Ugolino, cut to the windows a find would return, and a page written on them for the tests. Never published.",
+ "receipts": [
+  {
+   "consultation_id": "3978cc49-fd9e-46d9-95e8-c3ad291fb066",
+   "url": "https://it.wikisource.org/wiki/Divina_Commedia_(Guerri)/Inferno/Canto_XXXIII",
+   "title": "Divina Commedia (Guerri), Inferno, Canto XXXIII",
+   "rights_class": "public_domain",
+   "text": "[p. 144 modifica]\nCANTO XXXIII\n\n     La bocca sollevò dal fiero pasto\n\nquel peccator, forbendola a’ capelli\n\n3del capo ch’elli avea di retro guasto;\n\n     poi cominciò: «Tu vuo’ ch’io rinnovelli\n\ndisperato dolor che ’l cor mi preme\n\n6giá pur pensando, pria ch’io ne favelli.\n\n     Ma se le mie parole esser den seme\n\nche frutti infamia al traditor ch’i’ rodo,\n\n9parlare e lacrimar vedrai insieme.\n\n     Io non so chi tu se’, né per che modo\n\nvenuto se’ qua giú; ma fiorentino\n\n12mi sembri veramente quand’io t’odo.\n\n     Tu dei saper ch’i’ fui conte Ugolino,\n\ne questi è l’arcivescovo Ruggieri:\n\n15or ti dirò perch’i son tal vicino.\n\n     Che per l’effetto de’ suo’ mai pensieri,\n\nfidandomi di lui, io fossi preso\n\n18e poscia morto, dir non è mestieri;\n\n     però quel che non puoi avere inteso,\n\nciò è come la morte mia fu cruda,\n\n21udirai, e saprai s’e’ m’ha offeso.\n\n     Breve pertugio dentro da la muda\n\nla qual per me ha il titol de la fame,\n\n24e ’n che conviene ancor ch’altri si chiuda,\n\n     m’avea mostrato per lo suo forame\n\npiú lune giá, quand’io feci ’l mal sonno\n\n27che del futuro mi squarciò ’l velame.\n\n[p. 145 modifica]\n     Questi pareva a me maestro e donno,\n\ncacciando il lupo e’ lupicini al monte\n\n30per che i Pisan veder Lucca non ponno,\n\n⟦gap in source⟧\n\n[p. 146 modifica]\n     Quivi morí; e come tu mi vedi,\n\nvid’io cascar li tre ad uno ad uno\n\n72tra ’l quinto dí e ’l sesto; ond’io mi diedi,\n\n     giá cieco, a brancolar sovra ciascuno,\n\ne due dí li chiamai poi che fur morti:\n\n75poscia, piú che ’l dolor, potè ’l digiuno».\n\n     Quand’ebbe detto ciò, con li occhi torti\n\nriprese ’l teschio misero co’ denti,\n\n78che furo a l’osso, come d’un can, forti.\n\n     Ahi Pisa, vituperio de le genti\n\ndel bel paese lá dove ’l sí sona,\n\n81poi che i vicini a te punir son lenti,\n\n     muovasi la Capraia, e la Gorgona,\n\ne faccian siepe ad Arno in su la foce,\n\n84sí ch’elli annieghi in te ogni persona!\n\n     Ché se ’l conte Ugolino aveva voce\n\nd’aver tradita te de le castella,\n\n87non dovei tu i figliuoi porre a tal croce.\n\n     Innocenti facea l’etá novella,\n\nnovella Tebe, Uguiccione e ’l Brigata\n\n90e li altri due che ’l canto suso appella.\n"
+  },
+  {
+   "consultation_id": "c1e8a2c1-56f7-4709-8194-4991917c3215",
+   "url": "https://en.wikipedia.org/wiki/Ugolino_della_Gherardesca",
+   "title": "Ugolino della Gherardesca, Wikipedia",
+   "rights_class": "cc_by_sa",
+   "text": "Ugolino della Gherardesca (c. 1214 – March 1289), Count of Donoratico, was an Italian nobleman, politician and naval commander.\n\n⟦gap in source⟧\n\nWhile his illegitimate son was killed, Ugolino himself – together with his sons Gaddo and Uguccione and his grandsons Nino (surnamed \"the Brigand\") and Anselmuccio – were detained in the Muda, a tower belonging to the Gualandi family. In March 1289, on orders of the archbishop, who had proclaimed himself podestà, the keys were thrown into the Arno river and the prisoners left to starve.\n\n⟦gap in source⟧\n\nUgolino's statement that hunger proved stronger than grief has been interpreted in two ways, either that Ugolino devoured his offspring's corpses after being driven mad with hunger, or that starvation killed him after he had failed to die of grief.\n"
+  }
+ ],
+ "delivery": {
+  "who": [
+   {
+    "text": "The shade names himself. He was Count Ugolino, and the skull between his teeth is that of the archbishop Ruggieri. He says that he trusted the archbishop, that by the archbishop’s designs he was taken and then killed, and that everyone knows so much. What nobody can have heard is how cruel that death was, and this is what he tells.",
+    "passages": [
+     {
+      "consultation_id": "3978cc49-fd9e-46d9-95e8-c3ad291fb066",
+      "span": "Tu dei saper ch’i’ fui conte Ugolino,\n\ne questi è l’arcivescovo Ruggieri:\n\n15or ti dirò perch’i son tal vicino."
+     },
+     {
+      "consultation_id": "3978cc49-fd9e-46d9-95e8-c3ad291fb066",
+      "span": "Che per l’effetto de’ suo’ mai pensieri,\n\nfidandomi di lui, io fossi preso\n\n18e poscia morto, dir non è mestieri;\n\n     però quel che non puoi avere inteso,\n\nciò è come la morte mia fu cruda,"
+     }
+    ]
+   },
+   {
+    "text": "Outside the poem he was Ugolino della Gherardesca, a nobleman, politician and naval commander. He was held in a tower of Pisa with two sons and two grandsons, whom Dante calls simply his children. In March 1289, on the archbishop’s orders, the keys were thrown into the Arno and the five were left to starve.",
+    "passages": [
+     {
+      "consultation_id": "c1e8a2c1-56f7-4709-8194-4991917c3215",
+      "span": "Ugolino della Gherardesca (c. 1214 – March 1289), Count of Donoratico, was an Italian nobleman, politician and naval commander."
+     },
+     {
+      "consultation_id": "c1e8a2c1-56f7-4709-8194-4991917c3215",
+      "span": "In March 1289, on orders of the archbishop, who had proclaimed himself podestà, the keys were thrown into the Arno river and the prisoners left to starve."
+     },
+     {
+      "consultation_id": "c1e8a2c1-56f7-4709-8194-4991917c3215",
+      "span": "together with his sons Gaddo and Uguccione and his grandsons Nino (surnamed \"the Brigand\") and Anselmuccio"
+     }
+    ]
+   }
+  ],
+  "why": [
+   {
+    "text": "He is in the ice with the traitors, and Dante does not say outright what his treason was. He reports only what was said of him, that he had betrayed the city of its castles, and then turns on Pisa: whatever the father had done, the children were innocent and should not have been put on “tal croce”, such a cross.",
+    "passages": [
+     {
+      "consultation_id": "3978cc49-fd9e-46d9-95e8-c3ad291fb066",
+      "span": "Ché se ’l conte Ugolino aveva voce\n\nd’aver tradita te de le castella,\n\n87non dovei tu i figliuoi porre a tal croce."
+     },
+     {
+      "consultation_id": "3978cc49-fd9e-46d9-95e8-c3ad291fb066",
+      "span": "Innocenti facea l’etá novella,"
+     }
+    ]
+   },
+   {
+    "text": "His last words are the most disputed in the canto: “poscia, piú che ’l dolor, potè ’l digiuno”. Hunger was stronger than grief. Some readers understand that he fed on the bodies of his children, others that starvation killed him where grief had not. The poem does not decide, and neither does this page.",
+    "passages": [
+     {
+      "consultation_id": "3978cc49-fd9e-46d9-95e8-c3ad291fb066",
+      "span": "e due dí li chiamai poi che fur morti:\n\n75poscia, piú che ’l dolor, potè ’l digiuno»."
+     },
+     {
+      "consultation_id": "c1e8a2c1-56f7-4709-8194-4991917c3215",
+      "span": "Ugolino's statement that hunger proved stronger than grief has been interpreted in two ways, either that Ugolino devoured his offspring's corpses after being driven mad with hunger, or that starvation killed him after he had failed to die of grief."
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -7,6 +7,7 @@
  *   -> read 1, facts: each paragraph against its own passages -> read 2, style and coherence of the whole
  *   -> one verdict, recorded in one transaction by editorial_record_voyage_review.
  * All three always run, so a writer gets everything there is to correct at once: a voyage goes back twice at most.
+ * The page of a figure of an imagined world is a draft of one stage (contract.part "figure") and takes the same road.
  * A source that cannot be read, or a model with no usable answer, is the ship's failure: nothing is recorded against
  * the draft and the voyage rests before the next try.
  */
@@ -16,10 +17,11 @@ import { contextWindow, type CrewReviewer, type OwnReceipt } from "./crewReviewR
 import { normUrl } from "./taskReviewTool";
 import type { RpcFn, Sb } from "./taskDeliveryTool";
 import { factsOf, isParagraph, type DraftItem } from "./stageDraft";
+import { locusOf } from "./worldWork";
 
 /** MUST match CODES in orchestration/motus/nodes/voyage_review.py. */
 export const VOYAGE_REVIEW_CODES = Object.freeze({
-  facts: ["claim_not_in_passage", "passage_misread", "wrong_date", "wrong_place", "wrong_source", "unmarked_quotation"],
+  facts: ["claim_not_in_passage", "passage_misread", "wrong_date", "wrong_place", "wrong_source", "unmarked_quotation", "interpretation_as_fact"],
   style: ["contradicts_other_stage", "repeats_other_stage", "broken_continuity", "unclear_prose", "judges_the_past"],
 } as const);
 export const PASSAGE_NOT_IN_SOURCE = "passage_not_in_source";
@@ -88,9 +90,9 @@ async function openSources(ports: VoyagePorts, draft: ReadyDraft, dryRun: boolea
         }
         const own = reads.get(cid), at = own ? locateSpan(own.text, q.text) : null;
         if (!own || !at) missing = true;
-        passages.push({ url: q.url, title: q.title, text: q.text, context: own && at ? contextWindow(own.text, at, 1400, own.windows) : "" });
+        passages.push({ url: q.url, title: q.title, text: q.text, ...(q.verses && { locus: locusOf(q.verses) }), context: own && at ? contextWindow(own.text, at, 1400, own.windows) : "" });
       }
-      paragraphs.push({ text: p.text, passages });
+      paragraphs.push({ text: p.text, ...(p.list && { list: p.list }), passages });
     }
     if (missing) flags.push({ task_id: s.task_id, codes: [PASSAGE_NOT_IN_SOURCE] });
     stages.push({ task_id: s.task_id, contract: s.contract, stated: factsOf(s.evidence.items), paragraphs });
