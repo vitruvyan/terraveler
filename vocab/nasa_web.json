@@ -1,0 +1,48 @@
+{
+  "_comment": "The one rule by which a page of NASA's own website is admitted as a citable item (kind 'nasa', lib/nasaWeb.ts). Carta 3.2 admits public domain or CC only. NASA states that its content is generally not subject to copyright in the United States, but work written by its contractors may be, and a NASA page carries no per-page rights field. So a page is read only when it says of itself that a NASA field center or Headquarters signed it, and when nothing on it points to an outside author or a copyright.",
+  "_policies_read": {
+    "nasa": "https://www.nasa.gov/nasa-brand-center/images-and-media/ and https://sti.nasa.gov/disclaimers/ (read 2027-01-01)",
+    "jpl": "https://www.jpl.nasa.gov/privacy/web/ : run by Caltech under contract; documents 'may be protected under the U.S. and Foreign Copyright Laws'. Not admitted.",
+    "apl": "https://www.jhuapl.edu/privacy : all rights reserved, redistribution prohibited without written permission. Not admitted."
+  },
+  "hosts": [
+    "www.nasa.gov",
+    "science.nasa.gov"
+  ],
+  "path_pattern": "^(/[a-z0-9][a-z0-9-]*){2,8}/?$",
+  "signing_centers": [
+    "NASA Headquarters",
+    "Ames Research Center",
+    "Armstrong Flight Research Center",
+    "Glenn Research Center",
+    "Goddard Space Flight Center",
+    "Johnson Space Center",
+    "Kennedy Space Center",
+    "Langley Research Center",
+    "Marshall Space Flight Center",
+    "Stennis Space Center"
+  ],
+  "outside_names": "\\b(?:jet propulsion|jpl|caltech|applied physics|apl|universit\\w*|college|institut\\w*|observatory|laborator\\w*|inc|llc|corp\\w*|company|esa|contractor)\\b",
+  "_outside_names": "A byline name that is itself, or carries, an organisation outside the signing centers.",
+  "_caption_paragraphs": "A paragraph with a credit line is a picture's caption, often credited to others: it is left out of the text.",
+  "caption_paragraph": "\\b(?:credits?|courtesy)\\s*:",
+  "refused_if_text_matches": [
+    "©",
+    "\\(c\\)\\s*(?:19|20)\\d\\d",
+    "\\bcopyright",
+    "\\ball rights reserved\\b",
+    "\\breprinted\\b",
+    "\\breproduced\\b",
+    "\\bexcerpted from\\b",
+    "\\badapted from\\b",
+    "\\b(?:originally|first) (?:published|appeared) (?:in|by|on)\\b",
+    "\\b(?:by|with)(?: \\w+){0,2} permission\\b",
+    "\\bpermission (?:of|from|granted)\\b",
+    "\\bcourtesy of\\b",
+    "\\babout the authors?\\b",
+    "\\bguest (?:author|blog|post|writer)",
+    "\\b(?:article|story|feature|post|text|release|blog)(?: was| is)? written by\\b",
+    "(?:^|[.\\n])\\s*(?:story |text |article )?(?:written )?by:? [A-Z][\\w.]+ [A-Z][^\\n]{0,80}\\b(?:Universit|Institut|Laborator|JPL|APL)"
+  ],
+  "max_page_bytes": 4194304
+}

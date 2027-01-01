@@ -91,6 +91,7 @@ const LIBRARIES: Readonly<Record<string, string>> = {
   archive: "the Internet Archive",
   pares: "the Spanish archives",
   ntrs: "NASA’s report server",
+  nasa: "NASA’s website",
 };
 
 /** A Commons file as a person would name it. */

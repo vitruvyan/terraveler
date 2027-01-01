@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { CARTA_VERSION } from "@/lib/carta";
-import { domainOk, INJECTION, licenceUsable, LICENSE_CLOSED, stage0 } from "@/lib/gate";
+import { domainOk, imageDomainOk, INJECTION, licenceUsable, LICENSE_CLOSED, stage0 } from "@/lib/gate";
 import { locateSpan } from "@/lib/taskDelivery";
 import { previewWaypoints, text, type EditorialPreviewPlate, type EditorialPreviewWaypoint } from "@/lib/editorialPreview";
 
@@ -203,7 +203,7 @@ function compilePlate(p: EditorialPreviewPlate): { plate?: any; reason?: string 
   if (p.date_original.length > 40) return { reason: "date_original over 40 characters" };
   if (!credit) return { reason: "no credit or artist recorded" };
   if (!licenceUsable(p.licence) || LICENSE_CLOSED.test(p.licence)) return { reason: `licence '${p.licence}' is not PD/CC` };
-  if (!domainOk(p.src) || !domainOk(p.page_url)) return { reason: "image or source domain not whitelisted" };
+  if (!imageDomainOk(p.src) || !imageDomainOk(p.page_url)) return { reason: "image or source domain not whitelisted" };
   if (p.caption.length > 1000 || credit.length > 300 || p.licence.length > 200 || p.alt_text.length > 1000) return { reason: "a field exceeds the publication limit" };
   const plate: any = { url: p.src, caption: p.caption, credit, license: p.licence, source_url: p.page_url, date: p.date_original.trim(), alt_text: p.alt_text, depiction: p.depiction };
   if (UUID.test(p.receipt_id)) plate.receipt_id = p.receipt_id;
