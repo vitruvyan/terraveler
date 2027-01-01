@@ -37,7 +37,10 @@ test("the neutral map is given no voyage", () => {
   const page = code("components/SolarMapExperience.tsx");
   assert.ok(page.includes("<SolarSystem3D"));
   assert.doesNotMatch(page, /\bvoyage=/);
-  for (const file of NEUTRAL) assert.doesNotMatch(code(file), /voyage-layer|moonVisits|visitOn/, file);
+  for (const file of NEUTRAL) assert.doesNotMatch(code(file), /voyage-layer|moonVisits|visitOn|flyby/i, file);
+  // Only a voyage's own pages open a flyby; the scene is handed one or is not.
+  assert.doesNotMatch(code("components/SolarSystem3D.tsx"), /loadFlyby|data\/flybys/);
+  assert.match(code("components/SpaceVoyageExperience.tsx"), /loadFlyby\(voyage\.slug/);
 });
 
 test("the neutral map names no mission", () => {

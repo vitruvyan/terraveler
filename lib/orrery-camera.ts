@@ -259,6 +259,47 @@ export function moonShot(
   };
 }
 
+/** A probe going past a planet, in the scene, as the two shots below need it. */
+export interface Pass {
+  planet: { x: number; y: number; z: number };
+  radius: number;
+  /** The craft, from the planet's centre. */
+  craft: { x: number; y: number; z: number };
+}
+
+/**
+ * Riding with the craft: behind it and to one side, with the planet ahead. The
+ * camera stands off by as much as the two are apart, so the planet is a spark
+ * with days to go and fills the frame on the night itself.
+ */
+export function rideShot({ planet, radius, craft }: Pass, aspect: number, sway: number): Shot {
+  const apart = Math.hypot(craft.x, craft.y, craft.z);
+  // Half way: the two stand either side of the middle, with room for a name.
+  const lean = 0.5;
+  return {
+    target: {
+      x: planet.x + craft.x * lean,
+      y: planet.y + craft.y * lean,
+      z: planet.z + craft.z * lean,
+    },
+    distance: (apart * 1.15 + radius * 3.4) * standBack(aspect, 1.7),
+    // A narrow screen has no room for the two side by side: more from behind.
+    azimuth: Math.atan2(craft.z, craft.x) + rad(16 + 28 * Math.min(1, aspect / 1.5)) + sway * rad(5),
+    elevation: rad(17),
+  };
+}
+
+/** The whole pass from above: `reach` from the planet on every side. */
+export function passShot({ planet }: Pass, reach: number, aspect: number, sway: number): Shot {
+  const half = Math.tan(rad(CAMERA_FOV / 2));
+  return {
+    target: { ...planet },
+    distance: reach / (half * Math.min(1, aspect)),
+    azimuth: Math.atan2(planet.z, planet.x) + rad(118) + sway * rad(6),
+    elevation: rad(52),
+  };
+}
+
 /** The Sun alone, near enough to read its surface. */
 export function sunShot(launch: { x: number; z: number }, radius: number, aspect: number, sway: number): Shot {
   return {
