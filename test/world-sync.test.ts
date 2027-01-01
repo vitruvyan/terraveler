@@ -130,6 +130,20 @@ test("suggestions reach the painter, and a refusal closes the proposal", async (
   } finally { await s.db.close(); }
 });
 
+test("an answer GitHub did not take is sent again", async () => {
+  const s = await setup();
+  try {
+    await s.begin();
+    const p = s.repo.propose({ [pic(1)]: webp(9) }); await s.sync();
+    s.repo.state.refuse = (_m, path) => path.endsWith("/comments") ? 500 : undefined;
+    const r = await decideAnyMap((await s.desk()).waiting[0].id, { verdict: "rejected", reason: "Not ours." }, s.t);
+    assert.ok(r.ok && /sent again/.test(r.warning!));
+    await s.sync(); assert.match((await s.desk()).notes[0].text, /has not reached GitHub/); assert.equal(p.state, "open");
+    s.repo.state.refuse = null; await s.sync(); await s.sync();
+    assert.deepEqual([s.repo.state.comments, p.state, (await s.desk()).notes], [["Not ours."], "closed", []]);
+  } finally { await s.db.close(); }
+});
+
 test("broken proposals do not keep a good one out, and one signal at a time", async () => {
   const s = await setup();
   try {

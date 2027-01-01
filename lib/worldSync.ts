@@ -180,6 +180,10 @@ async function readAll(t: Tools, world: string): Promise<void> {
     add(await syncMain(t, world, main, before));
     // Main matters most: it is on record before any proposal is opened.
     await save([...notes, ...before.filter((n) => n.pull)]);
+    for (const { id, pull } of await t.read("GET", `map_deliveries?world=eq.${world}&status=in.(changes,rejected)&pull=not.is.null&told_at=is.null&select=id,pull&order=id.asc&limit=20`) ?? []) {
+      try { await tell(t, (await readMapDelivery(id, t.read))!); }
+      catch (e) { console.error("world answer", id, e); notes.push({ pull, text: `Your answer to map ${id} has not reached GitHub. ${said(e)}`, you: true }); }
+    }
     const open: { number: number }[] = [];
     let all = false;
     for (let page = 1; page <= PAGES && !all; page++) {
@@ -235,6 +239,14 @@ export function letterComment(l: MapLetter): string {
   return [l.opening, ...l.notes.map((n) => `**${n.question}**\n${tame(n.stops.join(", "))}\n\n${n.note}`)].join("\n\n");
 }
 
+/** The answer, where the painter reads it. Sent again in full if GitHub fails halfway: twice is better than never. */
+async function tell(t: Tools, d: MapDelivery): Promise<void> {
+  const letter = letterOf(d);
+  if (letter) await t.gh("POST", `issues/${d.pull}/comments`, { body: letterComment(letter) });
+  if (d.status === "rejected") { await t.gh("PATCH", `pulls/${d.pull}`, { state: "closed" }); await sweep(t, d.pull!); }
+  await t.rpc("told_map_delivery", { p_id: d.id });
+}
+
 type Answer = { ok: true; status: MapStatus; warning?: string } | { ok: false; status: number; error: string };
 /** The editor's answer to a map, wherever it came from. For our repository, one yes also merges and publishes. */
 export async function decideAnyMap(id: number, raw: unknown, given: SyncTools): Promise<Answer> {
@@ -265,15 +277,12 @@ async function decideHere(id: number, raw: unknown, d: MapDelivery, t: Tools): P
       const note = await syncMain(t, now.world, await mainOf(t.gh), []);
       if ((await online(t, now.world))?.delivery_id !== id) return { ...r, warning: note?.text ?? "Accepted, but the repository moved meanwhile. What it holds now waits under Today." };
     } else if (now.pull) {
-      const letter = letterOf(now);
-      if (letter) await t.gh("POST", `issues/${now.pull}/comments`, { body: letterComment(letter) });
-      if (r.status === "rejected") await t.gh("PATCH", `pulls/${now.pull}`, { state: "closed" });
-      if (r.status === "rejected") await sweep(t, now.pull);
+      await tell(t, now);
     }
   } catch (e) {
     console.error("world answer", id, e);
     return { ...r, warning: r.status === "accepted" ? "Accepted, but GitHub has not taken it yet, so it is not online. Open the world’s page and press Try again."
-      : "Your answer is recorded, but GitHub did not take all of it. Check that the painter can read it in the proposal." };
+      : "Your answer is recorded, but GitHub did not take it yet. It is sent again at the next reading, or when you press Try again on the world’s page." };
   }
   return r;
 }

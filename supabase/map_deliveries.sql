@@ -53,6 +53,8 @@ create table if not exists public.map_deliveries (
   -- When the editor opened it, and the last version of the same proposal the editor had opened before.
   seen_at timestamptz,
   looked_id bigint references public.map_deliveries(id),
+  -- When the painter could read the answer on GitHub. Until then it is sent again at each reading.
+  told_at timestamptz,
   constraint map_deliveries_from check ((contributor_id is null) = (tree_sha is not null)),
   constraint map_deliveries_decided check ((status in ('waiting', 'replaced')) = (decided_at is null)),
   constraint map_deliveries_once unique (contributor_id, repo, commit_sha, folder, kind)
@@ -207,6 +209,11 @@ language sql security definer
 set search_path = pg_catalog, public, pg_temp
 as $$ update map_deliveries set seen_at = clock_timestamp() where id = p_id and seen_at is null $$;
 
+create or replace function public.told_map_delivery(p_id bigint) returns void
+language sql security definer
+set search_path = pg_catalog, public, pg_temp
+as $$ update map_deliveries set told_at = clock_timestamp() where id = p_id and status in ('changes', 'rejected') $$;
+
 -- Puts an accepted map before the readers. Nothing else can.
 create or replace function public.publish_world_version(p_world text, p_delivery bigint, p_commit text) returns jsonb
 language plpgsql security definer
@@ -308,7 +315,7 @@ end $$;
 do $$ declare f text; r text; begin
   foreach f in array array['submit_map_delivery(bigint,text,text,text,boolean,text,text,text,jsonb,jsonb)',
       'submit_world_delivery(text,text,text,text,jsonb,jsonb,integer,text,text,text,text)', 'close_world_delivery(text,integer)',
-      'see_map_delivery(bigint)', 'publish_world_version(text,bigint,text)', 'note_world_state(text,text,jsonb)', 'lease_world(text,text,integer,boolean)', 'release_world(text,text)', 'world_picture(text)',
+      'see_map_delivery(bigint)', 'told_map_delivery(bigint)', 'publish_world_version(text,bigint,text)', 'note_world_state(text,text,jsonb)', 'lease_world(text,text,integer,boolean)', 'release_world(text,text)', 'world_picture(text)',
       'map_picture_held(text)', 'keep_map_picture(bigint,text,integer,text)', 'decide_map_delivery(bigint,text,jsonb,text)'] loop
     execute format('revoke all on function public.%s from public', f);
     execute format('grant execute on function public.%s to terraveler_service', f);
