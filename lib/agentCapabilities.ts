@@ -39,6 +39,8 @@ export const TOOL_SCOPE: Readonly<Record<string, Scope | null>> = Object.freeze(
   claim_task: "contribute",
   decline_task: "contribute",
   deliver_task: "contribute",
+  // maps of imaginary worlds (behind MAP_DRAWING_ENABLED)
+  ...(mapDrawingEnabled() ? { get_map_guide: null, check_map: "contribute" as const } : {}),
   // the scene in the chat
   read_task_scene: null,
   // intake to the newsroom
@@ -158,6 +160,14 @@ export const taskQueueFallbackEnabled = (env: Record<string, string | undefined>
  */
 export const taskPushEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
   taskQueueEnabled(env) && (env.TASK_QUEUE_PUSH_ENABLED ?? "").trim() === "1";
+
+/**
+ * Maps of imaginary worlds drawn by contributors (docs/DRAW_A_MAP.md): `get_map_guide` and `check_map` are absent from
+ * the catalogue unless this is exactly "1". Off until the editor has settled the rules the guide states. Nothing to migrate.
+ */
+export function mapDrawingEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return (env.MAP_DRAWING_ENABLED ?? "").trim() === "1";
+}
 
 /** PostgREST filter for the app-side stale-claim reaper (reapStaleClaims). */
 export function staleClaimFilter(cutoffIso: string, queueEnabled: boolean): string {

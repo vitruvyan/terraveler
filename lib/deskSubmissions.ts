@@ -39,9 +39,10 @@ export function queueSummary(kind: QueueKind, rows: Row[], now: number): QueueSu
 }
 
 export type WorkspaceLane = "drafts" | "ready" | "published";
-/** What Review & publish opens with: the drafts ready for the editor's decision. The lanes are its three figures. */
-export function workspaceSummary(counts: Record<WorkspaceLane, number | null>): { figure: string; line: string; quiet: boolean; lanes: { key: WorkspaceLane; label: string; count: string }[] } {
-  const ready = counts.ready ?? 0, show = (v: number | null) => (v == null ? "—" : String(v));
+/** What Review & publish opens with: the drafts ready for the editor's decision. The lanes are its three figures.
+ *  `undecided` is how many of the "ready" lane still need that decision: the rest are authorized and wait for the Publisher. */
+export function workspaceSummary(counts: Record<WorkspaceLane, number | null>, undecided: number = counts.ready ?? 0): { figure: string; line: string; quiet: boolean; lanes: { key: WorkspaceLane; label: string; count: string }[] } {
+  const ready = undecided, show = (v: number | null) => (v == null ? "—" : String(v));
   return {
     figure: String(ready), quiet: ready === 0,
     line: ready ? `${ready === 1 ? "draft is" : "drafts are"} ready for your decision` : "No draft is ready for your decision.",

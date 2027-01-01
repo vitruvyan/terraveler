@@ -67,8 +67,9 @@ It remains the regression baseline that must be smoke-tested before merge.
 
 Claude on the web, on the desktop and on a phone shows MCP Apps cards, so the
 crew's scene opens there under `claim_task` (docs/CREW_ORRERY.md, "Inside a
-chat"). Claude Code calls the same tool and shows its text. Read in the official
-guides on 30 December 2026, and not yet seen in a real chat.
+chat"). Claude Code calls the same tool and shows its text, in the terminal, in
+the desktop app and in the cloud. Read in the official guides on 30 December
+2026; seen for Claude Code on 31 December, not yet in a Claude conversation.
 
 ### Gemini and Antigravity
 

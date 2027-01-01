@@ -124,7 +124,7 @@ test("the retired door is not offered anywhere", async () => {
  * wrapper leaves the rule exactly where it was. It also cannot drift, which a
  * hand-written 680 could.
  */
-const STYLESHEETS = ["app/globals.css", "app/specimen/specimen.css", "components/orrery/story.css", "app/wayfarers/register.css"];
+const STYLESHEETS = ["app/globals.css", "app/specimen/specimen.css", "components/orrery/story.css", "app/wayfarers/register.css", "components/register/credit.css", "components/register/voyage.css"];
 
 test("no hover rule fires where there is no pointer", () => {
   const naked: string[] = [];

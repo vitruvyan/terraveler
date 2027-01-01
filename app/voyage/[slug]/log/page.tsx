@@ -12,6 +12,7 @@ import { notesForVoyage } from "@/lib/marginalia";
 import StageNotes from "@/components/StageNotes";
 import Notebook from "@/components/Notebook";
 import LogHint from "@/components/LogHint";
+import VoyageContributors from "@/components/register/VoyageContributors";
 import VoyageEngraving from "@/components/VoyageEngraving";
 import VoyagePageIllumination from "@/components/VoyagePageIllumination";
 import { illustrationForVoyage } from "@/lib/voyageIllustrations";
@@ -318,6 +319,8 @@ export default async function VoyageLog({
             );
           })}
         </ol>
+
+        <VoyageContributors slug={slug} />
 
         <p className="tv-log-prose" style={{ marginTop: 30, fontSize: 13.5, color: "var(--ink-soft)" }}>
           Published under{" "}

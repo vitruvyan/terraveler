@@ -11,7 +11,7 @@
  *
  * Without --apply it WRITES NOTHING (shadow). With --apply, and IDEA_DISPATCH_ENABLED=1, each decision is
  * recorded and executed through supabase/idea_dispatch.sql. Drafts are started only with
- * IDEA_DISPATCH_COMMISSION_ENABLED=1, at most IDEA_DISPATCH_DAILY_DRAFTS (default 2) per 24 hours, and only
+ * IDEA_DISPATCH_COMMISSION_ENABLED=1 (and only on the projects in IDEA_DISPATCH_COMMISSION_TOPICS), at most IDEA_DISPATCH_DAILY_DRAFTS (default 2) per 24 hours, and only
  * while the editorial worker is alive. Nothing is ever published by this script.
  * A draft starts only through the mandatory editorial preparation and plan-pinned dispatch, so it also needs
  * the preparation settings (EDITORIAL_PREPARATION_ENABLED=1, EDITORIAL_MCP_URL, Limen; docs/EDITORIAL_MCP_PLANNING.md).
@@ -22,7 +22,7 @@ import { writeFileSync } from "node:fs";
 import { dataApi, dataRpc } from "@/lib/deskAuth";
 import { CARTA_VERSION } from "@/lib/carta";
 import { DEFAULT_DISPATCH_MODEL } from "@/lib/ideaDispatch";
-import { renderReport, runDispatch, type ModelCall } from "@/lib/ideaDispatchRunner";
+import { parseTrialTopics, renderReport, runDispatch, type ModelCall } from "@/lib/ideaDispatchRunner";
 import { prepareEditorialPlan } from "@/lib/editorialPreparation";
 import { dispatchPlan } from "@/lib/editorialDispatch";
 
@@ -57,11 +57,14 @@ async function main() {
   const dailyDrafts = Number.parseInt(process.env.IDEA_DISPATCH_DAILY_DRAFTS ?? "2", 10);
   if (apply && on("IDEA_DISPATCH_COMMISSION_ENABLED") && process.env.EDITORIAL_PREPARATION_ENABLED !== "1")
     console.error("idea dispatch: commissions are on but EDITORIAL_PREPARATION_ENABLED is not 1; drafts will wait (preparation-disabled)");
+  const onlyTopics = parseTrialTopics(process.env.IDEA_DISPATCH_COMMISSION_TOPICS);
+  if (apply && on("IDEA_DISPATCH_COMMISSION_ENABLED"))
+    console.error(`idea dispatch: drafts may start on ${!onlyTopics ? "every project" : onlyTopics.length ? `projects ${onlyTopics.join(", ")} only` : "no project (IDEA_DISPATCH_COMMISSION_TOPICS must be \"all\" or a list of project ids)"}`);
   const items = await runDispatch({ read: dataApi, rpc: dataRpc, model: openai, log: (l) => console.error(l),
     prepare: (req, commissions) => prepareEditorialPlan(req, { commissions, observe: (e) => console.error(JSON.stringify(e)) }),
     dispatchPlan: (req) => dispatchPlan(req) }, {
     limit, apply, commission: apply && on("IDEA_DISPATCH_COMMISSION_ENABLED"),
-    dailyDrafts: Number.isFinite(dailyDrafts) ? dailyDrafts : 2, carta: CARTA_VERSION, model: MODEL,
+    dailyDrafts: Number.isFinite(dailyDrafts) ? dailyDrafts : 2, onlyTopics, carta: CARTA_VERSION, model: MODEL,
   });
   for (const i of items) console.log(JSON.stringify(i));
   if (ri >= 0 && argv[ri + 1]) {

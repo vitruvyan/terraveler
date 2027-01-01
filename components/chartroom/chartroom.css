@@ -1,0 +1,184 @@
+/* THE CHARTROOM — a chart with pins, and the slip that tells the one chosen.
+   The opening and the balloons are in components/engraving/engraving.css. As on
+   the page that connects an agent, the drawing goes by the sheet's own width:
+   below 56rem the whole room is too small to be pressed, and a closer cut of it
+   takes its place. */
+
+/* The list brings the reader back up here, under a header that stays. */
+.cr { container: chartroom / inline-size; scroll-margin-top: var(--space-9); font-size: var(--step-0); line-height: 1.5; }
+.cr :is(p, h2, h3) { margin: 0; }
+.cr a:not(.tp-action) { color: inherit; text-decoration-color: var(--brass); text-underline-offset: 3px; }
+.cr .tp-action { min-height: var(--tap-min); cursor: pointer; }
+.cr .tp-action:disabled { opacity: 0.6; cursor: default; }
+.cr .tp-action.is-secondary { border-color: var(--rule-mid); }
+@media (hover: hover) {
+  .cr .tp-action.is-secondary:hover { border-color: var(--brass); }
+}
+.cr-soft, .cr-know p { color: var(--ink-soft); }
+
+/* ---- what is missing ----------------------------------------------------- */
+
+.cr-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-bottom: var(--space-4); }
+.cr-pick > span { margin-inline-end: var(--space-3); font-size: var(--step-1); font-style: italic; }
+[data-layout="phone"] .cr-pick > span { flex: 1 0 100%; margin: 0; }
+.cr-pick .tp-action { gap: var(--space-2); padding-inline: var(--space-4); }
+[data-layout="phone"] .cr-pick .tp-action { padding-inline: var(--space-3); }
+.cr-pick .tp-action span { font-variant-numeric: lining-nums; }
+.cr .cr-pick .tp-action[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--parchment); }
+
+/* ---- the room and its chart ---------------------------------------------- */
+
+.cr-room { position: relative; overflow: hidden; border: 1px solid var(--ink); aspect-ratio: 1160 / 500; background: var(--parchment-deep); }
+.cr-room.is-narrow { display: none; aspect-ratio: 350 / 280; }
+.cr-room img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.cr-room .cx-balloon { pointer-events: none; }
+.cr-pin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  margin: calc(var(--tap-min) / -2) 0 0 calc(var(--tap-min) / -2);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.cr-pin span {
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border: 1.6px solid var(--ink);
+  border-radius: 50%;
+  background: var(--parchment-raised);
+  font: 500 var(--step-0)/1 var(--font-ui);
+  font-variant-numeric: lining-nums;
+  color: var(--accent);
+  transition: transform var(--dur-2) var(--ease);
+}
+@media (hover: hover) {
+  .cr-pin:hover span { background: var(--accent); color: var(--parchment-raised); }
+}
+.cr-pin[aria-pressed="true"] { z-index: 1; }
+.cr-pin[aria-pressed="true"] span { background: var(--accent); color: var(--parchment-raised); transform: scale(1.3); outline: 1.6px solid var(--parchment-raised); outline-offset: -4px; }
+@media (prefers-reduced-motion: reduce) {
+  .cr-pin span { transition: none; }
+}
+
+/* ---- the slip: where, what is missing, what to do ------------------------- */
+
+.cr-slip {
+  display: grid;
+  grid-template: "where what act" 1fr "where what step" auto / minmax(0, 1.15fr) minmax(0, 0.85fr) minmax(0, 1fr);
+  min-height: 20rem;
+  border: 1px solid var(--ink);
+  border-top: 0;
+  background: var(--parchment-raised);
+}
+.cr-missed { padding: var(--space-3) var(--space-5); border: 1px solid var(--ink); border-top: 0; font-style: italic; }
+.cr-slip > div { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); min-width: 0; padding: var(--space-5); }
+.cr-where { grid-area: where; }
+.cr-what { grid-area: what; border-inline: 1px solid var(--rule-hair); }
+.cr-act { grid-area: act; }
+.cr-slip.is-empty { display: block; min-height: 0; padding: var(--space-5); font-size: var(--step-1); font-style: italic; }
+.cr-when { font: 400 var(--step--1)/1.4 var(--font-mono); color: var(--ink-soft); }
+.cr-slip h2 { font-family: var(--font-display); font-weight: 500; font-size: var(--step-4); line-height: 1.05; text-wrap: balance; overflow-wrap: anywhere; }
+.cr-slip b { font-weight: 500; }
+.cr-void {
+  display: grid;
+  place-content: center;
+  flex: 1;
+  align-self: stretch;
+  min-height: 9rem;
+  padding: var(--space-4);
+  border: 1.5px dashed var(--brass);
+  text-align: center;
+  font-style: italic;
+  color: var(--ink-soft);
+}
+/* The words that are missing: the brass rule of a quotation, and its empty lines. */
+.cr-void[data-kind="words"] {
+  place-content: center start;
+  gap: var(--space-4);
+  padding: var(--space-2) 0 var(--space-2) var(--space-5);
+  border: 0;
+  border-inline-start: 2px solid var(--brass);
+}
+.cr-void[data-kind="words"]::before { content: ""; width: 12rem; max-width: 100%; height: 1.6rem; border-block: 1px solid var(--rule-mid); }
+.cr-slip > .cr-step { grid-area: step; flex-direction: row; align-items: center; padding-top: 0; }
+.cr-step button { display: grid; place-items: center; width: var(--tap-min); height: var(--tap-min); padding: 0; border: 1px solid var(--rule-mid); border-radius: var(--radius-2); background: none; color: inherit; cursor: pointer; }
+.cr-step span { font-variant-numeric: lining-nums; }
+.cr-words {
+  align-self: stretch;
+  max-height: 12rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3);
+  border: 1px solid var(--rule-hair);
+  font: 400 var(--step--2)/1.55 var(--font-mono);
+  white-space: pre-wrap;
+  user-select: all;
+}
+.cr-credit { padding-top: var(--space-2); font: 400 var(--step--2)/1.5 var(--font-mono); color: var(--ink-soft); }
+
+/* ---- the list, for whoever would rather read than look --------------------- */
+
+.cr-all, .cr-others { border-block: 1px solid var(--rule-mid); }
+.cr-all { margin-top: var(--space-7); }
+.cr-others { border-top: 0; }
+.cr-all summary, .cr-others summary { min-height: var(--tap-min); padding-block: var(--space-3); font-size: var(--step-1); cursor: pointer; }
+.cr-all ul { margin: 0; padding: 0 0 var(--space-4); columns: 2; column-gap: var(--space-7); list-style: none; }
+.cr-all li { break-inside: avoid; border-top: 1px solid var(--rule-hair); }
+.cr-all button { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); width: 100%; min-height: var(--tap-min); padding: var(--space-2) 0; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.cr-all b { font-weight: 500; }
+.cr-all span { color: var(--ink-soft); }
+.cr-all em { margin-inline-start: auto; color: var(--accent); }
+@media (hover: hover) {
+  .cr-all button:hover b { color: var(--accent); }
+}
+
+/* ---- what happens next, and the ways in without an agent ------------------- */
+
+.cr-next, .cr-know { padding-top: var(--space-8); }
+.cr-next h2, .cr-know h2 { font-family: var(--font-display); font-weight: 400; font-size: var(--step-4); line-height: 1.05; text-wrap: balance; }
+.cr-next ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5); margin: 0; padding: var(--space-5) 0; list-style: none; }
+.cr-next img { display: block; width: 100%; height: auto; border: 1px solid var(--ink); }
+.cr-next h3 { padding-block: var(--space-4) var(--space-2); font-family: var(--font-display); font-weight: 500; font-size: var(--step-3); line-height: 1.05; }
+.cr-next h3 i { margin-inline-end: var(--space-2); font-style: normal; font-variant-numeric: lining-nums; color: var(--accent); }
+.cr-know { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--space-5) var(--space-7); }
+.cr-know h2 { padding-bottom: var(--space-3); }
+.cr-know ul { margin: 0; padding: 0; border-top: 1px solid var(--rule-mid); list-style: none; }
+.cr-know li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--space-5); padding-block: var(--space-4); border-bottom: 1px solid var(--rule-mid); }
+.cr-know h3 { font-family: var(--font-ui); font-weight: 500; font-size: var(--step-1); line-height: 1.3; }
+.cr-know li .tp-action { grid-area: 1 / 2 / 3; }
+
+.cr :focus-visible, .cr-others summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cr-slip:focus { outline: none; }
+
+[data-layout="phone"] :is(.cr-next, .cr-know) { padding-top: var(--space-7); }
+[data-layout="phone"] .cr-next ol { display: flex; flex-direction: column; gap: var(--space-6); }
+[data-layout="phone"] .cr-know { display: block; }
+[data-layout="phone"] .cr-know ul { margin-top: var(--space-5); }
+[data-layout="phone"] .cr-know li { display: flex; flex-direction: column; align-items: flex-start; }
+[data-layout="phone"] .cr-know li .tp-action { margin-top: var(--space-3); }
+[data-layout="phone"] .cr-all ul { columns: 1; }
+
+/* ---- a sheet too narrow for the whole room --------------------------------- */
+
+/* Drawn large, the narrow cut leaves its balloon behind; the count is beside the question anyway. */
+@container chartroom (min-width: 32rem) {
+  .cr-room.is-narrow .cx-balloon { display: none; }
+}
+@container chartroom (max-width: 66rem) {
+  .cr-room:not(.is-narrow) .cx-balloon { display: none; }
+}
+@container chartroom (max-width: 56rem) {
+  .cr-room { display: none; }
+  .cr-room.is-narrow { display: block; }
+  .cr-slip { grid-template: "step" "where" "what" "act" / minmax(0, 1fr); min-height: 0; }
+  .cr-slip > div { padding: 0 var(--space-4) var(--space-4); }
+  .cr-slip > .cr-step { padding-block: var(--space-3); }
+  .cr-what { border: 0; }
+  .cr-void { flex: none; }
+}

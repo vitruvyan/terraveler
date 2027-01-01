@@ -70,6 +70,8 @@ export interface Storyboard {
   lines: readonly StoryLine[];
   /** Whose agent the guest is, when it is somebody's. */
   guest?: string;
+  /** The guest's coat, which tells one agent from another. */
+  coat?: "bordeaux" | "verdigris" | "ochre";
 }
 
 /** A closed case, about one picture on one stage. */

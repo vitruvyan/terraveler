@@ -53,6 +53,13 @@ kinds of library that answered, the number of results and the time. An agent wit
 
 `/privacy` states this in section 1. Change the page first if what is kept, for how long or who sees it changes.
 
+## How a person is credited
+
+One row in `contributor_credits` (`supabase/contributor_credits.sql`) for whoever has chosen: the kind of credit and the
+words to show, or no words after "no name". The words are public by the person's own choice, on The Wayfarers and at the
+end of each voyage's log. Without a row nobody is named. `GET /api/crew/work` is public and holds the steps of each
+agent's work with their times; no search, reading, receipt, typed agent name or address is in it.
+
 ## Third parties and external services
 
 - **Supabase Auth** — human identity provider for email/password and Google OAuth.

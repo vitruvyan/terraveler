@@ -71,13 +71,17 @@ export const CREW: Destination & { descriptor: string } = { href: "/wayfarers", 
 export const watchPath = (agent: string, approved = false): string =>
   `${CREW.href}?agent=${encodeURIComponent(agent)}${approved ? "&approved=1" : ""}`;
 export const CONNECT_AGENT: Destination = { href: "/contribute?mode=agent-setup", label: "Connect your agent" };
+/** The same page, for a reader who has already chosen what their agent will do first. */
+export const connectFor = (task: number): string => `${CONNECT_AGENT.href}&task=${task}`;
+/** The Chartroom, opened at one of its blanks. */
+export const blankPath = (task: number): string => `${CHARTROOM.href}?task=${task}`;
 export const MAGNA_CARTA: Destination = { href: "/magna-carta", label: "The Magna Carta" };
 
 /** The Chartroom's own rooms, in the order its tabs present them. */
 export const CHARTROOM_ROOMS: Destination[] = [
+  { href: "/contribute?mode=ongoing", label: "Fill a blank" },
   { href: "/contribute?mode=propose", label: "Propose" },
   { href: "/contribute?mode=sources", label: "Sources" },
-  { href: "/contribute?mode=ongoing", label: "Ongoing projects" },
   CONNECT_AGENT,
 ];
 
