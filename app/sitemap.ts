@@ -1,11 +1,13 @@
 import type { MetadataRoute } from "next";
+import { mapDrawingEnabled } from "@/lib/agentCapabilities";
 import { CREW } from "@/lib/nav";
 import { rioStoryPath } from "@/lib/publishedStory";
 import { ATLAS, voyageLogPath, voyageMapPath } from "@/lib/voyages";
+import { PAINTED_WORLDS } from "@/lib/worlds";
 
 const BASE = "https://www.terraveler.com";
 
-/** Static pages + every published voyage (map view and its text log). Next
+/** Static pages + every published voyage (map view and its text log) + every painted world. Next
  *  serves this at /sitemap.xml automatically. */
 export default function sitemap(): MetadataRoute.Sitemap {
   const story = rioStoryPath();
@@ -17,6 +19,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${BASE}${CREW.href}`, changeFrequency: "daily", priority: 0.7 },
     { url: `${BASE}/how-it-works`, changeFrequency: "monthly", priority: 0.6 },
     ...(story ? [{ url: `${BASE}${story}`, changeFrequency: "monthly" as const, priority: 0.6 }] : []),
+    ...(mapDrawingEnabled() ? ["/worlds", "/worlds/draw"].map((p) => ({ url: `${BASE}${p}`, changeFrequency: "monthly" as const, priority: 0.6 })) : []),
     { url: `${BASE}/magna-carta`, changeFrequency: "monthly", priority: 0.4 },
   ];
 
@@ -25,5 +28,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${BASE}${voyageLogPath(v.slug)}`, changeFrequency: "monthly" as const, priority: 0.8 },
   ]);
 
-  return [...staticPages, ...voyagePages];
+  const worldPages: MetadataRoute.Sitemap = PAINTED_WORLDS.map((w) => ({
+    url: `${BASE}${w.href}`, changeFrequency: "weekly" as const, priority: 0.8,
+  }));
+
+  return [...staticPages, ...voyagePages, ...worldPages];
 }

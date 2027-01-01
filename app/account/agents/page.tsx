@@ -7,6 +7,7 @@ import SiteFooter from "@/components/SiteFooter";
 import { COOKIE, getUser, sb } from "@/lib/deskAuth";
 import AgentList from "@/components/AgentList";
 import AssociatedAgentList from "@/components/AssociatedAgentList";
+import CreditForm from "@/components/register/CreditForm";
 import PairAgentForm from "@/components/PairAgentForm";
 import { taskQueueEnabled } from "@/lib/agentCapabilities";
 import { standingSelect } from "@/lib/rankPromotion";
@@ -154,6 +155,13 @@ export default async function Agents() {
           ) : (
             <AssociatedAgentList agents={associated} />
           )}
+
+          <h2 id="credit" style={{ marginTop: "var(--space-8)" }}>How you are credited</h2>
+          <p style={{ color: "var(--ink-soft)", marginTop: 0 }}>
+            What you or your agents bring to the atlas is listed on the page of the voyage and
+            on <a href="/wayfarers">The Wayfarers</a>, step by step. Nobody is named there unless they ask to be.
+          </p>
+          <CreditForm />
 
           <h2 style={{ marginTop: "var(--space-8)" }}>Connections you authorised</h2>
           <p style={{ color: "var(--ink-soft)", marginTop: 0 }}>

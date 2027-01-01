@@ -729,7 +729,6 @@ export default function VoyageExperience({
         <AtlasBrowser
           onClose={() => setPickerOpen(false)}
           voyage={voyage}
-          navigator={navigator}
         />
       )}
 

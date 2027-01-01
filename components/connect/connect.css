@@ -4,28 +4,6 @@
    shown whole or cut in three, because below 56rem its figures are too small to
    carry their balloons, and a tablet is there while its layout is still wide. */
 
-/* ---- the opening: the title and what it means, side by side -------------- */
-
-.tp-page:has(.cx) .tp-head {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: end;
-  gap: var(--space-4) var(--space-7);
-  width: min(74rem, 100%);
-  padding: var(--space-6) var(--space-5) var(--space-5);
-  text-align: start;
-}
-.tp-page:has(.cx) .tp-eyebrow { grid-column: 1 / -1; margin: 0; letter-spacing: 0; text-transform: none; font-size: var(--step--1); }
-.tp-page:has(.cx) .tp-eyebrow a { color: inherit; }
-.tp-page:has(.cx) .tp-title { margin: 0; white-space: nowrap; }
-.tp-page:has(.cx) .tp-dek { margin: 0; max-width: var(--measure-narrow); font-size: var(--step-1); font-style: normal; }
-.tp-page:has(.cx) .tp-rule { display: none !important; } /* the ornament sets its display inline */
-.tp-page:has(.cx) .ed-body { width: min(74rem, 100%); padding-inline: var(--space-5); padding-top: 0; }
-[data-layout="phone"] .tp-page:has(.cx) .tp-head { display: block; padding: var(--space-5) var(--space-4) var(--space-4); }
-[data-layout="phone"] .tp-page:has(.cx) .tp-title { margin-block: var(--space-3); white-space: normal; }
-[data-layout="phone"] .tp-page:has(.cx) .tp-dek { font-size: var(--step-0); }
-[data-layout="phone"] .tp-page:has(.cx) .ed-body { padding-inline: var(--space-4); }
-
 /* ---- which program ------------------------------------------------------- */
 
 .cx { container: connect / inline-size; font-size: var(--step-0); line-height: 1.5; }
@@ -59,24 +37,6 @@
 @media (prefers-reduced-motion: reduce) {
   .cx .cx-colour { transition: none !important; }
 }
-
-.cx-balloon { position: absolute; }
-.cx-balloon svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.cx-balloon path { fill: var(--parchment-raised); stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
-.cx-balloon p {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding-inline: var(--space-4);
-  font-family: var(--font-balloon), "Comic Sans MS", cursive;
-  font-weight: 480;
-  font-size: var(--step--1);
-  line-height: 1.2;
-  white-space: nowrap;
-}
-.cx-balloon b { font-family: var(--font-ui); font-style: italic; font-weight: 500; font-size: var(--step--1); color: var(--accent); }
 
 /* ---- the three steps ----------------------------------------------------- */
 

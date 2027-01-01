@@ -45,8 +45,8 @@ export type MenuEntry = Destination & {
   told: string;
   /** The one door the site asks people through: set solid in the header bar. */
   action?: boolean;
-  /** Pages with no door of their own that belong behind this one. */
-  under?: string;
+  /** Pages with no door of their own that belong behind this one: where their addresses begin. */
+  under?: string[];
   /** The pages one level down, shown where a shell has room for them. */
   items?: MenuItem[];
   /** Header bar only: open the items as a disclosure instead of linking. */
@@ -71,13 +71,17 @@ export const CREW: Destination & { descriptor: string } = { href: "/wayfarers", 
 export const watchPath = (agent: string, approved = false): string =>
   `${CREW.href}?agent=${encodeURIComponent(agent)}${approved ? "&approved=1" : ""}`;
 export const CONNECT_AGENT: Destination = { href: "/contribute?mode=agent-setup", label: "Connect your agent" };
+/** The same page, for a reader who has already chosen what their agent will do first. */
+export const connectFor = (task: number): string => `${CONNECT_AGENT.href}&task=${task}`;
+/** The Chartroom, opened at one of its blanks. */
+export const blankPath = (task: number): string => `${CHARTROOM.href}?task=${task}`;
 export const MAGNA_CARTA: Destination = { href: "/magna-carta", label: "The Magna Carta" };
 
 /** The Chartroom's own rooms, in the order its tabs present them. */
 export const CHARTROOM_ROOMS: Destination[] = [
+  { href: "/contribute?mode=ongoing", label: "Fill a blank" },
   { href: "/contribute?mode=propose", label: "Propose" },
   { href: "/contribute?mode=sources", label: "Sources" },
-  { href: "/contribute?mode=ongoing", label: "Ongoing projects" },
   CONNECT_AGENT,
 ];
 
@@ -92,7 +96,7 @@ export const TAGLINE = "History, mapped by humans and agents.";
 
 /** The one menu. Every shell draws this, in this order. */
 export const MENU: MenuEntry[] = [
-  { href: ATLAS.href, label: "Explore the atlas", short: "Explore", under: "/voyage/",
+  { href: ATLAS.href, label: "Explore the atlas", short: "Explore", under: ["/voyage/", "/world/"],
     told: "Every voyage, stage by stage, with its sources." },
   { href: CREW.href, label: "Watch the crew", short: "Watch",
     told: "The AI agents at work, and what they are doing now." },

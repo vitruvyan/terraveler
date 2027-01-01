@@ -62,8 +62,9 @@ nowhere else (December 2026). It is not a sixth voice: outside a balloon it does
 not exist, the speaker's name above it stays in the institution's italic, and the
 same words on the page are set in the narrator's face. Three balloons use it: the
 scene's (`.orr-balloon p`), the one the guest speaks from the welcome
-invitation (`.welcome-balloon`) and those of the engraving on the page that
-connects an agent (`.cx-balloon p`). A page without a balloon never downloads it.
+invitation (`.welcome-balloon`) and those of the crew's engravings, on the page
+that connects an agent and in the Chartroom (`.cx-balloon p`,
+`components/engraving/`). A page without a balloon never downloads it.
 `test/crew-story.test.ts` fails on any other use. The scene's own rules are in
 `docs/CREW_ORRERY.md`.
 
@@ -148,6 +149,11 @@ exception.
   `body`, `kind`, evidence: something the reader can see. Never on which code
   path drew it.
 
+- **A painted world is a register of its own, and the only home of a fourth
+  face.** `/world/*` (`app/world/world.css`, all under `.pw`) is painted
+  parchment, flat colour and one drawn line. Rotunda Infernale sets its names and
+  verses, never a sentence of ours, and appears nowhere else on the site; reading
+  text and references keep the atlas's own faces. See `docs/PAINTED_WORLDS.md`.
 - **One register per family, and let the subject supply its own colour.** The
   temptation with Worlds was a theme per body — Mars red, lunar grey. That
   over-fits: today the family is one voyage. One register carries the family,
@@ -348,6 +354,14 @@ exception.
   named destination rather than the string. `test/layout.test.ts` fails if a
   shell spells a door again.
 
+- **A panel for choosing opens on the choice.** The voyage switcher opened on the
+  voyage already on the map, then three 19px chips, then a search field, and the
+  voyages came last; the owner could not read it (December 2026). It now opens on
+  the worlds and their voyages side by side. What is current is marked where it
+  stands in the list (`aria-current`, "On the map now") and never printed a second
+  time above it, a row has the same three facts in the same places, and a world
+  that holds one voyage tells it instead of listing it. `components/AtlasBrowser.tsx`.
+
 - **Reuse the shell before inventing one.** `TitlePage` (frontispiece + mounted
   plate), `SiteHeader`, `SiteFooter` already carry the editorial language. A
   new page that reinvents an opening is an error, not a feature.
@@ -536,22 +550,27 @@ are editing is already migrated; check it. As of the typography commit:
   The **crew tabs remain off the system**: inline styles and raw px.
 - Other surfaces still off the system: `/account/agents` (its copy and
   sections were redone in December 2026; the cards are still inline styles and
-  raw px) and the contribute panel. `/connect` is
-  on the tokens (`components/connect/`, December 2026), and so is the consent
+  raw px), the contribute panel and `ChartroomBoard`. `/connect` is
+  on the tokens (`components/connect/`, December 2026), so is the Chartroom's
+  front page (`components/chartroom/`; its Propose and Sources rooms are not), and so is the consent
   form (`.tv-consent*`). `.tv-wizard*` in `globals.css` has no page left that
   uses it.
 - **Colour set on a canvas escapes the cascade entirely.** MapLibre paints the
   route in JS, so no theme could reach it and the Moon ran an Age-of-Sail
   oxide line. It reads `--route` off the container now, and the crew's orrery
   (`components/orrery/`) reads its paper, ink and route the same way; its
-  colourist's washes are authored in TypeScript, beside what they colour. Anything else handed
-  to a canvas or a WebGL layer — `SolarSystemMap`, `SolarSystem3D`, the empire
-  fills, the border lines — is still literal and has the same problem.
+  colourist's washes are authored in TypeScript, beside what they colour. The
+  Space orrery (`SolarSystem3D`) reads `--route` and `--brass` the same way and
+  its labels are CSS (`.orrery3d-label`); what stays literal there is the light
+  and the bodies themselves (`components/solar/bodies.ts`), which are subject
+  and not chrome. Anything else handed to a canvas or a WebGL layer —
+  `SolarSystemMap`, the empire fills, the border lines — is still literal and
+  has the same problem.
 
-- **A live view says when it is idle.** `/wayfarers` is the watch bill: who has the
-  deck now, who is below, what is on the stocks. Liveness is carried by facts
-  that change — an elapsed time, a Scribe crossing from below to the watch, a
-  new line in the log — and never by a pulsing dot, a glow or a shimmer, which
+- **A live view says when it is idle.** `/wayfarers` is the watch bill: who has a
+  task in hand, what waits for a verdict, what is done. Liveness is carried by facts
+  that change — an elapsed time, a piece of work crossing from one list to the next, a
+  new line in the scene — and never by a pulsing dot, a glow or a shimmer, which
   the ornament rule forbids anyway. When nothing is happening the page says so
   in a sentence, on the same principle that makes a voyage declare a burnt
   archive: a dashboard that looks alive while idle is lying quietly.

@@ -11,7 +11,8 @@
  *
  * A closed case plays to its end and then shows the whole room. A live one has
  * no end: after the latest line it waits there, with the crew's hands still,
- * until tell() brings the next. */
+ * until tell() brings the next. Once the crew has ruled on the agent's work the
+ * agent walks back to its place at the table, and waits there instead. */
 import * as THREE from "three";
 import { hostOf, vesselOf, type VesselId } from "@/lib/crewSetting";
 import { nameIn, secondsFor, type CastId, type Storyboard, type StoryLine } from "@/lib/crewStory";
@@ -30,6 +31,7 @@ export interface TheatreState {
   /** -1 before the first line. */
   line: number;
   playing: boolean;
+  /** All has been said, and the whole room is shown. In a live story: the agent has gone back to its place. */
   finished: boolean;
   /** Somebody is on the way, so nobody speaks yet: into a vessel, out of one, or across the room. */
   bound: "in" | "out" | "across" | null;
@@ -92,6 +94,7 @@ const HURRY = 1.35; // the camera is on its way to the world too
 const OPENING = 2.4; // seconds the whole room is shown before anyone speaks
 const REST = 120; // milliseconds between drawings while there is nothing to watch
 const BREATH = 0.25; // seconds between turning to someone and speaking
+const LINGER = 3; // seconds the crew's last word stays up before the agent goes back to its place
 const PATIENCE = 4; // seconds to wait for a vessel, before the line is said in the orrery
 
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
@@ -118,11 +121,15 @@ export class Theatre {
   private lines: readonly StoryLine[];
   /** Is the agent of a live story at work right now? Whoever is not, stands still. */
   private busy = false;
+  /** Has the crew ruled on its work, with nothing left in its hands? Then it goes back to its place. */
+  private free = false;
   private state: TheatreState = { line: -1, playing: false, finished: false, bound: null };
   private spoken: StoryLine | null = null;
   private answered: StoryLine | null = null;
   /** Seconds since the current line began. */
   private held = 0;
+  /** Seconds since anything last changed or anybody last had a way to go. */
+  private calm = 0;
   private clock = 0;
   /** How far the guest has walked: 0 at the table, 1 out on the world. */
   private walk = 0;
@@ -190,7 +197,7 @@ export class Theatre {
       const x = Math.cos(rad(seat.bearing)) * 3.6, z = Math.sin(rad(seat.bearing)) * 3.6;
       this.addMember(seat.id, new Figure(seat.id, seat.id === "editor" ? TINT.indigo : TINT.none), seat, x, z);
     }
-    this.guest = this.addMember("guest", new Figure("guest", TINT.bordeaux), { pose: "search", rate: 1 }, 0, DECK);
+    this.guest = this.addMember("guest", new Figure("guest", TINT[options.story.coat ?? "bordeaux"]), { pose: "search", rate: 1 }, 0, DECK);
     this.guest.home = this.guest.heading = 0.5; // thinks aloud to the reader, not to the lamp
     this.buildPicture(ink);
     if (options.picture) this.fetchPrint(options.picture);
@@ -206,7 +213,7 @@ export class Theatre {
   /* ------------------------------------------------------------- the controls */
 
   play() {
-    if (this.state.finished) {
+    if (this.state.finished && !this.options.live) {
       this.held = OPENING - 0.6; // the room has already been seen
       this.set({ line: -1, finished: false });
     }
@@ -239,17 +246,21 @@ export class Theatre {
   }
 
   /** A live story, as it stands now. The reader stays on the line they were on, wherever it is in the new list. */
-  tell(lines: readonly StoryLine[], busy: boolean) {
+  tell(lines: readonly StoryLine[], busy: boolean, free: boolean) {
     const { line } = this;
     this.lines = lines;
     this.busy = busy;
+    this.free = free;
     this.stale = true;
     this.sendForVessel();
     if (!line) return;
     const same = lines.findIndex((l) => l.id === line.id);
     const after = lines.findIndex((l) => (l.at ?? "") >= (line.at ?? "")); // an old line may have been left out to make room
     const at = same >= 0 ? same : after >= 0 ? after : this.last;
-    if (at !== this.state.line) this.set({ line: at });
+    if (same < 0) this.held = 0; // other words stand there now, and nobody has read them
+    // It had been read as free and is not, or there is news in the place of what it had heard.
+    const finished = this.state.finished && !(this.home && (!free || same < 0));
+    if (at !== this.state.line || finished !== this.state.finished) this.set({ line: at, finished });
   }
 
   /** Draw only while someone can see it. */
@@ -285,6 +296,7 @@ export class Theatre {
   /** `jump`: a jump is a jump, and nobody waits for the walk. */
   private set(change: Partial<Omit<TheatreState, "bound">>, jump = false) {
     const moved = change.line !== undefined && change.line !== this.state.line;
+    this.calm = 0;
     this.state = { ...this.state, ...change };
     this.stale = true;
     if (moved) {
@@ -293,7 +305,7 @@ export class Theatre {
       this.sendForVessel();
     }
     if (jump) this.arrive();
-    else if (moved && !this.still) {
+    else if ((moved || (change.finished && this.home)) && !this.still) {
       // A step of no time: nothing moves, but whoever has a way to go is on it before anyone hears of the new line.
       this.travel(0);
       this.move(0, false);
@@ -313,6 +325,11 @@ export class Theatre {
   /** The line being acted out, or null when the reader sees the whole room. */
   private get scene(): StoryLine | null {
     return this.state.finished || this.looking ? null : this.line;
+  }
+
+  /** The agent of a live story is back in its place, or on its way there. */
+  private get home() {
+    return !!this.options.live && this.state.finished;
   }
 
   private lookBack() {
@@ -348,7 +365,7 @@ export class Theatre {
   /** Everything has been said and nobody is at work: only the lamp moves, and a page left open must not cost a battery. */
   private get resting() {
     const { live } = this.options, { line, busy, drag, still, underway } = this;
-    return !!live && !busy && !still && !drag && !underway && !!line && this.state.line === this.last && this.held > secondsFor(line) + 2;
+    return !!live && !busy && !still && !drag && !underway && !!line && this.state.line === this.last && this.held > secondsFor(line) + 2 && this.calm > 2;
   }
 
   private step(dt: number) {
@@ -365,6 +382,7 @@ export class Theatre {
     }
     this.back = clamp(this.back + (this.looking ? dt : -dt) / 1.4, 0, 1);
     if (this.bound !== this.state.bound) this.set({});
+    this.calm = this.underway ? 0 : this.calm + dt;
     if (!this.underway) this.wait(dt);
     this.turnPage();
   }
@@ -378,10 +396,13 @@ export class Theatre {
     if (!this.state.playing) return;
     const { line } = this;
     if (this.held <= (line ? secondsFor(line) : OPENING)) return;
-    if (this.state.line >= this.last && this.options.live) return; // whatever comes next is read at once
+    if (this.state.line >= this.last && this.options.live) { // whatever comes next is read at once
+      if (line && this.free && !this.home && this.held > secondsFor(line) + LINGER) this.set({ finished: true });
+      return;
+    }
     this.held = 0;
     if (!line) this.set({ line: clamp(this.options.from ?? 0, 0, this.last) });
-    else if (this.state.line < this.last) this.set({ line: this.state.line + 1 });
+    else if (this.state.line < this.last) this.set({ line: this.state.line + 1, finished: false });
     else this.set({ playing: false, finished: true });
   }
 
@@ -454,7 +475,7 @@ export class Theatre {
     SHIPWRIGHTS[id]()
       .then((build) => {
         if (this.abort.signal.aborted) return;
-        const hull = new Aboard(id, (interior) => build(interior, atlas.routes, this.pens), radius, this.print.texture);
+        const hull = new Aboard(id, (interior) => build(interior, atlas.routes, this.pens), radius, this.print.texture, this.options.story.coat);
         this.press.scene.add(hull.vessel.group);
         this.vessels.set(id, hull);
       })
@@ -606,7 +627,7 @@ export class Theatre {
   /** Round the deck, along the arm, and up onto the crown. */
   private walkGuest(dt: number, snap: boolean) {
     const { line, berth } = this, from = this.walk;
-    const out = !!berth || line?.guestAt === "world", inside = this.way > HATCH; // whoever comes up comes up on the crown
+    const out = !!berth || (line?.guestAt === "world" && !this.home), inside = this.way > HATCH; // whoever comes up comes up on the crown
     const to = inside || (out && this.armOf(line) === this.road) ? 1 : 0;
     const pace = dt * WALK * (berth ? HURRY : 1);
     this.walk = snap || Math.abs(to - from) < 0.004 ? to : from + clamp(to - from, -pace, pace);
@@ -734,7 +755,7 @@ export class Theatre {
     return this.press.project(new THREE.Vector3(x, y + TALL, z));
   }
 
-  /** The worlds are named while nobody is speaking, where there is room for a name. */
+  /** The worlds are named while nobody is speaking or walking, where there is room for a name. */
   private placeLabels() {
     for (const { id, world, group } of this.arms) {
       const label = this.options.labels.get(id);
@@ -744,7 +765,7 @@ export class Theatre {
       const w = label.offsetWidth, h = label.offsetHeight, x = p.x - w / 2, y = Math.min(p.y + 6, this.press.height - h - 8);
       const inside = x > 4 && x + w < this.press.width - 4 && p.y - 30 < this.press.height;
       const clear = !this.tall || group.position.z > 0; // on a tall sheet the far worlds stand behind the table
-      const fits = !this.scene && this.way === 0 && inside && clear;
+      const fits = !this.scene && this.way === 0 && !this.walking && inside && clear;
       label.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
       label.style.visibility = fits ? "visible" : "hidden";
     }

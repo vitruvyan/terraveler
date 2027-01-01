@@ -72,3 +72,25 @@ export function auToScreen(xAu: number, yAu: number, scale: ScaleMode): { x: num
   const R = projectRadius(r, scale);
   return { x: CENTER + R * Math.cos(theta), y: CENTER - R * Math.sin(theta) };
 }
+
+/**
+ * Subdivides a route so that it bends the way the probe does.
+ *
+ * Between two waypoints the probe moves in a straight line across the true
+ * AU-plane, and only then is projected. On the log scale that line comes out
+ * curved, so joining the projected waypoints directly draws a chord the probe
+ * is never on. Sampling before projecting keeps the marker on its own track.
+ */
+export function samplePath(coords: [number, number][], steps = 32): [number, number][] {
+  if (coords.length < 2) return [...coords];
+  const out: [number, number][] = [coords[0]];
+  for (let i = 1; i < coords.length; i++) {
+    const [ax, ay] = coords[i - 1];
+    const [bx, by] = coords[i];
+    for (let s = 1; s <= steps; s++) {
+      const f = s / steps;
+      out.push([ax + (bx - ax) * f, ay + (by - ay) * f]);
+    }
+  }
+  return out;
+}
