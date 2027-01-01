@@ -4,15 +4,17 @@
  * SolarSystem3D — the immersive three.js orrery for the Voyager 2 space
  * voyage. Same prop contract as components/SolarSystemMap.tsx (the flat SVG
  * orrery, which this component falls back to when WebGL is unavailable),
- * plus `t`, `cameraMode` and an optional `onPlanetClick`/`onCameraModeChange`.
+ * plus `t`, `cameraMode` and a few optional callbacks.
  *
- * Rendering approach — bloom-lit Sun via EffectComposer + UnrealBloomPass,
- * hover highlight via OutlinePass, Phong-shaded planets, an alpha-mapped
- * Saturn ring, and a slowly-orbiting cinematic follow-camera — is adapted
- * from N3rson/Solar-System-3D (MIT license) and re-typed into this app's
- * React/TypeScript codebase, driven by this app's own time/motion data
- * instead of that project's static demo scene. See
- * public/textures/CREDITS.md for full texture + rendering credits.
+ * What is where:
+ *  - lib/orrery-camera.ts        where the camera stands (pure, tested)
+ *  - components/solar/bodies.ts  what the Sun, planets, rings and probe look like
+ *  - here                        the scene, the clock, the pointer, the labels
+ *
+ * The scene was first adapted from N3rson/Solar-System-3D (MIT); see
+ * public/textures/CREDITS.md for texture + rendering credits. Its bloom and
+ * outline passes are gone: they hid the Sun's disc, painted over the stars and
+ * cost the canvas its antialiasing. The scene is drawn straight to the canvas.
  *
  * Vanilla three.js (NOT react-three-fiber): the scene is built exactly once,
  * inside a single mount-effect. Every prop that changes over the component's
@@ -24,22 +26,45 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { OutlinePass } from "three/examples/jsm/postprocessing/OutlinePass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { Line2 } from "three/examples/jsm/lines/Line2.js";
+import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 
 import SolarSystemMap from "@/components/SolarSystemMap";
+import {
+  buildCircle,
+  buildOrbit,
+  buildPlanet,
+  buildProbe,
+  buildStars,
+  buildSun,
+  type Orbit,
+  type PlanetModel,
+} from "@/components/solar/bodies";
 import {
   CENTER,
   R_SUN,
   HELIOPAUSE_AU,
   REF_PLANETS,
   auToScreen,
+  projectRadius,
+  samplePath,
   type ScaleMode,
   type MilestonePoint,
 } from "@/lib/orrery-scale";
+import {
+  CAMERA_FOV,
+  PLANET_RADII,
+  bodyScale,
+  cameraPosition,
+  flybyCloseness,
+  followShot,
+  nearestLook,
+  overviewShot,
+  routeLift,
+  type Encounter,
+  type Shot,
+} from "@/lib/orrery-camera";
 import { ALL_PLANETS, planetPositionAu, type PlanetName } from "@/lib/planet-ephemeris";
 
 export type CameraMode = "cinematic" | "free";
@@ -80,63 +105,50 @@ type Props = {
    * play starts. Safe to omit (handoff just falls back to idle-only).
    */
   playing?: boolean;
-};
-
-// --- Visual tuning (schematic — NOT physically to scale; see comments) ----
-
-// Reuse the flat map's Sun radius so the two renderers read as "the same
-// scale" at a glance.
-const SUN_VISUAL_RADIUS = R_SUN;
-
-// Schematic planet sizes for visibility — like REF_PLANETS' small dot
-// markers on the flat map, these are NOT on the same physical scale as the
-// (honestly log/linear-projected) orbit distances. Nothing at true 1:1
-// size-vs-distance scale would be visible on one screen at once.
-const PLANET_VISUAL_RADII: Record<PlanetName, number> = {
-  mercury: 1.4,
-  venus: 2.1,
-  earth: 2.2,
-  mars: 1.7,
-  jupiter: 7.2,
-  saturn: 6.2,
-  uranus: 4.3,
-  neptune: 4.2,
+  /** Optional: the craft's own name, printed beside it. */
+  probeName?: string;
 };
 
 const TEXTURE_BASE = "/textures/";
-const TEXTURE_FILES: Partial<Record<PlanetName | "sun" | "saturn_ring", string>> = {
-  sun: "2k_sun.jpg",
+const PLANET_TEXTURES: Record<PlanetName, string> = {
   mercury: "2k_mercury.jpg",
   venus: "2k_venus_surface.jpg",
   earth: "2k_earth_daymap.jpg",
   mars: "2k_mars.jpg",
   jupiter: "2k_jupiter.jpg",
   saturn: "2k_saturn.jpg",
-  saturn_ring: "2k_saturn_ring_alpha.png",
   uranus: "2k_uranus.jpg",
   neptune: "2k_neptune.jpg",
 };
 
-// --- Camera tuning ---------------------------------------------------------
-const CRUISE_DISTANCE = 65;
-const HERO_DISTANCE = 16;
-const CRUISE_ELEVATION = THREE.MathUtils.degToRad(22);
-const HERO_ELEVATION = THREE.MathUtils.degToRad(30);
-const HERO_AZIMUTH_OFFSET = THREE.MathUtils.degToRad(35);
-const AZIMUTH_DRIFT_PERIOD_MS = 90_000; // ~360deg / 90s, within the 80-100s ask
-const MAX_ANGULAR_SPEED = 0.9; // rad/s, clamps azimuth/elevation pursuit (anti-nausea)
-const MAX_DISTANCE_RATE = 60; // world units/s, clamps zoom on top of the tau smoothing
-const TARGET_TAU = 0.25; // s, fast — the look-at point eases toward the live probe
-const DISTANCE_TAU = 1.2; // s, slow — zoom eases toward its proximity-driven target
-const PROXIMITY_WINDOW_MS = 60 * 86_400_000; // 60 days either side of a flyby
+/** Hours for one turn. Only their order survives on screen — see spinOf. */
+const DAY_HOURS: Record<PlanetName, number> = {
+  mercury: 1408,
+  venus: 5833,
+  earth: 23.9,
+  mars: 24.6,
+  jupiter: 9.9,
+  saturn: 10.7,
+  uranus: 17.2,
+  neptune: 16.1,
+};
+/** Radians per second: compressed hard, so Jupiter is quick and Venus barely
+ *  moves without either being a blur or a still. */
+const spinOf = (key: PlanetName) => 0.16 * Math.pow(10 / DAY_HOURS[key], 0.45);
+
+// --- Clock and hand-off ----------------------------------------------------
+const SWAY_PERIOD_S = 70; // one slow swing of the camera, there and back
+const TARGET_TAU = 0.5; // s — the look-at point eases toward the live probe
+const SHOT_TAU = 1.3; // s — distance and angles ease toward the wanted shot
 const IDLE_TIMEOUT_MS = 6000;
 const DRAG_THRESHOLD_PX = 6;
-const FOCUS_OVERRIDE_MS = 3000; // planet-click zoom-tween hold time
-const FOCUS_OVERRIDE_DISTANCE = 22;
-// Reduced-motion: a fixed, gentle offset — only the look-at target eases.
-const REDUCED_AZIMUTH = THREE.MathUtils.degToRad(35);
-const REDUCED_ELEVATION = THREE.MathUtils.degToRad(24);
-const REDUCED_DISTANCE = 45;
+const FOCUS_OVERRIDE_MS = 3000; // how long a clicked planet holds the camera
+const ROUTE_STEPS = 72; // per leg: enough that the rise over a planet is a curve
+const AMBIENT_FRAME_MS = 32; // ~30fps when nothing but the scene is moving
+
+/** What stands over the canvas and must not have a label behind it. */
+const CHROME =
+  ".map-wordmark, .map-atlas-door, .transport-bar, .world-strip, .orbit-note, .lens-rail, .win";
 
 function detectWebGL(): boolean {
   try {
@@ -150,13 +162,7 @@ function detectWebGL(): boolean {
 }
 
 function expSmooth(current: number, target: number, dtSec: number, tau: number): number {
-  const a = tau > 0 ? 1 - Math.exp(-dtSec / tau) : 1;
-  return current + (target - current) * a;
-}
-
-function smoothstepUnit(x: number): number {
-  const t = Math.min(1, Math.max(0, x));
-  return t * t * (3 - 2 * t);
+  return current + (target - current) * (1 - Math.exp(-dtSec / tau));
 }
 
 function shortestAngleDelta(a: number, b: number): number {
@@ -166,66 +172,26 @@ function shortestAngleDelta(a: number, b: number): number {
   return d;
 }
 
-function moveTowardsAngle(current: number, target: number, maxDelta: number): number {
-  const d = shortestAngleDelta(current, target);
-  if (Math.abs(d) <= maxDelta) return current + d;
-  return current + Math.sign(d) * maxDelta;
-}
-
-function lerpAngleShortest(a: number, b: number, t: number): number {
-  return a + shortestAngleDelta(a, b) * t;
-}
-
-function clampDelta(current: number, target: number, maxDelta: number): number {
-  const d = target - current;
-  if (d > maxDelta) return current + maxDelta;
-  if (d < -maxDelta) return current - maxDelta;
-  return target;
-}
-
 /** True heliocentric AU-plane -> three.js world space (y=0, the ecliptic
  *  plane). Routes through the SAME auToScreen the flat map + ephemeris use,
  *  just re-centered from SVG pixel-space to a world origin at the Sun, so
  *  every renderer agrees on where everything is for a given scale. */
 function auPointToWorld(xAu: number, yAu: number, scale: ScaleMode, out = new THREE.Vector3()): THREE.Vector3 {
   const p = auToScreen(xAu, yAu, scale);
-  out.set(p.x - CENTER, 0, p.y - CENTER);
-  return out;
+  return out.set(p.x - CENTER, 0, p.y - CENTER);
 }
 
-/** Standard fix-up for THREE.RingGeometry so a radial alpha-strip texture
- *  (like Solar System Scope's saturn ring map) maps correctly instead of the
- *  default UVs, which run 0-1 per-vertex-angle and smear the strip radially. */
-function fixRingUVs(geometry: THREE.RingGeometry, innerRadius: number, outerRadius: number): void {
-  const pos = geometry.attributes.position;
-  const uv = geometry.attributes.uv;
-  const v3 = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    v3.fromBufferAttribute(pos, i);
-    const u = (v3.length() - innerRadius) / (outerRadius - innerRadius);
-    uv.setXY(i, THREE.MathUtils.clamp(u, 0, 1), 1);
-  }
-  uv.needsUpdate = true;
+/** "Jupiter" the flyby, as opposed to Jupiter the planet, which has usually
+ *  moved on: the two used to carry the same word on the same screen. */
+function encounterLabel(mp: MilestonePoint): string {
+  const year = new Date(mp.arrival).getUTCFullYear();
+  if (/\(launch\)/i.test(mp.wp.body)) return `Launch, ${year}`;
+  const body = mp.wp.body.replace(/\s*\(.*\)\s*$/, "");
+  return mp.wp.is_flyby ? `${body} flyby, ${year}` : `${body}, ${year}`;
 }
 
-function sphericalFromCamera(camPos: THREE.Vector3, target: THREE.Vector3) {
-  const dx = camPos.x - target.x;
-  const dy = camPos.y - target.y;
-  const dz = camPos.z - target.z;
-  const distance = Math.max(0.001, Math.hypot(dx, dy, dz));
-  const azimuth = Math.atan2(dz, dx);
-  const elevation = Math.asin(THREE.MathUtils.clamp(dy / distance, -1, 1));
-  return { distance, azimuth, elevation };
-}
-
-function applySpherical(camera: THREE.PerspectiveCamera, target: THREE.Vector3, distance: number, azimuth: number, elevation: number) {
-  const cosEl = Math.cos(elevation);
-  camera.position.set(
-    target.x + distance * cosEl * Math.cos(azimuth),
-    target.y + distance * Math.sin(elevation),
-    target.z + distance * cosEl * Math.sin(azimuth)
-  );
-  camera.lookAt(target);
+function planetOf(body: string): PlanetName | null {
+  return ALL_PLANETS.find((key) => body.toLowerCase().startsWith(key)) ?? null;
 }
 
 export default function SolarSystem3D(props: Props) {
@@ -244,13 +210,9 @@ export default function SolarSystem3D(props: Props) {
   const propsRef = useRef(props);
   propsRef.current = props;
 
-  // The render-on-demand loop below skips rendering when paused and idle
-  // (perf). But if the user scrubs the timeline, or flips scale/orbits/
-  // labels/camera-mode, while paused, that's a prop change with no
-  // hover/drag/playing to keep the loop "active" — without this, the scene
-  // would freeze on whatever last rendered. `wakeRef` lets the loop be told
-  // "something changed, render one more frame," and the deps-less effect
-  // below fires it after every render (i.e. whenever any prop changes).
+  // The render-on-demand loop below skips rendering when there is nothing new
+  // to draw. A prop change while paused (a scrub, a toggle) is something new:
+  // this deps-less effect asks for a frame after every React render.
   const wakeRef = useRef<() => void>(() => {});
   useEffect(() => {
     wakeRef.current();
@@ -266,6 +228,12 @@ export default function SolarSystem3D(props: Props) {
     if (!mount) return;
 
     let disposed = false;
+    let needsRender = true;
+    let chromeMoved = true;
+    wakeRef.current = () => {
+      needsRender = true;
+      chromeMoved = true; // a panel may have opened over the scene
+    };
 
     // --- environment ---------------------------------------------------
     const isTouch = window.matchMedia("(pointer: coarse)").matches;
@@ -274,28 +242,27 @@ export default function SolarSystem3D(props: Props) {
     let prefersReducedMotion = reducedMotionMq.matches;
     const onReducedMotionChange = (e: MediaQueryListEvent) => {
       prefersReducedMotion = e.matches;
+      needsRender = true;
     };
     reducedMotionMq.addEventListener("change", onReducedMotionChange);
 
     const widthOf = () => Math.max(1, mount.clientWidth || window.innerWidth);
     const heightOf = () => Math.max(1, mount.clientHeight || window.innerHeight);
 
+    // A canvas cannot read the cascade, so the register's own colours are read
+    // off the container once and handed over.
+    const css = getComputedStyle(mount);
+    const token = (name: string, fallback: string) =>
+      new THREE.Color(css.getPropertyValue(name).trim() || fallback);
+    const routeColor = token("--route", "#6fd1ff");
+    const brassColor = token("--brass", "#d8b25c");
+
     // --- renderer / scene / camera --------------------------------------
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !lowPower,
-      alpha: true,
-      powerPreference: "high-performance",
-    });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    renderer.setPixelRatio(pixelRatio);
     renderer.setSize(widthOf(), heightOf());
-    renderer.setClearColor(0x000000, 0); // transparent — the CSS starfield (.space::before) shows through
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
-    // renderer.setSize() above already sets explicit pixel width/height
-    // matching the mount container exactly (and keeps doing so on every
-    // resize via the ResizeObserver below) — position:absolute just anchors
-    // that canvas to the container's top-left corner.
+    renderer.setClearColor(0x05070d, 1); // the ground of .space::before
     renderer.domElement.style.position = "absolute";
     renderer.domElement.style.left = "0";
     renderer.domElement.style.top = "0";
@@ -303,236 +270,251 @@ export default function SolarSystem3D(props: Props) {
     mount.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(50, widthOf() / heightOf(), 0.05, 4000);
-    camera.position.set(CRUISE_DISTANCE * 0.7, 25, CRUISE_DISTANCE * 0.7);
-    camera.lookAt(0, 0, 0);
+    const camera = new THREE.PerspectiveCamera(CAMERA_FOV, widthOf() / heightOf(), 0.5, 4000);
 
     // --- lighting --------------------------------------------------------
-    scene.add(new THREE.AmbientLight(0x222222, 6));
-    const sunLight = new THREE.PointLight(0xffffff, 3, 0, 0.15);
-    scene.add(sunLight);
+    // The Sun lights everything alike: a real inverse square would leave
+    // Neptune black. The faint lamp at the camera keeps night sides legible.
+    scene.add(new THREE.AmbientLight(0x9fb2e0, 0.22));
+    scene.add(new THREE.PointLight(0xfff4e2, 3.5, 0, 0));
+    const readingLamp = new THREE.PointLight(0xaebfe8, 0.42, 0, 0);
+    scene.add(readingLamp);
 
-    // --- Sun ---------------------------------------------------------------
-    const sunGeo = new THREE.SphereGeometry(SUN_VISUAL_RADIUS, 48, 32);
-    // Color pushed above 1.0 on purpose: with the HalfFloat composer target
-    // below, this is what UnrealBloomPass's luminance threshold picks up.
-    const sunMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffdf7e).multiplyScalar(2.4) });
-    const sunMesh = new THREE.Mesh(sunGeo, sunMat);
-    scene.add(sunMesh);
+    const stars = buildStars(lowPower ? 900 : 1800, pixelRatio);
+    scene.add(stars);
+    const sun = buildSun(R_SUN);
+    scene.add(sun.group);
 
     // --- planets -----------------------------------------------------------
-    interface PlanetEntry {
+    interface PlanetEntry extends PlanetModel {
       key: PlanetName;
       displayName: string;
-      pivot: THREE.Group;
-      mesh: THREE.Mesh;
-      mat: THREE.MeshPhongMaterial;
-      spinSpeed: number;
+      radius: number;
+      spin: number;
     }
-    const planetEntries: PlanetEntry[] = [];
     const planetHitObjects: THREE.Object3D[] = [];
-
-    ALL_PLANETS.forEach((key, i) => {
+    const planetEntries: PlanetEntry[] = ALL_PLANETS.map((key, i) => {
       const ref = REF_PLANETS.find((p) => p.name.toLowerCase() === key) ?? REF_PLANETS[i];
-      const radius = PLANET_VISUAL_RADII[key];
-      const geo = new THREE.SphereGeometry(radius, 32, 24);
-      const mat = new THREE.MeshPhongMaterial({ color: new THREE.Color(ref.color), shininess: 8 });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.userData = { kind: "planet", name: ref.name };
-      const pivot = new THREE.Group();
-      pivot.add(mesh);
-      scene.add(pivot);
-      planetHitObjects.push(mesh);
-
-      if (key === "saturn") {
-        const inner = radius * 1.35;
-        const outer = radius * 2.4;
-        const ringGeo = new THREE.RingGeometry(inner, outer, 64, 1);
-        fixRingUVs(ringGeo, inner, outer);
-        const ringMat = new THREE.MeshBasicMaterial({
-          color: 0xc9b896,
-          transparent: true,
-          opacity: 0.9,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-        });
-        const ring = new THREE.Mesh(ringGeo, ringMat);
-        ring.rotation.x = -Math.PI / 2; // lie flat on the y=0 ecliptic plane
-        ring.userData = { kind: "saturnRing" };
-        mesh.add(ring);
-      }
-
-      // Decorative axial spin only — NOT physically-scaled rotation periods.
-      const spinSpeed = (0.12 + i * 0.05) * (i % 2 === 0 ? 1 : -1);
-      planetEntries.push({ key, displayName: ref.name, pivot, mesh, mat, spinSpeed });
+      const model = buildPlanet(key, PLANET_RADII[key], ref.color);
+      model.mesh.userData = { kind: "planet", name: ref.name };
+      scene.add(model.pivot);
+      planetHitObjects.push(model.mesh);
+      return { ...model, key, displayName: ref.name, radius: PLANET_RADII[key], spin: spinOf(key) };
     });
 
     // --- orbit rings (Sun-centered circles, rebuilt only when scale changes) ---
     const orbitRingGroup = new THREE.Group();
     scene.add(orbitRingGroup);
-    let lastRingScale: ScaleMode | null = null;
+    let orbits: Orbit[] = [];
+    let drawnScale: ScaleMode | null = null;
     function rebuildOrbitRings(scaleMode: ScaleMode) {
-      while (orbitRingGroup.children.length) {
-        const child = orbitRingGroup.children.pop()!;
-        if (child instanceof THREE.Line) {
-          child.geometry.dispose();
-          (child.material as THREE.Material).dispose();
-        }
+      for (const child of [...orbitRingGroup.children]) {
+        orbitRingGroup.remove(child);
+        (child as THREE.Line).geometry.dispose();
+        ((child as THREE.Line).material as THREE.Material).dispose();
       }
-      const SEG = 128;
-      const buildCircle = (rAu: number, color: number, opacity: number) => {
-        const pts: THREE.Vector3[] = [];
-        for (let s = 0; s <= SEG; s++) {
-          const a = (s / SEG) * Math.PI * 2;
-          pts.push(auPointToWorld(rAu * Math.cos(a), rAu * Math.sin(a), scaleMode));
-        }
-        const geo = new THREE.BufferGeometry().setFromPoints(pts);
-        const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity });
-        return new THREE.Line(geo, mat);
-      };
-      for (const p of REF_PLANETS) orbitRingGroup.add(buildCircle(p.r_au, 0x8fa3d6, 0.28));
-      orbitRingGroup.add(buildCircle(HELIOPAUSE_AU, 0xd8b25c, 0.4));
-      lastRingScale = scaleMode;
+      orbits = REF_PLANETS.map((p) => buildOrbit(projectRadius(p.r_au, scaleMode), p.color));
+      for (const o of orbits) orbitRingGroup.add(o.line);
+      // Dashed, because it is a boundary somebody inferred and not a road.
+      orbitRingGroup.add(
+        buildCircle(
+          projectRadius(HELIOPAUSE_AU, scaleMode),
+          new THREE.LineDashedMaterial({
+            color: brassColor,
+            transparent: true,
+            opacity: 0.5,
+            dashSize: 5,
+            gapSize: 5,
+          })
+        )
+      );
     }
-    rebuildOrbitRings(propsRef.current.scale);
+
+    // --- encounters: where the route met each planet, on the current scale ---
+    let encounters: Encounter[] = [];
+    let flybys: Encounter[] = []; // without the launch, which is not a visit
+    function rebuildEncounters(scaleMode: ScaleMode) {
+      encounters = waypoints.map((mp) => {
+        const w = auPointToWorld(mp.x, mp.y, scaleMode);
+        const key = planetOf(mp.wp.body);
+        return { x: w.x, z: w.z, radius: key ? PLANET_RADII[key] * bodyScale(scaleMode) : 0, arrival: mp.arrival };
+      });
+      flybys = encounters.slice(1);
+    }
 
     // --- trajectory lines (full dashed route + solid traveled route) -------
     const fullLineMat = new THREE.LineDashedMaterial({
-      color: 0x6fd1ff,
+      color: routeColor,
       transparent: true,
-      opacity: 0.35,
-      dashSize: 2,
-      gapSize: 1.4,
+      opacity: 0.42,
+      dashSize: 2.4,
+      gapSize: 2.4,
+      depthWrite: false,
     });
-    const doneLineMat = new THREE.LineBasicMaterial({ color: 0x6fd1ff });
-    let fullLine = new THREE.Line(new THREE.BufferGeometry(), fullLineMat);
-    let doneLine = new THREE.Line(new THREE.BufferGeometry(), doneLineMat);
+    const doneLineMat = new LineMaterial({ color: routeColor.getHex(), linewidth: 2 });
+    const fullLine = new THREE.Line(new THREE.BufferGeometry(), fullLineMat);
+    const doneLine = new Line2(new LineGeometry(), doneLineMat);
+    fullLine.frustumCulled = false;
+    doneLine.frustumCulled = false;
     scene.add(fullLine, doneLine);
-    function rebuildPathLine(line: THREE.Line, coords: [number, number][], scaleMode: ScaleMode, dashed: boolean) {
-      const pts = coords.map(([x, y]) => auPointToWorld(x, y, scaleMode));
-      line.geometry.dispose();
-      line.geometry = new THREE.BufferGeometry().setFromPoints(pts);
-      if (dashed) line.computeLineDistances();
+    let drawnFull: [number, number][] | null = null;
+    let drawnDone: [number, number][] | null = null;
+
+    function onRoute(xAu: number, yAu: number, scaleMode: ScaleMode, out = new THREE.Vector3()): THREE.Vector3 {
+      auPointToWorld(xAu, yAu, scaleMode, out);
+      out.y = routeLift(out.x, out.z, encounters);
+      return out;
+    }
+    function redrawFull(coords: [number, number][], scaleMode: ScaleMode) {
+      fullLine.geometry.dispose();
+      fullLine.geometry = new THREE.BufferGeometry().setFromPoints(
+        samplePath(coords, ROUTE_STEPS).map(([x, y]) => onRoute(x, y, scaleMode))
+      );
+      fullLine.computeLineDistances();
+      fullLine.visible = coords.length > 1;
+    }
+    function redrawDone(coords: [number, number][], scaleMode: ScaleMode) {
+      doneLine.visible = coords.length > 1;
+      if (!doneLine.visible) return;
+      const flat: number[] = [];
+      const v = new THREE.Vector3();
+      for (const [x, y] of samplePath(coords, ROUTE_STEPS)) {
+        onRoute(x, y, scaleMode, v);
+        flat.push(v.x, v.y, v.z);
+      }
+      doneLine.geometry.dispose();
+      doneLine.geometry = new LineGeometry();
+      doneLine.geometry.setPositions(flat);
     }
 
-    // --- waypoint markers (real flybys + heliopause) ------------------------
+    // --- encounter marks: a brass ring lying where the meeting took place.
+    // The planet drifts into its own ring as the date comes round. -----------
     interface WaypointEntry {
       mp: MilestonePoint;
-      mesh: THREE.Mesh;
+      ring: THREE.Line;
+      mat: THREE.LineBasicMaterial;
+      hit: THREE.Mesh;
+      radius: number;
     }
-    const waypointEntries: WaypointEntry[] = [];
     const waypointHitObjects: THREE.Object3D[] = [];
-    const waypointGroup = new THREE.Group();
-    scene.add(waypointGroup);
-    for (const mp of waypoints) {
-      const hasMedia = !!mp.wp.media && mp.wp.media.length > 0;
-      const geo = new THREE.SphereGeometry(hasMedia ? 1.6 : 1.1, 16, 12);
-      const color = mp.wp.confidence === "approximate" ? 0xc9a24a : 0xd8b25c;
-      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.userData = { kind: "waypoint", arrival: mp.arrival };
-      waypointGroup.add(mesh);
-      waypointHitObjects.push(mesh);
-      waypointEntries.push({ mp, mesh });
-    }
+    const waypointEntries: WaypointEntry[] = waypoints.map((mp) => {
+      const key = planetOf(mp.wp.body);
+      const radius = key ? Math.max(3.4, PLANET_RADII[key] * (key === "saturn" ? 2.6 : 1.5)) : 4;
+      const mat = new THREE.LineBasicMaterial({ color: brassColor, transparent: true });
+      const ring = buildCircle(radius, mat);
+      scene.add(ring);
+      // Never drawn; a ring one pixel thick is not something a finger can hit.
+      const hit = new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 8), new THREE.MeshBasicMaterial());
+      hit.visible = false;
+      hit.userData = { kind: "waypoint", arrival: mp.arrival };
+      scene.add(hit);
+      waypointHitObjects.push(hit);
+      return { mp, ring, mat, hit, radius };
+    });
 
-    // --- probe marker --------------------------------------------------------
-    const probeGeo = new THREE.ConeGeometry(1.1, 3.6, 8);
-    // Object3D.lookAt() always aligns local -Z to the target, so rotate the
-    // cone's default apex (+Y) to point along local -Z to match it.
-    probeGeo.rotateX(-Math.PI / 2);
-    const probeMat = new THREE.MeshBasicMaterial({ color: 0x6fd1ff });
-    const probeMesh = new THREE.Mesh(probeGeo, probeMat);
-    scene.add(probeMesh);
-    const prevProbeWorld = new THREE.Vector3();
-    let havePrevProbe = false;
+    // --- probe ---------------------------------------------------------------
+    const probe = buildProbe();
+    scene.add(probe);
 
-    // --- postprocessing: bloom + hover outline -------------------------------
-    const renderTarget = new THREE.WebGLRenderTarget(widthOf(), heightOf(), { type: THREE.HalfFloatType });
-    const composer = new EffectComposer(renderer, renderTarget);
-    composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    composer.setSize(widthOf(), heightOf());
-    composer.addPass(new RenderPass(scene, camera));
+    // --- hover reticle ---------------------------------------------------------
+    const reticle = buildCircle(1, new THREE.LineBasicMaterial({ color: brassColor }));
+    reticle.geometry.rotateX(Math.PI / 2); // upright, so lookAt faces it to the camera
+    reticle.visible = false;
+    scene.add(reticle);
 
-    const bloomRes = lowPower
-      ? new THREE.Vector2(Math.floor(widthOf() / 2), Math.floor(heightOf() / 2))
-      : new THREE.Vector2(widthOf(), heightOf());
-    const bloomPass = new UnrealBloomPass(bloomRes, 1.1, 0.9, 1.0);
-    composer.addPass(bloomPass);
-
-    const outlineEnabled = !lowPower;
-    let outlinePass: OutlinePass | null = null;
-    if (outlineEnabled) {
-      outlinePass = new OutlinePass(new THREE.Vector2(widthOf(), heightOf()), scene, camera);
-      outlinePass.edgeStrength = 4;
-      outlinePass.edgeGlow = 0.5;
-      outlinePass.edgeThickness = 1.5;
-      outlinePass.visibleEdgeColor.set(0xd8b25c);
-      outlinePass.hiddenEdgeColor.set(0x2a2f3d);
-      composer.addPass(outlinePass);
-    }
-
-    const outputPass = new OutputPass();
-    composer.addPass(outputPass);
-    composer.passes[composer.passes.length - 1].renderToScreen = true;
-
-    // --- DOM label overlay (planets + waypoints; imperative, not React state) ---
+    // --- DOM labels (imperative, not React state) ----------------------------
     const labelLayer = document.createElement("div");
-    labelLayer.style.position = "absolute";
-    labelLayer.style.inset = "0";
-    labelLayer.style.overflow = "hidden";
-    labelLayer.style.pointerEvents = "none";
+    labelLayer.className = "orrery3d-labels";
     mount.appendChild(labelLayer);
 
-    function makeLabel(text: string, isHelio: boolean): HTMLDivElement {
-      const el = document.createElement("div");
-      el.textContent = text;
-      el.style.position = "absolute";
-      el.style.left = "0";
-      el.style.top = "0";
-      el.style.transform = "translate(-50%, -140%)";
-      el.style.font = "9px var(--font-body, sans-serif)";
-      el.style.letterSpacing = "0.02em";
-      el.style.color = isHelio ? "#d8b25c" : "#8b96b3";
-      el.style.textShadow = "0 1px 2px rgba(0,0,0,0.8)";
-      el.style.whiteSpace = "nowrap";
-      el.style.willChange = "transform";
-      labelLayer.appendChild(el);
-      return el;
+    interface Label {
+      el: HTMLDivElement;
+      /** Which side of the thing it stands on, so neighbours do not fight. */
+      side: "above" | "below" | "right";
+      w: number;
+      h: number;
     }
-    const planetLabels = planetEntries.map((p) => makeLabel(p.displayName, false));
-    const waypointLabels = waypointEntries.map((w) => makeLabel(w.mp.wp.body, w.mp.wp.body.startsWith("Heliopause")));
+    function makeLabel(text: string, voice: "planet" | "encounter" | "probe", side: Label["side"]): Label {
+      const el = document.createElement("div");
+      el.className = `orrery3d-label is-${voice}`;
+      el.textContent = text;
+      labelLayer.appendChild(el);
+      return { el, side, w: 0, h: 0 };
+    }
+    const planetLabels = planetEntries.map((p) => makeLabel(p.displayName, "planet", "below"));
+    const waypointLabels = waypointEntries.map((w) => makeLabel(encounterLabel(w.mp), "encounter", "above"));
+    const probeLabel = makeLabel(propsRef.current.probeName ?? "", "probe", "right");
+    const allLabels = [probeLabel, ...waypointLabels, ...planetLabels];
+    // The face arrives after the first frame and changes every width.
+    void document.fonts?.ready.then(() => {
+      for (const l of allLabels) l.w = 0;
+      needsRender = true;
+    });
 
-    const projectScratch = new THREE.Vector3();
-    function positionLabel(el: HTMLDivElement, worldPos: THREE.Vector3, w: number, h: number) {
-      projectScratch.copy(worldPos).project(camera);
-      if (projectScratch.z > 1) {
-        el.style.display = "none";
-        return;
+    interface Box {
+      l: number;
+      t: number;
+      r: number;
+      b: number;
+    }
+    /** The instruments are translucent, so a label behind one reads through it
+     *  and spoils both. Their ground counts as taken before any label asks. */
+    let chrome: Box[] = [];
+    function measureChrome() {
+      chromeMoved = false;
+      const o = mount!.getBoundingClientRect();
+      chrome = [...document.querySelectorAll(CHROME)].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { l: r.left - o.left, t: r.top - o.top, r: r.right - o.left, b: r.bottom - o.top };
+      });
+    }
+
+    const projected = new THREE.Vector3();
+    const taken: Box[] = [];
+    /** Labels are placed in order of importance; one that would land on a
+     *  label already standing stays out. */
+    function placeLabel(label: Label, at: THREE.Vector3, radius: number, w: number, h: number) {
+      const hide = () => {
+        label.el.style.opacity = "0";
+      };
+      projected.copy(at).project(camera);
+      if (projected.z > 1 || !label.el.textContent) return hide();
+      if (label.w === 0) {
+        label.w = label.el.offsetWidth;
+        label.h = label.el.offsetHeight;
       }
-      const x = (projectScratch.x * 0.5 + 0.5) * w;
-      const y = (-projectScratch.y * 0.5 + 0.5) * h;
-      if (x < -40 || x > w + 40 || y < -40 || y > h + 40) {
-        el.style.display = "none";
-        return;
-      }
-      el.style.display = "";
-      el.style.transform = `translate(-50%, -140%) translate(${x}px, ${y}px)`;
+      const px = (projected.x * 0.5 + 0.5) * w;
+      const py = (-projected.y * 0.5 + 0.5) * h;
+      const pxPerUnit = h / 2 / Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2)) / camera.position.distanceTo(at);
+      const gap = radius * pxPerUnit + 5;
+      if (px < 0 || px > w || py < 0 || py > h) return hide();
+      const wanted = label.side === "right" ? px + gap : px - label.w / 2;
+      const left = Math.max(4, Math.min(w - label.w - 4, wanted)); // never cut by the edge
+      const top = label.side === "above" ? py - gap - label.h : label.side === "below" ? py + gap : py - label.h / 2;
+      const box = { l: left - 3, t: top - 1, r: left + label.w + 3, b: top + label.h + 1 };
+      if (taken.some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t)) return hide();
+      taken.push(box);
+      label.el.style.opacity = "1";
+      label.el.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
     }
 
     // --- lazy texture loading: colored spheres first, textures swapped in ---
     function scheduleIdle(fn: () => void) {
-      const ric = (window as unknown as { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
-      if (ric) ric(fn);
+      const ric = (
+        window as unknown as { requestIdleCallback?: (cb: () => void, opts: { timeout: number }) => number }
+      ).requestIdleCallback;
+      // With a deadline: a scene that never stops moving may leave a slow
+      // machine no idle moment at all, and the planets would stay blank.
+      if (ric) ric(fn, { timeout: 800 });
       else setTimeout(fn, 50);
     }
     scheduleIdle(() => {
       if (disposed) return;
       const loader = new THREE.TextureLoader();
       const maxAniso = renderer.capabilities.getMaxAnisotropy();
-      const loadColor = (url: string, onDone: (tex: THREE.Texture) => void) => {
+      const load = (file: string, onDone: (tex: THREE.Texture) => void) => {
         loader.load(
-          url,
+          TEXTURE_BASE + file,
           (tex) => {
             if (disposed) {
               tex.dispose();
@@ -541,6 +523,9 @@ export default function SolarSystem3D(props: Props) {
             tex.colorSpace = THREE.SRGBColorSpace;
             tex.anisotropy = maxAniso;
             onDone(tex);
+            // The scene is usually at rest by now, and a texture that arrives
+            // in a scene at rest is never seen unless it asks to be.
+            needsRender = true;
           },
           undefined,
           () => {
@@ -548,77 +533,85 @@ export default function SolarSystem3D(props: Props) {
           }
         );
       };
-      const sunFile = TEXTURE_FILES.sun;
-      if (sunFile) {
-        loadColor(TEXTURE_BASE + sunFile, (tex) => {
-          sunMat.map = tex;
-          sunMat.needsUpdate = true;
-        });
-      }
+      load("2k_sun.jpg", (tex) => sun.setMap(tex));
       for (const entry of planetEntries) {
-        const file = TEXTURE_FILES[entry.key];
-        if (!file) continue;
-        loadColor(TEXTURE_BASE + file, (tex) => {
-          entry.mat.map = tex;
-          entry.mat.needsUpdate = true;
+        load(PLANET_TEXTURES[entry.key], (tex) => {
+          entry.mesh.material.map = tex;
+          entry.mesh.material.color.set(0xffffff); // the map brings its own colour
+          entry.mesh.material.needsUpdate = true;
         });
-      }
-      const ringFile = TEXTURE_FILES.saturn_ring;
-      const saturnEntry = planetEntries.find((p) => p.key === "saturn");
-      const ringMesh = saturnEntry?.mesh.children.find((c) => c.userData?.kind === "saturnRing") as
-        | THREE.Mesh
-        | undefined;
-      if (ringFile && ringMesh) {
-        loader.load(
-          TEXTURE_BASE + ringFile,
-          (tex) => {
-            if (disposed) {
-              tex.dispose();
-              return;
-            }
-            const mat = ringMesh.material as THREE.MeshBasicMaterial;
-            mat.alphaMap = tex;
-            mat.needsUpdate = true;
-          },
-          undefined,
-          () => {}
-        );
+        const ring = entry.ring;
+        if (ring) {
+          load("2k_saturn_ring_alpha.png", (tex) => {
+            ring.material.uniforms.uMap.value = tex;
+            ring.material.uniforms.uReady.value = 1;
+          });
+        }
       }
     });
 
     // --- camera state (plain closure vars — not React state; this whole loop
     // lives inside one effect that owns them for its lifetime) ----------------
     let effectiveMode: CameraMode = propsRef.current.cameraMode;
-    const targetVec = new THREE.Vector3(0, 0, 0);
-    let distance = CRUISE_DISTANCE;
-    let azimuth = Math.atan2(camera.position.z, camera.position.x);
-    let elevation = CRUISE_ELEVATION;
-    let azimuthDrift = azimuth;
-    let focusOverride: { pos: THREE.Vector3; until: number } | null = null;
+    const targetVec = new THREE.Vector3();
+    let distance = 0;
+    let azimuth = 0;
+    let elevation = 0;
+    let swayClock = 0;
+    let focus: { entry: PlanetEntry; until: number } | null = null;
+
+    function wantedShot(now: number, probeAt: THREE.Vector3): Shot {
+      const p = propsRef.current;
+      const aspect = camera.aspect;
+      const sway = prefersReducedMotion ? 0 : Math.sin((swayClock / SWAY_PERIOD_S) * Math.PI * 2);
+      if (focus && focus.until > now) {
+        const at = focus.entry.pivot.position;
+        const near: Encounter = {
+          x: at.x,
+          z: at.z,
+          radius: focus.entry.radius * bodyScale(p.scale),
+          arrival: 0,
+        };
+        return followShot({ x: at.x, y: 0, z: at.z }, { amount: 1, at: near }, aspect, sway);
+      }
+      focus = null;
+      // Until the voyage is under way, show the whole of it.
+      const start = waypoints.length ? waypoints[0].arrival : 0;
+      if (!p.playing && p.t <= start) {
+        const launch = encounters[0] ?? { x: 1, z: 0 };
+        return overviewShot(launch, aspect, sway);
+      }
+      const near = prefersReducedMotion ? { amount: 0, at: null } : flybyCloseness(p.t, flybys);
+      return followShot(probeAt, near, aspect, sway);
+    }
+    function applyCamera() {
+      const at = cameraPosition({ target: targetVec, distance, azimuth, elevation });
+      camera.position.set(at.x, at.y, at.z);
+      camera.lookAt(targetVec);
+    }
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.75;
+    controls.dampingFactor = 0.08;
+    controls.maxDistance = 1100;
     controls.enabled = false;
-    controls.target.copy(targetVec);
-    controls.update();
 
     function switchToFree() {
       if (effectiveMode === "free") return;
       controls.target.copy(targetVec);
-      controls.update();
+      controls.minDistance = nearestLook(propsRef.current.scale, distance);
       controls.enabled = true;
+      controls.update();
       effectiveMode = "free";
       propsRef.current.onCameraModeChange?.("free");
     }
     function switchToCinematic() {
       if (effectiveMode === "cinematic") return;
-      const sph = sphericalFromCamera(camera.position, controls.target);
-      distance = sph.distance;
-      azimuth = sph.azimuth;
-      elevation = sph.elevation;
-      azimuthDrift = sph.azimuth;
       targetVec.copy(controls.target);
+      const from = camera.position.clone().sub(targetVec);
+      distance = Math.max(0.001, from.length());
+      azimuth = Math.atan2(from.z, from.x);
+      elevation = Math.asin(THREE.MathUtils.clamp(from.y / distance, -1, 1));
       controls.enabled = false;
       effectiveMode = "cinematic";
       propsRef.current.onCameraModeChange?.("cinematic");
@@ -632,133 +625,124 @@ export default function SolarSystem3D(props: Props) {
     let lastInteraction = performance.now();
     let hovered: THREE.Object3D | null = null;
 
-    function setPointerNdc(e: PointerEvent) {
+    function hitTest(e: PointerEvent): THREE.Object3D | null {
       const rect = renderer.domElement.getBoundingClientRect();
       pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-    }
-
-    function hitTest(): THREE.Intersection[] {
       raycaster.setFromCamera(pointerNdc, camera);
-      return raycaster.intersectObjects([...planetHitObjects, ...waypointHitObjects], false);
+      const hits = raycaster.intersectObjects([...planetHitObjects, ...waypointHitObjects], false);
+      return hits.length ? hits[0].object : null;
+    }
+    function setHovered(next: THREE.Object3D | null) {
+      if (next === hovered) return;
+      hovered = next;
+      needsRender = true;
+      renderer.domElement.style.cursor = hovered ? "pointer" : "";
     }
 
+    /* Capture phase, so this runs before OrbitControls sees the same event: it
+       ignores a press or a wheel turn that arrives while it is disabled, which
+       is why the first drag and every scroll used to do nothing. */
     function onPointerDown(e: PointerEvent) {
       pointerDown = { x: e.clientX, y: e.clientY };
       wasDrag = false;
       lastInteraction = performance.now();
+      if (effectiveMode === "cinematic") {
+        controls.target.copy(targetVec);
+        controls.minDistance = nearestLook(propsRef.current.scale, distance);
+        controls.enabled = true;
+      }
+    }
+    function onWheel() {
+      lastInteraction = performance.now();
+      switchToFree();
     }
     function onPointerMove(e: PointerEvent) {
       lastInteraction = performance.now();
-      if (pointerDown) {
-        const dx = e.clientX - pointerDown.x;
-        const dy = e.clientY - pointerDown.y;
-        if (!wasDrag && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) {
+      if (pointerDown && !wasDrag) {
+        if (Math.hypot(e.clientX - pointerDown.x, e.clientY - pointerDown.y) > DRAG_THRESHOLD_PX) {
           wasDrag = true;
-          if (effectiveMode === "cinematic") switchToFree();
+          setHovered(null);
+          switchToFree();
         }
       }
-      if (!wasDrag) {
-        setPointerNdc(e);
-        const hits = hitTest();
-        const next = hits.length ? hits[0].object : null;
-        if (next !== hovered) {
-          hovered = next;
-          if (outlinePass) outlinePass.selectedObjects = hovered ? [hovered] : [];
-          renderer.domElement.style.cursor = hovered ? "pointer" : "";
-        }
-      }
+      if (!pointerDown) setHovered(hitTest(e));
     }
     function onPointerUp(e: PointerEvent) {
+      if (!pointerDown) return; // a press that began on the chrome, not here
       lastInteraction = performance.now();
       const drag = wasDrag;
       pointerDown = null;
       wasDrag = false;
-      if (drag) return;
-      setPointerNdc(e);
-      const hits = hitTest();
-      if (!hits.length) return;
-      const obj = hits[0].object;
-      if (obj.userData?.kind === "waypoint") {
+      if (effectiveMode === "cinematic") controls.enabled = false;
+      if (drag || e.type === "pointercancel") return;
+      const obj = hitTest(e);
+      if (!obj) return;
+      if (obj.userData.kind === "waypoint") {
         propsRef.current.onWaypointClick(obj.userData.arrival as number);
-      } else if (obj.userData?.kind === "planet") {
+      } else if (obj.userData.kind === "planet") {
         const name = obj.userData.name as string;
         propsRef.current.onPlanetClick?.(name);
-        if (effectiveMode === "cinematic") {
-          const entry = planetEntries.find((p) => p.displayName === name);
-          if (entry) focusOverride = { pos: entry.pivot.position.clone(), until: performance.now() + FOCUS_OVERRIDE_MS };
-        }
+        const entry = planetEntries.find((p) => p.displayName === name);
+        if (entry && effectiveMode === "cinematic") focus = { entry, until: performance.now() + FOCUS_OVERRIDE_MS };
       }
     }
     function onPointerLeave() {
-      if (hovered) {
-        hovered = null;
-        if (outlinePass) outlinePass.selectedObjects = [];
-        renderer.domElement.style.cursor = "";
-      }
+      setHovered(null);
     }
-    renderer.domElement.addEventListener("pointerdown", onPointerDown);
-    renderer.domElement.addEventListener("pointermove", onPointerMove);
+    const canvas = renderer.domElement;
+    canvas.addEventListener("pointerdown", onPointerDown, true);
+    canvas.addEventListener("wheel", onWheel, { capture: true, passive: true });
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerleave", onPointerLeave);
     window.addEventListener("pointerup", onPointerUp);
-    renderer.domElement.addEventListener("pointerleave", onPointerLeave);
-    renderer.domElement.addEventListener("wheel", () => (lastInteraction = performance.now()), { passive: true });
+    window.addEventListener("pointercancel", onPointerUp);
 
     // --- resize ---------------------------------------------------------------
     const resizeObserver = new ResizeObserver(() => {
-      const w = widthOf();
-      const h = heightOf();
-      camera.aspect = w / h;
+      camera.aspect = widthOf() / heightOf();
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-      composer.setSize(w, h);
-      if (outlinePass) outlinePass.setSize(w, h);
-      bloomPass.setSize(lowPower ? Math.floor(w / 2) : w, lowPower ? Math.floor(h / 2) : h);
+      renderer.setSize(widthOf(), heightOf());
+      needsRender = true;
+      chromeMoved = true;
     });
     resizeObserver.observe(mount);
 
     // --- visibility: pause rAF entirely while the tab is hidden -----------------
     let rafId = 0;
     let lastTime = performance.now();
-    let needsRender = true;
-    wakeRef.current = () => {
-      needsRender = true;
-    };
     function onVisibilityChange() {
-      if (document.hidden) {
-        cancelAnimationFrame(rafId);
-      } else {
+      cancelAnimationFrame(rafId);
+      if (!document.hidden) {
         lastTime = performance.now();
         rafId = requestAnimationFrame(loop);
       }
     }
     document.addEventListener("visibilitychange", onVisibilityChange);
 
-    function nearestFlybyProximity(tMs: number, mps: MilestonePoint[]): { p: number; nearest: MilestonePoint | null } {
-      let best = Infinity;
-      let nearest: MilestonePoint | null = null;
-      for (const mp of mps) {
-        const d = Math.abs(tMs - mp.arrival);
-        if (d < best) {
-          best = d;
-          nearest = mp;
-        }
-      }
-      if (!nearest) return { p: 0, nearest: null };
-      return { p: THREE.MathUtils.clamp(1 - best / PROXIMITY_WINDOW_MS, 0, 1), nearest };
-    }
+    let sceneSeconds = 0;
+    let opened = false;
+    const probeWorld = new THREE.Vector3();
+    const lastCamera = new THREE.Vector3();
 
     function loop(now: number) {
       rafId = requestAnimationFrame(loop);
-      if (document.hidden) return;
-      const dtMsRaw = now - lastTime;
-      lastTime = now;
-      const dtMs = Math.min(dtMsRaw, 100); // clamp big gaps (tab was throttled, etc.)
-      const dtSec = dtMs / 1000;
-
       const p = propsRef.current;
-      const active = !!p.playing || pointerDown !== null || hovered !== null || needsRender || effectiveMode === "free";
-      if (!active) return;
+
+      // A capable machine keeps the scene gently alive; a phone, a small
+      // laptop or a reader who asked for less motion gets a still one.
+      const ambient = !lowPower && !prefersReducedMotion;
+      const urgent =
+        !!p.playing || pointerDown !== null || needsRender || focus !== null || effectiveMode === "free";
+      if (!urgent && !(ambient && now - lastTime >= AMBIENT_FRAME_MS)) return;
       needsRender = false;
+      const dtSec = Math.min(Math.max(0, now - lastTime), 100) / 1000; // clamp big gaps
+      lastTime = now;
+      const moving = ambient || (!!p.playing && !prefersReducedMotion);
+      if (moving) {
+        swayClock += dtSec;
+        sceneSeconds += dtSec;
+      }
 
       // Honor an explicit toggle from the parent (Orrery lens button) unless
       // the user is mid-drag (drag always wins locally until pointerup).
@@ -767,111 +751,129 @@ export default function SolarSystem3D(props: Props) {
         else switchToCinematic();
       }
 
-      // --- orbit rings: rebuild only when the scale toggle actually changes ---
-      if (p.scale !== lastRingScale) rebuildOrbitRings(p.scale);
-
-      // --- trajectory lines ---
-      rebuildPathLine(fullLine, p.fullPath, p.scale, true);
-      rebuildPathLine(doneLine, p.donePath, p.scale, false);
-      fullLine.visible = p.fullPath.length > 1;
-      doneLine.visible = p.donePath.length > 1;
-
+      // --- everything that depends on the scale toggle ---
+      const size = bodyScale(p.scale);
+      if (p.scale !== drawnScale) {
+        rebuildOrbitRings(p.scale);
+        rebuildEncounters(p.scale);
+        sun.group.scale.setScalar(size);
+        for (const entry of planetEntries) entry.pivot.scale.setScalar(size);
+        for (const we of waypointEntries) {
+          const at = auPointToWorld(we.mp.x, we.mp.y, p.scale);
+          we.ring.position.copy(at);
+          we.hit.position.copy(at);
+          we.hit.scale.setScalar(size);
+        }
+        drawnFull = null;
+        drawnDone = null;
+        // The Sun has just changed size under a camera that may be close to it.
+        controls.minDistance = nearestLook(p.scale);
+        drawnScale = p.scale;
+      }
+      if (p.fullPath !== drawnFull) redrawFull(p.fullPath, p.scale);
+      if (p.donePath !== drawnDone) redrawDone(p.donePath, p.scale);
+      drawnFull = p.fullPath;
+      drawnDone = p.donePath;
       orbitRingGroup.visible = p.showOrbits;
 
       // --- planets: live ephemeris position + decorative spin ---
-      for (const entry of planetEntries) {
+      planetEntries.forEach((entry, i) => {
         const auPos = planetPositionAu(entry.key, p.t);
-        auPointToWorld(auPos.x, auPos.y, p.scale, entry.pivot.position);
-        entry.mesh.rotation.y += entry.spinSpeed * dtSec;
-      }
+        const at = auPointToWorld(auPos.x, auPos.y, p.scale, entry.pivot.position);
+        if (moving) entry.mesh.rotation.y += entry.spin * dtSec;
+        orbits[i]?.setHead(at.x, at.z, entry.radius * size);
+        if (entry.ring) {
+          entry.ring.material.uniforms.uPlanet.value.copy(at);
+          entry.ring.material.uniforms.uPlanetRadius.value = entry.radius * size;
+        }
+      });
 
-      // --- waypoint markers ---
-      for (const we of waypointEntries) {
-        auPointToWorld(we.mp.x, we.mp.y, p.scale, we.mesh.position);
-        const isActive = we.mp.arrival === p.activeArrival;
-        const mat = we.mesh.material as THREE.MeshBasicMaterial;
-        mat.opacity = isActive ? 1 : 0.85;
-        we.mesh.scale.setScalar(isActive ? 1.35 : 1);
-      }
-
-      // --- probe marker + heading ---
-      const probeWorld = auPointToWorld(p.shipAu.x, p.shipAu.y, p.scale);
-      if (havePrevProbe && probeWorld.distanceTo(prevProbeWorld) > 1e-5) {
-        const lookTarget = probeWorld.clone().add(probeWorld.clone().sub(prevProbeWorld));
-        probeMesh.position.copy(probeWorld);
-        probeMesh.lookAt(lookTarget);
-      } else {
-        probeMesh.position.copy(probeWorld);
-      }
-      prevProbeWorld.copy(probeWorld);
-      havePrevProbe = true;
+      onRoute(p.shipAu.x, p.shipAu.y, p.scale, probeWorld);
 
       // --- camera ---
-      const w = widthOf();
-      const h = heightOf();
       if (effectiveMode === "free") {
         controls.update();
-      } else if (prefersReducedMotion) {
-        targetVec.x = expSmooth(targetVec.x, probeWorld.x, dtSec, TARGET_TAU);
-        targetVec.y = expSmooth(targetVec.y, probeWorld.y, dtSec, TARGET_TAU);
-        targetVec.z = expSmooth(targetVec.z, probeWorld.z, dtSec, TARGET_TAU);
-        applySpherical(camera, targetVec, REDUCED_DISTANCE, REDUCED_AZIMUTH, REDUCED_ELEVATION);
       } else {
-        let desiredTarget = probeWorld;
-        let desiredDistance = CRUISE_DISTANCE;
-        let desiredElevation = CRUISE_ELEVATION;
-        let desiredAzimuth = azimuthDrift;
-
-        if (focusOverride && focusOverride.until > now) {
-          desiredTarget = focusOverride.pos;
-          desiredDistance = FOCUS_OVERRIDE_DISTANCE;
+        const shot = wantedShot(now, probeWorld);
+        if (!opened) {
+          // One opening move: arrive from a little further out and settle.
+          targetVec.set(shot.target.x, shot.target.y, shot.target.z);
+          distance = shot.distance * (prefersReducedMotion ? 1 : 1.3);
+          azimuth = shot.azimuth;
+          elevation = shot.elevation;
+          opened = true;
         } else {
-          focusOverride = null;
-          const { p: proximity, nearest } = nearestFlybyProximity(p.t, p.waypoints);
-          const pEase = smoothstepUnit(proximity);
-          desiredDistance = THREE.MathUtils.lerp(CRUISE_DISTANCE, HERO_DISTANCE, pEase);
-          desiredElevation = THREE.MathUtils.lerp(CRUISE_ELEVATION, HERO_ELEVATION, pEase);
-          azimuthDrift += ((Math.PI * 2) / AZIMUTH_DRIFT_PERIOD_MS) * dtMs;
-          azimuthDrift %= Math.PI * 2;
-          if (nearest && pEase > 0.001) {
-            const nearestWorld = auPointToWorld(nearest.x, nearest.y, p.scale);
-            const dirAz = Math.atan2(nearestWorld.z - probeWorld.z, nearestWorld.x - probeWorld.x);
-            desiredAzimuth = lerpAngleShortest(azimuthDrift, dirAz + HERO_AZIMUTH_OFFSET, pEase);
-          } else {
-            desiredAzimuth = azimuthDrift;
-          }
+          targetVec.x = expSmooth(targetVec.x, shot.target.x, dtSec, TARGET_TAU);
+          targetVec.y = expSmooth(targetVec.y, shot.target.y, dtSec, TARGET_TAU);
+          targetVec.z = expSmooth(targetVec.z, shot.target.z, dtSec, TARGET_TAU);
+          distance = expSmooth(distance, shot.distance, dtSec, SHOT_TAU);
+          elevation = expSmooth(elevation, shot.elevation, dtSec, SHOT_TAU);
+          azimuth += shortestAngleDelta(azimuth, shot.azimuth) * (1 - Math.exp(-dtSec / SHOT_TAU));
         }
+        applyCamera();
+      }
+      // Paused does not mean arrived. The loop used to stop on the first frame
+      // after a change and leave the camera wherever that frame had put it.
+      if (camera.position.distanceTo(lastCamera) > distance * 2e-4) needsRender = true;
+      lastCamera.copy(camera.position);
+      camera.updateMatrixWorld(); // labels are projected before the render does it
+      stars.position.copy(camera.position);
+      readingLamp.position.copy(camera.position);
+      sun.update(sceneSeconds, camera);
 
-        targetVec.x = expSmooth(targetVec.x, desiredTarget.x, dtSec, TARGET_TAU);
-        targetVec.y = expSmooth(targetVec.y, desiredTarget.y, dtSec, TARGET_TAU);
-        targetVec.z = expSmooth(targetVec.z, desiredTarget.z, dtSec, TARGET_TAU);
+      // --- probe: grows with distance so it never vanishes, dish to Earth ---
+      const probeSize = THREE.MathUtils.clamp(camera.position.distanceTo(probeWorld) / 75, 0.9, 2.3) * Math.max(size, 0.5);
+      probe.position.copy(probeWorld);
+      probe.scale.setScalar(probeSize);
+      probe.lookAt(planetEntries[ALL_PLANETS.indexOf("earth")].pivot.position);
 
-        const smoothedDistance = expSmooth(distance, desiredDistance, dtSec, DISTANCE_TAU);
-        distance = clampDelta(distance, smoothedDistance, MAX_DISTANCE_RATE * dtSec);
-
-        const maxAngleStep = MAX_ANGULAR_SPEED * dtSec;
-        azimuth = moveTowardsAngle(azimuth, desiredAzimuth, maxAngleStep);
-        elevation = moveTowardsAngle(elevation, desiredElevation, maxAngleStep);
-
-        applySpherical(camera, targetVec, distance, azimuth, elevation);
+      // --- encounter marks + hover reticle ---
+      for (const we of waypointEntries) {
+        const isHover = hovered === we.hit;
+        const isActive = we.mp.arrival === p.activeArrival;
+        we.mat.opacity = isHover ? 1 : isActive ? 0.9 : 0.5;
+        we.ring.scale.setScalar(size * (isHover ? 1.12 : 1));
+      }
+      const hoverPlanet = hovered ? planetEntries.find((e) => e.mesh === hovered) : undefined;
+      reticle.visible = !!hoverPlanet;
+      if (hoverPlanet) {
+        reticle.position.copy(hoverPlanet.pivot.position);
+        reticle.scale.setScalar(hoverPlanet.radius * size * 1.35);
+        reticle.lookAt(camera.position);
       }
 
       // --- idle / play handoff back to cinematic ---
       if (effectiveMode === "free" && !pointerDown) {
-        const idleFor = now - lastInteraction;
-        if (p.playing || idleFor > IDLE_TIMEOUT_MS) switchToCinematic();
+        if (p.playing || now - lastInteraction > IDLE_TIMEOUT_MS) switchToCinematic();
       }
 
-      // --- labels ---
+      // --- labels, most important first ---
+      labelLayer.style.display = p.showLabels ? "" : "none";
       if (p.showLabels) {
-        planetEntries.forEach((entry, i) => positionLabel(planetLabels[i], entry.pivot.position, w, h));
-        waypointEntries.forEach((we, i) => positionLabel(waypointLabels[i], we.mesh.position, w, h));
-      } else {
-        planetLabels.forEach((el) => (el.style.display = "none"));
-        waypointLabels.forEach((el) => (el.style.display = "none"));
+        const w = widthOf();
+        const h = heightOf();
+        if (chromeMoved) measureChrome();
+        taken.length = 0;
+        taken.push(...chrome);
+        placeLabel(probeLabel, probeWorld, probeSize * 1.5, w, h);
+        // The craft itself is ground too: nothing is printed across it.
+        projected.copy(probeWorld).project(camera);
+        const craft = (probeSize * 1.6 * h) / 2 / Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2)) / camera.position.distanceTo(probeWorld);
+        const cx = (projected.x * 0.5 + 0.5) * w;
+        const cy = (-projected.y * 0.5 + 0.5) * h;
+        if (projected.z <= 1) taken.push({ l: cx - craft, t: cy - craft, r: cx + craft, b: cy + craft });
+        waypointEntries.forEach((we, i) => {
+          if (we.mp.arrival === p.activeArrival) placeLabel(waypointLabels[i], we.ring.position, we.radius * size, w, h);
+        });
+        planetEntries.forEach((entry, i) =>
+          placeLabel(planetLabels[i], entry.pivot.position, entry.radius * size, w, h)
+        );
+        waypointEntries.forEach((we, i) => {
+          if (we.mp.arrival !== p.activeArrival) placeLabel(waypointLabels[i], we.ring.position, we.radius * size, w, h);
+        });
       }
 
-      composer.render();
+      renderer.render(scene, camera);
     }
     rafId = requestAnimationFrame(loop);
 
@@ -883,35 +885,30 @@ export default function SolarSystem3D(props: Props) {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       reducedMotionMq.removeEventListener("change", onReducedMotionChange);
       resizeObserver.disconnect();
-      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
-      renderer.domElement.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerdown", onPointerDown, true);
+      canvas.removeEventListener("wheel", onWheel, true);
+      canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerleave", onPointerLeave);
       window.removeEventListener("pointerup", onPointerUp);
-      renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
-
+      window.removeEventListener("pointercancel", onPointerUp);
       controls.dispose();
-      composer.dispose();
-      renderTarget.dispose();
 
-      // sunMesh, probeMesh, every planet/waypoint mesh, and every orbit-ring /
-      // path Line are all reachable from `scene` at this point, so a single
-      // traversal disposes every geometry, material, and any texture loaded
-      // into it (map/alphaMap) — no need to dispose them individually above.
+      // Everything drawn is reachable from `scene`, so one traversal frees
+      // every geometry, material and texture, including those in uniforms.
       scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
-          obj.geometry?.dispose();
-          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          for (const m of mats) {
-            if (!m) continue;
-            const anyMat = m as THREE.MeshBasicMaterial & THREE.MeshPhongMaterial;
-            anyMat.map?.dispose();
-            anyMat.alphaMap?.dispose();
-            m.dispose();
-          }
+        const drawn = obj as THREE.Mesh;
+        drawn.geometry?.dispose();
+        const mats = Array.isArray(drawn.material) ? drawn.material : drawn.material ? [drawn.material] : [];
+        for (const m of mats) {
+          (m as THREE.MeshLambertMaterial).map?.dispose();
+          const uMap = (m as THREE.ShaderMaterial).uniforms?.uMap?.value as THREE.Texture | null | undefined;
+          uMap?.dispose();
+          m.dispose();
         }
       });
 
       renderer.dispose();
-      if (renderer.domElement.parentNode === mount) mount.removeChild(renderer.domElement);
+      if (canvas.parentNode === mount) mount.removeChild(canvas);
       if (labelLayer.parentNode === mount) mount.removeChild(labelLayer);
     };
     // Deliberately empty: the scene is built once; every prop is read back
@@ -941,5 +938,12 @@ export default function SolarSystem3D(props: Props) {
     return <div style={{ position: "absolute", inset: 0 }} />;
   }
 
-  return <div ref={mountRef} style={{ position: "absolute", inset: 0 }} />;
+  return (
+    <div
+      ref={mountRef}
+      role="img"
+      aria-label="Solar system orrery showing the probe's trajectory"
+      style={{ position: "absolute", inset: 0 }}
+    />
+  );
 }

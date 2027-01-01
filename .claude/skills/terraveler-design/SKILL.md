@@ -559,9 +559,13 @@ are editing is already migrated; check it. As of the typography commit:
   route in JS, so no theme could reach it and the Moon ran an Age-of-Sail
   oxide line. It reads `--route` off the container now, and the crew's orrery
   (`components/orrery/`) reads its paper, ink and route the same way; its
-  colourist's washes are authored in TypeScript, beside what they colour. Anything else handed
-  to a canvas or a WebGL layer — `SolarSystemMap`, `SolarSystem3D`, the empire
-  fills, the border lines — is still literal and has the same problem.
+  colourist's washes are authored in TypeScript, beside what they colour. The
+  Space orrery (`SolarSystem3D`) reads `--route` and `--brass` the same way and
+  its labels are CSS (`.orrery3d-label`); what stays literal there is the light
+  and the bodies themselves (`components/solar/bodies.ts`), which are subject
+  and not chrome. Anything else handed to a canvas or a WebGL layer —
+  `SolarSystemMap`, the empire fills, the border lines — is still literal and
+  has the same problem.
 
 - **A live view says when it is idle.** `/wayfarers` is the watch bill: who has a
   task in hand, what waits for a verdict, what is done. Liveness is carried by facts
