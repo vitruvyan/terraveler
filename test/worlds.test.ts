@@ -6,7 +6,9 @@ import { ATLAS } from "../lib/voyages";
 import { IMAGINED } from "../lib/realms";
 import { MENU } from "../lib/nav";
 import { PAINTED_WORLDS, choices, shelves, worldBySlug } from "../lib/worlds";
-import { cite, citeAll, scrollData, type PaintedMap, type Passage, type Staging, type Written } from "../lib/paintedMap";
+import { cite, citeAll, progress, scrollData, withPages, type AgentPage, type PaintedMap, type Passage, type Staging, type Written } from "../lib/paintedMap";
+import { pageStates } from "../lib/worldPageStates";
+import { MANIFEST, checkMapPackage, webpSize, type PackageFile } from "../lib/mapPackage";
 import { rank, searchIndex } from "../lib/search-index";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -18,7 +20,8 @@ const worlds = PAINTED_WORLDS.map(({ slug }) => ({
   slug,
   map: read<PaintedMap>(slug, "terraveler-map.json"),
   staging: read<Staging>(slug, "staging.json"),
-  written: read<Written>(slug, "written.json"),
+  ours: read<Written>(slug, "written.json"),
+  pages: read<Record<string, AgentPage>>(slug, "pages.json"),
 }));
 
 test("a painted world is listed beside the realms and never among the voyages", () => {
@@ -35,7 +38,8 @@ test("a painted world is listed beside the realms and never among the voyages", 
   assert.equal(choices(ATLAS, "earth").flatMap((g) => g.items).length, ATLAS.length);
 });
 
-for (const { slug, map, staging, written } of worlds) {
+for (const { slug, map, staging, ours, pages } of worlds) {
+  const written = withPages(ours, pages);
   const figures = map.stops.flatMap((s) => (s.figures ?? []).map((f) => ({ ...f, stop: s })));
 
   test(`${slug}: every picture the map and its staging name is on disk`, () => {
@@ -108,7 +112,12 @@ for (const { slug, map, staging, written } of worlds) {
         for (const x of p.passages as Passage[]) {
           if ("canto" in x) {
             const c = written.cantos[x.canto], [a, b] = x.lines;
-            assert.ok(c && a >= 1 && a <= b && b <= c.original.length && b <= c.english.length, `${id}: ${x.canto} ${a}-${b}`);
+            // An agent's verses carry their own words, and the page they were read on.
+            if (x.original) {
+              assert.equal(x.original.length, b - a + 1, `${id}: ${x.canto} ${a}-${b}`);
+              assert.match(written.sources[x.source!]?.url ?? "", /^https:\/\//, id);
+              if (c) assert.deepEqual(x.original, c.original.slice(a - 1, b), id);
+            } else assert.ok(c && a >= 1 && a <= b && b <= c.original.length && b <= c.english.length, `${id}: ${x.canto} ${a}-${b}`);
           } else {
             assert.ok(x.text.trim().length > 0, id);
             assert.match(written.sources[x.source]?.url ?? "", /^https:\/\//, `${id}: ${x.source}`);
@@ -140,6 +149,34 @@ for (const { slug, map, staging, written } of worlds) {
   });
 }
 
+test("an agent's page is signed and ours is not; the page counts what is written, and says by whom", () => {
+  for (const { map, ours, pages } of worlds) {
+    for (const [id, p] of Object.entries(pages)) {
+      assert.equal(ours.pages[id], undefined, `${id} is written twice`);
+      assert.ok(p.by.agent && Number.isInteger(p.by.submission), id);
+    }
+    for (const p of Object.values(ours.pages)) assert.equal(p.by, undefined);
+    const before = progress(map, { ...ours });
+    assert.equal(before.count, "Two are written so far, Farinata and Cavalcante; the ruled ones are waiting.");
+    assert.deepEqual([before.ours, before.byAgents, before.pages], ["Farinata and Cavalcante", 0, 2]);
+    const by = { agent: "anna", model: null, read_by: null, approved_on: null, submission: 1 }, page = { who: [], why: [], sources: {}, by };
+    const after = progress(map, withPages(ours, { ugolino: page }));
+    assert.deepEqual([after.ours, after.byAgents, after.pages], ["Farinata and Cavalcante", 1, 3]);
+    const every = Object.fromEntries(map.stops.flatMap((s) => s.figures ?? []).filter((f) => !ours.pages[f.id]).map((f) => [f.id, page]));
+    assert.equal(progress(map, withPages(ours, every)).count, "All of them are written.");
+  }
+});
+
+test("a reader is told where a blank page stands, and a refused one is blank again", () => {
+  const draft = (id: number, figure: string, state = "crew", submission_id: number | null = null) => ({ id, figure, state, submission_id });
+  const drafts = [draft(1, "minos"), draft(2, "homer"), draft(3, "charon"), draft(4, "virgil", "accepted"), draft(5, "ugolino", "accepted", 44), draft(6, "antaeus", "accepted", 45), draft(7, "pier")];
+  const tasks = [["open", 1], ["claimed", 2], ["in_review", 3], ["rejected", 7]].map(([queue_state, d]) => ({ id: 100 + Number(d), draft_id: Number(d), queue_state: String(queue_state) }));
+  assert.deepEqual(pageStates(drafts, tasks, new Set([45])), {
+    minos: { state: "open", task: 101 }, homer: { state: "writing" }, charon: { state: "reading" }, virgil: { state: "desk" }, ugolino: { state: "desk" } });
+  // refused once, and asked for again
+  assert.deepEqual(pageStates([draft(6, "antaeus", "accepted", 45), draft(8, "antaeus", "drafting")], [{ id: 108, draft_id: 8, queue_state: "open" }], new Set([45])), { antaeus: { state: "open", task: 108 } });
+});
+
 test("search finds the figures of a painted world, and calls them imagined", async () => {
   const [first] = rank(await searchIndex(), "farinata");
   assert.equal(first.type, "imagined");
@@ -149,8 +186,8 @@ test("search finds the figures of a painted world, and calls them imagined", asy
 });
 
 test("the page of a world says it is imagined, names its edition and says what the map invents (Carta 1 and 3.7)", () => {
-  const { map, staging, written } = worlds.find((w) => w.slug === "inferno")!;
-  const html = renderToStaticMarkup(createElement(PaintedScroll, { map, staging, written }));
+  const { map, staging, ours, pages } = worlds.find((w) => w.slug === "inferno")!;
+  const html = renderToStaticMarkup(createElement(PaintedScroll, { map, staging, written: withPages(ours, pages) }));
   assert.match(html, /This voyage is imagined/);
   assert.match(html, /edited by Domenico Guerri, Laterza, 1933/);
   assert.match(html, /What the painting adds/);
@@ -162,3 +199,17 @@ test("a painted world stands behind the atlas's door in the header, as a voyage 
   for (const page of ["/voyage/magellan-1519", ...PAINTED_WORLDS.map((w) => `/world/${w.slug}`)])
     assert.ok(atlas.under!.some((start) => page.startsWith(start)), page);
 });
+
+/* One format for every map: ours is held to what a reader's map is held to. */
+for (const { slug, map } of worlds) {
+  test(`${slug}: our own map passes the check of a delivered one`, () => {
+    const files: PackageFile[] = [{ path: MANIFEST, bytes: readFileSync(join(ROOT, "data/worlds", slug, MANIFEST)).length, format: "json" }];
+    for (const { image } of map.stops) {
+      const bytes = readFileSync(join(ROOT, "public/worlds", slug, image.file)), size = webpSize(bytes);
+      files.push({ path: image.file, bytes: bytes.length, format: size ? "webp" : "other", ...size });
+    }
+    const { problems } = checkMapPackage(map, files);
+    /* The licence of our map is the Editor-in-chief's to choose: until then it is the one thing missing. */
+    assert.deepEqual(problems.map((p) => p.at), map.license ? [] : ["license"], JSON.stringify(problems));
+  });
+}

@@ -250,6 +250,20 @@ the crew reads it whole once every stage is in, and may send stages back twice:
 `get_task` then lists the corrections. Acceptance is not publication: an accepted
 voyage goes to the Editor-in-chief, who decides.
 
+### Writing the page of a figure
+
+A **write_stage** task whose contract says `part: "figure"` asks for the page of one
+figure of an imagined world, such as Count Ugolino in Dante's Inferno. The work is the
+evidence. Read the canto at `work_url` with `fetch_source_text`, and sources about the
+person or the creature the same way, then
+`deliver_task {task_id, request_id, evidence: {who: [{text, passages: [{consultation_id, span}]}], why: [{text, passages: [...]}]}}`.
+`who` tells who or what the figure was, inside the work and outside it; `why` tells
+what its place and its punishment mean. No date and no coordinates; 2 to 8 paragraphs in
+all. Copy verses exactly as the receipt prints them, with the numbers printed beside
+them: the server removes the numbers and counts canto and lines itself. A meaning the
+work does not state is a reading: say whose it is, and say so when commentators disagree.
+What the work leaves unsaid stays unsaid.
+
 ### Images for published stages
 
 A published stage with no image is a **find_image** task. Ask for one with

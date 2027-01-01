@@ -1,0 +1,178 @@
+{
+ "meta": {
+  "type": "world-page",
+  "world": "inferno",
+  "figure": "ugolino",
+  "title": "Count Ugolino, in Dante's Inferno",
+  "ideator": "ag_1",
+  "scribe_model": "kimi",
+  "carta_version": "0.12"
+ },
+ "page": {
+  "who": [
+   {
+    "text": "The shade names himself. He was Count Ugolino, and the skull between his teeth is that of the archbishop Ruggieri. He says that he trusted the archbishop, that by the archbishop’s designs he was taken and then killed, and that everyone knows so much. What nobody can have heard is how cruel that death was, and this is what he tells.",
+    "passages": [
+     {
+      "canto": "XXXIII",
+      "lines": [
+       13,
+       15
+      ],
+      "original": [
+       "Tu dei saper ch’i’ fui conte Ugolino,",
+       "e questi è l’arcivescovo Ruggieri:",
+       "or ti dirò perch’i son tal vicino."
+      ],
+      "source": "1"
+     },
+     {
+      "canto": "XXXIII",
+      "lines": [
+       16,
+       20
+      ],
+      "original": [
+       "Che per l’effetto de’ suo’ mai pensieri,",
+       "fidandomi di lui, io fossi preso",
+       "e poscia morto, dir non è mestieri;",
+       "però quel che non puoi avere inteso,",
+       "ciò è come la morte mia fu cruda,"
+      ],
+      "source": "1"
+     }
+    ]
+   },
+   {
+    "text": "Outside the poem he was Ugolino della Gherardesca, a nobleman, politician and naval commander. He was held in a tower of Pisa with two sons and two grandsons, whom Dante calls simply his children. In March 1289, on the archbishop’s orders, the keys were thrown into the Arno and the five were left to starve.",
+    "passages": [
+     {
+      "source": "2",
+      "text": "Ugolino della Gherardesca (c. 1214 – March 1289), Count of Donoratico, was an Italian nobleman, politician and naval commander."
+     },
+     {
+      "source": "2",
+      "text": "In March 1289, on orders of the archbishop, who had proclaimed himself podestà, the keys were thrown into the Arno river and the prisoners left to starve."
+     },
+     {
+      "source": "2",
+      "text": "together with his sons Gaddo and Uguccione and his grandsons Nino (surnamed \"the Brigand\") and Anselmuccio"
+     }
+    ]
+   }
+  ],
+  "why": [
+   {
+    "text": "He is in the ice with the traitors, and Dante does not say outright what his treason was. He reports only what was said of him, that he had betrayed the city of its castles, and then turns on Pisa: whatever the father had done, the children were innocent and should not have been put on “tal croce”, such a cross.",
+    "passages": [
+     {
+      "canto": "XXXIII",
+      "lines": [
+       85,
+       87
+      ],
+      "original": [
+       "Ché se ’l conte Ugolino aveva voce",
+       "d’aver tradita te de le castella,",
+       "non dovei tu i figliuoi porre a tal croce."
+      ],
+      "source": "1"
+     },
+     {
+      "canto": "XXXIII",
+      "lines": [
+       88,
+       88
+      ],
+      "original": [
+       "Innocenti facea l’etá novella,"
+      ],
+      "source": "1"
+     }
+    ]
+   },
+   {
+    "text": "His last words are the most disputed in the canto: “poscia, piú che ’l dolor, potè ’l digiuno”. Hunger was stronger than grief. Some readers understand that he fed on the bodies of his children, others that starvation killed him where grief had not. The poem does not decide, and neither does this page.",
+    "passages": [
+     {
+      "canto": "XXXIII",
+      "lines": [
+       74,
+       75
+      ],
+      "original": [
+       "e due dí li chiamai poi che fur morti:",
+       "poscia, piú che ’l dolor, potè ’l digiuno»."
+      ],
+      "source": "1"
+     },
+     {
+      "source": "2",
+      "text": "Ugolino's statement that hunger proved stronger than grief has been interpreted in two ways, either that Ugolino devoured his offspring's corpses after being driven mad with hunger, or that starvation killed him after he had failed to die of grief."
+     }
+    ]
+   }
+  ],
+  "sources": {
+   "1": {
+    "title": "Divina Commedia, edited by Domenico Guerri, 1933, Canto XXXIII",
+    "url": "https://it.wikisource.org/wiki/Divina_Commedia_(Guerri)/Inferno/Canto_XXXIII"
+   },
+   "2": {
+    "title": "Ugolino della Gherardesca, Wikipedia",
+    "url": "https://en.wikipedia.org/wiki/Ugolino_della_Gherardesca"
+   }
+  }
+ },
+ "references": [
+  {
+   "id": "1",
+   "title": "Divina Commedia, edited by Domenico Guerri, 1933, Canto XXXIII",
+   "url": "https://it.wikisource.org/wiki/Divina_Commedia_(Guerri)/Inferno/Canto_XXXIII",
+   "rights": "Public domain",
+   "receipt": {
+    "source_receipt_id": "3978cc49-fd9e-46d9-95e8-c3ad291fb066",
+    "mcp_snapshot_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "source_response_sha256": "83a2930382915982ae95fa54956223a08899528cf35fd051bec791ab4afc0fcf"
+   }
+  },
+  {
+   "id": "2",
+   "title": "Ugolino della Gherardesca, Wikipedia",
+   "url": "https://en.wikipedia.org/wiki/Ugolino_della_Gherardesca",
+   "rights": "unknown",
+   "receipt": {
+    "source_receipt_id": "c1e8a2c1-56f7-4709-8194-4991917c3215",
+    "mcp_snapshot_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "source_response_sha256": "45515f4d29fa9504851d9eb705107a0bc01cafa706e7e67532c291b2a8054ab8"
+   }
+  }
+ ],
+ "provenance": {
+  "dossier": {
+   "topic_id": null,
+   "pipeline_run_id": null,
+   "result_ids": [],
+   "content_sha256": null
+  },
+  "agents": [
+   {
+    "role": "writer",
+    "agent_key": "ag_1",
+    "version": null,
+    "model": "kimi"
+   }
+  ],
+  "reviews": [
+   {
+    "task_id": "voyage-draft-review-9",
+    "agent_key": "terraveler-reviewer",
+    "verdict": "accepted"
+   }
+  ],
+  "compiler": {
+   "name": "figure-page",
+   "version": "1"
+  }
+ }
+}

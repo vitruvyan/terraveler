@@ -470,7 +470,7 @@ export function ReviewFindings({ findings }: { findings: unknown }) {
 const VOYAGE_TITLE: ReadonlyMap<string, string> = new Map(ATLAS.map((v) => [v.slug, v.title]));
 export const TYPE_LABEL: Record<string, string> = {
   idea: "idea for a voyage", "content-suggestion": "content suggestion", "feature-suggestion": "feature suggestion",
-  "waypoint-enrichment": "stage added to a voyage", "new-voyage": "new voyage", correction: "correction",
+  "waypoint-enrichment": "stage added to a voyage", "new-voyage": "new voyage", "world-page": "page on a painted map", correction: "correction",
 };
 export function rowTitle(s: Parameters<typeof submissionTitle>[0]): string {
   const title = submissionTitle(s);

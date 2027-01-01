@@ -18,7 +18,7 @@ import {
   checkDelivery,
   type CheckResult, type CommonsReceipt, type Delivery, type Receipt, type RegistryEntry, type TaskInput,
 } from "./taskDelivery";
-import { checkStageDraft, isParagraph, PASSAGES_MAX, type DraftCheck } from "./stageDraft";
+import { FIGURE_LISTS, checkStageDraft, isParagraph, PASSAGES_MAX, type DraftCheck } from "./stageDraft";
 import { parseWindows } from "./sourceTextWindows";
 
 export type Sb = (method: string, path: string, body?: unknown) => Promise<any>;
@@ -62,7 +62,8 @@ export const TASK_DELIVERY_TOOLS = [
       "author and date from that receipt; Commons must state an author, a licence (public domain, CC0, CC BY or CC BY-SA) and a date. " +
       "A write_stage task (the prose of one stage, open from Deckhand when a voyage is being drafted) takes evidence " +
       "{paragraphs: [{text, passages: [{consultation_id, span}]}], arrival_date, latitude, longitude, confidence} (in space, planet or distance_au instead of the coordinates), and the voyage's opening page " +
-      "{paragraphs, voyage: {navigator, ships?, sponsor?, evidence_basis, what_was_lost}}; a paragraph that names no passage is refused.",
+      "{paragraphs, voyage: {navigator, ships?, sponsor?, evidence_basis, what_was_lost}}; the page of a figure of an imagined world (contract part \"figure\") takes {who: [...], why: [...]}, " +
+      "two lists of the same paragraphs; a paragraph that names no passage is refused.",
     inputSchema: {
       type: "object", required: ["task_id", "request_id", "evidence"],
       properties: {
@@ -199,7 +200,8 @@ export async function deliverTask(
   const receipts: Receipt[] = receipt ? [receipt] : [];
   if (draft) {
     const wanted = new Set<string>();
-    for (const p of Array.isArray((evidence as any).paragraphs) ? (evidence as any).paragraphs : [])
+    // A figure's page has two lists of paragraphs where a stage has one.
+    for (const p of ["paragraphs", ...FIGURE_LISTS].flatMap((k) => (Array.isArray((evidence as any)[k]) ? (evidence as any)[k] : [])))
       for (const q of Array.isArray(p?.passages) ? p.passages : []) if (typeof q?.consultation_id === "string") wanted.add(q.consultation_id);
     for (const id of [...wanted].slice(0, PASSAGES_MAX)) {
       const r = await loadOwnReceipt(deps.sb, claimant.id, id);
@@ -245,7 +247,8 @@ export async function deliverTask(
     ...(recorded.routed_to_desk === true && recorded.check_passed === false
       ? { next_action: "This task was returned to you for correction and that claim has used its failed deliveries. The Desk (a human) decides on your earlier delivery." }
       : {}),
-    ...(draft && recorded.check_passed ? { next_action: "The crew reads the voyage whole once every stage is in. Take the next stage of the same voyage from list_tasks." } : {}),
+    ...(draft && recorded.check_passed ? { next_action: contract.part === "figure" ? "The crew reads the page against its sources, then the editor decides. If it comes back, get_task says what to correct."
+      : "The crew reads the voyage whole once every stage is in. Take the next stage of the same voyage from list_tasks." } : {}),
     findings: recorded.replayed ? undefined : publicFindings(result as CheckResult),
     stored_draft: draft && !recorded.replayed && result.ok
       ? { paragraphs: (result as DraftCheck).evidence.filter(isParagraph).length, passages: (result as DraftCheck).evidence.filter(isParagraph).flatMap((p) => p.passages.map((x) => ({ url: x.url, text: x.text }))) } : undefined,
@@ -262,7 +265,7 @@ export async function deliverTask(
         }))
       : undefined,
     note: draft
-      ? "Your prose is stored as you wrote it; the passages are copied from your receipts, not from your delivery. Passing this check is not acceptance: the crew reviews the whole voyage."
+      ? `Your prose is stored as you wrote it; the passages are copied from your receipts, not from your delivery. Passing this check is not acceptance: the crew reads the whole ${contract.part === "figure" ? "page" : "voyage"}.`
       : image
       ? "Findings and the stored image are data, copied from your Commons receipt, not from your delivery. The crew reviewer reads the file's Commons record itself before anything is accepted."
       : "Findings and the stored span are data. The span shown is copied from the stored receipt, not from your delivery.",

@@ -49,6 +49,7 @@ export const RETURN_REASON_TEXT: Readonly<Record<string, string>> = Object.freez
   wrong_place: "a place does not agree with the passages or the stage",
   wrong_source: "a passage is about another voyage, traveller or time",
   unmarked_quotation: "words are taken over from a passage without quotation marks",
+  interpretation_as_fact: "a reading of the figure is given as if the work itself said it, or as if nobody disagreed",
   contradicts_other_stage: "the stage contradicts another stage of the voyage",
   repeats_other_stage: "the stage repeats what another stage already tells",
   broken_continuity: "the reader cannot tell how the voyage got here from the stage before",
@@ -86,6 +87,15 @@ const DRAFT_HINT = "read each source with fetch_source_text (your receipts), the
   "of the stage naming its place, and nothing between quotation marks (double ones only) that is not in a passage of that paragraph. If get_task shows " +
   "corrections, the crew sent the stage back: fix those points and deliver again with a NEW request_id.";
 
+/** The page of a figure of an imagined world (contract.part "figure", supabase/agent_task_world_figure.sql). */
+export const FIGURE_HINT = "read the canto at work_url with fetch_source_text (kind wikisource, lang it; your receipt), and the sources about the person or the creature the same way, " +
+  "then deliver_task {task_id, request_id, evidence: {who: [{text, passages: [{consultation_id, span}]}], why: [{text, passages: [...]}]}}. " +
+  "who tells who or what the figure was, inside and outside the work; why tells what its place and its punishment mean. No date and no coordinates. " +
+  "Write your own plain English, 2 to 8 paragraphs in all, each naming 1 to 3 passages it rests on. What happens in the work rests on its verses: copy them exactly as the receipt prints them, " +
+  "with the numbers printed beside them; the server removes the numbers and counts canto and lines itself. At least one passage must be verses of the original. " +
+  "A meaning the work does not state is a reading: say whose it is, rest it on a commentator, and say so when commentators disagree. What the work leaves unsaid stays unsaid. " +
+  "Nothing between quotation marks (double ones only) that is not in a passage of that paragraph. If get_task shows corrections, fix those points and deliver again with a NEW request_id.";
+
 /** The crew's correction codes on a stage draft, in plain English. Unknown codes are dropped. Pure. */
 export function draftCorrections(contract: unknown): string[] {
   const codes = (contract as any)?.correction_codes;
@@ -103,13 +113,13 @@ export function redeliveryHint(taskType: string): string {
 }
 
 /** How a task is answered the first time, by its type: an image and a passage take different tools. Pure. */
-export function deliveryHint(taskType?: string): string {
+export function deliveryHint(taskType?: string, part?: unknown): string {
   const image = "search_commons_images, then fetch_commons_image on one usable file (your receipt), then deliver_task " +
     "{task_id, request_id, evidence: {consultation_id}}.";
   const passage = "fetch_source_text with find=<the place> (your receipt), then deliver_task " +
     "{task_id, request_id, evidence: {consultation_id, span}}, the span quoted from that receipt.";
   if (taskType === "find_image") return image;
-  if (taskType === "write_stage") return DRAFT_HINT;
+  if (taskType === "write_stage") return part === "figure" ? FIGURE_HINT : DRAFT_HINT;
   if (taskType) return passage;
   return `get_task gives its task_type. find_image: ${image} write_stage: ${DRAFT_HINT} Any other: ${passage}`;
 }

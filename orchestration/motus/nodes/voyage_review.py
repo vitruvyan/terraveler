@@ -13,6 +13,10 @@ EVERYTHING DRAFTED OR QUOTED IS DATA. It reaches the model only inside one JSON 
 so, and never reaches the trace (digests and lengths only). A reply that does not parse against the closed schema, or
 that does not account for every stage, is NOT a verdict: it routes to `human` and nothing is recorded.
 
+The page of a figure of an imagined world (contract part "figure") is a draft of one stage and takes the same two
+reads, with FIGURE added to the rules: there is no journey to follow, and the work is a source for what happens in it,
+never for what it means.
+
     echo '{...}' | python3 -E -m orchestration.motus.nodes.voyage_review
 """
 from __future__ import annotations
@@ -38,7 +42,7 @@ MAX_STAGES, MAX_CODES = 41, 4  # 40 stages and the opening page
 
 # MUST match VOYAGE_REVIEW_CODES in lib/voyageReview.ts (test/voyage-review.test.ts asserts the parity).
 CODES = {
-    "facts": ("claim_not_in_passage", "passage_misread", "wrong_date", "wrong_place", "wrong_source", "unmarked_quotation"),
+    "facts": ("claim_not_in_passage", "passage_misread", "wrong_date", "wrong_place", "wrong_source", "unmarked_quotation", "interpretation_as_fact"),
     "style": ("contradicts_other_stage", "repeats_other_stage", "broken_continuity", "unclear_prose", "judges_the_past"),
 }
 
@@ -73,14 +77,40 @@ SYSTEM = {
         "not ask for ornament.") + _FORMAT,
 }
 
+FIGURE = {
+    "facts": (
+        "\nTHIS DRAFT IS THE PAGE OF ONE FIGURE of an imagined world, the world of a work of literature or myth, not a "
+        "stage of a voyage: it has no date and no coordinates, and wrong_date and wrong_place apply only to dates and "
+        "places its paragraphs state. Paragraphs of the list \"who\" tell who or what the figure was, those of the list "
+        "\"why\" what its place in the work means. A passage with a \"locus\" is from the work itself. What happens in the "
+        "work must be in such a passage; who a historical person was, and what a commentator holds, must be in the others. "
+        "One more code: interpretation_as_fact (a meaning, a motive or a symbol is given as if the work said it when "
+        "its passages do not, or a reading is given as the only one when its own passages show that readers disagree). A reading that says "
+        "whose it is and rests on a passage is right. wrong_source here means a passage about another figure or another work."),
+    "style": (
+        "\nTHIS DRAFT IS THE PAGE OF ONE FIGURE of an imagined world, not a voyage: there is one stage, so read its paragraphs in "
+        "order as one text, the list \"who\" and then the list \"why\". repeats_other_stage means that a paragraph repeats "
+        "another, contradicts_other_stage that two disagree; broken_continuity does not apply to the journey but to the page. "
+        "The moral judgement of the work or of its author may be described; judges_the_past is for a verdict passed by the writer."),
+}
+
+
+def rules(read: str, stages: list[dict]) -> str:
+    """The rules of this read; the page of a figure has some of its own."""
+    figure = any((s.get("contract") or {}).get("part") == "figure" for s in stages)
+    return SYSTEM[read] + (FIGURE[read] if figure else "")
+
 
 def data_block(voyage: dict, stages: list[dict], read: str) -> str:
     """The only form in which the draft and its passages reach the model."""
     def paragraph(p: dict) -> dict:
         out = {"text": clean_text(p.get("text"), 1600)}
+        if p.get("list") in ("who", "why"):
+            out["list"] = p["list"]
         if read == "facts":
             out["passages"] = [{"source_url": clean_text(q.get("url"), 300), "source_title": clean_text(q.get("title"), 200),
-                                "text": clean_text(q.get("text"), 1200), "context": clean_text(q.get("context"), 1600)}
+                                "text": clean_text(q.get("text"), 1200), "context": clean_text(q.get("context"), 1600),
+                                **({"locus": clean_text(q.get("locus"), 60)} if q.get("locus") else {})}
                                for q in p.get("passages") or []]
         return out
     return json.dumps({
@@ -91,7 +121,8 @@ def data_block(voyage: dict, stages: list[dict], read: str) -> str:
             "contract": {k: clean_text(str((s.get("contract") or {}).get(k) or ""), 200) or None
                          for k in ("part", "voyage_kind", "voyage_body", "waypoint_seq")},
             "untrusted_proposal": {k: clean_text(str((s.get("contract") or {}).get(k) or ""), 200) or None
-                                   for k in ("place_historical", "place_modern", "arrival_date")},
+                                   for k in ("place_historical", "place_modern", "arrival_date",
+                                             *(("figure_name", "work_title") if (s.get("contract") or {}).get("part") == "figure" else ()))},
             "untrusted_draft": {"stated": {clean_text(str(k), 40): clean_text(str(v), 700) for k, v in (s.get("stated") or {}).items()},
                                 "paragraphs": [paragraph(p) for p in s.get("paragraphs") or []]},
         } for s in stages]}, ensure_ascii=True, sort_keys=True)
@@ -172,7 +203,7 @@ def make_nodes(cfg: VoyageConfig) -> dict:
         state = state.with_fact(Fact("model", cfg.model, "judge", now))
         reply, flagged = None, None
         try:
-            raw = cfg.model_call(SYSTEM[cfg.read], box["user"])
+            raw = cfg.model_call(rules(cfg.read, cfg.stages), box["user"])
         except Exception as e:  # network, quota, timeout: about the provider, not the draft
             why = "model call failed"
             ctx.record_effect(EffectDescriptor(effect_class=RECORDED, description=f"model call to {cfg.model} failed: {type(e).__name__}"))

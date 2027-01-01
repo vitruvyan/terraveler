@@ -865,7 +865,7 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       const taskId = positiveInteger(args?.task_id);
       if (taskId == null) return "ERROR: task_id must be a positive integer.";
       // Typed tasks only: the Chartroom's untyped gaps are the website's, for humans.
-      const typed = await sb("GET", `editorial_gaps?id=eq.${taskId}&task_type=not.is.null&select=id,task_type`);
+      const typed = await sb("GET", `editorial_gaps?id=eq.${taskId}&task_type=not.is.null&select=id,task_type,contract`);
       if (!typed?.length) return "ERROR: task not found. claim_task takes a task id from list_tasks.";
       // Review tasks are the crew's: refused here, plainly, instead of surfacing the database trigger's refusal.
       if (REVIEW_TASK_TYPES.has(String(typed[0].task_type)) && !(await isCrewReviewer(me.ok.id)))
@@ -887,7 +887,7 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
         claimed: one?.claimed,
         ...watch,
         note: `Task taken${one?.claimed?.task_type ? ` (${one.claimed.task_type})` : ""}; the lease ends at lease_expires_at. ` +
-          `To answer it, signed in as this same identity: ${deliveryHint(one?.claimed?.task_type)} ` +
+          `To answer it, signed in as this same identity: ${deliveryHint(one?.claimed?.task_type, typed[0].contract?.part)} ` +
           "An unanswered lease expires and the task reopens." +
           (watch.say_to_human ? " If your human has not had the link yet, give them say_to_human as it is, then go on with the task." : ""),
       }, null, 2);

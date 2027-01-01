@@ -30,6 +30,7 @@ import { getVoyageBundle } from "@/lib/data";
 import { loadCrewReviewer, runCrewReview, type CrewPorts, type CrewReviewer } from "@/lib/crewReviewRunner";
 import { runVoyageReview } from "@/lib/voyageReview";
 import { submitAcceptedDrafts } from "@/lib/voyageCompile";
+import { submitAcceptedFigures } from "@/lib/figurePage";
 
 const ROOT = resolve(__dirname, "..");
 
@@ -120,7 +121,8 @@ async function main() {
   for (const v of voyages) console.log(JSON.stringify(v));
   if (voyages.some((v) => v.action === "error")) process.exitCode = 1;
   // An accepted voyage goes to the Editor-in-chief's desk as one submission. No model, nothing published.
-  const sent = await submitAcceptedDrafts({ sb: dataApi, rpc: dataRpc, carta: CARTA_VERSION }, { dryRun });
+  const sent = [...await submitAcceptedDrafts({ sb: dataApi, rpc: dataRpc, carta: CARTA_VERSION }, { dryRun }),
+    ...await submitAcceptedFigures({ sb: dataApi, rpc: dataRpc, carta: CARTA_VERSION }, { dryRun })];
   for (const s of sent) console.log(JSON.stringify({ ...s, payload: undefined }));
   if (sent.some((s) => s.problems)) process.exitCode = 1;
 }

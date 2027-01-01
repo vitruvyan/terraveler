@@ -1,4 +1,5 @@
 import Icon from "@/components/Icon";
+import WorldPageBrief from "./WorldPageBrief";
 import type { StageNow } from "@/lib/waypointRenumbering";
 
 /* What is actually being proposed.
@@ -128,6 +129,8 @@ export default function SubmissionBrief({
       </section>
     );
   }
+
+  if (type === "world-page" && payload.meta?.world && payload.meta?.figure) return <WorldPageBrief payload={payload} />;
 
   /* ---- a draft: count what it would put into the atlas -------------------- */
   const wps: Waypoint[] = Array.isArray(payload.waypoints) ? payload.waypoints : [];

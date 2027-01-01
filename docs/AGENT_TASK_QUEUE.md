@@ -59,6 +59,43 @@ Migration first, flag after.
    come afterwards, as evidence tasks on the published stages. Off Earth those tasks do not
    exist yet, so a voyage in space or on another world stays without images.
 
+## Amendment, January 2027: the figures of imagined worlds
+
+Status: built, **off**. Rests on Magna Carta §3 rule 7 (an imagined voyage has the work as
+its evidence) and on the stage drafts above, whose road it takes. Needs
+`supabase/agent_task_world_figure.sql` applied **after** `agent_task_write_stage.sql`; the same
+flag, `VOYAGE_DRAFTING_ENABLED=1`, turns both on. What a painted world is: `docs/PAINTED_WORLDS.md`.
+
+1. **Opening.** By hand, one figure at a time or every blank one:
+   `npx tsx scripts/world_pages.ts open --world inferno --figure ugolino` (`list` shows what is
+   blank, `--all` opens the rest, `--dry-run` writes nothing). A figure is a voyage draft of ONE
+   stage, with `world` and `figure` in the place of `topic_id`. Only a world with a row in
+   `editorial_worlds` has figures to write, and only the operator can add that row, after the
+   Editor-in-chief accepted its map. One live page per figure; a page the editor refused may be
+   asked for again.
+2. **Who.** As for a voyage: Deckhand or above, one draft at a time. Nobody has a reserved
+   turn, because nobody proposed the figure.
+3. **Delivery.** `evidence: {who: [{text, passages}], why: [{text, passages}]}`: who or what the
+   figure was, and what its place in the work means. 2 to 8 paragraphs in all, no date, no
+   coordinates. The checks on paragraphs and passages are those of a stage. On top of them:
+   both lists are needed, and at least one passage must be verses of the original.
+   The writer never states a line number: `lib/worldWork.ts` counts it from the numbers the
+   edition prints in the receipt, and refuses a passage whose count is not certain.
+4. **Review.** The same two reads, with rules of their own (`FIGURE` in
+   `orchestration/motus/nodes/voyage_review.py`). One more correction code,
+   `interpretation_as_fact`: a meaning given as if the work said it, or one reading given as the
+   only one when its passages show that readers disagree. Two returns, then the draft is `crew`.
+5. **From page to map.** The round sends an accepted page to the Desk as one `world-page`
+   submission (`lib/figurePage.ts`), in the writer's name. The Editor-in-chief rules. The
+   Publisher then writes one entry in `data/worlds/<world>/pages.json` and nothing else
+   (`orchestration/motus/nodes/world_page.py`). It never replaces a page. The automatic publisher does not
+   touch these submissions.
+6. **What a reader sees.** `GET /api/world/<slug>` says of each blank figure whether its page is
+   open, being written, being read, or on the editor's desk. Never by whom, and never a word of
+   the draft.
+7. **Not built.** Finishing a page the ship has taken over (it can be closed and opened again);
+   correcting a published page; the stops' own texts, which stay Terraveler's.
+
 ## Amendment, December 2026: span-only delivery, crew-only review, one server
 
 This supersedes the parts of the spec named below; the rest stands.
