@@ -1229,10 +1229,10 @@ export async function fetchNasaPage(rawUrl: string, fetchImpl: typeof fetch = fe
   const html = await r.text();
   if (Buffer.byteLength(html, "utf8") > NASA_WEB_MAX_BYTES) throw new Error(`fetch_source_text: NASA page larger than ${NASA_WEB_MAX_BYTES} bytes.`);
   const page = readNasaPage(html, rawUrl);
-  const text = page.ok ? nasaProse(wikisourceRenderToText(page.articleHtml)) : "";
-  const why = page.ok ? nasaTextRefusal(text) : page.why;
+  const whole = page.ok ? wikisourceRenderToText(page.articleHtml) : "";
+  const why = page.ok ? nasaTextRefusal(whole) : page.why;
   if (why) throw new Error(`fetch_source_text: this NASA page is refused: ${why}. It can be linked, not quoted from a receipt.`);
-  return text;
+  return nasaProse(whole);
 }
 
 /** As ntrsRetentionAllowed: the host must still be an ACTIVE item_verified endpoint; fetchNasaPage decides the page. */

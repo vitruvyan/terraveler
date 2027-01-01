@@ -64,6 +64,13 @@ test("NASA web: signs of an outside author or a copyright refuse the text", () =
   assert.equal(nasaTextRefusal("The landing site was named. Mission control gave the crew permission to land."), null);
 });
 
+test("NASA web: a rights line in a credit paragraph, or after the end mark, still refuses the page", () => {
+  for (const line of ["Text credits: Copyright 2020 by Third Party. All rights reserved.", "Story credit: Jane Doe", "Credits: © 2020 Third Party", "-end-\n\nCopyright 2020 by Third Party"])
+    assert.ok(nasaTextRefusal(`The mission returned.\n\n${line}`), line);
+  // A picture's own credit says nothing about the text.
+  assert.equal(nasaTextRefusal("The mission returned.\n\nLeft: a model. Credits: NASA, courtesy of Johns Hopkins University."), null);
+});
+
 test("NASA web: credited captions and press contacts are not part of the prose", () => {
   assert.equal(nasaProse("The crew landed.\n\nLeft: a model. Credits: NASA, Johns Hopkins University.\n\nThey left.\n\n-end-\n\nA Person\n202-555-0100"), "The crew landed.\n\nThey left.");
 });

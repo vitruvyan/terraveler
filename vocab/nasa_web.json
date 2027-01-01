@@ -26,6 +26,14 @@
   "_outside_names": "A byline name that is itself, or carries, an organisation outside the signing centers.",
   "_caption_paragraphs": "A paragraph with a credit line is a picture's caption, often credited to others: it is left out of the text.",
   "caption_paragraph": "\\b(?:credits?|courtesy)\\s*:",
+  "_rights_anywhere": "Looked for in the whole article, before captions and press contacts are left out: a rights line or a credit for the text itself must refuse the page even when it sits in a credit paragraph.",
+  "refused_anywhere": [
+    "©",
+    "\\(c\\)\\s*(?:19|20)\\d\\d",
+    "\\bcopyright",
+    "\\ball rights reserved\\b",
+    "\\b(?:text|story|article|writing|words|author)\\s+(?:credits?|courtesy)\\b"
+  ],
   "refused_if_text_matches": [
     "©",
     "\\(c\\)\\s*(?:19|20)\\d\\d",

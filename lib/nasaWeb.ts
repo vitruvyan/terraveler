@@ -11,6 +11,7 @@ import RULE from "@/vocab/nasa_web.json";
 export const NASA_WEB_MAX_BYTES = RULE.max_page_bytes;
 const PATH_RE = new RegExp(RULE.path_pattern);
 const REFUSED = RULE.refused_if_text_matches.map((p) => new RegExp(p, "i"));
+const REFUSED_ANYWHERE = RULE.refused_anywhere.map((p) => new RegExp(p, "i"));
 const OUTSIDE = new RegExp(RULE.outside_names, "i");
 const CAPTION = new RegExp(RULE.caption_paragraph, "i");
 const CENTERS = new Map(RULE.signing_centers.map((c) => [centerKey(c), c]));
@@ -93,9 +94,13 @@ export function nasaProse(text: string): string {
   return text.split(/\n\s*-\s*end\s*-\s*(?:\n|$)/i)[0].split(/\n{2,}/).filter((p) => !CAPTION.test(p)).join("\n\n").trim();
 }
 
-/** A sign, in the article's readable text, that someone outside NASA wrote it or holds rights in it. */
-export function nasaTextRefusal(text: string): string | null {
-  for (const re of REFUSED) {
+/**
+ * A sign, in the article's readable text, that someone outside NASA wrote it or holds rights in it. Takes the WHOLE
+ * text, not the prose: a rights line can sit in the very paragraphs nasaProse leaves out.
+ */
+export function nasaTextRefusal(whole: string): string | null {
+  const prose = nasaProse(whole);
+  for (const [re, text] of [...REFUSED_ANYWHERE.map((re) => [re, whole] as const), ...REFUSED.map((re) => [re, prose] as const)]) {
     const hit = re.exec(text);
     if (hit) return `its text says ${JSON.stringify(hit[0])}, a sign of an outside author or of a copyright`;
   }
