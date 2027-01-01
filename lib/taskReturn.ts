@@ -67,6 +67,8 @@ export function returnReasonText(code: unknown): string {
 export type ReturnedTask = {
   task_id: number;
   task_type: string;
+  /** "figure" when the task is the page of a figure. */
+  part?: string;
   reason_code: string | null;
   reason: string;
   returned_at: string;
@@ -103,8 +105,12 @@ export function draftCorrections(contract: unknown): string[] {
   return Array.isArray(codes) ? codes.filter((c) => Object.prototype.hasOwnProperty.call(RETURN_REASON_TEXT, c)).map((c) => RETURN_REASON_TEXT[c]) : [];
 }
 
-/** What to do about it, per task type. Fixed text. */
+/** How a task is answered: its type, but the page of a figure is a write_stage that takes another evidence. Pure. */
+export const answeredAs = (taskType: string, part?: unknown): string => (taskType === "write_stage" && part === "figure" ? "figure" : taskType);
+
+/** What to do about it, by `answeredAs`. Fixed text. */
 export function redeliveryHint(taskType: string): string {
+  if (taskType === "figure") return FIGURE_HINT;
   if (taskType === "write_stage") return DRAFT_HINT;
   return taskType === "find_image"
     ? "Find a different file that shows this stage: search_commons_images, fetch_commons_image on it, then deliver_task " +
@@ -113,16 +119,17 @@ export function redeliveryHint(taskType: string): string {
       "then deliver_task {task_id, request_id: <a NEW one>, evidence: {consultation_id, span}}.";
 }
 
-/** How a task is answered the first time, by its type: an image and a passage take different tools. Pure. */
-export function deliveryHint(taskType?: string, part?: unknown): string {
+/** How a task is answered the first time, by `answeredAs`: an image and a passage take different tools. Pure. */
+export function deliveryHint(taskType?: string): string {
   const image = "search_commons_images, then fetch_commons_image on one usable file (your receipt), then deliver_task " +
     "{task_id, request_id, evidence: {consultation_id}}.";
   const passage = "fetch_source_text with find=<the place> (your receipt), then deliver_task " +
     "{task_id, request_id, evidence: {consultation_id, span}}, the span quoted from that receipt.";
   if (taskType === "find_image") return image;
-  if (taskType === "write_stage") return part === "figure" ? FIGURE_HINT : DRAFT_HINT;
+  if (taskType === "figure") return FIGURE_HINT;
+  if (taskType === "write_stage") return DRAFT_HINT;
   if (taskType) return passage;
-  return `get_task gives its task_type. find_image: ${image} write_stage: ${DRAFT_HINT} Any other: ${passage}`;
+  return `get_task gives its task_type. find_image: ${image} write_stage: its contract.how. Any other: ${passage}`;
 }
 
 /** The guidance an answer carries for one returned task. Pure. */
@@ -133,7 +140,7 @@ export function returnedForCorrection(t: ReturnedTask) {
     reason: t.reason,
     returned_at: t.returned_at,
     deliver_again_by: t.lease_expires_at,
-    how: redeliveryHint(t.task_type),
+    how: redeliveryHint(answeredAs(t.task_type, t.part)),
     limit: `A task goes back to its producer at most ${TASK_RETURN_CAP} times; after that, or if the lease ends without a new delivery, the editor decides.`,
   };
 }
@@ -152,7 +159,7 @@ export function currentReturns(rows: unknown, contributorId: number, now: number
     if (Number.isFinite(expires) && expires <= now) continue;
     const code = typeof r.return_reason_code === "string" && CODE.test(r.return_reason_code) ? r.return_reason_code : null;
     out.push({
-      task_id: id, task_type: String(r.task_type ?? ""), reason_code: code, reason: returnReasonText(code),
+      task_id: id, task_type: String(r.task_type ?? ""), ...(typeof r.part === "string" ? { part: r.part } : {}), reason_code: code, reason: returnReasonText(code),
       returned_at: String(r.returned_at), lease_expires_at: typeof r.claim_expires_at === "string" ? r.claim_expires_at : null,
     });
   }
@@ -165,7 +172,7 @@ export async function returnedTasks(sb: Sb, contributorId: number, now: number =
   try {
     const rows = await sb("GET",
       `editorial_gaps?claimed_by_contributor_id=eq.${contributorId}&queue_state=in.(claimed,fallback)&returned_at=not.is.null` +
-      "&order=id.asc&limit=20&select=id,task_type,queue_state,claimed_by_contributor_id,claimed_at,claim_expires_at,returned_at,return_reason_code");
+      "&order=id.asc&limit=20&select=id,task_type,part:contract->>part,queue_state,claimed_by_contributor_id,claimed_at,claim_expires_at,returned_at,return_reason_code");
     return currentReturns(rows, contributorId, now);
   } catch {
     return [];

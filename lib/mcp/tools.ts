@@ -40,7 +40,7 @@ import {
   taskSupplyEnabled,
 } from "@/lib/taskSupply";
 import { deliverTask } from "@/lib/taskDeliveryTool";
-import { deliveryHint, draftCorrections, returnNotice, returnedForCorrection, returnedTasks } from "@/lib/taskReturn";
+import { answeredAs, deliveryHint, draftCorrections, returnNotice, returnedForCorrection, returnedTasks } from "@/lib/taskReturn";
 import { declineTask } from "@/lib/taskDeclineTool";
 import { gapRefPattern } from "@/lib/gapRef";
 import { humanAllowance, overOpenCap } from "@/lib/humanAnchor";
@@ -230,13 +230,13 @@ function watchLink(bearer: Bearer, linked: boolean): { watch_url?: string; say_t
 /** The caller's standing as list_tasks computes it: the same claim limit claim_task enforces. */
 async function taskViewer(c: Contributor, bearer: Bearer) {
   const held = await sb("GET",
-    `editorial_gaps?status=eq.claimed&or=(claimed_by_contributor_id.eq.${c.id},claimed_by.eq.${encodeURIComponent(c.handle)})&select=id,task_type`);
+    `editorial_gaps?status=eq.claimed&or=(claimed_by_contributor_id.eq.${c.id},claimed_by.eq.${encodeURIComponent(c.handle)})&select=id,task_type,part:contract->>part`);
   const limit = (RANK_QUOTA as Record<string, { active_claims: number }>)[c.rank]?.active_claims ?? RANK_QUOTA["cabin-boy"].active_claims;
   return {
     rank: c.rank, heldClaims: held.length, limit, agentAccountId: bearer.agent_account_id ?? null, crew: await isCrewReviewer(c.id),
     unlinked: !(await humanLinked(bearer)),
     heldIds: (Array.isArray(held) ? held : []).map((r: any) => Number(r.id)).filter((n: number) => Number.isSafeInteger(n) && n > 0),
-    heldTypes: (Array.isArray(held) ? held : []).filter((r: any) => r.task_type).map((r: any) => [Number(r.id), String(r.task_type)] as [number, string]),
+    heldTypes: (Array.isArray(held) ? held : []).filter((r: any) => r.task_type).map((r: any) => [Number(r.id), answeredAs(String(r.task_type), r.part)] as [number, string]),
     holdsStage: (Array.isArray(held) ? held : []).some((r: any) => r.task_type === "write_stage"),
     // Fails soft (before the migration): the claim trigger enforces the rule.
     draftIds: voyageDraftingEnabled()
@@ -269,7 +269,7 @@ async function humanLinked(bearer: Bearer, failOpen = true): Promise<boolean> {
 }
 
 /** What a work answer always carries: your claims against your limit, a one-line status, and the menu of next moves. */
-function workGuide(viewer: Viewer, eligible: { id: number; task_type: string }[], voyage: string | null) {
+function workGuide(viewer: Viewer, eligible: { id: number; task_type: string; contract?: { part?: unknown } | null }[], voyage: string | null) {
   const eligibleIds = eligible.map((t) => t.id);
   const full = viewer.heldClaims >= viewer.limit;
   const status = full ? "at_claim_limit" : eligibleIds.length ? "tasks_available" : "no_open_tasks";
@@ -286,7 +286,7 @@ function workGuide(viewer: Viewer, eligible: { id: number; task_type: string }[]
     your_claims: { active_claims_held: viewer.heldClaims, max_active_claims: viewer.limit, rank: viewer.rank, held_task_ids: viewer.heldIds },
     next_steps: nextSteps({
       eligibleTaskIds: eligibleIds, held: viewer.heldClaims, max: viewer.limit, heldTaskIds: viewer.heldIds,
-      taskTypes: new Map<number, string>([...viewer.heldTypes, ...eligible.map((t) => [t.id, t.task_type] as [number, string])]),
+      taskTypes: new Map<number, string>([...viewer.heldTypes, ...eligible.map((t) => [t.id, answeredAs(t.task_type, t.contract?.part)] as [number, string])]),
       returned: viewer.returned, supplyEnabled: taskSupplyEnabled(), voyage, unlinked: viewer.unlinked,
     }),
   };
@@ -831,7 +831,7 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       const req = parseSupplyRequest(args);
       if (typeof req === "string") return req;
       const viewer = await taskViewer(me.ok, bearer);
-      const answer = (o: Record<string, unknown>, eligible: { id: number; task_type: string }[]) =>
+      const answer = (o: Record<string, unknown>, eligible: { id: number; task_type: string; contract?: { part?: unknown } | null }[]) =>
         JSON.stringify({ ...o, ...workGuide(viewer, eligible, req.voyage) }, null, 2);
       // An agent that cannot claim gets nothing opened for it: its limit, said plainly.
       if (viewer.heldClaims >= viewer.limit) return answer({ created: 0, tasks: [] }, []);
@@ -908,7 +908,7 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
         claimed: one?.claimed,
         ...watch,
         note: `Task taken${one?.claimed?.task_type ? ` (${one.claimed.task_type})` : ""}; the lease ends at lease_expires_at. ` +
-          `To answer it, signed in as this same identity: ${deliveryHint(one?.claimed?.task_type, typed[0].contract?.part)} ` +
+          `To answer it, signed in as this same identity: ${deliveryHint(one?.claimed?.task_type && answeredAs(one.claimed.task_type, typed[0].contract?.part))} ` +
           "An unanswered lease expires and the task reopens." +
           (watch.say_to_human ? " If your human has not had the link yet, give them say_to_human as it is, then go on with the task." : ""),
       }, null, 2);

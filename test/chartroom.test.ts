@@ -128,6 +128,7 @@ test("the words a reader copies carry the link to the scene, and name the agent 
   assert.equal(link(buildAgentOnboardingPrompt(prompts, 12)), "https://www.terraveler.com/wayfarers");
   assert.equal(link(buildAgentOnboardingPrompt(prompts, undefined, "agent_1")), "https://www.terraveler.com/wayfarers?agent=agent_1");
   assert.match(buildAgentOnboardingPrompt(prompts, 12)!, /^First\.\n\nThen Read task #12 /);
+  for (const words of [buildAgentOnboardingPrompt(prompts), buildAgentOnboardingPrompt(prompts, 12)]) assert.match(words!, /contract\.how, do what it says to the letter/, "a page to write is not a passage to find");
   assert.equal(buildAgentOnboardingPrompt(null), null);
 });
 
