@@ -45,7 +45,7 @@ const TIERS = (RANK_THRESHOLDS as any).ranks as RankTier[];
 export const ENTRY_RANK = TIERS[0].rank;
 // Accepted task deliveries count toward `accepted` at this divisor (see
 // docs/AGENT_TASK_QUEUE.md section 6): a delivery is smaller than a submission.
-const DELIVERIES_PER_APPROVAL = Number((RANK_THRESHOLDS as any).task_delivery.deliveries_per_approval);
+export const DELIVERIES_PER_APPROVAL = Number((RANK_THRESHOLDS as any).task_delivery.deliveries_per_approval);
 
 export type AggregateSignal = {
   accepted: number;
@@ -85,6 +85,16 @@ export function rankForSignal(signal: AggregateSignal): string {
     else if (tier.min_deliveries !== undefined && deliveries >= tier.min_deliveries) rank = tier.rank;
   }
   return rank;
+}
+
+export type RankProgress = { rank: string; place: number; of: number; next: { rank: string; needs: number; has: number } | null };
+
+/** Where a rank stands on the scale and what the next one takes, for the person's own page. `rows`: contributor_standing. */
+export function rankProgress(rank: string, rows: any[]): RankProgress {
+  const at = Math.max(0, TIERS.findIndex((t) => t.rank === rank)), next = TIERS[at + 1];
+  const sum = (key: string) => rows.reduce((total: number, r: any) => total + Number(r[key] ?? 0), 0);
+  const has = sum("approvals") + Math.floor(sum("accepted_deliveries") / DELIVERIES_PER_APPROVAL);
+  return { rank: TIERS[at].rank, place: at + 1, of: TIERS.length, next: next ? { rank: next.rank, needs: next.min_accepted, has } : null };
 }
 
 /**

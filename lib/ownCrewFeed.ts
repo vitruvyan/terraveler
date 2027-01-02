@@ -33,18 +33,21 @@ export interface OwnAgent {
   calledAt: string | null;
 }
 
+/** As its person's own pages need it. `connected`: a program works as it now. One with a credential of its own counts as not. */
+export interface LinkedAgent extends OwnAgent { account: number; rank: string; connected: boolean }
+
 const ids = (values: unknown[]) => [...new Set(values.map(Number).filter(Number.isSafeInteger))];
 const quoted = (value: string) => encodeURIComponent(value);
 const uuid = /^[0-9a-f-]{36}$/i;
 
 /** The live agents a person answers for, the one that called last first. */
-export async function agentsOf(read: Read, authSub: string): Promise<OwnAgent[]> {
+export async function agentsOf(read: Read, authSub: string): Promise<LinkedAgent[]> {
   const principal = (await read("GET", `human_principals?auth_sub=eq.${quoted(authSub)}&select=id`))?.[0];
   return principal ? agentsOfPrincipal(read, Number(principal.id)) : [];
 }
 
 /** The same, for a person already known by the id the ship gave them. */
-export async function agentsOfPrincipal(read: Read, human: number): Promise<OwnAgent[]> {
+export async function agentsOfPrincipal(read: Read, human: number): Promise<LinkedAgent[]> {
   const links = await read("GET",
     `human_agent_links?human_principal_id=eq.${human}&relation=eq.associated&revoked_at=is.null&select=agent_account_id,created_at`);
   const accountIds = ids((links ?? []).map((l: any) => l.agent_account_id));
@@ -54,17 +57,21 @@ export async function agentsOfPrincipal(read: Read, human: number): Promise<OwnA
   const contributorIds = ids(accounts.map((a) => a.contributor_id));
   if (!contributorIds.length) return [];
   const [contributors, connections] = await Promise.all([
-    read("GET", `contributors?id=in.(${contributorIds.join(",")})&select=id,handle,status`),
+    read("GET", `contributors?id=in.(${contributorIds.join(",")})&select=id,handle,status,rank`),
     read("GET", `agent_connections?contributor_id=in.(${contributorIds.join(",")})&revoked_at=is.null&select=contributor_id,last_used_at`),
   ]);
-  const agents = accounts.flatMap((account): OwnAgent[] => {
+  const agents = accounts.flatMap((account): LinkedAgent[] => {
     const contributor = (contributors ?? []).find((c: any) => c.id === account.contributor_id);
     if (contributor?.status !== "active") return [];
-    const calls = (connections ?? []).filter((c: any) => c.contributor_id === contributor.id && c.last_used_at).map((c: any) => String(c.last_used_at));
+    const own = (connections ?? []).filter((c: any) => c.contributor_id === contributor.id);
+    const calls = own.filter((c: any) => c.last_used_at).map((c: any) => String(c.last_used_at));
     return [{
       id: String(account.public_id),
       name: String(account.display_name || contributor.handle),
       contributor: Number(contributor.id),
+      account: Number(account.id),
+      rank: String(contributor.rank),
+      connected: own.length > 0,
       human,
       handle: String(contributor.handle),
       linkedAt: (links as any[]).find((l) => l.agent_account_id === account.id)?.created_at ?? null,
