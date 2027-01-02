@@ -71,7 +71,18 @@
       "diary_source_url": "https://www.gutenberg.org/cache/epub/8106/pg8106.txt",
       "confidence": "certain",
       "media_url": null,
-      "media": []
+      "media": [
+        {
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5b/Vista_da_cidade_e_do_ancoradouro_do_Funchal%2C_gravura_de_G._Child%2C_estampa_VII_de_Astley%2C_Wellcome_Collection.jpg/1280px-Vista_da_cidade_e_do_ancoradouro_do_Funchal%2C_gravura_de_G._Child%2C_estampa_VII_de_Astley%2C_Wellcome_Collection.jpg",
+          "caption": "View of the Town and Road of Fonchal, the Capital of Madera",
+          "credit": "G. Child (sculp.)",
+          "license": "Public domain",
+          "source_url": "https://commons.wikimedia.org/wiki/File:Vista_da_cidade_e_do_ancoradouro_do_Funchal%2C_gravura_de_G._Child%2C_estampa_VII_de_Astley%2C_Wellcome_Collection.jpg",
+          "date": "1745",
+          "receipt_id": "b12b3460-1b28-4c83-b887-1b0563238505",
+          "receipt_sha256": "455e9e86279d033a10675a6779ec1e12e3536754d342d7b1ec2ab204b2d09803"
+        }
+      ]
     },
     {
       "id": 303,
@@ -724,6 +735,22 @@
       "type": "waypoint-enrichment",
       "waypoints": [
         3
+      ]
+    },
+    {
+      "ideator": null,
+      "scribe_model": null,
+      "carta_version": "0.12",
+      "date": "2027-01-02T10:28:57.725848+00:00",
+      "submission_id": 121,
+      "verdict_audit_id": 1698,
+      "approving_actor": "editor-in-chief",
+      "payload_sha256": "bebd08b315e3cc15440f7a8fd3ccc28cde5c3d068000b9847c4532e3b495fdb2",
+      "publish_run_id": "publish-121-20270102T104102Z",
+      "commit_parent": "ad7cb6b4a2d68baec3a78813c2770c82ec44a2a3",
+      "type": "waypoint-enrichment",
+      "waypoints": [
+        2
       ]
     }
   ]
