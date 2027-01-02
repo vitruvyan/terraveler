@@ -41,7 +41,7 @@ def _carta_version() -> str:
 
 
 CARTA_VERSION = _carta_version()
-UA = "terraveler-curator/0.1 (contact: dbaldoni@gmail.com)"
+UA = "terraveler-curator/0.1 (contact: desk@terraveler.com)"
 MAX_FETCH_BYTES = 30 * 1024 * 1024
 FETCH_TIMEOUT_SECONDS = 20
 
