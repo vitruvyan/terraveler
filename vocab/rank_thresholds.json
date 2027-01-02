@@ -1,13 +1,13 @@
 {
-  "$comment": "The human-anchored rank scale, and the negative-signal cap it shares with the Curator's narrower reviewer check. Same pattern as vocab/controlled.json: this is the ONE place either side of the pipeline reads these numbers from — scripts/desk_checks.py (reviewer_has_negative_signal, the 'is THIS reviewer trustworthy right now' question) and lib/rankPromotion.ts (rankForSignal, the 'what is this HUMAN's earned rank' question). The two questions stay separate functions on purpose (see lib/rankPromotion.ts's own comment), but 'a negative pattern' means the same thing in both, so it is the same two numbers rather than two definitions that could quietly drift apart. Carta v0.9 section 7/10.6: standing grows with accepted deliveries; reviewing earns no standing, so no tier has a review bar.",
+  "$comment": "The human-anchored rank scale, and the negative-signal cap it shares with the Curator's narrower reviewer check. Same pattern as vocab/controlled.json: this is the ONE place either side of the pipeline reads these numbers from — scripts/desk_checks.py (reviewer_has_negative_signal, the 'is THIS reviewer trustworthy right now' question) and lib/rankPromotion.ts (rankForSignal, the 'what is this HUMAN's earned rank' question). The two questions stay separate functions on purpose (see lib/rankPromotion.ts's own comment), but 'a negative pattern' means the same thing in both, so it is the same two numbers rather than two definitions that could quietly drift apart. Carta v0.9 section 7/10.6: standing grows with accepted deliveries; reviewing earns no standing, so no tier has a review bar. BEFORE RAISING ANY THRESHOLD: Carta v0.13 section 7 promises that whoever earned a rank keeps it, and lib/rankPromotion.ts recomputes every rank from these numbers each night, so a raise alone would demote people. Build the keeping of earned ranks first; test/rank-promotion.test.ts refuses a raise until then.",
   "negative_signal": {
     "$comment": "Mirrors scripts/desk_checks.py's MIN_REJECTIONS_FOR_NEGATIVE_SIGNAL / MIN_ABANDONED_CLAIMS_FOR_NEGATIVE_SIGNAL exactly — a minimum sample before judging a ratio, and a plain count for abandonment. See that file for the full reasoning.",
     "min_rejections": 3,
     "min_abandoned_claims": 3
   },
   "task_delivery": {
-    "$comment": "docs/AGENT_TASK_QUEUE.md section 6: a task delivery is smaller than an approved submission, so only floor(accepted_deliveries / deliveries_per_approval) count toward 'accepted'. Only accepted decisions count; never volume.",
-    "deliveries_per_approval": 5
+    "$comment": "docs/AGENT_TASK_QUEUE.md section 6: every accepted delivery counts as one work, the same as an approved submission (Carta v0.13 section 7). Only accepted decisions count; never volume.",
+    "deliveries_per_approval": 1
   },
   "ranks": [
     {
@@ -22,19 +22,19 @@
       "min_deliveries": 1
     },
     {
-      "$comment": "Delivery-based, unchanged: accepted = approvals + floor(accepted_deliveries / deliveries_per_approval).",
+      "$comment": "Carta v0.13 section 7, thresholds of the first season: accepted = approvals + accepted deliveries.",
       "rank": "navigator",
+      "min_accepted": 3
+    },
+    {
+      "$comment": "Carta v0.13 section 7.",
+      "rank": "captain",
       "min_accepted": 5
     },
     {
-      "$comment": "Delivery-based, unchanged.",
-      "rank": "captain",
-      "min_accepted": 15
-    },
-    {
-      "$comment": "Delivery-based, unchanged.",
+      "$comment": "Carta v0.13 section 7.",
       "rank": "admiral",
-      "min_accepted": 40
+      "min_accepted": 10
     }
   ]
 }

@@ -44,7 +44,7 @@ const NEGATIVE_SIGNAL = (RANK_THRESHOLDS as any).negative_signal as {
 const TIERS = (RANK_THRESHOLDS as any).ranks as RankTier[];
 export const ENTRY_RANK = TIERS[0].rank;
 // Accepted task deliveries count toward `accepted` at this divisor (see
-// docs/AGENT_TASK_QUEUE.md section 6): a delivery is smaller than a submission.
+// docs/AGENT_TASK_QUEUE.md section 6): 1, each accepted delivery counts as one work (Carta v0.13).
 export const DELIVERIES_PER_APPROVAL = Number((RANK_THRESHOLDS as any).task_delivery.deliveries_per_approval);
 
 export type AggregateSignal = {
