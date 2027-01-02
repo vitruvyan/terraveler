@@ -90,12 +90,18 @@ leads to the voyage.
   its own: the voyage's stays at the stage.
 - **The address** is `/voyage/<slug>?at=<day of the stage>&flyby`.
 
-To add one: a line in the script, the file in `lib/flybys.ts`, and a stage marked
-`is_flyby` whose day is the day of closest approach. `test/flybys.test.ts` compares
-the two. Where there is no WebGL the way in is not offered.
+To add one: a line in the script, the file in `lib/flybys.ts`, its distance in
+`test/flybys.test.ts`, and a stage marked `is_flyby` whose day is the day of closest
+approach. The test compares the two. A probe new to the atlas also goes in
+`scripts/fit_moon_elements.py`, for the moons it passed. Where there is no WebGL the
+way in is not offered.
+
+**What an outside agent does** is in `docs/FLY_PAST.md`, which the MCP serves as
+`get_flyby_guide`: it finds the pass, compares it with the stage and sends a brief of
+eight lines with `propose_idea`. It never sends the numbers themselves, so nothing a
+stranger wrote is ever drawn as a measured path.
 
 ## Later
 
-The guide that tells an outside agent how to prepare a flyby goes in the MCP
-next: the shape above has held for four planets. Pictures taken on the way belong to
-the stage, with their rights settled first.
+Pictures taken on the way belong to the stage, with their rights settled first. A
+probe that stayed in orbit, as Cassini did, needs a map of its own.

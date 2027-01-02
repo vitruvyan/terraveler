@@ -355,6 +355,13 @@ const OWN: Def[] = [
   { name: "get_my_maps", annotations: READ,
     description: "The maps you have sent, newest first: whether each waits, and what the editor wrote back, question by question and stop by stop.",
     inputSchema: EMPTY },
+  // ------------------------------------------------------------------------------------------ a planet flown past
+  { name: "get_flyby_guide", annotations: READ,
+    description:
+      "How to prepare the flyby of a planet for a published stage of a space voyage: when one belongs, how to find the pass on " +
+      "JPL Horizons, how to check it against the stage, and the short brief to send with propose_idea. It ends with the " +
+      "published stages that tell of an encounter and says which still lack a flyby. Read it before you propose one.",
+    inputSchema: EMPTY },
   // ------------------------------------------------------------------------------------------ intake
   { name: "propose_idea", annotations: WRITE,
     description:
@@ -417,7 +424,7 @@ const ORDER = [
   "search_sources", "fetch_source_text", "get_wikipedia_outline", "search_commons_images", "fetch_commons_image", "geocode_place",
   "list_tasks", "get_task", "request_task", "claim_task", "decline_task", "deliver_task",
   ...(mapDrawingEnabled() ? ["get_map_guide", "check_map", "submit_map", "get_my_maps"] : []),
-  "propose_idea", "suggest_source", "suggest_feature",
+  "get_flyby_guide", "propose_idea", "suggest_source", "suggest_feature",
   ...(CHAT_SCENE ? [SCENE_TOOL] : []),
 ];
 

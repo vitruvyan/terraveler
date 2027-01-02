@@ -25,16 +25,24 @@ FLYBYS = [("voyager-2", -32, "jupiter", "1979-07-06", "1979-07-13"),
 # Where the planet's rings lie: the pole of its equator, ecliptic J2000.
 RING_POLE = {"saturn": (0.085478, 0.462463, 0.882508)}
 
-# Horizons counts in TDB. Seconds it ran ahead of UTC, from the day given on.
-AHEAD = [("1979-01-01", 50.184), ("1980-01-01", 51.184), ("1981-07-01", 52.184), ("1982-07-01", 53.184),
-         ("1983-07-01", 54.184), ("1985-07-01", 55.184), ("1988-01-01", 56.184), ("1990-01-01", 57.184)]
+# Horizons counts in TDB, which runs ahead of UTC by 42.184 seconds from the
+# first of these days and by one second more from each of the others.
+LEAPS = """
+1972-01-01 1972-07-01 1973-01-01 1974-01-01 1975-01-01 1976-01-01
+1977-01-01 1978-01-01 1979-01-01 1980-01-01 1981-07-01 1982-07-01
+1983-07-01 1985-07-01 1988-01-01 1990-01-01 1991-01-01 1992-07-01
+1993-07-01 1994-07-01 1996-01-01 1997-07-01 1999-01-01 2006-01-01
+2009-01-01 2012-07-01 2015-07-01 2017-01-01
+""".split()
 
 
 def utc(jd):
     """Seconds since 1970, UTC."""
     seconds = (jd - 2440587.5) * 86400
     day = time.strftime("%Y-%m-%d", time.gmtime(seconds))
-    return seconds - [ahead for since, ahead in AHEAD if since <= day][-1]
+    if day < LEAPS[0]:
+        raise ValueError(f"{day}: before 1972 UTC was kept another way")
+    return seconds - 41.184 - sum(since <= day for since in LEAPS)
 
 
 def between(rows, t):

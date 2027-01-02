@@ -48,14 +48,28 @@ export function isTheWork(world: unknown, url: string): boolean {
 
 const SITES: readonly [RegExp, string][] = [[/(^|\.)wikipedia\.org$/, "Wikipedia"], [/(^|\.)wikisource\.org$/, "Wikisource"], [/(^|\.)gutenberg\.org$/, "Project Gutenberg"], [/(^|\.)archive\.org$/, "Internet Archive"]];
 
-/** What a reader is told a passage is from: the edition of the work, or the page and the site it stands on. */
+/** The author, as Wikisource prints it at the head of a page. Another site's words: a plain name, or nothing. */
+const CREATOR = /<dc:creator[^>]*>\s*([\p{L}\p{M}][\p{L}\p{M} .’'-]{1,79}?)\s*<\/dc:creator>/u;
+
+/**
+ * A source as a reader would name it: who wrote it, the work, then the page. The link under a paragraph prints only what
+ * stands before the first comma (components/world/mountScroll.ts), so the name a reader knows comes first.
+ * `read`: what the receipts of that page hold. Only the top of a page says who wrote it.
+ */
+export function workTitle(url: string, read: readonly string[] = []): string {
+  let u: URL, path: string[];
+  try { u = new URL(url); path = u.pathname.split("/").filter(Boolean).map((s) => decodeURIComponent(s).replace(/_/g, " ").trim()); } catch { return url; }
+  const site = SITES.find(([h]) => h.test(u.hostname))?.[1], page = path.at(-1);
+  if (site !== "Wikisource" || path[0] !== "wiki" || path.length < 2) return [site ?? u.hostname.replace(/^www\./, ""), page].filter(Boolean).join(", ").slice(0, 300);
+  const [work, ...within] = path.slice(1), author = read.map((t) => CREATOR.exec(t.slice(0, 2000))?.[1]).find(Boolean);
+  // "1911 Encyclopædia Britannica": an encyclopedia is filed there under its year.
+  return [author, work.replace(/^(\d{4}) (.+)$/, "$2, $1"), ...within].filter(Boolean).join(", ").slice(0, 300);
+}
+
+/** What a reader is told a passage is from: the edition of the work, or the source by its name. */
 export function sourceTitle(world: unknown, url: string, title: string | null): string {
   const canto = cantoOf(world, url);
-  if (canto) return `${WORLD_WORKS[String(world)].edition}, Canto ${canto}`;
-  let host = "";
-  try { host = new URL(url).hostname; } catch { return title ?? url; }
-  const site = SITES.find(([h]) => h.test(host))?.[1];
-  return !title ? site ?? url : site && !title.includes(site) ? `${title}, ${site}` : title;
+  return canto ? `${WORLD_WORKS[String(world)].edition}, Canto ${canto}` : title ?? workTitle(url);
 }
 
 /** "[p. 22 modifica]", where the transcription turns a page of the book. */
