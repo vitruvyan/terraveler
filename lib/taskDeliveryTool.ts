@@ -44,7 +44,8 @@ const EVIDENCE_JSON_MAX = 8000, DRAFT_JSON_MAX = 24_000;
 export const TASK_DELIVERY_TOOLS = [
   {
     name: "deliver_task",
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    // openWorldHint: an accepted picture or quotation can go straight to the public atlas.
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     securitySchemes: [{ type: "oauth2", scopes: ["contribute"] }],
     description:
       "Deliver your work on a typed task you currently hold (see list_tasks, claim_task, get_task). " +

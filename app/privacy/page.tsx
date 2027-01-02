@@ -3,6 +3,7 @@ import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import TitlePage from "@/components/TitlePage";
+import { DESK_EMAIL, OPERATOR_COUNTRY, OPERATOR } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -22,8 +23,9 @@ export default function PrivacyPage() {
       >
         <article className="prose editorial-prose">
           <p>
-            Terraveler is operated by <strong>Vitruvyan EOOD</strong> ("Terraveler", "we", "us").
-            For privacy questions or requests, contact <a href="mailto:desk@terraveler.com">desk@terraveler.com</a>.
+            Terraveler is operated by <strong>{OPERATOR}</strong>, in {OPERATOR_COUNTRY}, as a personal project
+            ("Terraveler", "we", "us"), who is the controller of the personal data described here.
+            For privacy questions or requests, contact <a href={`mailto:${DESK_EMAIL}`}>{DESK_EMAIL}</a>.
           </p>
 
           <h2>1. What data we process</h2>
@@ -130,7 +132,8 @@ export default function PrivacyPage() {
           <p>
             Where the GDPR applies, you may have rights of access, correction, deletion, restriction, portability,
             objection and withdrawal of consent, as well as the right to lodge a complaint with a competent data
-            protection authority. Some records cannot be erased immediately where retention is required by law or
+            protection authority: the one where you live or, in Italy, the Garante per la protezione dei dati personali.
+            Some records cannot be erased immediately where retention is required by law or
             where an audit/provenance record must be preserved, but we will explain any such limitation.
           </p>
 

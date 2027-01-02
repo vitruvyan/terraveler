@@ -127,8 +127,7 @@ export default function About() {
               <h2>Take it with you</h2>
               <p>
                 Everything we publish is free to use and share, with credit,
-                under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Terraveler is made
-                by <a href="https://vitruvyan.com">Vitruvyan</a>.
+                under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.
               </p>
             </div>
             <ul>

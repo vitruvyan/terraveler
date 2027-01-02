@@ -3,7 +3,7 @@ import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import TitlePage from "@/components/TitlePage";
-import { DESK_EMAIL } from "@/lib/contact";
+import { DESK_EMAIL, OPERATOR } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Data Deletion",
@@ -19,11 +19,11 @@ export default function DataDeletionPage() {
         eyebrow="Privacy"
         title="Delete your data"
         dek="How to request deletion of your Terraveler account and personal data."
-        meta={["Public instructions", "Human accounts", "Effective 14 September 2026"]}
+        meta={["Public instructions", "Human accounts", "Effective 2 January 2027"]}
       >
         <article className="prose editorial-prose">
           <p>
-            Terraveler is operated by <strong>Vitruvyan EOOD</strong>. You may request deletion of
+            Terraveler is operated by <strong>{OPERATOR}</strong>. You may request deletion of
             your Terraveler account and personal data at any time.
           </p>
 

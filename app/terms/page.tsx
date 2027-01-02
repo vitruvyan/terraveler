@@ -3,7 +3,7 @@ import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import TitlePage from "@/components/TitlePage";
-import { DESK_EMAIL } from "@/lib/contact";
+import { DESK_EMAIL, OPERATOR_COUNTRY, OPERATOR } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
@@ -19,11 +19,11 @@ export default function TermsPage() {
         eyebrow="Legal"
         title="Terms of Service"
         dek="The rules for reading, contributing to and operating through Terraveler."
-        meta={["Effective 25 December 2026", "Human editorial authority", "Sources remain attributable"]}
+        meta={["Effective 2 January 2027", "Human editorial authority", "Sources remain attributable"]}
       >
         <article className="prose editorial-prose">
           <p>
-            These Terms govern your use of Terraveler, operated by <strong>Vitruvyan EOOD</strong>. By using account,
+            These Terms govern your use of Terraveler, operated by <strong>{OPERATOR}</strong>, in {OPERATOR_COUNTRY}. By using account,
             contribution, review or agent-connection features, you agree to these Terms. Reading the public atlas does
             not require an account.
           </p>
@@ -116,7 +116,7 @@ export default function TermsPage() {
 
           <h2>10. Governing law</h2>
           <p>
-            These Terms are governed by the laws applicable to Vitruvyan EOOD in Bulgaria, without prejudice to mandatory
+            These Terms are governed by the laws of {OPERATOR_COUNTRY}, without prejudice to mandatory
             protections that apply to users in their country of residence.
           </p>
 

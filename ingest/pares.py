@@ -35,7 +35,7 @@ import tls  # noqa: E402
 _SHAPE = json.loads((Path(__file__).resolve().parent.parent / "vocab" / "pares.json").read_text(encoding="utf-8"))
 HOST = _SHAPE["host"]
 _PATH_RE = re.compile(_SHAPE["description_path_pattern"])
-UA = "terraveler-rag/2.0 (contact: dbaldoni@gmail.com)"
+UA = "terraveler-rag/2.0 (contact: desk@terraveler.com)"
 MAX_BYTES = 2 * 1024 * 1024
 
 LICENCE = ("PARES descriptive record (Ministerio de Cultura) — reproducible with "

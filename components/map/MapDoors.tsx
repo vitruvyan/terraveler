@@ -75,12 +75,7 @@ export default function MapDoors({ contextLink }: { contextLink?: { href: string
               </div>
             ))}
             <div className="tr-menu-foot">
-              Terraveler — a Vitruvyan EOOD company
-              <br />
-              <a href={`mailto:${DESK_EMAIL}`}>contact</a> ·{" "}
-              <a href="https://vitruvyan.com" target="_blank" rel="noreferrer">
-                vitruvyan.com
-              </a>
+              <a href={`mailto:${DESK_EMAIL}`}>Write to the desk</a>
             </div>
             </div>
           </>

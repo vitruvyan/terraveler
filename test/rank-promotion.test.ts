@@ -39,7 +39,7 @@ test("a human with zero history stays cabin-boy", () => {
 });
 
 // Real production numbers (see the PR description for how these were read):
-// human #1 (dbaldoni@gmail.com)'s one linked contributor today, 'claude-desktop'
+// human #1's one linked contributor today, 'claude-desktop'
 // (contributor #9), stands at 3 accepted, 0 rejections, 1 review given, 0
 // abandoned claims per contributor_standing as of this branch.
 test("real data: human #1's aggregate (3 accepted, 0 rejections, 1 review, 0 abandoned) reaches navigator", () => {
