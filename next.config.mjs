@@ -34,15 +34,16 @@ const nextConfig = {
   //     approach is the P2 follow-up.
   //   • blob: in worker-src is required by MapLibre GL, which instantiates a
   //     web worker from a blob URL.
-  //   • The img-src list mirrors next.config images.remotePatterns plus the
-  //     CARTO/OPM planetary tile server.
+  //   • The img-src list mirrors next.config images.remotePatterns.
+  //   • Map tiles of every body come through /api/map-tiles: MapLibre fetches
+  //     them, so a tile host listed in img-src alone would still be refused.
   // ---------------------------------------------------------------------------
   async headers() {
     const csp = [
       "default-src 'self'",
       "script-src 'self' 'unsafe-inline'",
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob: https://upload.wikimedia.org https://thumb.wikimedia.org https://commons.wikimedia.org https://cartocdn-gusc.global.ssl.fastly.net",
+      "img-src 'self' data: blob: https://upload.wikimedia.org https://thumb.wikimedia.org https://commons.wikimedia.org",
       "font-src 'self'",
       "connect-src 'self'",
       "worker-src 'self' blob:",

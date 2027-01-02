@@ -1682,7 +1682,9 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   top: calc(14px + var(--safe-t));
   left: calc(20px + var(--safe-l));
   right: calc(14px + var(--safe-r));
-  z-index: 8;
+  /* No z-index here, on purpose: a number on the row traps both ends inside
+     it, and the menus the doors open then lie under every panel (12) whatever
+     number they carry themselves. Each end states its own instead. */
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -1690,7 +1692,7 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   /* The gap between the two ends is map, and the map still pans there. */
   pointer-events: none;
 }
-.map-top > * { pointer-events: auto; }
+.map-top > * { position: relative; z-index: 8; pointer-events: auto; }
 /* On a phone the imprint is a row too, so the two ends share a centre line
    instead of both being pinned to a top. */
 [data-layout="phone"] .map-top {
@@ -1911,6 +1913,11 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   gap: 8px;
   flex: 0 0 auto;
 }
+/* A menu just asked for stands over the panels (12; 40 on a phone) until it is
+   closed; its dismisser comes up with it, so a tap on a panel closes the menu
+   and leaves the panel as it was. Closed, the doors go back under the panels:
+   on a phone a panel is a page, and nothing floats on a page. */
+.map-top > .tr-cluster[data-open] { z-index: 45; }
 /* The other two doors — the menu and the account — take the same material as
    the atlas door, because they do the same kind of thing. */
 .tr-btn {

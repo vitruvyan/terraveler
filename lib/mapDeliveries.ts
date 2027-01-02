@@ -72,12 +72,12 @@ export async function previousDelivery(d: MapDelivery, read: Read): Promise<Pick
   return (await read("GET", `map_deliveries?world=eq.${d.world}&id=lt.${d.id}${mine}&select=id,status,answers,manifest,files&order=id.desc&limit=1`))?.[0] ?? null;
 }
 
-export interface WaitingMap { id: number; title: string; kind: MapKind; created_at: string; handle: string | null; /** An earlier version of this proposal was opened in the Desk. */ seen: boolean }
+export interface WaitingMap { id: number; title: string; kind: MapKind; created_at: string; handle: string | null; /** Which of several maps of the same world this is. */ from: string | null; /** An earlier version of this proposal was opened in the Desk. */ seen: boolean }
 /** What waits for the editor, oldest first. Before the migration there is nothing to wait. */
 export async function waitingMaps(read: Read): Promise<WaitingMap[]> {
   try {
     const rows = await read("GET", "map_deliveries?status=eq.waiting&select=id,title,kind,created_at,pull,pull_author,looked_id,tree_sha,contributors(handle)&order=id.asc&limit=200");
-    return (rows ?? []).map((r: any) => ({ id: r.id, title: r.title, kind: r.kind, created_at: r.created_at, seen: !!r.looked_id,
+    return (rows ?? []).map((r: any) => ({ id: r.id, title: r.title, kind: r.kind, created_at: r.created_at, seen: !!r.looked_id, from: r.pull ? `proposal ${r.pull}` : r.tree_sha ? "found in the repository" : null,
       handle: r.contributors?.handle ?? (r.pull ? `proposal ${r.pull} by ${r.pull_author ?? "somebody"}` : r.tree_sha ? "found in the repository" : null) }));
   } catch (e) { if (NO_TABLE.test(String(e))) return []; throw e; }
 }

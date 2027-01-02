@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MENU } from "@/lib/nav";
+import { MENU, TAGLINE } from "@/lib/nav";
 
 /** Rich, full-width footer for editorial pages. */
 export default function SiteFooter() {
@@ -9,8 +9,7 @@ export default function SiteFooter() {
         <div className="sf-col sf-brandcol">
           <div className="wordmark sf-wordmark">Terraveler</div>
           <div className="sf-tag">
-            History, mapped by humans and agents. Evidence stays visible; human
-            editors decide what sails.
+            {TAGLINE} Evidence stays visible; human editors decide what sails.
           </div>
           <div className="sf-company">
             <strong>Terraveler</strong> is a{" "}

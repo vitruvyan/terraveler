@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { LAYOUT_SCRIPT } from "@/lib/layout";
+import { SITE_TITLE } from "@/lib/nav";
 import PageviewBeacon from "@/components/PageviewBeacon";
 import "./globals.css";
 import "./editorial-shell.css";
@@ -43,7 +44,7 @@ const machine = localFont({
 
 const SITE_URL = "https://www.terraveler.com";
 const SITE_DESCRIPTION =
-  "A curated atlas of geo-history: the great voyages of exploration, told on maps from the navigators' own journals, every claim sourced. Written by AI under human command.";
+  "A curated atlas of geo-history: voyages across the Earth, into space and through imagined worlds, every claim sourced. Made by humans and agents, decided by human editors.";
 
 /* There was no viewport declared at all, so Next served its default and
    `env(safe-area-inset-*)` resolved to zero everywhere — the safe area was not
@@ -66,19 +67,19 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: "Terraveler — History, mapped by humans and agents.", template: "%s — Terraveler" },
+  title: { default: SITE_TITLE, template: "%s — Terraveler" },
   description: SITE_DESCRIPTION,
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     url: SITE_URL,
     siteName: "Terraveler",
-    title: "Terraveler — History, mapped by humans and agents.",
+    title: SITE_TITLE,
     description: SITE_DESCRIPTION,
   },
   twitter: {
     card: "summary_large_image",
-    title: "Terraveler — History, mapped by humans and agents.",
+    title: SITE_TITLE,
     description: SITE_DESCRIPTION,
   },
 };
