@@ -80,7 +80,13 @@ export async function acceptedMap(slug: string, read: Read): Promise<ReaderMap |
 export interface MapCover { slug: string; title: string; by: string; drawn_by: string; picture: ReaderPicture }
 /** What /worlds lists, newest first: one line a world. */
 export async function acceptedCovers(read: Read): Promise<MapCover[]> {
-  const rows = (await read("GET", `${ACCEPTED}&select=world,title,files,work:manifest->work,author:manifest->author,sheet:manifest->image,first:manifest->stops->0->image&order=decided_at.desc,id.desc&limit=100`)) ?? [];
+  // Page by page: many versions of a few worlds must not push the others off the list.
+  const rows: any[] = [], PAGE = 100;
+  for (let at = 0; ; at += PAGE) {
+    const some = (await read("GET", `${ACCEPTED}&select=world,title,files,work:manifest->work,author:manifest->author,sheet:manifest->image,first:manifest->stops->0->image&order=decided_at.desc,id.desc&limit=${PAGE}&offset=${at}`)) ?? [];
+    rows.push(...some);
+    if (some.length < PAGE) break;
+  }
   const seen = new Set<string>(), covers: MapCover[] = [];
   for (const r of rows) {
     const image = r.sheet ?? r.first, picture = image && pictureOf(image, r.files);

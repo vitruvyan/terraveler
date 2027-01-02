@@ -67,4 +67,7 @@ test("the list has one line a world, the newest", async () => {
   const r = (world: string, title: string) => ({ world, title, files: [{ path: "img/1.webp", sha256: sha("a") }], work: { author: "Ariosto", year: "1516" }, author: { name: "Ada" }, sheet: null, first: image("img/1.webp") });
   const covers = await acceptedCovers(async () => [r("orlando", "New"), r("orlando", "Old"), r("inferno", "Ours")]);
   assert.deepEqual(covers.map((c) => [c.title, c.by, c.drawn_by]), [["New", "Ariosto, 1516", "Ada"]]);
+  const many = [...Array(100).fill(r("orlando", "New")), r("utopia", "Utopia")];
+  const paged = await acceptedCovers(async (_m, p) => { const at = Number(/offset=(\d+)/.exec(p)![1]); return many.slice(at, at + 100); });
+  assert.deepEqual(paged.map((c) => c.slug), ["orlando", "utopia"], "a hundred versions of one world hide no other");
 });
