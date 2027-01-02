@@ -38,7 +38,7 @@ export interface Flyby {
 }
 
 /** Seconds, position, velocity; for the craft also its speed round the Sun. */
-type Row = number[];
+export type Row = number[];
 interface Raw {
   planet: string;
   start_ms: number;
@@ -79,7 +79,7 @@ function around(rows: Row[], seconds: number): { a: Row; b: Row; s: number; h: n
 }
 
 /** A cubic through both positions and both velocities. */
-function position(rows: Row[], seconds: number): Km {
+export function position(rows: Row[], seconds: number): Km {
   const { a, b, h, s } = around(rows, seconds);
   const r = 1 - s;
   const on = (k: number) =>

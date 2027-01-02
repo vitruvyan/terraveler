@@ -4187,6 +4187,7 @@ main.prose {
 .flyby-door strong { display: block; font-size: var(--step-0); font-weight: 500; color: var(--ink); }
 .flyby-log { margin: var(--space-4) 0; }
 .flyby-log > p { margin: var(--space-3) 0; font-family: var(--font-ui); font-size: var(--step-0); line-height: 1.5; }
+.flyby-log .instruments { grid-template-columns: auto 1fr; gap: var(--space-2) var(--space-4); }
 .flyby-log .instruments strong { font-family: var(--font-mono); font-size: var(--step-0); font-weight: 500; font-variant-numeric: tabular-nums lining-nums; }
 .flyby-moments { margin: 0 0 var(--space-4); padding: 0; list-style: none; }
 .flyby-moments h3 { margin: var(--space-3) 0 var(--space-1); font-family: var(--font-ui); font-size: var(--step--1); font-weight: 600; }
@@ -4238,6 +4239,23 @@ main.prose {
 .flyby-door:focus-visible,
 .flyby-moments button:focus-visible,
 .flyby-leave:focus-visible { outline: 2px solid var(--brass); outline-offset: 1px; }
+
+/* The log of a tour round one planet (components/SaturnTourExperience.tsx). */
+.flyby-log .tour-date { margin: 0; font-family: var(--font-mono); font-size: var(--step--2); font-variant-numeric: tabular-nums lining-nums; color: var(--ink-soft); }
+.tour-title { margin: var(--space-1) 0 var(--space-2); font-family: var(--font-display); font-size: var(--step-3); font-weight: 500; line-height: 1.15; }
+/* The account is prose: in .space the reading face is the machine's, kept for the figures. */
+.flyby-log .tour-told { line-height: 1.55; }
+.tour-refs { font-family: var(--font-mono); font-size: var(--step--3); font-variant-numeric: tabular-nums lining-nums; color: var(--ink-soft); white-space: nowrap; }
+.tour-head,
+.tour-lost h3 { margin: var(--space-4) 0 var(--space-1); font-family: var(--font-ui); font-size: var(--step-0); font-weight: 600; }
+.tour-lost { margin: var(--space-4) 0; padding-left: var(--space-3); border-left: 2px solid var(--brass); }
+.tour-lost h3 { margin-top: 0; }
+.tour-lost .tour-told { margin: 0; }
+.tour-sources { margin: 0 0 var(--space-4); padding-left: 2.2em; font-family: var(--font-mono); font-size: var(--step--2); line-height: 1.5; color: var(--ink-soft); }
+.tour-sources li { padding: 3px 0; }
+.tour-sources a { color: var(--ink); }
+.flyby-log .tour-owed { margin: 0; font-size: var(--step--1); font-style: italic; color: var(--ink-soft); }
+.tour-flat { position: absolute; top: 40%; left: 50%; transform: translateX(-50%); width: min(34ch, 80%); font-family: var(--font-ui); text-align: center; color: var(--ink); }
 
 /* The phone's one button stands on the note's line, at the other end of it. */
 .aim-one {

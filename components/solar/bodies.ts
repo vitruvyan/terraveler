@@ -215,14 +215,16 @@ function buildEarthExtras(radius: number, ground: THREE.MeshLambertMaterial): Ea
   };
 }
 
-/** A thin bright rim on the day side. The Sun is at the world's origin. */
-export function buildAir(radius: number, color: number): THREE.Mesh {
+/** A thin bright rim on the day side. The Sun is at the world's origin, unless
+ *  the scene moves the `uSun` of the material. */
+export function buildAir(radius: number, color: number): THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> {
   const mat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    uniforms: { uColor: { value: new THREE.Color(color) } },
+    uniforms: { uColor: { value: new THREE.Color(color) }, uSun: { value: new THREE.Vector3() } },
     vertexShader: /* glsl */ `
+      uniform vec3 uSun;
       varying vec3 vN;
       varying vec3 vSun;
       varying vec3 vToEye;
@@ -231,7 +233,7 @@ export function buildAir(radius: number, color: number): THREE.Mesh {
         // than the last digit of its own distance from the Sun.
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         vToEye = -mv.xyz;
-        vSun = (viewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz - mv.xyz;
+        vSun = (viewMatrix * vec4(uSun, 1.0)).xyz - mv.xyz;
         vN = normalize(normalMatrix * normal);
         gl_Position = projectionMatrix * mv;
       }`,
