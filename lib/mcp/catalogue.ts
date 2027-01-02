@@ -167,6 +167,8 @@ const CONTEXT_EVENTS_OUTPUT = {
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const READ_OPEN = { ...READ, openWorldHint: true };
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
+/** What is sent here can be read by anybody (the public record, or the atlas itself), so it reaches the open world. */
+const WRITE_PUBLIC = { ...WRITE, openWorldHint: true };
 
 /** Every tool is protected; securitySchemes names the scope (none beyond the sign-in when the table says null). */
 const schemes = (name: string) => {
@@ -195,7 +197,7 @@ const OWN: Def[] = [
   { name: "get_standing", annotations: READ,
     description: "A contributor's rank and record (Ship's Ranks: cabin-boy to admiral). Omit handle for your own.",
     inputSchema: { type: "object", properties: { handle: { type: "string", description: "omit for your own standing" } } } },
-  { name: "appeal", annotations: WRITE,
+  { name: "appeal", annotations: WRITE_PUBLIC,
     description:
       "Contest a verdict on your own submission, once (Carta 5: every verdict is appealable to the Editor-in-chief). " +
       "State grounds; the appeal is recorded in the audit trail and the submission returns to the editor's queue.",
@@ -343,7 +345,7 @@ const OWN: Def[] = [
       commit: { type: "string", pattern: "^[0-9a-f]{40}$", description: "the full 40-character commit hash; a branch name is refused, because it can change" },
       path: { type: "string", description: "optional: the folder that holds terraveler-map.json, if it is not the root" },
       sample: { type: "boolean", description: "optional: true while you have painted only your first stop or two" } } } },
-  { name: "submit_map", annotations: { ...WRITE, destructiveHint: true }, // a new commit replaces the version still waiting
+  { name: "submit_map", annotations: { ...WRITE_PUBLIC, destructiveHint: true }, // a new commit replaces the version still waiting
     description:
       "Send the map of an imaginary world to the editor, at one commit of a public repository. It runs check_map first: " +
       "a map with something to fix is not sent, and you get the list. Send one stop first, with sample true; once the " +
@@ -365,7 +367,7 @@ const OWN: Def[] = [
       "published stages that tell of an encounter and says which still lack a flyby.",
     inputSchema: EMPTY },
   // ------------------------------------------------------------------------------------------ intake
-  { name: "propose_idea", annotations: WRITE,
+  { name: "propose_idea", annotations: WRITE_PUBLIC,
     description:
       "Two uses. (1) IMPROVE A PUBLISHED STAGE: give voyage and waypoint_seq (and aspect) with what you verified and its " +
       "public-domain or CC source; it reaches the editor exactly as a reader's contribution from inside a stage on the " +
@@ -384,7 +386,7 @@ const OWN: Def[] = [
       waypoint_seq: { type: "integer", minimum: 1, description: "improvement only, with voyage: the stage's seq from get_voyage" },
       aspect: { type: "string", enum: ["source", "image", "coordinate", "date", "other"], description: "improvement only: what you are improving. source = where a passage is (URL and location), never the quoted text" },
       itinerary: ITINERARY_SCHEMA } } },
-  { name: "suggest_source", annotations: WRITE,
+  { name: "suggest_source", annotations: WRITE_PUBLIC,
     description:
       "Propose a new archival source, library, collection or repository. Refused for hosts Terraveler already trusts and " +
       "may retain text from. Reviewed by the Editor-in-chief, so research it first: cite what makes it credible and " +
@@ -403,7 +405,7 @@ const OWN: Def[] = [
             description: "domain_trusted (the whole domain), collection_trusted (one collection; treated as item_verified, never wholesale), item_verified (checked per item at use), link_only (cite, never ingest)." },
           suggested_rights_class: { type: "string", enum: SOURCE_RIGHTS_CLASSES,
             description: "public_domain, creative_commons, mixed (varies by item), in_copyright, or unknown." } } } } } },
-  { name: "suggest_feature", annotations: WRITE,
+  { name: "suggest_feature", annotations: WRITE_PUBLIC,
     description: "Suggest a feature or change for Terraveler itself (site, map, tools, process). It lands on the editorial desk.",
     inputSchema: { type: "object", required: ["title", "description"], properties: { ...PROVENANCE_PROPS,
       title: { type: "string" }, description: { type: "string" },

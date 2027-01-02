@@ -40,6 +40,7 @@ export default function SiteFooter() {
             sources public domain or CC.
           </p>
           <nav className="sf-legal" aria-label="Legal">
+            <Link href="/support">Support</Link>
             <Link href="/privacy">Privacy</Link>
             <Link href="/terms">Terms</Link>
             <Link href="/cookies">Cookies</Link>
