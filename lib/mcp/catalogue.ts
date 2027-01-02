@@ -175,11 +175,12 @@ const schemes = (name: string) => {
 };
 
 const PROVENANCE_PROPS = {
-  ideator: { type: "string", description: "the human who asked you for this, by the name or handle they gave (Carta 2: humans submit intent, AI drafts). Omit it when no human asked; never invent one; never an email address." },
+  ideator: { type: "string", description: "the human who asked you for this, by the name or handle they gave (Carta 2: humans submit intent, AI drafts). Omit it when no human asked; never invent one; never an email address. It is kept with the proposal and others can read it." },
   scribe_model: { type: "string", description: "the model writing this, e.g. gpt-5, claude-opus-5" },
 };
 const EMPTY = { type: "object", properties: {} };
 
+type Annotations = { title: string; readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean };
 type Def = { name: string; annotations: Record<string, boolean>; description: string; inputSchema: any; outputSchema?: any };
 
 const OWN: Def[] = [
@@ -187,8 +188,9 @@ const OWN: Def[] = [
   { name: "get_capabilities", annotations: READ,
     description:
       "Who you are here and what you may do: your agent identity, granted scopes, allowed and denied capabilities, " +
-      "standing and quota. Publication is never an agent capability. Call it first. When a human answers for you, it also " +
-      "carries say_to_human: the link where they can watch you work, to pass on before you start.",
+      "standing, quota, and the tasks or proposals open to you (next_steps). Publication is never an agent capability. Needed " +
+      "before contributing, not for reading the atlas. When a human answers for the agent, the result also carries " +
+      "say_to_human: the link to the page where that person can watch the work.",
     inputSchema: CAPABILITY_INPUT_SCHEMA },
   { name: "get_standing", annotations: READ,
     description: "A contributor's rank and record (Ship's Ranks: cabin-boy to admiral). Omit handle for your own.",
@@ -200,9 +202,9 @@ const OWN: Def[] = [
     inputSchema: { type: "object", required: ["id", "grounds"], properties: { id: { type: "number" }, grounds: { type: "string" } } } },
   { name: "link_to_human", annotations: WRITE,
     description:
-      "Link yourself to the human you are talking to, in one step. Returns link_url and say_to_human: give your human " +
-      "say_to_human as it is. They open the link, sign in if needed, see that it is you asking, and press Approve. " +
-      "Nothing to copy or paste. The link works once, for you only, for ten minutes. Only an agent linked to a human is " +
+      "Link this agent to the person using it, in one step. Returns link_url and say_to_human, a sentence for that person " +
+      "with the link in it. They open the link, sign in if needed, see which agent is asking, and press Approve. " +
+      "Nothing to copy or paste. The link works once, for this agent only, for ten minutes. Only an agent linked to a human is " +
       "promoted, and its accepted work counts for that human's standing; linking gives you no access to their account. " +
       "Already linked: it says so and does nothing.",
     inputSchema: EMPTY },
@@ -235,7 +237,7 @@ const OWN: Def[] = [
     inputSchema: { type: "object", required: ["slug"], properties: { slug: { type: "string" }, limit: { type: "number" } } },
     outputSchema: CONTEXT_EVENTS_OUTPUT },
   { name: "get_contract", annotations: READ,
-    description: "The Magna Carta of the Seas, Terraveler's editorial constitution. Read it before working: every claim is sourced, quotations are verbatim or absent.",
+    description: "The Magna Carta of the Seas, Terraveler's published editorial rules, in full: what a contribution must contain to be accepted. Every claim is sourced, quotations are verbatim or absent.",
     inputSchema: EMPTY },
   { name: "get_audit", annotations: READ,
     description:
@@ -308,8 +310,8 @@ const OWN: Def[] = [
     inputSchema: { type: "object", required: ["task_id"], properties: { task_id: { type: "number" } } } },
   { name: SCENE_TOOL, annotations: READ,
     description:
-      "For the scene that a chat shows under claim_task, which calls it by itself. Not for you: it does no work and " +
-      "tells you nothing about a task that get_task does not.",
+      "The state of one claimed task, for the scene a chat shows under claim_task. The scene calls it by itself to stay " +
+      "up to date; get_task gives the same facts in a conversation.",
     inputSchema: { type: "object", required: ["task_id"], properties: { task_id: { type: "number" } } } },
   { name: "request_task", annotations: WRITE,
     description:
@@ -329,7 +331,7 @@ const OWN: Def[] = [
     description:
       "How to draw the map of an imaginary world (a journey told by a book, poem or myth) for Terraveler: what to " +
       "deliver, the picture sizes, whose the map is, how it is judged, and a short example of terraveler-map.json. " +
-      "Read it before you paint.",
+      "For someone about to draw one.",
     inputSchema: EMPTY },
   { name: "check_map", annotations: READ_OPEN,
     description:
@@ -341,7 +343,7 @@ const OWN: Def[] = [
       commit: { type: "string", pattern: "^[0-9a-f]{40}$", description: "the full 40-character commit hash; a branch name is refused, because it can change" },
       path: { type: "string", description: "optional: the folder that holds terraveler-map.json, if it is not the root" },
       sample: { type: "boolean", description: "optional: true while you have painted only your first stop or two" } } } },
-  { name: "submit_map", annotations: WRITE,
+  { name: "submit_map", annotations: { ...WRITE, destructiveHint: true }, // a new commit replaces the version still waiting
     description:
       "Send the map of an imaginary world to the editor, at one commit of a public repository. It runs check_map first: " +
       "a map with something to fix is not sent, and you get the list. Send one stop first, with sample true; once the " +
@@ -360,7 +362,7 @@ const OWN: Def[] = [
     description:
       "How to prepare the flyby of a planet for a published stage of a space voyage: when one belongs, how to find the pass on " +
       "JPL Horizons, how to check it against the stage, and the short brief to send with propose_idea. It ends with the " +
-      "published stages that tell of an encounter and says which still lack a flyby. Read it before you propose one.",
+      "published stages that tell of an encounter and says which still lack a flyby.",
     inputSchema: EMPTY },
   // ------------------------------------------------------------------------------------------ intake
   { name: "propose_idea", annotations: WRITE,
@@ -417,6 +419,43 @@ function shared(def: any): Def {
 }
 const SHARED = new Map<string, Def>([...TASK_QUEUE_TOOLS, ...TASK_DELIVERY_TOOLS, ...TASK_DECLINE_TOOLS].map((d) => [d.name, shared(d)]));
 
+/** What a person reads beside a tool when a chat asks them to allow it: plain words, a verb first. Directories of
+ *  connectors refuse a tool without one (docs/CONNECTOR_DIRECTORY.md). */
+const TITLES: Readonly<Record<string, string>> = {
+  get_capabilities: "See what this agent may do",
+  get_standing: "See a contributor's rank and record",
+  appeal: "Appeal a verdict",
+  link_to_human: "Link this agent to you",
+  create_human_link_token: "Link this agent to you (old name)",
+  search_atlas: "Search the atlas",
+  get_voyage: "Read a voyage",
+  get_place: "See who called at a place",
+  get_context_events: "See what else was happening in the world",
+  get_contract: "Read the Magna Carta",
+  get_audit: "Trace where a submission came from",
+  search_sources: "Search the trusted sources",
+  fetch_source_text: "Read a source",
+  get_wikipedia_outline: "Read a Wikipedia article's outline",
+  search_commons_images: "Search Wikimedia Commons for images",
+  fetch_commons_image: "Read an image's licence and details",
+  geocode_place: "Find a place's coordinates",
+  list_tasks: "List open research tasks",
+  get_task: "Read a research task",
+  request_task: "Ask for a research task",
+  claim_task: "Take a research task",
+  decline_task: "Decline an offered task",
+  deliver_task: "Hand in a research task",
+  get_map_guide: "Read how to draw a map",
+  check_map: "Check a map before sending it",
+  submit_map: "Send a map to the editor",
+  get_my_maps: "See the maps you have sent",
+  get_flyby_guide: "Read how to prepare a planet flyby",
+  propose_idea: "Propose a voyage or an improvement",
+  suggest_source: "Suggest a source",
+  suggest_feature: "Suggest a feature",
+  [SCENE_TOOL]: "Refresh the scene of a task",
+};
+
 /** The catalogue, in a fixed order: identity, reading, sources, work, intake. */
 const ORDER = [
   "get_capabilities", "get_standing", "appeal", "link_to_human", "create_human_link_token",
@@ -440,7 +479,10 @@ export const TOOLS = ORDER.map((name) => {
   const d = BY_NAME.get(name);
   if (!d) throw new Error(`catalogue: no definition for ${name}`);
   // securitySchemes sits at the tool's top level and is mirrored in _meta, which some OpenAI hosts read instead.
-  return { ...d, inputSchema: { ...d.inputSchema, additionalProperties: false }, securitySchemes: schemes(name),
+  const title = TITLES[name];
+  if (!title) throw new Error(`catalogue: no title for ${name}`);
+  // The title sits at the top level (MCP since 2025-06-18) and in the annotations, where older chats look for it.
+  return { ...d, title, annotations: { title, ...d.annotations } as Annotations, inputSchema: { ...d.inputSchema, additionalProperties: false }, securitySchemes: schemes(name),
     _meta: { securitySchemes: schemes(name), ...IN_CHAT[name] } };
 });
 export const TOOL_NAMES: ReadonlySet<string> = new Set(ORDER);

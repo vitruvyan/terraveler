@@ -11,7 +11,7 @@
  * / get_task answer exactly as before.
  */
 import CONTROLLED_VOCAB from "@/vocab/controlled.json";
-import { TASK_RETURN_CAP } from "./agentCapabilities";
+import { TASK_RETURN_CAP } from "./taskCaps";
 import { VOYAGE_TEXT, draftLimits } from "./draftLimits";
 
 export type Sb = (method: string, path: string, body?: unknown) => Promise<any>;
