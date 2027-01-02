@@ -109,6 +109,14 @@ test("every tool declares what a call costs if it goes wrong", async () => {
   }
 });
 
+test("a tool whose words anybody can read says that it reaches outside", async () => {
+  const { TOOL_BY_NAME } = await import("../lib/mcp/catalogue");
+  for (const name of ["propose_idea", "suggest_source", "suggest_feature", "appeal", "deliver_task"]) {
+    const a = (TOOL_BY_NAME instanceof Map ? TOOL_BY_NAME.get(name) : (TOOL_BY_NAME as any)[name])?.annotations;
+    assert.equal(a?.openWorldHint, true, name);
+  }
+});
+
 test("no tool takes a credential as an argument", async () => {
   const { TOOLS } = await import("../lib/mcp/catalogue");
   for (const tool of TOOLS) {

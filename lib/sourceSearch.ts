@@ -62,7 +62,7 @@ import {
  */
 
 // ------------------------------------------------------------------ HTTP
-const UA = "Terraveler-AgentSourceSearch/1.0 (contact: dbaldoni@gmail.com)";
+const UA = "Terraveler-AgentSourceSearch/1.0 (contact: desk@terraveler.com)";
 const HTTP_TIMEOUT_MS = 20_000;
 
 async function getJson(url: string, retentionRequired = false): Promise<any> {

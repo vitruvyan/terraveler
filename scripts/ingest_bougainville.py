@@ -27,7 +27,7 @@ EMBED_MODEL = os.environ.get("GEMINI_EMBED_MODEL", "gemini-embedding-001")
 EMBED_DIM = 768
 BATCH = int(os.environ.get("BATCH", "25"))
 VOYAGE = "boudeuse-1766"
-UA = "terraveler-rag/1.0 (contact: dbaldoni@gmail.com)"
+UA = "terraveler-rag/1.0 (contact: desk@terraveler.com)"
 
 # ---------------------------------------------------------------- sources
 TEXT_SOURCES = [

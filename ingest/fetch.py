@@ -13,7 +13,7 @@ import urllib.error
 import tls
 from html_text import visible_text as _visible_text
 
-UA = "terraveler-rag/2.0 (contact: dbaldoni@gmail.com)"
+UA = "terraveler-rag/2.0 (contact: desk@terraveler.com)"
 
 
 def _get(url, headers=None):

@@ -32,7 +32,7 @@ KEY = os.getenv("OPENAI_API_KEY", "")
 ANTHROPIC_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 EXTRACT_MODEL = os.getenv("EXTRACT_MODEL", "gpt-5.5")
 PLAN_MODEL = os.getenv("PLAN_MODEL", EXTRACT_MODEL)
-UA = "terraveler-extract/0.1 (contact: dbaldoni@gmail.com)"
+UA = "terraveler-extract/0.1 (contact: desk@terraveler.com)"
 
 # The Carta a draft is produced under. Stamped into every submission, and the
 # MCP gate rejects a draft whose version does not match its own — which is

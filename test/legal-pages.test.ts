@@ -15,7 +15,10 @@ test("public legal pages exist and expose canonical metadata", async () => {
   assert.match(terms, /canonical:\s*"\/terms"/);
   assert.match(cookies, /canonical:\s*"\/cookies"/);
 
-  assert.match(privacy, /Vitruvyan EOOD/);
+  // The reader must be told who answers for their data, by name.
+  for (const page of [privacy, terms, await read("../app/data-deletion/page.tsx")]) {
+    assert.match(page, /operated by <strong>\{OPERATOR\}/);
+  }
   // Carta 5.1: humans decide, save the automatic publisher's narrow exception. The Terms must state both.
   assert.match(terms, /under human authority/);
   assert.match(terms, /A human editor decides what is published, with one exception/);
@@ -45,6 +48,7 @@ test("site footer links the legal surface", async () => {
   assert.match(footer, /href="\/privacy"/);
   assert.match(footer, /href="\/terms"/);
   assert.match(footer, /href="\/cookies"/);
+  assert.match(footer, /href="\/support"/);
 });
 
 test("cookie policy does not claim a consent banner while tracking stays cookie-free", async () => {
@@ -61,11 +65,26 @@ test("cookie policy does not claim a consent banner while tracking stays cookie-
 
 test("every public way to write to us reaches the desk, never a person", async () => {
   for (const p of [
-    "app/terms/page.tsx", "app/cookies/page.tsx", "app/data-deletion/page.tsx", "app/privacy/page.tsx", "app/connector/page.tsx",
+    "app/terms/page.tsx", "app/cookies/page.tsx", "app/data-deletion/page.tsx", "app/privacy/page.tsx", "app/connector/page.tsx", "app/support/page.tsx",
     "components/SiteFooter.tsx", "components/map/MapDoors.tsx",
   ]) {
     const written = (await read(`../${p}`)).match(/mailto:[^"`?]+/g) ?? [];
     assert.ok(written.length > 0, `${p} offers an address`);
     for (const m of written) assert.ok(m === "mailto:${DESK_EMAIL}" || m === `mailto:${DESK_EMAIL}`, `${p}: ${m}`);
+  }
+});
+
+test("the plugin portal's proof of domain is served bare, and only when it is set", async () => {
+  const { GET } = await import("../app/.well-known/openai-apps-challenge/route");
+  const before = process.env.OPENAI_APPS_CHALLENGE;
+  try {
+    delete process.env.OPENAI_APPS_CHALLENGE;
+    assert.equal(GET().status, 404);
+    process.env.OPENAI_APPS_CHALLENGE = "token-123\n";
+    const served = GET();
+    assert.match(served.headers.get("content-type") ?? "", /^text\/plain/);
+    assert.equal(await served.text(), "token-123");
+  } finally {
+    if (before === undefined) delete process.env.OPENAI_APPS_CHALLENGE; else process.env.OPENAI_APPS_CHALLENGE = before;
   }
 });

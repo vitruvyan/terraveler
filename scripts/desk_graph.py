@@ -79,7 +79,7 @@ import desk_checks as K                                    # noqa: E402
 RECORDED = EffectClass.RECORDED_EFFECT
 EXTERNAL = EffectClass.EXTERNAL_EFFECT
 
-UA = "terraveler-desk/1.0 (contact: dbaldoni@gmail.com)"
+UA = "terraveler-desk/1.0 (contact: desk@terraveler.com)"
 ACTOR = "curator-desk"
 # NOTE (human-anchored rank promotion, feat/human-anchored-rank-promotion):
 # _write() below is a second place — beside lib/deskVerdict.ts — where
