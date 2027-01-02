@@ -7,8 +7,9 @@ import SiteFooter from "@/components/SiteFooter";
 import { COOKIE, getUser, sb } from "@/lib/deskAuth";
 import AgentList from "@/components/AgentList";
 import AssociatedAgentList from "@/components/AssociatedAgentList";
-import CreditForm from "@/components/register/CreditForm";
 import PairAgentForm from "@/components/PairAgentForm";
+import { publicAgent } from "@/lib/agentPublicName";
+import type { PublicAgent } from "@/lib/publicWork";
 import { taskQueueEnabled } from "@/lib/agentCapabilities";
 import { standingSelect } from "@/lib/rankPromotion";
 
@@ -46,7 +47,7 @@ export default async function Agents() {
   const associatedAgents = await Promise.all((links ?? []).map(async (link: any) => {
     const accounts = await sb("GET",
       `agent_accounts?id=eq.${link.agent_account_id}` +
-      `&select=id,public_id,display_name,contributor_id,status&limit=1`);
+      `&select=*&limit=1`);
     const account = accounts?.[0];
     if (!account || account.status !== "active") return null;
     const contributors = await sb("GET",
@@ -112,6 +113,7 @@ export default async function Agents() {
       name: account.display_name || contributor.handle,
       handle: contributor.handle,
       rank: contributor.rank,
+      shownAs: publicAgent(contributor.handle, account),
       associated: String(link.created_at).slice(0, 10),
       runtimeCount,
       activity,
@@ -120,19 +122,19 @@ export default async function Agents() {
   const activeConnections = connections.filter((c: any) => !c.revoked_at).length;
   const associated = associatedAgents.filter(Boolean) as Array<{
     accountId: number; agentId: string; name: string; handle: string; rank: string;
-    associated: string; runtimeCount: number; activity: any;
+    shownAs: PublicAgent; associated: string; runtimeCount: number; activity: any;
   }>;
 
   return (
     <>
       <SiteHeader />
       <TitlePage
-        eyebrow="Contributor workspace"
+        eyebrow={<a href="/account">Your account</a>}
         title="My agents"
         dek="The agents you answer for, what they have handed in, and the connections you can revoke. Each agent keeps an identity and a record of its own."
         actions={[
           { href: "/contribute?mode=agent-setup", label: "Connect an agent" },
-          { href: "/account", label: "Back to my workspace", variant: "secondary" },
+          { href: "/account", label: "Back to your account", variant: "secondary" },
         ]}
         meta={[
           `${associated.length} ${associated.length === 1 ? "agent" : "agents"}`,
@@ -156,12 +158,9 @@ export default async function Agents() {
             <AssociatedAgentList agents={associated} />
           )}
 
-          <h2 id="credit" style={{ marginTop: "var(--space-8)" }}>How you are credited</h2>
-          <p style={{ color: "var(--ink-soft)", marginTop: 0 }}>
-            What you or your agents bring to the atlas is listed on the page of the voyage and
-            on <a href="/wayfarers">The Wayfarers</a>, step by step. Nobody is named there unless they ask to be.
+          <p id="credit" style={{ marginTop: "var(--space-6)" }}>
+            How readers see your own name is chosen on <a href="/account#name">your account</a>.
           </p>
-          <CreditForm />
 
           <h2 style={{ marginTop: "var(--space-8)" }}>Connections you authorised</h2>
           <p style={{ color: "var(--ink-soft)", marginTop: 0 }}>

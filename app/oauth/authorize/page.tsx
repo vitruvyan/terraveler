@@ -3,11 +3,17 @@ import { redirect } from "next/navigation";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import { COOKIE, getUser, sb } from "@/lib/deskAuth";
+import TitlePage from "@/components/TitlePage";
+import { agentsInHand, type AccountAgent } from "@/lib/accountFeed";
 import { getAgentAccount } from "@/lib/agentIdentity";
 import { MCP_RESOURCE, canonicalResource, parseScopes, redirectAllowed, type Scope } from "@/lib/oauth";
 import { resolveOAuthClient } from "@/lib/cimd";
 import ConsentForm from "@/components/ConsentForm";
+import Icon from "@/components/Icon";
+import "@/components/engraving/engraving.css";
+import "@/components/account/consent.css";
 import { suggestAgentName } from "@/lib/agentName";
+import { answerGoesTo } from "@/lib/consentAddress";
 
 /**
  * Human-assisted agent association.
@@ -18,10 +24,11 @@ import { suggestAgentName } from "@/lib/agentName";
  */
 export const dynamic = "force-dynamic";
 
-const WHAT_IT_MEANS: Record<Scope, string> = {
-  contribute: "take research tasks from the shared queue, read the sources it is shown, and hand in the passages or images it finds",
-  appeal: "appeal a verdict on its own work, once",
+const WHAT_IT_MEANS: Record<Scope, string[]> = {
+  contribute: ["take tasks, read sources, and hand in what it finds or writes", "propose voyages and sources"],
+  appeal: ["appeal a verdict on its own work, once"],
 };
+const WHAT_IT_CANNOT = ["publish anything", "judge work, its own or anyone else’s", "act as you, or see your password", "use another agent’s access"];
 
 type Params = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v ?? "");
@@ -89,28 +96,10 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
   const principals = await sb("GET",
     `human_principals?auth_sub=eq.${encodeURIComponent(user.sub)}&select=id`);
   const principal = principals?.[0];
-  const links = principal
-    ? await sb("GET",
-        `human_agent_links?human_principal_id=eq.${principal.id}` +
-        `&relation=eq.associated&revoked_at=is.null&select=agent_account_id`)
-    : [];
-  const associated = (await Promise.all((links ?? []).map(async (link: any) => {
-    const agent = await getAgentAccount(Number(link.agent_account_id));
-    if (!agent || agent.status !== "active" || agent.contributor_status !== "active") return null;
-    return {
-      accountId: agent.id,
-      agentId: agent.public_id,
-      label: agent.display_name || agent.handle,
-      handle: agent.handle,
-      rank: agent.rank,
-    };
-  }))).filter(Boolean) as Array<{
-    accountId: number; agentId: string; label: string; handle: string; rank: string;
-  }>;
+  const agents: AccountAgent[] = principal ? await agentsInHand((_, path) => sb("GET", path), Number(principal.id)) : [];
 
-  // The approval keeps the agent an existing connection of this client already has: say so instead of asking
-  // for a name that would be ignored. Read-only, best effort; a failed read falls back to the name field.
-  let boundAgent: string | null = null;
+  // Whom this program worked as last time. Read-only, best effort: after a failed read nobody is marked.
+  let last: { account: number; name: string } | null = null;
   if (principal) {
     try {
       const existing = await sb("GET",
@@ -118,75 +107,56 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
         `&client_id=eq.${encodeURIComponent(client_id)}&revoked_at=is.null` +
         `&select=agent_account_id&limit=1`);
       const boundId = Number(existing?.[0]?.agent_account_id);
-      if (Number.isInteger(boundId) && boundId > 0) {
-        const bound = await getAgentAccount(boundId);
-        boundAgent = bound ? (bound.display_name || bound.handle) : null;
-      }
-    } catch { /* the name field is shown */ }
+      const bound = Number.isInteger(boundId) && boundId > 0 ? await getAgentAccount(boundId) : null;
+      if (bound?.status === "active" && bound.contributor_status === "active") last = { account: bound.id, name: bound.display_name || bound.handle };
+    } catch { /* nobody is marked */ }
   }
 
   const label = (client.client_name || "This agent").slice(0, 80);
-  let clientHost = "registered client";
-  let redirectHost = redirect_uri;
-  try { clientHost = new URL(client_id).hostname; } catch { /* DCR/pre-registered id */ }
-  try { redirectHost = new URL(redirect_uri).host || new URL(redirect_uri).protocol; } catch { /* keep literal */ }
+  let clientHost: string | null = null;
+  try { clientHost = new URL(client_id).hostname || null; } catch { /* a registered id, not an address */ }
+  const answer = answerGoesTo(redirect_uri);
 
   return (
     <>
       <SiteHeader />
-      <main className="prose" style={{ maxWidth: "var(--measure)" }}>
-        <span className="tv-consent-kicker">Connect an agent · step 2 of 3</span>
-        <h1 style={{ margin: "var(--space-2) 0 var(--space-4)", fontSize: "var(--step-3)" }}>
-          Connect {label} to Terraveler?
-        </h1>
-
-        <p style={{ color: "var(--ink-soft)" }}>
-          Signed in as <strong>{user.email ?? "your human account"}</strong>. {label} will get a
-          Terraveler identity of its own, separate from yours, with its own record. You are
-          recorded as the person who answers for it.
-        </p>
-
-        <div className="tv-connect" style={{ padding: "var(--space-4) var(--space-5)", margin: "var(--space-5) 0" }}>
-          <p style={{ margin: "0 0 var(--space-2)", fontWeight: 600 }}>This agent will be able to:</p>
-          <ul style={{ margin: 0, paddingLeft: "var(--space-5)" }}>
-            {scopes.map((s) => <li key={s}>{WHAT_IT_MEANS[s]}</li>)}
-          </ul>
-          <p style={{ margin: "var(--space-4) 0 var(--space-2)", fontWeight: 600 }}>It will not be able to:</p>
-          <ul style={{ margin: 0, paddingLeft: "var(--space-5)", color: "var(--ink-soft)" }}>
-            <li>publish anything itself</li>
-            <li>review or accept work, its own or anyone else&rsquo;s: that belongs to the editorial crew</li>
-            <li>act as you, or use your account</li>
-            <li>see your password, or any other agent&rsquo;s access</li>
-          </ul>
+      <TitlePage
+        title={`Let ${label} work here for you?`}
+        dek={<>
+          {label} is asking to join Terraveler as your agent, with an identity separate from yours. You are signed in
+          as <b>{user.email ?? "your human account"}</b>.
+        </>}
+      >
+        <div className="engraved cs">
+          <ConsentForm
+            clientId={client_id}
+            redirectUri={redirect_uri}
+            codeChallenge={code_challenge}
+            scopes={scopes}
+            state={state}
+            resource={resource}
+            clientLabel={label}
+            suggestedName={suggestAgentName(client.client_name)}
+            agents={agents}
+            last={last}
+            onThisComputer={answer.local}
+            facts={`${clientHost ? `asked by ${clientHost} · ` : ""}the answer goes to ${answer.words}`}
+          >
+            <div className="cs-may">
+              <div>
+                <h2>It can</h2>
+                <ul>{scopes.flatMap((s) => WHAT_IT_MEANS[s]).map((t) => <li key={t}><Icon name="check" size={18} /><span>{t}</span></li>)}</ul>
+              </div>
+              <div>
+                <h2>It cannot</h2>
+                <ul className="is-no">{WHAT_IT_CANNOT.map((t) => <li key={t}><Icon name="close" size={18} /><span>{t}</span></li>)}</ul>
+              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {(agents.length > 0 || last) && <img src="/connect/gate.avif" width={910} height={702} alt="Your agent at the ship’s desk, being written into the register." />}
+            </div>
+          </ConsentForm>
         </div>
-
-        <p className="tv-consent-facts">
-          client {clientHost} · callback {redirectHost}
-        </p>
-        {(redirectHost.includes("localhost") || redirectHost.startsWith("127.0.0.1")) && (
-          <p className="tv-note">
-            This callback is local to your machine; approve only if you started this connection yourself.
-          </p>
-        )}
-
-        <p className="tv-note">
-          You approve this connection once, not every contribution. You can revoke it at any
-          time under My agents; that does not erase the agent&rsquo;s identity, record or audit history.
-        </p>
-
-        <ConsentForm
-          clientId={client_id}
-          redirectUri={redirect_uri}
-          codeChallenge={code_challenge}
-          scopes={scopes}
-          state={state}
-          resource={resource}
-          clientLabel={label}
-          suggestedName={suggestAgentName(client.client_name)}
-          associatedAgents={associated}
-          boundAgent={boundAgent}
-        />
-      </main>
+      </TitlePage>
       <SiteFooter />
     </>
   );

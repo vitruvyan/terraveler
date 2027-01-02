@@ -291,13 +291,14 @@ test("human workspace resolves its own standing, never a legacy agent contributo
     "new public contributor handles must not expose the account email");
 });
 
-test("account and navigation centre the Chartroom workspace", async () => {
+test("the account menu leads to the parts of the account, and the navigation to the Chartroom", async () => {
   const panel = await read("../components/AccountPanel.tsx");
   const nav = await read("../lib/nav.ts");
-  assert.match(panel, /My Waypoints/);
-  assert.match(panel, /My Contributions/);
-  assert.match(panel, /Following/);
-  assert.match(panel, /My Agents/);
+  const page = await read("../components/AccountWorkspace.tsx");
+  const parts = [...panel.matchAll(/href: "\/account#([a-z-]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(parts, ["contributions", "my-agents", "name"]);
+  for (const part of parts) assert.match(page, new RegExp(`id="${part}"`), `#${part} is on the page`);
+  assert.doesNotMatch(panel, /Waypoint/);
   assert.doesNotMatch(panel, /account is a keyring/i);
   assert.match(nav, /label: "The Chartroom"/);
 });
