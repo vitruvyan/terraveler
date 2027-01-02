@@ -1,8 +1,8 @@
 {
- "generated_at": "2026-12-01T22:40:27Z",
+ "generated_at": "2027-01-01T12:51:00Z",
  "source": "Wikipedia year articles via MediaWiki API; structured with Wikidata (wbgetentities).",
  "attribution": "Contains information from Wikipedia and Wikidata, available under CC BY-SA 4.0 and CC0 respectively.",
- "catalogue_events": 4813,
+ "catalogue_events": 4002,
  "voyages": {
   "apollo-11": {
    "count": 15,
@@ -37,8 +37,8 @@
   "cabot-1497": {
    "count": 15,
    "classes": {
-    "world": 9,
-    "route": 5,
+    "world": 10,
+    "route": 4,
     "connected": 1
    },
    "years": "1497–1497",
@@ -137,9 +137,9 @@
   "ibnbattuta-1325": {
    "count": 15,
    "classes": {
-    "world": 3,
-    "route": 8,
-    "connected": 4
+    "world": 1,
+    "route": 12,
+    "connected": 2
    },
    "years": "1325–1352",
    "uncovered": false
@@ -167,8 +167,8 @@
   "magellan-1519": {
    "count": 15,
    "classes": {
-    "world": 9,
-    "route": 3,
+    "world": 8,
+    "route": 4,
     "connected": 3
    },
    "years": "1519–1522",
@@ -237,9 +237,9 @@
   "xuanzang-629": {
    "count": 15,
    "classes": {
-    "world": 11,
+    "world": 10,
     "route": 3,
-    "connected": 1
+    "connected": 2
    },
    "years": "629–645",
    "uncovered": false
