@@ -106,6 +106,18 @@ test("an answer survives a GitHub that does not", async () => {
   } finally { await s.db.close(); }
 });
 
+test("a key that can only read is told apart from one that expired", async () => {
+  const s = await setup();
+  try {
+    await s.begin(); s.repo.propose({ [pic(1)]: webp(9) });
+    s.repo.state.refuse = (m) => m === "GET" ? undefined : 403; await s.sync();
+    const d = await s.desk();
+    assert.equal(d.waiting.length, 0); assert.match(d.notes[0].text, /read and write access/);
+    s.repo.state.refuse = null; await s.sync();
+    assert.equal((await s.desk()).waiting.length, 1); assert.deepEqual((await s.desk()).notes, []);
+  } finally { await s.db.close(); }
+});
+
 test("suggestions reach the painter, and a refusal closes the proposal", async () => {
   const s = await setup();
   try {
