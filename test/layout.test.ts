@@ -166,6 +166,26 @@ test("map doors use the accent hover language", () => {
   assert.match(css, /\.map-atlas-door:hover\s*\{[^}]*background:\s*var\(--accent\)/);
 });
 
+test("an open door menu stands over every panel, a closed one under it", () => {
+  const css = readFileSync(join(ROOT, "app/globals.css"), "utf8");
+  const rules = (selector: string) =>
+    [...css.matchAll(/(?:^|\n)([^{}\n]+)\{([^}]*)\}/g)]
+      .filter((m) => m[1].trim() === selector)
+      .map((m) => m[2].replace(/\/\*[\s\S]*?\*\//g, ""));
+  const layer = (selector: string) =>
+    Math.max(...rules(selector).map((body) => Number(body.match(/z-index:\s*(\d+)/)?.[1] ?? NaN)).filter(Number.isFinite));
+  const open = layer(".map-top > .tr-cluster[data-open]");
+  const closed = layer(".map-top > *");
+  const panel = layer(".win");
+  const phonePanel = layer('[data-layout="phone"] .win');
+  assert.ok(open > panel && open > phonePanel, `menu ${open}, panels ${panel} and ${phonePanel}`);
+  assert.ok(closed < panel, "the closed doors stay under a panel");
+  /* A z-index on the row itself would trap both ends again. */
+  assert.ok(rules(".map-top").length > 0);
+  for (const body of rules(".map-top")) assert.doesNotMatch(body, /z-index/);
+  assert.match(readFileSync(join(ROOT, "components/map/MapDoors.tsx"), "utf8"), /data-open=\{menuOpen \|\| acctOpen/);
+});
+
 test("phone timelines stay integrated while wide Atlas chrome floats", () => {
   const earth = readFileSync(join(ROOT, "components/VoyageExperience.tsx"), "utf8");
   const space = readFileSync(join(ROOT, "components/SpaceVoyageExperience.tsx"), "utf8");
