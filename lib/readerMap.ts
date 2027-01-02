@@ -8,23 +8,27 @@ import type { MapManifest, MapPicture, MapRect, MapStop, PackageFile } from "@/l
 
 type Read = (method: string, path: string) => Promise<any>;
 type Files = (Pick<PackageFile, "path"> & { sha256: string })[];
-const ACCEPTED = "map_deliveries?kind=eq.whole&status=eq.accepted&tree_sha=is.null";
+const ACCEPTED = "map_deliveries?kind=eq.whole&status=eq.accepted&tree_sha=is.null&withdrawn_at=is.null";
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export interface ReaderPicture { src: string; alt: string; width: number; height: number; /** What a phone shows of its width. */ crop: { x: number; w: number } }
 /** Something to touch: a figure, or on a sheet the stop itself. */
 export interface ReaderMark { id: string; name: string; note: string; areas: MapRect[]; pointer: { x: number; y: number }; centre?: { x: number; y: number; r: number } }
 export interface ReaderStop {
-  id: string; n: number; name: string; english?: string; place: string; by?: string;
+  id: string; n: number; name: string; english?: string; place: string; by?: NonNullable<MapStop["drawn_by"]>;
   picture?: ReaderPicture; place_mark?: ReaderMark; marks: ReaderMark[];
   quotation?: { original: string[]; lang?: string; english?: string[]; source: string };
 }
+/** Without an address: out of copyright. */
+export interface Licence { name: string; url?: string }
 export interface ReaderMap {
-  slug: string; title: string; work: MapManifest["work"]; author: MapManifest["author"]; made_with: string;
-  licence: { name: string; url: string } | null; original: string | null;
-  sheet?: ReaderPicture; stops: ReaderStop[]; texts: MapManifest["texts"]; borrowed: NonNullable<MapManifest["borrowed"]>;
+  slug: string; title: string; work: MapManifest["work"]; author: MapManifest["author"]; made_with: string; invented?: string;
+  licence: Licence | null; original: string | null;
+  sheet?: ReaderPicture; stops: ReaderStop[]; 
+  texts: { id: string; title: string; url: string; licence: Licence | null }[]; borrowed: { title: string; creator: string; date: string; url: string; licence: Licence | null }[];
 }
 
+const licenceOf = (l: string): Licence | null => l === "PD" ? { name: "public domain" } : LICENSE_PAGES[l as keyof typeof LICENSE_PAGES] ?? null;
 const pictureOf = (p: MapPicture, files: Files): ReaderPicture | undefined => {
   const sha = files.find((f) => f.path === p.file)?.sha256;
   return sha ? { src: `/api/worlds/picture/${sha}`, alt: p.alt, width: p.width, height: p.height, crop: p.phone_crop ?? { x: 0, w: p.width } } : undefined;
@@ -39,15 +43,17 @@ export function readerMap(d: { manifest: MapManifest; files: Files; repo: string
     const q = s.quotation, from = m.texts.find((t) => t.id === q?.original_from), english = m.texts.find((t) => t.id === q?.english_from);
     const place = [s.where, s.locus].filter(Boolean).join(", ");
     return {
-      id: s.id, n: i + 1, name: s.name, english: s.name_english, place, by: s.drawn_by?.name, picture: !sheet && s.image ? pictureOf(s.image, d.files) : undefined,
-      place_mark: sheet && s.pointer ? { id: `stop-${s.id}`, name: s.name, note: place, areas: s.areas ?? [], pointer: s.pointer } : undefined,
-      marks: (s.figures ?? []).map((f) => ({ id: `${s.id}-${f.id}`, name: f.name, note: [f.subtitle, f.locus].filter(Boolean).join(", "), areas: f.areas, pointer: f.pointer, centre: f.centre })),
+      id: s.id, n: i + 1, name: s.name, english: s.name_english, place, by: s.drawn_by, picture: !sheet && s.image ? pictureOf(s.image, d.files) : undefined,
+      place_mark: sheet && s.pointer ? { id: s.id, name: s.name, note: place, areas: s.areas ?? [], pointer: s.pointer } : undefined,
+      marks: (s.figures ?? []).map((f) => ({ id: `${s.id}/${f.id}`, name: f.name, note: [f.subtitle, f.locus].filter(Boolean).join(", "), areas: f.areas, pointer: f.pointer, centre: f.centre })),
       quotation: q && { original: q.original, lang: from?.language, english: q.english, source: [q.locus, from?.title, q.english?.length ? english?.title : null].filter(Boolean).join(". ") },
     };
   });
   if (!sheet && stops.some((s) => !s.picture)) return null;
-  return { slug: m.slug, title: m.title, work: m.work, author: m.author, made_with: m.made_with, licence: LICENSE_PAGES[m.license as keyof typeof LICENSE_PAGES] ?? null,
-    original: folderUrl(d.repo, d.commit_sha, d.folder), sheet: whole, stops, texts: m.texts, borrowed: m.borrowed ?? [] };
+  return { slug: m.slug, title: m.title, work: m.work, author: m.author, made_with: m.made_with, invented: m.invented, licence: licenceOf(m.license),
+    original: folderUrl(d.repo, d.commit_sha, d.folder), sheet: whole, stops, 
+    texts: m.texts.map((t) => ({ id: t.id, title: t.title, url: t.source_url, licence: licenceOf(t.license) })),
+    borrowed: (m.borrowed ?? []).map((b) => ({ title: b.title, creator: b.creator, date: b.date, url: b.source_url, licence: licenceOf(b.license) })) };
 }
 
 /** The folder of the exact version we looked at, on the host the author chose. */

@@ -138,6 +138,11 @@ test('a map from its author\'s own repository shows its pictures once accepted w
   assert.equal(await pic(), null);
   await decide(id, 'accepted');
   assert.equal(Buffer.from(await pic(), 'base64').equals(bytes), true);
+  const put = async (off) => (await db.query('select withdraw_map($1,$2) r', [id, off])).rows[0].r;
+  assert.equal(await put(true), true); assert.equal(await pic(), null, 'taken off the site');
+  assert.equal(await put(false), true); assert.ok(await pic());
+  await db.exec("update map_deliveries set tree_sha=repeat('a',40), contributor_id=null where id=" + id);
+  assert.equal(await put(true), false, 'the worlds of our repository have their own way back');
  } finally { await db.close(); }
 });
 

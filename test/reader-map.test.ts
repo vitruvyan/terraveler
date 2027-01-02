@@ -20,9 +20,17 @@ test("a map is read from the pictures we kept, never from its author's repositor
   assert.equal(m.stops[0].picture!.src, `/api/worlds/picture/${sha("a")}`);
   assert.deepEqual(m.stops[0].picture!.crop, { x: 0, w: 1000 });
   assert.deepEqual(m.stops[0].quotation, { original: ["Tutta la sfera varcano del fuoco"], lang: "it", english: ["They cross"], source: "XXXIV 70. Orlando furioso. Rose" });
+  assert.equal(m.stops[0].marks[0].id, "moon/astolfo");
   assert.equal(m.stops[0].marks[0].note, "Paladin, XXXIV 68");
   assert.equal(m.original, `https://github.com/ada/orlando/tree/${"b".repeat(40)}/map`);
   assert.equal(readerMap(row({ files: [] })), null, "a picture we do not hold is not guessed");
+});
+
+test("every licence is named, and what several hands made keeps its own", () => {
+  const m = readerMap(row({ manifest: manifest({ texts: [{ id: "it", title: "T", language: "it", license: "PD", source_url: "https://example.org" }],
+    borrowed: [{ file: "img/1.webp", title: "Ship", creator: "B", date: "1900", license: "CC-BY-SA-4.0", source_url: "https://example.org/s" }] }) }))!;
+  assert.deepEqual(m.texts[0].licence, { name: "public domain" });
+  assert.ok(m.borrowed[0].licence!.url);
 });
 
 test("on a sheet the stop itself is what is touched", () => {
@@ -49,7 +57,7 @@ test("the original files are linked at the version we looked at", () => {
 test("only an accepted whole map from its author's repository is asked for, and our own worlds never", async () => {
   const asked: string[] = [], read = async (_m: string, p: string) => { asked.push(p); return [row()]; };
   assert.equal((await acceptedMap("orlando", read))!.title, "Orlando");
-  for (const want of ["status=eq.accepted", "kind=eq.whole", "tree_sha=is.null", "world=eq.orlando"]) assert.ok(asked[0].includes(want), want);
+  for (const want of ["status=eq.accepted", "kind=eq.whole", "tree_sha=is.null", "withdrawn_at=is.null", "world=eq.orlando"]) assert.ok(asked[0].includes(want), want);
   assert.equal(await acceptedMap("inferno", read), null);
   assert.equal(await acceptedMap("a&status=eq.waiting", read), null);
   assert.equal(asked.length, 1);

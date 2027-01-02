@@ -64,6 +64,9 @@ create index if not exists map_deliveries_waiting on public.map_deliveries (id) 
 create unique index if not exists map_deliveries_tree on public.map_deliveries (world, coalesce(pull, 0), tree_sha)
   where tree_sha is not null and status <> 'replaced';
 
+-- A map from its author's own repository that the editor took off the site. What was decided about it stays on record.
+alter table public.map_deliveries add column if not exists withdrawn_at timestamptz;
+
 -- The copies of accepted maps, each picture once however many versions show it. It arrives in parts, because one request
 -- has a size limit, and is never changed once it is whole.
 create table if not exists public.map_pictures (
@@ -275,7 +278,7 @@ as $$
     and (exists (select 1 from world_versions v join map_deliveries d on d.id = v.delivery_id
         where d.files @> jsonb_build_array(jsonb_build_object('sha256', p_sha256)))
       -- A map from its author's own repository is read as soon as it is accepted whole.
-      or exists (select 1 from map_deliveries d where d.tree_sha is null and d.kind = 'whole' and d.status = 'accepted'
+      or exists (select 1 from map_deliveries d where d.tree_sha is null and d.kind = 'whole' and d.status = 'accepted' and d.withdrawn_at is null
         and d.files @> jsonb_build_array(jsonb_build_object('sha256', p_sha256))))
 $$;
 
@@ -315,11 +318,23 @@ begin
   return jsonb_build_object('id', p_id, 'status', p_verdict);
 end $$;
 
+-- Takes a world off the site, with every accepted version of it, or puts it back. Not for our repository's own worlds.
+create or replace function public.withdraw_map(p_id bigint, p_off boolean) returns boolean
+language plpgsql security definer
+set search_path = pg_catalog, public, pg_temp
+as $$
+begin
+  update map_deliveries m set withdrawn_at = case when p_off then clock_timestamp() end from map_deliveries d
+    where d.id = p_id and d.tree_sha is null and d.kind = 'whole' and d.status = 'accepted'
+      and m.world = d.world and m.tree_sha is null and m.kind = 'whole' and m.status = 'accepted';
+  return found;
+end $$;
+
 do $$ declare f text; r text; begin
   foreach f in array array['submit_map_delivery(bigint,text,text,text,boolean,text,text,text,jsonb,jsonb)',
       'submit_world_delivery(text,text,text,text,jsonb,jsonb,integer,text,text,text,text)', 'close_world_delivery(text,integer)',
       'see_map_delivery(bigint)', 'told_map_delivery(bigint)', 'publish_world_version(text,bigint,text)', 'note_world_state(text,text,jsonb)', 'lease_world(text,text,integer,boolean)', 'release_world(text,text)', 'world_picture(text)',
-      'map_picture_held(text)', 'keep_map_picture(bigint,text,integer,text)', 'decide_map_delivery(bigint,text,jsonb,text)'] loop
+      'map_picture_held(text)', 'keep_map_picture(bigint,text,integer,text)', 'decide_map_delivery(bigint,text,jsonb,text)', 'withdraw_map(bigint,boolean)'] loop
     execute format('revoke all on function public.%s from public', f);
     execute format('grant execute on function public.%s to terraveler_service', f);
     foreach r in array array['anon', 'authenticated', 'terraveler_anon', 'terraveler_editorial_worker'] loop

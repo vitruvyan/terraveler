@@ -89,6 +89,8 @@ export interface MapManifest {
   license: string;
   made_with: string;
   layout: "scroll" | "sheet";
+  /** What the map had to make up because the work does not say it (Carta §3.7). Readers see it. */
+  invented?: string;
   image?: MapPicture;
   texts: { id: string; title: string; language: string; license: string; source_url: string }[];
   borrowed?: { file: string; title: string; creator: string; date: string; license: string; source_url: string }[];
@@ -118,7 +120,7 @@ const httpsUrl = (v: unknown): boolean => { try { return new URL(text(v)).protoc
 
 /** Every key the format knows. Anything else is reported: a misspelt key would otherwise be lost in silence. */
 const KEYS = {
-  map: ["format", "slug", "title", "work", "author", "license", "made_with", "layout", "image", "texts", "borrowed", "stops"],
+  map: ["format", "slug", "title", "work", "author", "license", "made_with", "invented", "layout", "image", "texts", "borrowed", "stops"],
   work: ["title", "author", "year", "nature"], author: ["name", "url"],
   text: ["id", "title", "language", "license", "source_url"], borrowed: ["file", "title", "creator", "date", "license", "source_url"],
   picture: ["file", "width", "height", "phone_crop", "alt"],
@@ -143,6 +145,8 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[], { s
       if (!(KEYS[kind] as readonly string[]).includes(k)) { no(`${dot}${k}`, "is not part of the format. Check the spelling, or take it out."); continue; }
       if (NOT_LINES.has(k) || (kind === "map" && k === "author")) continue;
       if (typeof o[k] !== "string" || (o[k] as string).length > MAP_LIMITS.line) no(`${dot}${k}`, `must be a text of at most ${MAP_LIMITS.line} characters.`);
+      // Compared as written further on: "it " would name no edition at all.
+      else if (o[k] !== (o[k] as string).trim()) no(`${dot}${k}`, "must not begin or end with a space.");
     }
   };
   const byPath = new Map(files.map((f) => [f.path, f]));
@@ -183,6 +187,7 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[], { s
     if (!isObj(t)) { no(at, "is not an object."); return; }
     shape(t, "text", at);
     for (const k of ["id", "title", "language"]) need(t, k, at, "every edition needs it.");
+    if (text(t.language) && !/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(text(t.language))) no(`${at}.language`, "must be a language code, like \"it\" or \"en\": a screen reader chooses its voice by it.");
     if (!BORROWED_LICENSES.includes(text(t.license))) no(`${at}.license`, `must be PD or one of ${MAP_LICENSES.join(", ")}: a text still in copyright cannot be quoted here.`);
     if (!httpsUrl(t.source_url)) no(`${at}.source_url`, "must be the https address where the edition can be read.");
     textIds.add(text(t.id));
@@ -274,7 +279,7 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[], { s
       if (s.seq !== undefined && s.seq !== i + 1) no(`${at}.seq`, `must be ${i + 1}, or left out: stops are listed in the order they are met.`);
       if (!isSlug(s.id) || ids.has(text(s.id))) no(`${at}.id`, "must be a short lower-case word, different for every stop.");
       ids.add(text(s.id));
-      need(s, "name", at, "use a name the work itself prints: agents must find it in a quoted passage.");
+      need(s, "name", at, "use a name the work itself prints.");
       need(s, "locus", at, "where in the work this stop is, like \"Canto V\".");
       if (s.drawn_by !== undefined) {
         if (!isObj(s.drawn_by)) no(`${at}.drawn_by`, "must be { name, url, made_with }: who drew this stop, and how.");
@@ -313,6 +318,7 @@ export function checkMapPackage(raw: unknown, files: readonly PackageFile[], { s
         shape(f, "figure", fat);
         only(f.centre, ["x", "y", "r"], `${fat}.centre`);
         if (f.centre !== undefined && (!isObj(f.centre) || ![f.centre.x, f.centre.y, f.centre.r].every(isNum) || (f.centre.r as number) <= 0)) no(`${fat}.centre`, "must be { x, y, r } in the picture's units.");
+        else if (pic && isObj(f.centre) && ((f.centre.x as number) < 0 || (f.centre.y as number) < 0 || (f.centre.x as number) > pic.width || (f.centre.y as number) > pic.height || (f.centre.r as number) > Math.max(pic.width, pic.height))) no(`${fat}.centre`, "falls outside the picture.");
         need(f, "name", fat, "use a name the work itself prints.");
         touchable(f, fat, pic, taken);
       });

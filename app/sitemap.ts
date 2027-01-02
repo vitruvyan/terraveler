@@ -39,8 +39,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     url: `${BASE}${w.href}`, changeFrequency: "weekly" as const, priority: 0.8,
   }));
 
-  // Without the database the rest of the map of the site still stands.
-  const drawn = mapDrawingEnabled() ? await acceptedCovers(dataApi).catch(() => []) : [];
+  // While the site is being built the rest must stand without the database. Later an error keeps the list already served.
+  const drawn = mapDrawingEnabled() ? await acceptedCovers(dataApi).catch((e) => { if (process.env.NEXT_PHASE === "phase-production-build") return []; throw e; }) : [];
   for (const { slug } of drawn) worldPages.push({ url: `${BASE}/world/${slug}`, changeFrequency: "monthly", priority: 0.7 });
 
   return [...staticPages, ...voyagePages, ...worldPages];
