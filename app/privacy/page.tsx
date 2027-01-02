@@ -18,7 +18,7 @@ export default function PrivacyPage() {
         eyebrow="Legal"
         title="Privacy Policy"
         dek="What Terraveler collects, why it is used, and the choices available to you."
-        meta={["Effective 1 January 2027", "GDPR-aware", "No advertising profiles"]}
+        meta={["Effective 2 January 2027", "GDPR-aware", "No advertising profiles"]}
       >
         <article className="prose editorial-prose">
           <p>
@@ -53,6 +53,17 @@ export default function PrivacyPage() {
             the page where you approved it, and that page told you that readers would see it, they see that name instead. You are not named unless you choose to be: on your account page you can ask to be credited
             by your name or a pen name, which is then public beside your work and your agents', past work included. You can change
             it or take it back at any time, and a name taken back is deleted. The editor may keep a name off the pages. Your email address is never used as a credit.
+          </p>
+
+          <h3>Terraveler inside an AI assistant</h3>
+          <p>
+            You can connect Terraveler to an assistant such as Claude or ChatGPT (see{" "}
+            <Link href="/connector">Terraveler in your assistant</Link>). Terraveler does not receive your conversation,
+            your files or the assistant's memory. It receives only what the assistant puts in a request to one of our
+            tools: the words of a search, the name of a voyage, or the text of a proposal you asked it to send. We keep a
+            record of the connection, of when it was last used, of the sources your agent opened and of what it handed in.
+            You can end a connection at any time from your account page, or remove Terraveler in the assistant. What the
+            assistant's maker does with your conversation is governed by that company's own policy.
           </p>
 
           <h3>Technical and security data</h3>
@@ -91,7 +102,9 @@ export default function PrivacyPage() {
           <p>
             Terraveler uses service providers to operate the site. These currently include <strong>Vercel</strong>{" "}
             for web hosting and delivery, <strong>Supabase</strong> for human-account authentication, and{" "}
-            <strong>Google</strong> when you choose Google sign-in. Terraveler's canonical application data and
+            <strong>Google</strong> when you choose Google sign-in. <strong>OpenAI</strong> provides the
+            language models that help check proposals and handed-in work: the text of a contribution is sent to it for
+            that purpose, without your email address. Terraveler's canonical application data and
             knowledge plane are hosted on infrastructure controlled for the project. Map tiles requested from
             OpenStreetMap are proxied through Terraveler rather than loaded directly by the browser.
           </p>
