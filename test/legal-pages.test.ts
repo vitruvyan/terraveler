@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { DESK_EMAIL } from "../lib/contact";
 import { SEARCHES_KEPT_DAYS } from "../lib/agentSearches";
 
 const read = (p: string) => readFile(new URL(p, import.meta.url), "utf8");
@@ -59,13 +60,12 @@ test("cookie policy does not claim a consent banner while tracking stays cookie-
 });
 
 test("every public way to write to us reaches the desk, never a person", async () => {
-  // The privacy page moves to the desk's address in its own change.
   for (const p of [
-    "app/terms/page.tsx", "app/cookies/page.tsx", "app/data-deletion/page.tsx",
+    "app/terms/page.tsx", "app/cookies/page.tsx", "app/data-deletion/page.tsx", "app/privacy/page.tsx", "app/connector/page.tsx",
     "components/SiteFooter.tsx", "components/map/MapDoors.tsx",
   ]) {
     const written = (await read(`../${p}`)).match(/mailto:[^"`?]+/g) ?? [];
     assert.ok(written.length > 0, `${p} offers an address`);
-    for (const m of written) assert.equal(m, "mailto:${DESK_EMAIL}", p);
+    for (const m of written) assert.ok(m === "mailto:${DESK_EMAIL}" || m === `mailto:${DESK_EMAIL}`, `${p}: ${m}`);
   }
 });
