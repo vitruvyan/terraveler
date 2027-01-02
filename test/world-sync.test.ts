@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { MAP_EXAMPLE } from "@/lib/mapDelivery";
-import { previousDelivery, readMapDelivery, submitMap, wordChanges } from "@/lib/mapDeliveries";
+import { previousDelivery, readMapDelivery, submitMap, waitingMaps, wordChanges } from "@/lib/mapDeliveries";
 import { questionsFor } from "@/lib/mapQuestions";
 import { signedByGithub, worldsFetch, worldsLinked } from "@/lib/worldRepo";
 import { decideAnyMap, letterComment, putBack, readLiveWorld, readWorldDesk, syncWorld, worldsTouched } from "@/lib/worldSync";
@@ -86,6 +86,20 @@ test("nothing unseen goes online, whatever happens to main or to the proposal", 
     assert.equal((await s.desk()).waiting[0].id, now.id);
     p.state = "closed"; await s.sync();
     assert.equal((await s.desk()).waiting.length, 0, "closed by its painter");
+  } finally { await s.db.close(); }
+});
+
+test("a change merged on GitHub and a proposal built on it are told apart, and one yes settles both", async () => {
+  const s = await setup();
+  try {
+    await s.begin();
+    s.repo.push({ [pic(0)]: webp(7) }); s.repo.propose({ [pic(1)]: webp(9) });
+    await s.sync();
+    const two = await waitingMaps(s.read);
+    assert.deepEqual(two.map((w) => w.from), ["found in the repository", "proposal 1"]);
+    assert.ok((await decideAnyMap(two[1].id, yes, s.t)).ok);
+    const d = await s.desk();
+    assert.deepEqual([d.waiting.length, d.versions[0].delivery_id, d.notes.length], [0, two[1].id, 0]);
   } finally { await s.db.close(); }
 });
 
@@ -175,6 +189,18 @@ test("broken proposals do not keep a good one out, and one signal at a time", as
     assert.equal(await s.rpc("release_world", { p_world: "inferno", p_token: "stranger" }), false);
     assert.equal(await s.rpc("release_world", { p_world: "inferno", p_token: "other" }), true, "read once more");
     assert.ok((await decideAnyMap(d.waiting[0].id, yes, s.t)).ok);
+  } finally { await s.db.close(); }
+});
+
+test("two signals together are read three times at most", async () => {
+  const s = await setup();
+  try {
+    await s.begin();
+    let readings = 0;
+    const gh: typeof s.t.gh = async (m, path, body) => { if (path.startsWith("pulls?")) { readings++; await new Promise((r) => setTimeout(r, 60)); } return s.repo.gh(m, path, body); };
+    const t = { ...s.t, gh, wait: () => new Promise<void>((r) => setTimeout(r, 5)) };
+    await Promise.all([syncWorld("inferno", t, 60), syncWorld("inferno", t, 60)]);
+    assert.ok(readings >= 2 && readings <= 3, `${readings} readings`);
   } finally { await s.db.close(); }
 });
 

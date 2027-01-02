@@ -22,7 +22,7 @@ export default function WorldVersions({ world, title, repo, desk, faults }: { wo
   }
   const [now, ...earlier] = desk.versions;
   const past = earlier.filter((v, i) => v.delivery_id !== now.delivery_id && earlier.findIndex((w) => w.delivery_id === v.delivery_id) === i);
-  const pull = (n: number) => <a href={`https://github.com/${repo}/pull/${n}`} target="_blank" rel="noopener noreferrer">Proposal {n}</a>;
+  const pull = (n: number) => <a href={`https://github.com/${repo}/pull/${n}`} target="_blank" rel="noopener noreferrer">Open GitHub</a>;
 
   return <main className="mj mjw">
     <header className="mj-head">
@@ -32,8 +32,8 @@ export default function WorldVersions({ world, title, repo, desk, faults }: { wo
       <button type="button" className="mj-btn" disabled={!!busy} onClick={() => ask("sync", { action: "sync" })}>{busy === "sync" ? "Reading the repository" : desk.notes.length ? "Try again" : "Read the repository now"}</button>
       {error && <p className="mj-error" role="alert">{error}</p>}
     </header>
-    {desk.notes.length > 0 && <section><h2>To settle</h2><ul>{desk.notes.map((n, i) => <li key={i}>{n.pull && <>{pull(n.pull)}. </>}{n.text}</li>)}</ul></section>}
-    {desk.waiting.length > 0 && <section><h2>Waiting for you</h2><ul>{desk.waiting.map((w) => <li key={w.id}><a className="mj-link" href={`/desk/maps/${w.id}`}>Map {w.id}</a> {w.pull ? <>{pull(w.pull)}{w.author && ` by ${w.author}`}</> : "Found in the repository"}</li>)}</ul></section>}
+    {desk.notes.length > 0 && <section><h2>To settle</h2><ul>{desk.notes.map((n, i) => <li key={i}>{n.pull && `Proposal ${n.pull}. `}{n.text}{n.pull && <> {pull(n.pull)}</>}</li>)}</ul></section>}
+    {desk.waiting.length > 0 && <section><h2>Waiting for you</h2><p className="mj-soft">A map is accepted here. Merging a new map on GitHub does not put it online until you accept it.</p><ul>{desk.waiting.map((w) => <li key={w.id}><a className="mj-link" href={`/desk/maps/${w.id}`}>Look at map {w.id}</a> {w.pull ? <>Proposal {w.pull}{w.author && ` by ${w.author}`}. {pull(w.pull)}</> : "Found in the repository"}</li>)}</ul></section>}
     {past.length > 0 && <section><h2>Earlier versions</h2><ul>{past.map((v) => <li key={v.id}>
       <p><a className="mj-link" href={`/desk/maps/${v.delivery_id}`}>Map {v.delivery_id}</a> {v.stops} stops, online from {when(v.published_at)}{v.author && `, by ${v.author}`}</p>
       {asking !== v.delivery_id ? <button type="button" className="mj-reject" disabled={!!busy} onClick={() => setAsking(v.delivery_id)}>Put this version back</button>
