@@ -2,7 +2,7 @@
 
 /**
  * PROTOTYPE of the second map of the Cassini voyage: thirteen years round
- * Saturn, with two of its stages. It belongs to no published voyage yet, so
+ * Saturn, with nine of its stages. It belongs to no published voyage yet, so
  * app/prototype/cassini answers only off the live site, and nothing links to it.
  *
  * The figures are measured; the accounts are drafts, each on its named sources
@@ -19,9 +19,10 @@ import MapTop from "@/components/map/MapTop";
 import TransportBar from "@/components/map/TransportBar";
 import { CASSINI_STAGES, type StageParagraph } from "@/lib/cassini-stages";
 import { useLayoutMode } from "@/lib/layout";
-import { formatKm, MOONS } from "@/lib/moon-ephemeris";
+import { apart } from "@/lib/flybys";
+import { formatKm } from "@/lib/moon-ephemeris";
 import { REALMS } from "@/lib/realms";
-import { loadTour, ridePace, tourPace, type Ride, type Tour } from "@/lib/tours";
+import { billionKm, loadTour, nameOf, ridePace, tourPace, type Ride, type Tour } from "@/lib/tours";
 import { useEdgeStack } from "@/lib/useEdgeStack";
 import { PLAYBACK_TICK_MS } from "@/lib/voyage-motion";
 
@@ -55,12 +56,27 @@ function Told({ text, from }: StageParagraph) {
   );
 }
 
+/** What was measured at a meeting: how near, and how fast. */
+function figuresOf({ stop, craftAt, look, end }: Ride): [string, string][] {
+  if (look)
+    return [
+      ["From Saturn", formatKm(stop.km)],
+      ["From Earth", billionKm(apart(look.earthAt(stop.at), craftAt(stop.at)))],
+    ];
+  const planet = stop.body === "saturn";
+  return [
+    [stop.at > end - 60_000 ? "Above the clouds" : planet ? "Nearest the clouds" : "Nearest the ground", formatKm(stop.aboveKm)],
+    [`Speed past ${nameOf(stop.body)}`, `${stop.kmS.toFixed(1)} km/s`],
+  ];
+}
+
 export default function SaturnTourExperience() {
   const [data, setData] = useState<{ tour: Tour; rides: Ride[] } | null>(null);
   const [failed, setFailed] = useState(false);
   const [t, setT] = useState(0);
   const [ride, setRide] = useState<Ride | null>(null);
   const [playing, setPlaying] = useState(false);
+  /** The meeting the log is open at: its stage may tell another beside it. */
   const [told, setTold] = useState(0);
   const [panel, setPanel] = useState(true);
   const [free, setFree] = useState(false);
@@ -102,7 +118,7 @@ export default function SaturnTourExperience() {
     loadTour().then((got) => {
       setData(got);
       const ask = new URLSearchParams(window.location.search);
-      const i = Math.max(0, got.rides.findIndex((r) => r.stop.key === ask.get("stage")));
+      const i = Math.max(0, got.rides.findIndex((r) => r.stop.key === ask.get("stage") || r.stop.stage === ask.get("stage")));
       setTold(i);
       setT(got.rides[i].stop.at);
       if (ask.has("ride")) {
@@ -166,8 +182,10 @@ export default function SaturnTourExperience() {
   };
 
   const stage = data?.rides[told];
-  const words = stage && CASSINI_STAGES[stage.stop.key];
-  const moon = stage && MOONS[stage.stop.body].name;
+  const words = stage && CASSINI_STAGES[stage.stop.stage];
+  const met = ride && nameOf(ride.stop.body);
+  const passes = data?.rides.filter((r) => r.stop.stage === stage?.stop.stage) ?? [];
+  const stages = data?.rides.filter((r, i) => data.rides.findIndex((o) => o.stop.stage === r.stop.stage) === i) ?? [];
   const years = data ? Math.floor((data.tour.end - data.tour.start) / (365.25 * DAY)) : 0;
   const leaveDoor = ride && (
     <button type="button" className="flyby-leave" onClick={() => leave(ride)}>
@@ -241,16 +259,20 @@ export default function SaturnTourExperience() {
       <MapNote className="orbit-note" ref={noteRef} label="How these positions were got" short="JPL">
         {ride ? (
           <>
-            Path of the craft and place of {moon} from JPL Horizons, one scale for all.
+            {ride.look
+              ? "Seen from where Cassini was, through a long lens. Saturn, Earth and the Sun from JPL Horizons. Light that left Earth at 21:27 UTC, the hour of the picture, came at 22:47. The Moon is too near Earth to be told apart. Saturn’s other moons are within 5° of their places."
+              : `Path of the craft${met === "Saturn" ? "" : ` and place of ${met}`} from JPL Horizons, one scale for all.`}
+            {ride.burn && " The engine was on where the record shows the craft losing speed that Saturn did not take."}
+            {ride.stop.body === "phoebe" && " We have no map of Phoebe: its globe is plain, and rounder than it is."}
             {ride.lander?.predicted &&
               ` Huygens is on the path foreseen for it on 6 January 2005, which comes down at ${CLOCK.format(ride.lander.down)} UTC: Horizons does not hold the one it flew. It touched the ground at ${CLOCK.format(ride.lander.touched)}.`}
-            {" "}The craft are drawn far larger than they are.
+            {!ride.look && " The craft is drawn far larger than it is."}
           </>
         ) : (
           <>
             {years} years of Cassini’s path from JPL Horizons, and one scale for every distance and size: a dot marks a moon
-            too small to be drawn. Moons on circles fitted to Horizons, within 5°, and where Horizons has them at the two
-            meetings.
+            too small to be drawn. Moons on circles fitted to Horizons, within 5°, and where Horizons has them when they are
+            met. Phoebe is shown only on the way in.
           </>
         )}
       </MapNote>
@@ -268,25 +290,24 @@ export default function SaturnTourExperience() {
             <h2 className="tour-title">{words.title}</h2>
             <p>{words.told}</p>
             <div className="instruments">
-              <div>
-                <span>Nearest the ground</span>
-                <strong>{formatKm(stage.stop.aboveKm)}</strong>
-              </div>
-              <div>
-                <span>Speed past {moon}</span>
-                <strong>{stage.stop.kmS.toFixed(1)} km/s</strong>
-              </div>
+              {figuresOf(stage).map(([what, much]) => (
+                <div key={what}>
+                  <span>{what}</span>
+                  <strong>{much}</strong>
+                </div>
+              ))}
             </div>
-            {!ride && (
-              <button type="button" className="flyby-door" onClick={() => enter(stage, data.rides, true)}>
-                <Icon name="voyager" size={22} />
-                <span>
-                  <strong>{words.door}</strong>
-                  Hour by hour, on the true path
-                </span>
-                <Icon name="stage-next" size={16} />
-              </button>
-            )}
+            {!ride &&
+              passes.map((r) => (
+                <button key={r.stop.key} type="button" className="flyby-door" onClick={() => enter(r, data.rides, true)}>
+                  <Icon name="voyager" size={22} />
+                  <span>
+                    <strong>{words.doors[r.stop.key].label}</strong>
+                    {words.doors[r.stop.key].how}
+                  </span>
+                  <Icon name="stage-next" size={16} />
+                </button>
+              ))}
             {words.account.map((p) => (
               <Told key={p.text} {...p} />
             ))}
@@ -306,18 +327,23 @@ export default function SaturnTourExperience() {
             </ol>
             <h3 className="tour-head">Stages</h3>
             <ol className="flyby-moments">
-              {data.rides.map((r, i) => (
-                <li key={r.stop.key}>
-                  <button type="button" data-past="" aria-current={i === told ? "step" : undefined} onClick={() => toStage(i)}>
+              {stages.map((r) => (
+                <li key={r.stop.stage}>
+                  <button
+                    type="button"
+                    data-past=""
+                    aria-current={r.stop.stage === stage.stop.stage ? "step" : undefined}
+                    onClick={() => toStage(data.rides.indexOf(r))}
+                  >
                     <time dateTime={new Date(r.stop.at).toISOString()}>{new Date(r.stop.at).toISOString().slice(0, 10)}</time>
-                    <span>{CASSINI_STAGES[r.stop.key].title}</span>
+                    <span>{CASSINI_STAGES[r.stop.stage].title}</span>
                   </button>
                 </li>
               ))}
             </ol>
             <p className="tour-owed">
-              Prototype, with two stages of twelve. Both accounts are drafts: no editor has checked them yet, and no
-              quotation has been chosen.
+              Prototype, with the nine stages round Saturn of the twelve proposed. The accounts are drafts: no editor has
+              checked them yet, and no quotation has been chosen.
             </p>
           </div>
         </DraggableWindow>
@@ -334,8 +360,8 @@ export default function SaturnTourExperience() {
             key: ride ? "ride" : "tour",
             tab: "Mission",
             plain: true,
-            caption: playing ? paceWords(pace) : ride ? `At ${moon}` : "Round Saturn",
-            marks: (ride ? [ride] : data?.rides ?? []).map((r) => ({ id: r.stop.key, at: r.stop.at, label: CASSINI_STAGES[r.stop.key].title })),
+            caption: playing ? paceWords(pace) : ride ? `At ${met}` : "Round Saturn",
+            marks: (ride ? [ride] : data?.rides ?? []).map((r) => ({ id: r.stop.key, at: r.stop.at, label: CASSINI_STAGES[r.stop.stage].title })),
             onMark: (at) => (ride ? setT(at) : toStage(data!.rides.findIndex((r) => r.stop.at === at))),
           },
         ]}

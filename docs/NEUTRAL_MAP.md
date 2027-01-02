@@ -105,8 +105,12 @@ stranger wrote is ever drawn as a measured path.
 
 Pictures taken on the way belong to the stage, with their rights settled first. A
 probe that stayed in orbit, as Cassini did, needs a map of its own. There is a
-prototype of one, `/prototype/cassini`, with two stages: the planet at the centre,
-the whole path as an engraving, one turn of it inked, and each meeting ridden from
-beside the moon. It answers on previews and dev servers only, until there is a
+prototype of one, `/prototype/cassini`, with the nine stages that happen round
+Saturn: the planet at the centre, the whole path as an engraving, one turn of it
+inked, and each meeting ridden from beside the moon, or round the planet where it was
+the planet. One stage may tell two meetings (`plume/2008`, `plume/2015`). One is no
+meeting but a look back at Earth, and is seen from the craft. What is drawn is
+measured: the stretch with the engine on is where the record shows the craft losing
+energy. Launch, Venus, Earth and Jupiter belong to the map of the solar system. It answers on previews and dev servers only, until there is a
 published voyage for it to belong to. Its data come from `scripts/build_tour.py`, and
 its accounts from `lib/cassini-stages.ts`: drafts, each paragraph on named sources.
