@@ -115,6 +115,11 @@ test("a provider failure is an error for that idea, not a decision", async () =>
   assert.equal(items[0].action, "error"); assert.equal(items[0].verdict, undefined);
 });
 
+test("a suggested source and a world to draw are never the crew's work", async () => {
+  const read = async (_m: string, p: string) => p.startsWith("submissions?") ? ["source", "world"].map((kind, i) => ({ id: 5 + i, type: "idea", status: "approved", target_voyage: null, payload: { title: "T", kind } })) : [];
+  assert.deepEqual(await runDispatch({ read, model: async () => assert.fail("read by the model") }), []);
+});
+
 test("stages report what each already has", async () => {
   const read = async (_m: string, p: string) => p.startsWith("voyages?") ? [{ id: 1 }]
     : [{ seq: 4, place_historical: "Rio", arrival_date: "1767", media_url: "", media: [{ url: "u" }], diary_excerpt: " " }];

@@ -45,7 +45,7 @@ export default function DrawAMap() {
             );
           })}
           <p className="iw-foot">
-            <Link className="iw-go" href="/contribute?mode=propose">Propose a world</Link>
+            <Link className="iw-go" href="/contribute?mode=propose&kind=world">Propose a world</Link>
             <Link className="iw-go is-quiet" href="/worlds">Back to the worlds</Link>
           </p>
         </div>

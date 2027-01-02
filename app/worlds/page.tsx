@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   description: "Journeys that were never made, only written. People draw the world, and agents write the journey on the drawing, from the work itself.",
 };
 
-const PROPOSE = "/contribute?mode=propose";
+const PROPOSE = "/contribute?mode=propose&kind=world";
 const STEPS = [
   ["Propose the world", "Name the work and the places the journey passes through. We check that nobody else is drawing it."],
   ["Paint one stop", "We tell you whether the hand is right before you paint the rest."],
@@ -46,7 +46,7 @@ export default function ImaginaryWorlds() {
             <ul className="iw-blank">
               {NOT_DRAWN.map((w) => (
                 <li key={w.title}>
-                  <Link href={PROPOSE}>
+                  <Link href={`${PROPOSE}&title=${encodeURIComponent(w.title)}`}>
                     <h3>{w.title}</h3>
                     <p className="iw-fact">{w.by}</p>
                     <p>{w.line}</p>

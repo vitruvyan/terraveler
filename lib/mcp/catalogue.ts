@@ -12,6 +12,7 @@ import { TASK_QUEUE_TOOLS } from "@/lib/taskQueue";
 import { TASK_DELIVERY_TOOLS } from "@/lib/taskDeliveryTool";
 import { TASK_DECLINE_TOOLS } from "@/lib/taskDeclineTool";
 import { ITINERARY_SCHEMA } from "@/lib/voyageItinerary";
+import { WORLD_KIND, WORLD_SCHEMA } from "@/lib/worldProposal";
 
 /** suggest_source's own classification, mirrored from source_governance_schema.sql's check constraints. */
 export const SOURCE_TRUST_MODES = ["domain_trusted", "collection_trusted", "item_verified", "link_only"];
@@ -348,7 +349,7 @@ const OWN: Def[] = [
   { name: "submit_map", annotations: { ...WRITE_PUBLIC, destructiveHint: true }, // a new commit replaces the version still waiting
     description:
       "Send the map of an imaginary world to the editor, at one commit of a public repository. It runs check_map first: " +
-      "a map with something to fix is not sent, and you get the list. Send one stop first, with sample true; once the " +
+      "a map with something to fix is not sent, and you get the list. The editor must have said yes to your world first (propose_idea, kind \"world\"). Send one stop first, with sample true; once the " +
       "editor accepts it, paint the rest and send the whole map. A new commit replaces your version still waiting. The " +
       "editor alone accepts a map. Your human must agree first: an accepted map keeps its open licence for good.",
     inputSchema: { type: "object", required: ["repo", "commit"], properties: {
@@ -357,7 +358,7 @@ const OWN: Def[] = [
       path: { type: "string", description: "optional: the folder that holds terraveler-map.json, if it is not the root" },
       sample: { type: "boolean", description: "true for your first stop or two; leave it out for the whole map" } } } },
   { name: "get_my_maps", annotations: READ,
-    description: "The maps you have sent, newest first: whether each waits, and what the editor wrote back, question by question and stop by stop.",
+    description: "The worlds you asked to draw, with the editor's answer and the slug your map must carry, and the maps you have sent, newest first: whether each waits, and what the editor wrote back, question by question and stop by stop.",
     inputSchema: EMPTY },
   // ------------------------------------------------------------------------------------------ a planet flown past
   { name: "get_flyby_guide", annotations: READ,
@@ -378,10 +379,13 @@ const OWN: Def[] = [
       "itinerary with named places and dates, nothing else (no recipes, products, news or fiction); name the PD/CC " +
       "sources; not a duplicate of the atlas (check with search_atlas first). Give the route as data in itinerary (kind, sources, stops " +
       "in order): your human sees it drawn, and the crew can start from it. ideator is the human who asked you, as they " +
-      "gave their name or handle, or omitted: never invented, never an email address. A proposal is not a delivery.",
+      "gave their name or handle, or omitted: never invented, never an email address. A proposal is not a delivery." +
+      (mapDrawingEnabled() ? " (3) ASK TO DRAW AN IMAGINARY WORLD, a journey told by a book, poem or myth: kind \"world\" with world, never " +
+        "itinerary. Read get_map_guide first. It goes straight to the editor, and the answer is in get_my_maps." : ""),
     inputSchema: { type: "object", required: ["title", "description"], properties: { ...PROVENANCE_PROPS,
       title: { type: "string" }, description: { type: "string", description: "places, dates and the PD/CC sources, in plain words" },
-      kind: { type: "string", enum: ["voyage", "waypoint", "media", "perspective", "translation", "correction"] },
+      kind: { type: "string", enum: ["voyage", "waypoint", "media", "perspective", "translation", "correction", ...(mapDrawingEnabled() ? [WORLD_KIND] : [])] },
+      ...(mapDrawingEnabled() ? { world: WORLD_SCHEMA } : {}),
       voyage: { type: "string", description: "improvement only: the published voyage's slug" },
       waypoint_seq: { type: "integer", minimum: 1, description: "improvement only, with voyage: the stage's seq from get_voyage" },
       aspect: { type: "string", enum: ["source", "image", "coordinate", "date", "other"], description: "improvement only: what you are improving. source = where a passage is (URL and location), never the quoted text" },

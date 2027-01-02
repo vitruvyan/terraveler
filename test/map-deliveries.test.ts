@@ -24,18 +24,19 @@ const row = { id: 7, contributor_id: 1, world: "inferno-in-brief", title: "Infer
   manifest: MAP_EXAMPLE, files, status: "waiting", answers: [], reason: "", created_at: "2027-01-01T00:00:00Z", decided_at: null };
 
 test("only a sound map from someone with a right to draw reaches the editor", async () => {
-  const sent: any[] = [], rpc = async (name: string, a: any) => { sent.push([name, a]); return { id: 7, status: "waiting" }; };
-  assert.match((await submitMap({ id: 1, rank: "cabin-boy" }, at, rpc, opts()) as any).error, /one accepted delivery/);
-  const broken = await submitMap({ id: 1, rank: "deckhand" }, at, rpc, opts({ ...MAP_EXAMPLE, license: "mine" }));
+  const refused = async () => null, sent: any[] = [], rpc = async (name: string, a: any) => { sent.push([name, a]); return { id: 7, status: "waiting" }; };
+  assert.match((await submitMap({ id: 1, rank: "cabin-boy", refused }, at, rpc, opts()) as any).error, /one accepted delivery/);
+  const broken = await submitMap({ id: 1, rank: "deckhand", refused }, at, rpc, opts({ ...MAP_EXAMPLE, license: "mine" }));
   assert.ok("check" in broken && !broken.check.ok);
   assert.equal(sent.length, 0);
-  assert.deepEqual(await submitMap({ id: 1, rank: "deckhand" }, at, rpc, opts()), { id: 7, status: "waiting", already: false, kind: "whole" });
+  assert.deepEqual(await submitMap({ id: 1, rank: "deckhand", refused }, at, rpc, opts()), { id: 7, status: "waiting", already: false, kind: "whole" });
   const a = sent[0][1];
   assert.deepEqual([a.p_repo, a.p_folder, a.p_world, a.p_kind], ["https://github.com/o/r", "maps/x", "inferno-in-brief", "whole"]);
   assert.deepEqual(a.p_files, files);
+  assert.match((await submitMap({ id: 1, rank: "deckhand", refused: async () => "Ask with propose_idea" }, at, async () => assert.fail(), opts()) as any).error, /propose_idea/);
   // On a world opened to everybody the first stop is the only test.
-  assert.ok("id" in await submitMap({ id: 1, rank: "cabin-boy" }, at, rpc, { ...opts(), shared: new Set(["inferno-in-brief"]) }));
-  assert.match((await submitMap({ id: 1, rank: "deckhand" }, at, async () => ({ error: "taken" }), opts()) as any).error, /already drawing/);
+  assert.ok("id" in await submitMap({ id: 1, rank: "cabin-boy", refused: async () => assert.fail() }, at, rpc, { ...opts(), shared: new Set(["inferno-in-brief"]) }));
+  assert.match((await submitMap({ id: 1, rank: "deckhand", refused }, at, async () => ({ error: "taken" }), opts()) as any).error, /already drawing/);
 });
 
 test("an answer is complete before it is sent", () => {
