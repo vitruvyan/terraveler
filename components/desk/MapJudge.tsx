@@ -35,7 +35,7 @@ const NUMBER = ["no", "one", "two", "three", "four", "five"];
 const ready = (a: Answer | undefined) => a?.yes === true || (a?.yes === false && !!a.stops?.length && !!a.note?.trim());
 
 const END: Record<Exclude<MapStatus, "waiting">, { title: string; what: string }> = {
-  accepted: { title: "Map accepted.", what: "Terraveler keeps a copy of this version. Readers will see it once its voyage is written." },
+  accepted: { title: "Map accepted.", what: "Terraveler keeps a copy of this version, and readers see it from now on." },
   changes: { title: "Suggestions sent.", what: "When the new version arrives, you will see which stops changed." },
   rejected: { title: "Map rejected.", what: "The author gets your reason." },
   replaced: { title: "There is a newer version.", what: "The author sent this map again before you answered. The new one waits under Today." },

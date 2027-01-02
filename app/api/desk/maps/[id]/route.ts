@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { deskMapsOn } from "@/lib/agentCapabilities";
 import { dataApi, dataRpc, requireEditor } from "@/lib/deskAuth";
+import { readMapDelivery } from "@/lib/mapDeliveries";
 import { worldFaults } from "@/lib/worldPage";
 import { decideAnyMap } from "@/lib/worldSync";
 
@@ -16,7 +17,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const auth = await requireEditor(req);
   if (!auth.ok) return NextResponse.json({ error: "Your session has ended. Sign in to the Desk again; nothing was recorded." }, { status: 401 });
   try {
-    const r = await decideAnyMap(Number((await params).id), await req.json().catch(() => null), { read: dataApi, rpc: dataRpc, faults: worldFaults, published: (w) => revalidatePath(`/world/${w}`) });
+    const id = Number((await params).id);
+    const r = await decideAnyMap(id, await req.json().catch(() => null), { read: dataApi, rpc: dataRpc, faults: worldFaults, published: (w) => revalidatePath(`/world/${w}`) });
+    // A map of our repository announces itself; one from its author's own goes online with this answer.
+    if (r.ok && r.status === "accepted") {
+      const d = await readMapDelivery(id, dataApi).catch(() => null);
+      if (d && !d.tree_sha && d.kind === "whole") { revalidatePath(`/world/${d.world}`); revalidatePath("/worlds"); }
+    }
     return r.ok ? NextResponse.json(r) : NextResponse.json({ error: r.error }, { status: r.status });
   } catch (e) {
     console.error("desk map decision", e);

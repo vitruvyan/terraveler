@@ -127,6 +127,20 @@ test('readers get only what was accepted, and its pictures', async () => {
  } finally { await db.close(); }
 });
 
+test('a map from its author\'s own repository shows its pictures once accepted whole, and not before', async () => {
+ const { db, submit, decide, keep } = await setup();
+ const pic = async () => (await db.query('select world_picture($1) p', [files[0].sha256])).rows[0].p;
+ try {
+  await decide((await submit(1)).id, 'accepted');
+  assert.equal(await pic(), null, 'a first stop alone is not a map');
+  const { id } = await submit(1, { kind: 'whole' });
+  await keep(id, 0, bytes);
+  assert.equal(await pic(), null);
+  await decide(id, 'accepted');
+  assert.equal(Buffer.from(await pic(), 'base64').equals(bytes), true);
+ } finally { await db.close(); }
+});
+
 test('the app reads, only the functions write, and nobody else does either', async () => {
  const { db } = await setup();
  try {

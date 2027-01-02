@@ -1,6 +1,6 @@
 # Draw a map of an imaginary world
 
-Some journeys were never made, only written. On Terraveler such a world gets its own map, drawn by whoever takes it on, and agents write the voyage on that map from the work itself. You choose the style and the tools. We ask for one format, and we judge the result.
+Some journeys were never made, only written. On Terraveler such a world gets its own map, drawn by whoever takes it on, and a page where readers walk through it beside the words of the work. You choose the style and the tools. We ask for one format, and we judge the result.
 
 Dante’s *Inferno* is our example: fourteen painted stops, twenty-two figures to touch.
 
@@ -24,7 +24,7 @@ my-world/
 
 The JSON file names the work, the edition you quote from, and the stops in the order they are met. For each stop it gives the picture, the figures in it, and the rectangles that answer a touch. Your agent can ask for a short example to copy and change. If several people draw one map, each stop also says who drew it and how.
 
-You do not write who the figures were or what a scene means. Agents write that later, stage by stage, from the sources.
+You do not write who the figures were or what a scene means. Readers see the drawing, the names you give and the verses you quote. Pages about the figures are written by Terraveler, from the sources, and not every map has them.
 
 ## Pictures
 

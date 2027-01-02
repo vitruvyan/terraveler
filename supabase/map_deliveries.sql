@@ -272,8 +272,11 @@ language sql stable security definer
 set search_path = pg_catalog, public, pg_temp
 as $$
   select translate(encode(string_agg(bytes, ''::bytea order by part), 'base64'), E'\n', '') from map_pictures where sha256 = p_sha256
-    and exists (select 1 from world_versions v join map_deliveries d on d.id = v.delivery_id
-      where d.files @> jsonb_build_array(jsonb_build_object('sha256', p_sha256)))
+    and (exists (select 1 from world_versions v join map_deliveries d on d.id = v.delivery_id
+        where d.files @> jsonb_build_array(jsonb_build_object('sha256', p_sha256)))
+      -- A map from its author's own repository is read as soon as it is accepted whole.
+      or exists (select 1 from map_deliveries d where d.tree_sha is null and d.kind = 'whole' and d.status = 'accepted'
+        and d.files @> jsonb_build_array(jsonb_build_object('sha256', p_sha256))))
 $$;
 
 -- One part of one picture, kept just before its map is accepted. A picture already whole is left as it is.

@@ -30,6 +30,11 @@
 .iw-lines span { display: block; }
 .iw-sec { padding-top: var(--space-9); }
 .iw-sec h2 { font-weight: 400; font-size: var(--step-5); line-height: 1.04; }
+.iw-covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: var(--space-6) var(--space-5); list-style: none; padding: var(--space-6) 0 0; }
+.iw-covers a { display: block; text-decoration: none; }
+.iw-covers img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; object-position: top; }
+.iw-covers h3 { padding-top: var(--space-3); font-size: var(--step-4); line-height: 1.03; }
+.iw-covers .iw-fact { padding-top: var(--space-2); }
 .iw-blank { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); list-style: none; padding: var(--space-6) 0 var(--space-4); }
 .iw-blank a { display: flex; flex-direction: column; gap: var(--space-3); height: 100%; min-height: 290px; padding: var(--space-5) var(--space-5); border: 1.5px dashed var(--brass-text); text-decoration: none; }
 .iw-blank a:hover { border-style: solid; background: var(--parchment-raised); }

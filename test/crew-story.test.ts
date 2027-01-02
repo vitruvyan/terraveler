@@ -152,9 +152,9 @@ test("the comic face stays inside the balloons", () => {
   assert.deepEqual(code.filter((path) => read(path).includes("shantell")), ["components/WelcomeCartouche.tsx", "components/orrery/BalloonFace.tsx"]);
 });
 
-test("whatever leads to the story closes when its picture is taken down", () => {
+test("whatever leads to the story closes when its picture is taken down", async () => {
   assert.equal(rioStoryPath(), plate ? RIO_PATH : undefined);
-  assert.equal(sitemap().some((page) => page.url.endsWith(RIO_PATH)), !!plate);
+  assert.equal((await sitemap()).some((page) => page.url.endsWith(RIO_PATH)), !!plate);
   assert.equal(hangingIn({ ...RIO_STORY, receipt: "a picture nobody hung" }), null);
   assert.match(read("app/wayfarers/page.tsx"), /rio=\{hanging && \(<>\s*<StoryScene/);
   // A link written by hand would outlive the picture, so every door asks for the path.

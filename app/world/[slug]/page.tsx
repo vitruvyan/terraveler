@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import PaintedScroll from "@/components/world/PaintedScroll";
 import ScrollLife from "@/components/world/ScrollLife";
 import { scrollData } from "@/lib/paintedMap";
 import { dataApi } from "@/lib/deskAuth";
+import { mapDrawingEnabled } from "@/lib/agentCapabilities";
+import ReaderMapPage from "@/components/worlds/ReaderMapPage";
+import { acceptedMap, openingLine } from "@/lib/readerMap";
 import { worldOnPage } from "@/lib/worldPage";
 import { PAINTED_WORLDS, worldBySlug } from "@/lib/worlds";
 import "../world.css";
@@ -24,11 +28,20 @@ const rotunda = localFont({
 export const revalidate = 600;
 export const generateStaticParams = () => PAINTED_WORLDS.map(({ slug }) => ({ slug }));
 
+/** A map somebody else drew, in the neutral frame every style must live in. */
+const drawn = cache(async (slug: string) => mapDrawingEnabled() ? acceptedMap(slug, dataApi) : null);
+
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const world = worldBySlug((await params).slug);
-  if (!world) return {};
+  const { slug } = await params, world = worldBySlug(slug);
+  if (!world) {
+    const map = await drawn(slug);
+    if (!map) return {};
+    const title = `${map.title}, an imagined voyage`, description = openingLine(map), first = map.sheet ?? map.stops[0].picture!;
+    return { title, description, alternates: { canonical: `/world/${slug}` },
+      openGraph: { type: "website", url: `/world/${slug}`, siteName: "Terraveler", title, description, images: [{ url: first.src, alt: first.alt }] } };
+  }
   // Carta §1: an imagined voyage says so wherever it appears, a shared link included.
   const title = `${world.title}, an imagined voyage`;
   return {
@@ -42,6 +55,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function WorldPage({ params }: Props) {
   const { slug } = await params;
+  if (!worldBySlug(slug)) {
+    const map = await drawn(slug);
+    if (!map) notFound();
+    return <><SiteHeader /><ReaderMapPage map={map} /><SiteFooter /></>;
+  }
   const files = await worldOnPage(slug, dataApi);
   if (!files) notFound();
   return (
