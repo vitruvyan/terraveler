@@ -15,7 +15,10 @@ test("public legal pages exist and expose canonical metadata", async () => {
   assert.match(terms, /canonical:\s*"\/terms"/);
   assert.match(cookies, /canonical:\s*"\/cookies"/);
 
-  assert.match(privacy, /Vitruvyan EOOD/);
+  // The reader must be told who answers for their data, by name.
+  for (const page of [privacy, terms, await read("../app/data-deletion/page.tsx")]) {
+    assert.match(page, /operated by <strong>\{OPERATOR\}/);
+  }
   // Carta 5.1: humans decide, save the automatic publisher's narrow exception. The Terms must state both.
   assert.match(terms, /under human authority/);
   assert.match(terms, /A human editor decides what is published, with one exception/);
