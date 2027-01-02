@@ -1,0 +1,43 @@
+/* HOW IT WORKS — one real day, told in six drawings. It stands on .ab
+   (components/about/about.css): the same sections, credit lines and ways on. */
+
+.hw-open { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); border: 1px solid var(--ink); }
+.ab .hw-open img { height: 100%; object-fit: cover; object-position: 60% 50%; }
+.hw-open > div { display: flex; flex-direction: column; justify-content: center; gap: var(--space-4); padding: var(--space-6) var(--space-7); border-inline-start: 1px solid var(--ink); background: var(--parchment-raised); }
+
+.hw-day { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-7) var(--space-6); font-size: var(--step-0); line-height: 1.5; }
+.hw-day img { margin-bottom: var(--space-3); border: 1px solid var(--ink); }
+.ab .hw-day h3 { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); padding-bottom: var(--space-1); font-family: var(--font-display); font-size: var(--step-3); line-height: 1.1; }
+.hw-day time { font: 400 var(--step--1)/1 var(--font-mono); font-variant-numeric: tabular-nums lining-nums; color: var(--accent); }
+
+.hw-stand { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; border: 1px solid var(--ink); background: var(--parchment-raised); font-size: var(--step-0); line-height: 1.5; }
+.hw-stand button { grid-column: 1; padding: var(--space-5); border: 0; border-bottom: 1px solid var(--rule-hair); background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.hw-stand button:last-of-type { border-bottom: 0; }
+@media (hover: hover) {
+  .hw-stand button:hover { background: var(--parchment); }
+}
+.hw-stand button[aria-expanded="true"] { background: var(--parchment-deep); }
+.hw-stand button:focus-visible { position: relative; z-index: 1; }
+.hw-rest { grid-column: 2; grid-row: 1 / 4; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5) var(--space-6); border-inline-start: 1px solid var(--ink); background: var(--parchment-deep); }
+.hw-rest[hidden] { display: none; }
+.ab .hw-rest h3 { font-family: var(--font-display); font-size: var(--step-3); line-height: 1.1; }
+.hw-rest blockquote { font-style: italic; }
+.hw-rest blockquote span { display: block; }
+.hw-rest .eng-credit { padding: 0 0 var(--space-2); }
+.hw-why { margin-top: auto; padding-top: var(--space-4); border-top: 1px solid var(--rule-mid); }
+
+.hw-agent { padding-top: var(--space-4); border-top: 1px solid var(--ink); font-size: var(--step-0); color: var(--ink-soft); }
+.ab .hw-agent { margin-top: var(--space-7); }
+
+@container about (max-width: 56rem) {
+  .hw-open { grid-template-columns: minmax(0, 1fr); }
+  .ab .hw-open img { height: auto; aspect-ratio: 3 / 2; }
+  .hw-open > div { padding: var(--space-5); border-inline-start: 0; border-top: 1px solid var(--ink); }
+  .hw-day { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hw-stand { display: block; }
+  .hw-stand button { display: block; width: 100%; }
+  .hw-rest { border-inline-start: 0; border-bottom: 1px solid var(--ink); }
+}
+@container about (max-width: 36rem) {
+  .hw-day { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+}

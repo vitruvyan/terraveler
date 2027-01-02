@@ -10,7 +10,6 @@ const nextConfig = {
   },
   outputFileTracingIncludes: {
     "/magna-carta": ["./MAGNA_CARTA.md"],
-    "/how-it-works": ["./docs/HOW_IT_WORKS.md"],
     "/worlds/draw": ["./docs/DRAW_A_MAP.md"],
     "/api/mcp": ["./docs/DRAW_A_MAP.md", "./docs/FLY_PAST.md"],
   },
