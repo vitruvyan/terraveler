@@ -2285,13 +2285,13 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   .sf-inner .sf-mark { top: auto; right: -40px; bottom: -84px; width: 200px; height: 200px; }
 }
 [data-layout="phone"] .sf-inner { padding: 28px 20px calc(var(--space-4) + var(--safe-b)); }
-[data-layout="phone"] .sf-inner .sf-mark { right: -42px; bottom: -70px; width: 150px; height: 150px; }
+[data-layout="phone"] .sf-inner .sf-mark { right: -42px; bottom: -92px; width: 150px; height: 150px; }
 [data-layout="phone"] .sf-rest { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; padding: 14px 0 var(--space-2); }
 [data-layout="phone"] .sf-rest a,
 [data-layout="phone"] .sf-legal a { display: flex; align-items: center; min-height: var(--tap-min); padding: 0; }
 [data-layout="phone"] .sf-base { flex-flow: column-reverse nowrap; padding-top: 0; }
 [data-layout="phone"] .sf-base p { padding-right: 100px; }
-[data-layout="phone"] .sf-legal { gap: 0 20px; }
+[data-layout="phone"] .sf-legal { gap: 0 16px; }
 
 .acct-anchor {
   position: relative;
