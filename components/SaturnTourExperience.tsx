@@ -5,8 +5,8 @@
  * Saturn, with two of its stages. It belongs to no published voyage yet, so
  * app/prototype/cassini answers only off the live site, and nothing links to it.
  *
- * What it says is measured. The account, the quotations and the sources come
- * with the voyage, and the panel says that they are missing.
+ * The figures are measured; the accounts are drafts, each on its named sources
+ * (lib/cassini-stages.ts), and the panel says so.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -17,6 +17,7 @@ import { flybyClock } from "@/components/map/FlybyLog";
 import MapNote from "@/components/map/MapNote";
 import MapTop from "@/components/map/MapTop";
 import TransportBar from "@/components/map/TransportBar";
+import { CASSINI_STAGES, type StageParagraph } from "@/lib/cassini-stages";
 import { useLayoutMode } from "@/lib/layout";
 import { formatKm, MOONS } from "@/lib/moon-ephemeris";
 import { REALMS } from "@/lib/realms";
@@ -33,19 +34,6 @@ const PANEL_PX = 360;
 const ZOOM_STEP = 1.45;
 const WHOLE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
-const STAGES: Record<string, { title: string; told: string; door: string }> = {
-  huygens: {
-    title: "Huygens comes down on Titan",
-    told: "The lander goes ahead and drops into the haze. Cassini passes sixty thousand kilometres off, and keeps going.",
-    door: "Ride down to Titan",
-  },
-  "enceladus-south": {
-    title: "Low over the south of Enceladus",
-    told: "Cassini goes by closer to the ground than the moon is wide.",
-    door: "Ride past Enceladus",
-  },
-};
-
 /** How fast the clock runs, in words: the reader is told when it jumps. */
 function paceWords(msPerSecond: number): string {
   const days = msPerSecond / DAY;
@@ -54,6 +42,17 @@ function paceWords(msPerSecond: number): string {
   const minutes = msPerSecond / 60_000;
   if (minutes >= 50) return minutes < 75 ? "An hour a second" : `${(minutes / 60).toFixed(1)} hours a second`;
   return minutes < 1.5 ? "A minute a second" : `${Math.round(minutes)} minutes a second`;
+}
+
+const CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+
+/** A paragraph of the account, and the numbers of the sources it rests on. */
+function Told({ text, from }: StageParagraph) {
+  return (
+    <p className="tour-told">
+      {text} <span className="tour-refs">[{from.map((n) => n + 1).join(", ")}]</span>
+    </p>
+  );
 }
 
 export default function SaturnTourExperience() {
@@ -167,7 +166,7 @@ export default function SaturnTourExperience() {
   };
 
   const stage = data?.rides[told];
-  const words = stage && STAGES[stage.stop.key];
+  const words = stage && CASSINI_STAGES[stage.stop.key];
   const moon = stage && MOONS[stage.stop.body].name;
   const years = data ? Math.floor((data.tour.end - data.tour.start) / (365.25 * DAY)) : 0;
   const leaveDoor = ride && (
@@ -244,7 +243,7 @@ export default function SaturnTourExperience() {
           <>
             Path of the craft and place of {moon} from JPL Horizons, one scale for all.
             {ride.lander?.predicted &&
-              " Huygens is on the path foreseen for it on 6 January 2005: Horizons does not hold the one it flew."}
+              ` Huygens is on the path foreseen for it on 6 January 2005, which comes down at ${CLOCK.format(ride.lander.down)} UTC: Horizons does not hold the one it flew. It touched the ground at ${CLOCK.format(ride.lander.touched)}.`}
             {" "}The craft are drawn far larger than they are.
           </>
         ) : (
@@ -288,18 +287,37 @@ export default function SaturnTourExperience() {
                 <Icon name="stage-next" size={16} />
               </button>
             )}
+            {words.account.map((p) => (
+              <Told key={p.text} {...p} />
+            ))}
+            {words.lost && (
+              <section className="tour-lost">
+                <h3>What was lost</h3>
+                <Told {...words.lost} />
+              </section>
+            )}
+            <h3 className="tour-head">Sources</h3>
+            <ol className="tour-sources">
+              {words.sources.map((s) => (
+                <li key={s.url}>
+                  <a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a>, {s.rights}
+                </li>
+              ))}
+            </ol>
+            <h3 className="tour-head">Stages</h3>
             <ol className="flyby-moments">
               {data.rides.map((r, i) => (
                 <li key={r.stop.key}>
                   <button type="button" data-past="" aria-current={i === told ? "step" : undefined} onClick={() => toStage(i)}>
                     <time dateTime={new Date(r.stop.at).toISOString()}>{new Date(r.stop.at).toISOString().slice(0, 10)}</time>
-                    <span>{STAGES[r.stop.key].title}</span>
+                    <span>{CASSINI_STAGES[r.stop.key].title}</span>
                   </button>
                 </li>
               ))}
             </ol>
             <p className="tour-owed">
-              Prototype, with two stages of twelve. The account, its quotations and its sources are still to be written.
+              Prototype, with two stages of twelve. Both accounts are drafts: no editor has checked them yet, and no
+              quotation has been chosen.
             </p>
           </div>
         </DraggableWindow>
@@ -317,7 +335,7 @@ export default function SaturnTourExperience() {
             tab: "Mission",
             plain: true,
             caption: playing ? paceWords(pace) : ride ? `At ${moon}` : "Round Saturn",
-            marks: (ride ? [ride] : data?.rides ?? []).map((r) => ({ id: r.stop.key, at: r.stop.at, label: STAGES[r.stop.key].title })),
+            marks: (ride ? [ride] : data?.rides ?? []).map((r) => ({ id: r.stop.key, at: r.stop.at, label: CASSINI_STAGES[r.stop.key].title })),
             onMark: (at) => (ride ? setT(at) : toStage(data!.rides.findIndex((r) => r.stop.at === at))),
           },
         ]}

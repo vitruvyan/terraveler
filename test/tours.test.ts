@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { apart, type Km } from "@/lib/flybys";
 import { moonDirection, MOONS } from "@/lib/moon-ephemeris";
+import { CASSINI_STAGES } from "@/lib/cassini-stages";
 import { loadTour, ridePace, tourPace } from "@/lib/tours";
 
 const HOUR = 3_600_000;
@@ -46,6 +47,25 @@ test("Huygens comes down to the ground of Titan, ahead of Cassini, and its path 
   assert.ok(far(lander.at(start)) < far(craftAt(start)));
   for (let t = start; t < lander.down; t += 5 * 60_000) assert.ok(far(lander.at(t)) > radiusKm - 2);
   assert.ok(lander.down > stop.at - 3 * HOUR && lander.down < stop.at + 2 * HOUR);
+  // The forecast ends when it reaches the ground, not when its record does.
+  assert.ok(far(lander.at(lander.down - 5 * 60_000)) - far(lander.at(lander.down)) > 1);
+  assert.equal(new Date(lander.touched).toISOString(), "2005-01-14T11:38:11.000Z");
+  assert.ok(Math.abs(lander.touched - lander.down) < 20 * 60_000);
+});
+
+test("every stage is told, on named sources, and its figures are the measured ones", async () => {
+  const { rides } = await loadTour();
+  assert.deepEqual(rides.map((r) => r.stop.key).sort(), Object.keys(CASSINI_STAGES).sort());
+  for (const { account, lost, sources } of Object.values(CASSINI_STAGES)) {
+    const told = [...account, ...(lost ? [lost] : [])];
+    for (const p of told) {
+      assert.ok(p.from.length > 0 && p.from.every((n) => sources[n]), p.text.slice(0, 40));
+      assert.doesNotMatch(p.text, /["“”]/, "a quotation needs an editor first");
+    }
+    for (const i of sources.keys()) assert.ok(told.some((p) => p.from.includes(i)), sources[i].title);
+  }
+  const enceladus = rides.find((r) => r.stop.key === "enceladus-south")!;
+  assert.match(CASSINI_STAGES["enceladus-south"].account[0].text, new RegExp(`\\b${enceladus.stop.aboveKm} kilometres`));
 });
 
 test("every day of the tour is in one turn, and the turns are short", async () => {

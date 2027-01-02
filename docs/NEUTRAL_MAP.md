@@ -108,4 +108,5 @@ probe that stayed in orbit, as Cassini did, needs a map of its own. There is a
 prototype of one, `/prototype/cassini`, with two stages: the planet at the centre,
 the whole path as an engraving, one turn of it inked, and each meeting ridden from
 beside the moon. It answers on previews and dev servers only, until there is a
-published voyage for it to belong to. Its data come from `scripts/build_tour.py`.
+published voyage for it to belong to. Its data come from `scripts/build_tour.py`, and
+its accounts from `lib/cassini-stages.ts`: drafts, each paragraph on named sources.

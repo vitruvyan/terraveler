@@ -572,8 +572,10 @@ export default function SaturnTour(props: SaturnTourProps) {
         return `${up < 1 ? "Under 1 km" : formatKm(up)} above ${MOONS[ride!.stop.body].name}`;
       };
       if (ride?.lander) {
-        const landed = t >= ride.lander.down;
-        print(landerName, landerAt, LANDER_PX + 6, true, landed ? "On the ground" : high(Math.hypot(...ride.lander.at(t))));
+        // A forecast comes down in its own time, and says so until the lander did.
+        const { down, touched } = ride.lander;
+        const where = t >= touched ? "On the ground" : t >= down ? "Down, by the forecast" : high(Math.hypot(...ride.lander.at(t)));
+        print(landerName, landerAt, LANDER_PX + 6, true, where);
       } else unprint(landerName);
       print(craftName, craftAt, craftPx + 6, true, ride ? high(Math.hypot(...ride.craftAt(t))) : "");
       const met = ride?.stop.body;

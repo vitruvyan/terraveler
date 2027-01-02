@@ -25,6 +25,9 @@ STOPS = [
     ("huygens", "titan", "2005-01-13", "2005-01-16"),
     ("enceladus-south", "enceladus", "2005-07-13", "2005-07-15"),
 ]
+# When Huygens did touch the ground, in its own time, from the reconstruction made
+# after the mission (Wikipedia, Timeline of Cassini-Huygens).
+TOUCHED = "2005-01-14T11:38:11Z"
 # Hours told before and after the closest approach.
 RIDES = {"huygens": (12, 8), "enceladus-south": (6, 6)}
 
@@ -112,10 +115,14 @@ def ride(key, body, at, centre, radius):
     }
     if key == "huygens":
         # Horizons holds the descent as it was predicted on 6 January 2005, not
-        # as it was flown. It ends where the ground was expected.
+        # as it was flown. Once down it goes on at the height of the ground to the
+        # end of the record: the first minute there is where the descent ends.
         lander = flat(vectors(HUYGENS, centre, day(a), "2005-01-14 12:06", "1m"), origin)
+        high = [math.hypot(*r[1:4]) for r in lander]
+        lander = lander[:next(i for i, h in enumerate(high) if h < high[-1] + 0.01) + 1]
         out["lander"] = short(thin(lander, lambda r: 0.2 + 0.0002 * r), 1, 5)
         out["lander_predicted"] = True
+        out["lander_touched"] = TOUCHED
     print(key, {k: len(v) for k, v in out.items() if isinstance(v, list)})
     save(f"cassini-{key}", out)
 

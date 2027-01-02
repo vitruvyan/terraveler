@@ -45,8 +45,9 @@ export interface Ride {
   /** The moon itself, from the planet's centre. */
   moonAt(t: number): Km;
   times: number[];
-  /** A lander let go before the meeting. It stays where it came down. */
-  lander?: { at(t: number): Km; times: number[]; down: number; predicted: boolean };
+  /** A lander let go before the meeting. It stays where it came down. `down` is
+   *  where its drawn path ends; `touched`, when it did touch the ground. */
+  lander?: { at(t: number): Km; times: number[]; down: number; predicted: boolean; touched: number };
 }
 
 interface RawTour {
@@ -63,6 +64,7 @@ interface RawRide {
   moon: Row[];
   lander?: Row[];
   lander_predicted?: boolean;
+  lander_touched?: string;
 }
 
 export function readTour(raw: RawTour): Tour {
@@ -108,6 +110,7 @@ export function readRide(raw: RawRide, stop: Stop): Ride {
       times: lander.map(at),
       down: at(lander[lander.length - 1]),
       predicted: raw.lander_predicted === true,
+      touched: raw.lander_touched ? Date.parse(raw.lander_touched) : at(lander[lander.length - 1]),
     },
   };
 }
