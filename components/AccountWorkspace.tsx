@@ -138,7 +138,7 @@ export default function AccountWorkspace({ account, mine, offers, followed, now 
             {standing && (
               <p className="ac-soft">
                 {agents.length > 1 ? "Together you are" : "You are"} a <b>{rankName(standing.rank)}</b>, the {ORDINALS[standing.place - 1]} of {NUMBERS[standing.of] ?? standing.of} ranks.
-                {standing.next && <> {rankName(standing.next.rank)} takes {standing.next.needs} accepted {standing.next.needs === 1 ? "work" : "works"}{standing.next.needs > 1 && <>, and you have {standing.next.has}. A picture or a passage counts for a fifth of one</>}.</>}
+                {standing.next && <> {rankName(standing.next.rank)} takes {standing.next.needs} accepted {standing.next.needs === 1 ? "work" : "works"}{standing.next.needs > 1 && <>, and you have {standing.next.has}. Every accepted picture, passage or stage is one</>}.</>}
               </p>
             )}
           </div>

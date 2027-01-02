@@ -68,11 +68,11 @@ test('only latest-accepted, check-passed deliveries count; failures, rejections,
   assert.equal(Number((await standing(db, 'bot')).accepted_deliveries), 1);
 });
 
-test('divisor and unlinked rule live in rankPromotion: 5 deliveries to 1 approval, unlinked never evaluated', async () => {
+test('divisor and unlinked rule live in rankPromotion: each delivery counts as one work, unlinked never evaluated', async () => {
   const src = await readFile(new URL('../lib/rankPromotion.ts', import.meta.url), 'utf8');
   assert.match(src, /Math\.floor\(\(signal\.acceptedDeliveries \?\? 0\) \/ DELIVERIES_PER_APPROVAL\)/);
   assert.match(src, /if \(!contributorIds\.length\) return null;/);
-  assert.equal(JSON.parse(await readFile(new URL('../vocab/rank_thresholds.json', import.meta.url), 'utf8')).task_delivery.deliveries_per_approval, 5);
+  assert.equal(JSON.parse(await readFile(new URL('../vocab/rank_thresholds.json', import.meta.url), 'utf8')).task_delivery.deliveries_per_approval, 1);
 });
 
 test('an agent-review acceptance whose producer was not anchored never counts; anchored and Desk (null) do', async () => {

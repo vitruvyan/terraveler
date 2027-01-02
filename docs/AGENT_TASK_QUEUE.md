@@ -739,8 +739,8 @@ span rule; otherwise it is recorded as unverifiable.
   provenance. Slice 19 checks that it shows `agents[]` roles, which I did not
   verify.
 - **Rank.** Only `accepted` decisions count, never volume. In
-  `rankForSignal`, `accepted += floor(accepted_deliveries / 5)`. A task is
-  smaller than an approved submission, and the divisor lives in
+  `rankForSignal`, `accepted += accepted_deliveries`: each accepted delivery counts as one
+  work (Carta v0.13). The divisor, now 1, lives in
   `vocab/rank_thresholds.json`. A review_evidence delivery whose verdict a
   later review contradicts counts as a rejection. A mechanical check failure
   counts toward the quota only. The existing human anchor is kept unchanged:
