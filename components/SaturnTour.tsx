@@ -1,0 +1,637 @@
+"use client";
+
+/**
+ * Saturn for a craft that stayed: the planet in the middle, its moons on their
+ * orbits, and the whole path of the craft round them as one thin engraving.
+ * Only the turn being told is inked. A meeting is ridden from beside the moon.
+ *
+ * One scale for everything, and no drawing of it: there is nothing here to
+ * squeeze. Saturn stands at the origin, because at this scale it is smaller
+ * than the last digit of its own distance from the Sun.
+ */
+import { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { Line2 } from "three/examples/jsm/lines/Line2.js";
+import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { buildPins, buildPlanet, eclipticToWorld } from "@/components/solar/bodies";
+import { buildCassini, buildHuygens } from "@/components/solar/cassini";
+import { buildMoons, MOON_TEXTURES } from "@/components/solar/moons";
+import { buildSky } from "@/components/solar/sky";
+import type { Km } from "@/lib/flybys";
+import { formatKm, MOONS, type MoonName } from "@/lib/moon-ephemeris";
+import { CAMERA_FOV } from "@/lib/orrery-camera";
+import { PLANET_RADIUS_KM } from "@/lib/orrery-moons";
+import { moonOrbitAt } from "@/lib/orrery-truth";
+import { planetPole } from "@/lib/planet-ephemeris";
+import { heliocentricAu } from "@/lib/solar-ephemeris";
+import type { Ride, Tour } from "@/lib/tours";
+
+export interface SaturnTourProps {
+  tour: Tour;
+  rides: Ride[];
+  /** The meeting being ridden; without one, the whole tour is in view. */
+  ride: Ride | null;
+  t: number;
+  /** The reader's hand holds the camera. */
+  free: boolean;
+  onFree: () => void;
+  /** Bumped each time a view is asked for, even the one in force. */
+  viewSeq: number;
+  zoom: { seq: number; factor: number };
+  /** Pixels of the right side taken by a panel. */
+  covered: number;
+}
+
+/** A hundred thousand kilometres to a world unit. */
+const UNIT = 1e-5;
+const BETWEEN = 6; // points drawn between two rows of the whole path
+const RIDE_BETWEEN = 24; // and of a meeting, whose rows are few
+const FLIGHT_S = 2.8;
+const FOLLOW_TAU = 0.7;
+const CRAFT_PX = 15;
+const CRAFT_AFAR_PX = 10; // among the whole tour, where it would hide Saturn
+const LANDER_PX = 9;
+const ROOM_PX = 70; // an orbit drawn smaller than this has no room for a name
+const TEXTURES = "/textures/";
+const CHROME = ".map-wordmark, .map-atlas-door, .transport-bar, .orbit-note, .aim-rail, .aim-one, .win";
+/** After a landing, how long the ground stays in view before the craft does. */
+const ON_GROUND_MS = 30 * 60_000;
+/** A moon leaves its circle for its measured place over this long. */
+const EASE_MS = 2 * 86_400_000;
+
+const half = Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2));
+const place = (km: Km, out = new THREE.Vector3()) => eclipticToWorld(km, out).multiplyScalar(UNIT);
+
+function hasWebGL(): boolean {
+  try {
+    return !!document.createElement("canvas").getContext("webgl2");
+  } catch {
+    return false;
+  }
+}
+
+export default function SaturnTour(props: SaturnTourProps) {
+  const mountRef = useRef<HTMLDivElement>(null);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+  const [drawable, setDrawable] = useState(true);
+
+  useEffect(() => {
+    const mount = mountRef.current;
+    if (!mount) return;
+    if (!hasWebGL()) {
+      setDrawable(false);
+      return;
+    }
+    const { tour, rides } = propsRef.current;
+    let disposed = false;
+    /** Something other than the props has changed what is to be seen. */
+    let dirty = true;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const width = () => Math.max(1, mount.clientWidth);
+    const height = () => Math.max(1, mount.clientHeight);
+    const css = getComputedStyle(mount);
+    const token = (name: string, fallback: string) =>
+      new THREE.Color(css.getPropertyValue(name).trim() || fallback);
+    const route = token("--route", "#6fd1ff");
+    const brass = token("--brass", "#d8b25c");
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setClearColor(0x05070d, 1); // the ground of .space::before
+    renderer.domElement.style.cssText = "position:absolute;left:0;top:0;touch-action:none";
+    mount.appendChild(renderer.domElement);
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(CAMERA_FOV, 1, 0.1, 6000);
+    // The rings lie level, whatever the ecliptic does.
+    const pole = eclipticToWorld(planetPole("saturn")).normalize();
+    camera.up.copy(pole);
+
+    // --- light ---------------------------------------------------------------
+    const sunAt = new THREE.Vector3();
+    const toSun = new THREE.Vector3();
+    const sunlight = new THREE.DirectionalLight(0xfff4e2, 2.4);
+    scene.add(new THREE.AmbientLight(0x9fb2e0, 0.22), sunlight);
+    const lamp = new THREE.PointLight(0xaebfe8, 0.42, 0, 0);
+    scene.add(lamp);
+    const sky = buildSky({ pixelRatio, line: token("--ink-soft", "#8b96b3"), onChange: () => (dirty = true) });
+    scene.add(sky.group);
+
+    // --- Saturn and its moons --------------------------------------------------
+    const saturnRadius = PLANET_RADIUS_KM.saturn * UNIT;
+    const saturn = buildPlanet("saturn", saturnRadius, "#d9c08c");
+    scene.add(saturn.pivot);
+    const system = buildMoons("saturn", brass)!;
+    system.fit(1, 1);
+    // They come in the units of the solar map.
+    system.group.scale.setScalar((MOONS.titan.a_km * UNIT) / moonOrbitAt("titan", 1));
+    scene.add(system.group);
+    const radiusOf = (key: MoonName) => MOONS[key].radius_km * UNIT;
+    const moonAt = (key: MoonName, out: THREE.Vector3) =>
+      out.copy(system.moons.find((m) => m.key === key)!.mesh.position).multiplyScalar(system.group.scale.x);
+    const haze = system.moons.find((m) => m.key === "titan")!.mesh.children[0] as THREE.Mesh<
+      THREE.BufferGeometry,
+      THREE.ShaderMaterial
+    >;
+    haze.material.uniforms.uSun.value = sunAt;
+
+    /** On its circle, but near a meeting where JPL has it: the circles miss by
+     *  up to five degrees, and the craft would fly past nothing. */
+    const circleKm = (key: MoonName, t: number): Km => {
+      system.place(t);
+      const { x, y, z } = moonAt(key, new THREE.Vector3()).divideScalar(UNIT);
+      return [x, -z, y];
+    };
+    const misses = rides.map((ride) => ({
+      ride,
+      ends: [ride.start, ride.end].map((at) => {
+        const circle = circleKm(ride.stop.body, at);
+        return ride.moonAt(at).map((c, i) => c - circle[i]) as Km;
+      }),
+    }));
+    function placeMoons(t: number) {
+      system.place(t);
+      for (const { ride, ends } of misses) {
+        const away = t < ride.start ? ride.start - t : Math.max(0, t - ride.end);
+        if (away >= EASE_MS) continue;
+        const key = ride.stop.body;
+        const circle = circleKm(key, t);
+        const exact = ride.moonAt(t);
+        const miss = ends[t < ride.start ? 0 : 1];
+        const km = away === 0 ? exact : (circle.map((c, i) => c + miss[i] * (1 - away / EASE_MS)) as Km);
+        const { mesh } = system.moons.find((m) => m.key === key)!;
+        place(km, mesh.position).divideScalar(system.group.scale.x);
+      }
+    }
+
+    const maps = new THREE.TextureLoader();
+    const load = (file: string, done: (map: THREE.Texture) => void) =>
+      maps.load(
+        TEXTURES + file,
+        (map) => {
+          if (disposed) return map.dispose();
+          map.colorSpace = THREE.SRGBColorSpace;
+          map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+          done(map);
+          dirty = true;
+        },
+        undefined,
+        () => {} // the plain colour stays
+      );
+    const dress = (material: THREE.MeshLambertMaterial) => (map: THREE.Texture) => {
+      material.map = map;
+      material.color.set(0xffffff);
+      material.needsUpdate = true;
+    };
+    load("2k_saturn.jpg", dress(saturn.mesh.material));
+    load("4k_saturn_ring_alpha.png", (map) => {
+      map.anisotropy = 1; // one row of pixels: see SolarSystem3D
+      saturn.ring!.material.uniforms.uMap.value = map;
+      saturn.ring!.material.uniforms.uReady.value = 1;
+    });
+    for (const m of system.moons) if (MOON_TEXTURES[m.key]) load(MOON_TEXTURES[m.key]!, dress(m.mesh.material));
+    const pins = buildPins(system.moons.map(() => ({ color: token("--ink", "#e8ecf6"), px: 5 })), pixelRatio);
+    scene.add(pins.points);
+
+    // --- the whole path --------------------------------------------------------
+    const spread = (times: number[], n: number) =>
+      times.flatMap((at, i) => {
+        const next = times[i + 1];
+        return next === undefined ? [at] : Array.from({ length: n }, (_, s) => at + ((next - at) * s) / n);
+      });
+    const times = spread(tour.times, BETWEEN);
+    const path = new Float32Array(times.length * 3);
+    const v = new THREE.Vector3();
+    times.forEach((at, i) => place(tour.craftAt(at), v).toArray(path, i * 3));
+    const engraving = new THREE.BufferGeometry();
+    engraving.setAttribute("position", new THREE.BufferAttribute(path, 3));
+    const flownPart = engraving.clone();
+    flownPart.setAttribute("position", engraving.getAttribute("position"));
+    const hair = (geometry: THREE.BufferGeometry) => {
+      const line = new THREE.Line(
+        geometry,
+        new THREE.LineBasicMaterial({ color: brass, transparent: true, depthWrite: false })
+      );
+      line.frustumCulled = false;
+      scene.add(line);
+      return line;
+    };
+    const whole = hair(engraving);
+    const flown = hair(flownPart);
+    /** The first point of the drawing not yet reached at `t`. */
+    const reached = (t: number) => {
+      let low = 0;
+      let high = times.length;
+      while (low < high) {
+        const mid = (low + high) >> 1;
+        if (times[mid] <= t) low = mid + 1;
+        else high = mid;
+      }
+      return low;
+    };
+
+    const inked = (parent: THREE.Object3D, color: THREE.Color, linewidth: number, opacity: number) => {
+      const line = new Line2(
+        new LineGeometry(),
+        new LineMaterial({ color: color.getHex(), linewidth, opacity, transparent: true, depthWrite: false })
+      );
+      line.frustumCulled = false;
+      line.visible = false;
+      parent.add(line);
+      return line;
+    };
+    const lay = (line: Line2, positions: ArrayLike<number>) => {
+      line.visible = positions.length >= 6;
+      if (!line.visible) return;
+      line.geometry.dispose();
+      line.geometry = new LineGeometry();
+      line.geometry.setPositions(positions as number[]);
+    };
+    const turn = inked(scene, route, 1.8, 1);
+    let turnFrom = NaN;
+
+    // --- a meeting, drawn round its moon ---------------------------------------
+    const meeting = new THREE.Group();
+    scene.add(meeting);
+    const ahead = inked(meeting, route, 1.1, 0.42);
+    const done = inked(meeting, route, 2.2, 1);
+    const fall = inked(meeting, brass, 1.1, 0.5);
+    const fell = inked(meeting, brass, 2.2, 1);
+    const measure = inked(meeting, brass, 1, 0.6);
+    let laid: Ride | null = null;
+    let rideTimes: number[] = [];
+    let fallTimes: number[] = [];
+    const along = (list: number[], at: (t: number) => Km, until = Infinity) => {
+      const points = list.filter((time) => time < until).flatMap((time) => place(at(time), v).toArray());
+      return until === Infinity ? points : [...points, ...place(at(until), v).toArray()];
+    };
+    const craft = buildCassini();
+    const lander = buildHuygens();
+    scene.add(craft, lander);
+
+    // --- names -----------------------------------------------------------------
+    const names = document.createElement("div");
+    names.className = "orrery3d-labels";
+    mount.appendChild(names);
+    const name = (text: string, voice: string) => {
+      const el = document.createElement("div");
+      el.className = `orrery3d-label is-${voice}`;
+      const note = document.createElement("span");
+      note.className = "orrery3d-label-note";
+      el.append(text, note);
+      names.appendChild(el);
+      return { el, note, w: 0, h: 0 };
+    };
+    type Name = ReturnType<typeof name>;
+    const craftName = name("Cassini", "probe");
+    const landerName = name("Huygens", "encounter");
+    const saturnName = name("Saturn", "planet");
+    const moonNames = system.moons.map((m) => name(MOONS[m.key].name, "moon"));
+    // These two pass in front of globes and lines, and bring their own ground.
+    for (const n of [craftName, landerName]) n.el.classList.add("is-told");
+    const everyName = [craftName, landerName, saturnName, ...moonNames];
+    void document.fonts?.ready.then(() => {
+      for (const n of everyName) n.w = 0; // the face has changed every width
+      dirty = true;
+    });
+    let taken: { l: number; t: number; r: number; b: number }[] = [];
+    const on = new THREE.Vector3();
+    const pixels = (size: number, at: THREE.Vector3) => (size * height()) / 2 / half / camera.position.distanceTo(at);
+    const sight = new THREE.Vector3();
+    /** Is a globe between the eye and this point? */
+    function hidden(at: THREE.Vector3): boolean {
+      sight.subVectors(at, camera.position);
+      const far = sight.length();
+      sight.divideScalar(far);
+      const blocks = (centre: THREE.Vector3, r: number) => {
+        on.subVectors(centre, camera.position);
+        const before = on.dot(sight);
+        return before > 0 && before < far - r * 0.5 && on.lengthSq() - before * before < r * r * 0.98;
+      };
+      return blocks(saturn.pivot.position, saturnRadius) || system.moons.some((m) => blocks(moonAt(m.key, v), radiusOf(m.key)));
+    }
+    const unprint = (n: Name) => void (n.el.style.opacity = "0");
+    function print(n: Name, at: THREE.Vector3, gap: number, beside: boolean, note = "") {
+      if (n.note.textContent !== note) {
+        n.note.textContent = note;
+        n.w = 0;
+      }
+      on.copy(at).project(camera);
+      const px = (on.x * 0.5 + 0.5) * width();
+      const py = (-on.y * 0.5 + 0.5) * height();
+      if (on.z > 1 || px < 0 || px > width() || py < 0 || py > height() || hidden(at)) return unprint(n);
+      if (n.w === 0) [n.w, n.h] = [n.el.offsetWidth, n.el.offsetHeight];
+      const right = beside && px + gap + n.w < width() - 4;
+      const left = Math.max(4, Math.min(width() - n.w - 4, right ? px + gap : px - n.w / 2));
+      const top = right ? py - n.h / 2 : py + gap;
+      const box = { l: left - 3, t: top - 1, r: left + n.w + 3, b: top + n.h + 1 };
+      if (taken.some((o) => box.l < o.r && box.r > o.l && box.t < o.b && box.b > o.t)) return unprint(n);
+      taken.push(box);
+      n.el.style.opacity = "1";
+      n.el.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
+    }
+
+    // --- the camera --------------------------------------------------------------
+    /** What is looked at, apart from the thing it is measured from: the planet,
+     *  or the moon being met, which the whole view travels with. */
+    const look = { aside: new THREE.Vector3(), side: new THREE.Vector3(0, 0, 1), distance: 80 };
+    const wanted = { aside: new THREE.Vector3(), side: new THREE.Vector3(), distance: 80 };
+    const home = new THREE.Vector3();
+    let flight: { k: number; aside: THREE.Vector3; side: THREE.Vector3; distance: number } | null = null;
+    let seen: { ride: Ride | null; viewSeq: number; zoomSeq: number } | null = null;
+    let zoomed = 1;
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enablePan = false;
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    // Only a hand makes them move: while no hand has the camera nothing here
+    // asks them to.
+    const onHand = () => {
+      if (!propsRef.current.free) propsRef.current.onFree();
+      flight = null;
+      dirty = true;
+    };
+    controls.addEventListener("change", onHand);
+
+    const level = new THREE.Vector3();
+    const across = new THREE.Vector3();
+    /** A direction by its height over the rings and its turn from the Sun's. */
+    function sideOf(turnDeg: number, upDeg: number, out: THREE.Vector3) {
+      level.copy(toSun).addScaledVector(pole, -toSun.dot(pole)).normalize();
+      across.crossVectors(pole, level);
+      const [a, b] = [turnDeg, upDeg].map(THREE.MathUtils.degToRad);
+      return out
+        .copy(level)
+        .multiplyScalar(Math.cos(a) * Math.cos(b))
+        .addScaledVector(across, Math.sin(a) * Math.cos(b))
+        .addScaledVector(pole, Math.sin(b));
+    }
+    const rideSides = new Map<Ride, THREE.Vector3>();
+    /** Square to the path, so that it is seen whole, and on the sunlit side. */
+    function rideSide(ride: Ride): THREE.Vector3 {
+      const known = rideSides.get(ride);
+      if (known) return known;
+      const { at } = ride.stop;
+      const near = place(ride.craftAt(at));
+      const course = place(ride.craftAt(at + 60_000)).sub(near);
+      const side = near.cross(course).normalize();
+      if (side.dot(toSun) < 0) side.negate();
+      side.multiplyScalar(0.8).addScaledVector(toSun, 0.6).normalize();
+      // Never straight down the pole, where up and down have no meaning.
+      const up = side.dot(pole);
+      if (Math.abs(up) > 0.8) {
+        side.addScaledVector(pole, -up).normalize().multiplyScalar(0.6).addScaledVector(pole, 0.8 * Math.sign(up));
+      }
+      rideSides.set(ride, side);
+      return side;
+    }
+    function aim(ride: Ride | null, t: number) {
+      const aspect = (width() - propsRef.current.covered) / height();
+      const narrow = Math.min(1, aspect);
+      if (!ride) {
+        wanted.aside.set(0, 0, 0);
+        sideOf(38, 27, wanted.side);
+        wanted.distance = Math.max(64, 26 / half / aspect) * zoomed;
+        return;
+      }
+      const { lander: down } = ride;
+      const watched = down && t < down.down + ON_GROUND_MS ? down.at(Math.min(t, down.down)) : ride.craftAt(t);
+      place(watched, wanted.aside).multiplyScalar(0.5);
+      wanted.side.copy(rideSide(ride));
+      const reach = wanted.aside.length() * 1.6 + ride.radiusKm * UNIT * 1.1;
+      wanted.distance = Math.max(ride.radiusKm * UNIT * 4.2, reach / half / narrow) * zoomed;
+    }
+    const at = new THREE.Vector3();
+    function stand() {
+      at.copy(home).add(look.aside);
+      camera.position.copy(at).addScaledVector(look.side, look.distance);
+      camera.lookAt(at);
+      controls.target.copy(at);
+    }
+    const mix = (a: number, b: number, k: number) => a * (b / a) ** k;
+
+    // --- the loop ------------------------------------------------------------------
+    let drawnAt = { t: NaN, covered: NaN };
+    let last = performance.now();
+    let frame = 0;
+    const lastHome = new THREE.Vector3();
+    const craftAt = new THREE.Vector3();
+    const landerAt = new THREE.Vector3();
+
+    function loop(now: number) {
+      frame = requestAnimationFrame(loop);
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      const p = propsRef.current;
+      const { ride } = p;
+      const t = Math.min(tour.end, Math.max(tour.start, p.t));
+      const changed = t !== drawnAt.t || p.covered !== drawnAt.covered;
+      const asked = !seen || seen.ride !== ride || seen.viewSeq !== p.viewSeq;
+      const pressed = !!seen && seen.zoomSeq !== p.zoom.seq;
+
+      // --- where everything stands ---
+      toSun.copy(eclipticToWorld(heliocentricAu("saturn", t))).negate().normalize();
+      if (changed) {
+        sunAt.copy(toSun).multiplyScalar(14_000);
+        sunlight.position.copy(toSun);
+        saturn.ring!.material.uniforms.uPlanet.value.copy(sunAt).negate();
+        placeMoons(t);
+      }
+      lastHome.copy(home);
+      if (ride) moonAt(ride.stop.body, home);
+      else home.set(0, 0, 0);
+
+      // --- the camera ---
+      if (asked) {
+        zoomed = 1;
+        look.aside.copy(controls.target).sub(home);
+        look.side.copy(camera.position).sub(controls.target);
+        look.distance = look.side.length() || 80;
+        look.side.normalize();
+        flight = seen && !still.matches ? { k: 0, aside: look.aside.clone(), side: look.side.clone(), distance: look.distance } : null;
+      }
+      if (pressed && !p.free) zoomed = THREE.MathUtils.clamp(zoomed * p.zoom.factor, 0.05, 8);
+      aim(ride, t);
+      let moving = false;
+      if (p.free && !asked) {
+        camera.position.add(home).sub(lastHome);
+        controls.target.add(home).sub(lastHome);
+        if (pressed) camera.position.sub(controls.target).multiplyScalar(p.zoom.factor).add(controls.target);
+        controls.minDistance = ride
+          ? controls.target.distanceTo(home) + ride.radiusKm * UNIT * 1.2
+          : saturnRadius * 1.3;
+        controls.maxDistance = ride ? 40 : 400;
+        const before = at.copy(camera.position).clone();
+        controls.update(dt);
+        moving = before.distanceTo(camera.position) > camera.position.distanceTo(controls.target) * 1e-5;
+      } else {
+        if (flight) {
+          flight.k = Math.min(1, flight.k + dt / FLIGHT_S);
+          const k = THREE.MathUtils.smootherstep(flight.k, 0, 1);
+          look.distance = mix(flight.distance, wanted.distance, k);
+          // Sideways in step with how near it is: whatever is ahead stays in
+          // the frame while a thousandfold of distance goes by.
+          const gap = flight.distance - wanted.distance;
+          const left = Math.abs(gap) < 1e-9 ? 1 - k : (look.distance - wanted.distance) / gap;
+          look.aside.copy(wanted.aside).lerp(flight.aside, left);
+          look.side.copy(flight.side).lerp(wanted.side, k).normalize();
+          if (flight.k === 1) flight = null;
+          moving = true;
+        } else {
+          const k = !seen || still.matches ? 1 : 1 - Math.exp(-dt / FOLLOW_TAU);
+          const before = look.distance;
+          look.distance = mix(look.distance, wanted.distance, k);
+          look.aside.lerp(wanted.aside, k);
+          look.side.lerp(wanted.side, k).normalize();
+          moving = Math.abs(look.distance / before - 1) > 1e-5;
+        }
+        stand();
+      }
+      seen = { ride, viewSeq: p.viewSeq, zoomSeq: p.zoom.seq };
+      if (!dirty && !changed && !moving && !asked && !pressed) return;
+      dirty = false;
+      drawnAt = { t, covered: p.covered };
+
+      camera.setViewOffset(width(), height(), p.covered / 2, 0, width(), height());
+      const clear = Math.min(
+        camera.position.length() - saturnRadius,
+        camera.position.distanceTo(home) - (ride ? ride.radiusKm * UNIT : 0)
+      );
+      camera.near = THREE.MathUtils.clamp(clear * 0.04, 2e-5, 1);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      sky.group.position.copy(camera.position);
+      lamp.position.copy(camera.position);
+
+      // --- the path: close to, the engraving is coarser than what is told ---
+      const distance = camera.position.distanceTo(controls.target);
+      const wide = THREE.MathUtils.smoothstep(distance, 1.5, 12);
+      whole.visible = flown.visible = wide > 0;
+      (whole.material as THREE.LineBasicMaterial).opacity = 0.1 * wide;
+      (flown.material as THREE.LineBasicMaterial).opacity = 0.2 * wide;
+      flownPart.setDrawRange(0, reached(t));
+      const { from, to } = tour.turnAt(t);
+      if (from !== turnFrom) {
+        turnFrom = from;
+        lay(turn, path.subarray(Math.max(0, reached(from) - 1) * 3, reached(to) * 3));
+      }
+      turn.material.opacity = wide;
+      turn.visible = wide > 0;
+      system.show(1, false, true);
+
+      // --- the craft, and a meeting ---
+      meeting.visible = !!ride && wide < 1;
+      if (ride) {
+        meeting.position.copy(home);
+        if (laid !== ride) {
+          laid = ride;
+          rideTimes = spread(ride.times, RIDE_BETWEEN);
+          fallTimes = ride.lander ? spread(ride.lander.times, RIDE_BETWEEN) : [];
+          lay(ahead, along(rideTimes, ride.craftAt));
+          lay(fall, ride.lander ? along(fallTimes, ride.lander.at) : []);
+        }
+        lay(done, along(rideTimes, ride.craftAt, t));
+        place(ride.craftAt(t), craftAt);
+        lay(measure, [0, 0, 0, ...craftAt.toArray()]);
+        craftAt.add(home);
+        if (ride.lander) {
+          const now = Math.min(t, ride.lander.down);
+          lay(fell, along(fallTimes, ride.lander.at, now));
+          place(ride.lander.at(now), landerAt).add(home);
+        } else fell.visible = false;
+      } else place(tour.craftAt(t), craftAt);
+      const size = (px: number, where: THREE.Vector3) => px / pixels(1, where);
+      craft.position.copy(craftAt);
+      const craftPx = ride ? CRAFT_PX : CRAFT_AFAR_PX;
+      craft.scale.setScalar(size(craftPx, craftAt));
+      craft.lookAt(sight.copy(craftAt).add(toSun)); // Earth is never far from the Sun, seen from here
+      lander.visible = !!ride?.lander;
+      if (lander.visible) {
+        lander.position.copy(landerAt);
+        lander.scale.setScalar(size(LANDER_PX, landerAt));
+        lander.lookAt(home);
+      }
+      pins.points.position.copy(camera.position);
+      system.moons.forEach((m, i) => {
+        const here = moonAt(m.key, v);
+        const px = pixels(radiusOf(m.key), here);
+        pins.set(i, here.sub(camera.position), 1 - THREE.MathUtils.smoothstep(px, 1, 2));
+      });
+
+      // --- names, most important first ---
+      const o = mount!.getBoundingClientRect();
+      taken = [...document.querySelectorAll(CHROME)].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { l: r.left - o.left, t: r.top - o.top, r: r.right - o.left, b: r.bottom - o.top };
+      });
+      const high = (km: number) => {
+        const up = km - ride!.radiusKm;
+        return `${up < 1 ? "Under 1 km" : formatKm(up)} above ${MOONS[ride!.stop.body].name}`;
+      };
+      if (ride?.lander) {
+        const landed = t >= ride.lander.down;
+        print(landerName, landerAt, LANDER_PX + 6, true, landed ? "On the ground" : high(Math.hypot(...ride.lander.at(t))));
+      } else unprint(landerName);
+      print(craftName, craftAt, craftPx + 6, true, ride ? high(Math.hypot(...ride.craftAt(t))) : "");
+      const met = ride?.stop.body;
+      const nameSaturn = () =>
+        print(saturnName, saturn.pivot.position, pixels(saturnRadius * 1.1, saturn.pivot.position) + 6, false);
+      if (!ride) nameSaturn();
+      system.moons
+        .map((m, i) => ({ m, n: moonNames[i] }))
+        .sort((a, b) => Number(b.m.key === met) - Number(a.m.key === met) || b.m.radius - a.m.radius)
+        .forEach(({ m, n }) => {
+          const here = moonAt(m.key, at).clone();
+          const room = m.key === met || pixels(MOONS[m.key].a_km * UNIT, saturn.pivot.position) > ROOM_PX;
+          if (room) print(n, here, pixels(radiusOf(m.key), here) + 6, false);
+          else unprint(n);
+        });
+      if (ride) nameSaturn();
+      renderer.render(scene, camera);
+    }
+
+    const fit = () => {
+      renderer.setSize(width(), height());
+      camera.aspect = width() / height();
+      dirty = true;
+    };
+    const resized = new ResizeObserver(fit);
+    resized.observe(mount);
+    fit();
+    frame = requestAnimationFrame(loop);
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(frame);
+      resized.disconnect();
+      controls.dispose();
+      scene.traverse((object) => {
+        const { geometry, material } = object as THREE.Mesh;
+        geometry?.dispose();
+        for (const m of material ? [material].flat() : []) {
+          (m as THREE.MeshLambertMaterial).map?.dispose();
+          ((m as THREE.ShaderMaterial).uniforms?.uMap?.value as THREE.Texture | null | undefined)?.dispose();
+          m.dispose();
+        }
+      });
+      sky.dispose();
+      renderer.dispose();
+      renderer.domElement.remove();
+      names.remove();
+    };
+    // The scene is built once and reads every prop back out of propsRef.
+  }, []);
+
+  if (!drawable) return <p className="tour-flat">This map needs 3D graphics, which this browser does not offer.</p>;
+  return (
+    <div
+      ref={mountRef}
+      role="img"
+      aria-label="Saturn, its moons and the path of Cassini round them"
+      style={{ position: "absolute", inset: 0 }}
+    />
+  );
+}
