@@ -86,6 +86,9 @@
   --lens-plates: #74497f;       /*  5.66:1 */
   --brass-text: #7c5723;        /*  5.24:1 on parchment, 4.74:1 on grain */
   --brass-on-dark: #d8b25c;     /*  8.48:1 on a hero shade */
+  /* Parchment's brass, kept for the footer's large mark on the night ground:
+     the night's own brass is cut for words, and at that size it shouts. */
+  --brass-print: #a9772f;
 
   /* -- ACCENT: the bordeaux identity, and the interactive ramp. ----------
      One ramp, not two. --accent marks AND acts; --accent-deep is its pressed
@@ -2020,8 +2023,7 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
 }
 /* Where a menu has lines to spare the gloss sits under the name instead of
    wrapping beside it. */
-.tr-menu-group .nav-desc,
-.sf-col h4 .nav-desc { display: block; margin-top: 1px; }
+.tr-menu-group .nav-desc { display: block; margin-top: 1px; }
 .tr-menu-foot {
   margin-top: 6px;
   padding: 8px 10px 4px;
@@ -2110,21 +2112,6 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
 /* A finger, not a mouse: the play control was 44 on a desktop and shrank to 36
    here, which is backwards. */
 [data-layout="phone"] .transport-bar .play-btn { width: 44px; height: 44px; }
-
-/* --- Site footer (editorial pages) --- */
-.site-footer {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 26px 22px 40px;
-  border-top: 1px solid var(--parchment-deep);
-  font-size: var(--step--1);
-  color: var(--ink-soft);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.site-footer nav { display: flex; flex-wrap: wrap; gap: 14px; }
-.sf-copy { font-size: var(--step--2); }
 
 /* map-chrome mobile refinements */
 @media (max-width: 680px) {
@@ -2221,48 +2208,84 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
 }
 .sh-acct { box-shadow: none; }
 
-/* --- Rich footer (editorial pages) --- */
+/* --- Footer (editorial pages): a magazine's colophon ---
+   It wears the night register (.desk-night), so no rule here names a colour.
+   Its height is a brief, not an accident: about 250px wide, about 500 on a
+   phone. The mark is a picture of the world rising, cut by the edge, and is
+   never allowed to push the text. */
 .site-footer2 {
+  container-type: inline-size;
   margin-top: 60px;
-  background: var(--parchment-deep);
-  border-top: 3px double var(--brass);
-  color: var(--ink);
+  overflow: hidden;
 }
+/* The register's raised ground, not its page ground: ink, where the page ground is nearly black. */
+.site-footer2.desk-night { background: var(--parchment-deep); }
 .sf-inner {
-  max-width: 1080px;
+  position: relative;
+  max-width: 1144px;
   margin: 0 auto;
-  padding: 34px 22px 22px;
-  display: grid;
-  grid-template-columns: 2fr repeat(4, 1fr);
-  gap: 26px;
+  padding: 28px var(--space-6) 18px;
 }
-.sf-col { display: flex; flex-direction: column; gap: 7px; font-size: var(--step--1); }
-.sf-col h4 {
-  margin: 0 0 4px;
-  font-size: var(--step--2);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--brass-text);
+.sf-inner p { margin: 0; }
+.sf-inner a { color: inherit; text-decoration: none; text-underline-offset: 4px; }
+.sf-inner a:focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
+.sf-inner .sf-mark {
+  position: absolute;
+  top: 30px;
+  right: -34px;
+  width: 384px;
+  height: 384px;
+  color: var(--brass-print);
 }
-.sf-col a { color: var(--ink); text-decoration: none; }
-.sf-col h4 a { color: inherit; }
-@media (hover: hover) {
-  .sf-col a:hover { color: var(--ink); text-decoration: underline; }
+.sf-head {
+  font-family: var(--font-display);
+  font-size: var(--step-5);
+  line-height: 1;
+  letter-spacing: -0.018em;
 }
-.sf-wordmark {
-  color: var(--accent);
-  font-size: 1.26rem;
+.sf-told {
+  max-width: 740px;
+  padding-top: 10px;
+  font-family: var(--font-display);
+  font-size: var(--step-2);
+  font-weight: 500;
+  line-height: 1.22;
+  text-wrap: pretty;
 }
-.sf-tag { font-size: var(--step--1); line-height: 1.5; color: var(--ink-soft); max-width: 340px; }
-.sf-company { font-size: var(--step--1); margin-top: 4px; }
+.sf-told a { color: var(--brass-text); text-decoration: underline; text-decoration-thickness: 1px; }
+.sf-whole { white-space: nowrap; }
+.sf-rest { display: flex; flex-wrap: wrap; gap: 0 26px; max-width: 800px; padding: var(--space-4) 0 var(--space-3); font-size: var(--step-0); }
+.sf-rest a { padding: 3px 0; }
 .sf-base {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 14px 22px 26px;
-  font-size: var(--step--2);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 14px;
+  max-width: 748px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule-hair);
+  font-size: var(--step--1);
   color: var(--ink-soft);
-  border-top: 1px solid rgba(43, 33, 23, 0.15);
 }
+.sf-base p a { text-decoration: underline; }
+.sf-legal { display: flex; flex-wrap: wrap; gap: 0 13px; }
+@media (hover: hover) {
+  .sf-told a:hover { color: var(--ink); }
+  .sf-rest a:hover, .sf-legal a:hover { text-decoration: underline; }
+}
+/* Between a phone and a full page the mark steps into the corner. */
+@container (max-width: 1120px) {
+  .sf-inner { padding-right: 190px; }
+  .sf-inner .sf-mark { top: auto; right: -40px; bottom: -84px; width: 200px; height: 200px; }
+}
+[data-layout="phone"] .sf-inner { padding: 28px 20px calc(var(--space-4) + var(--safe-b)); }
+[data-layout="phone"] .sf-inner .sf-mark { right: -42px; bottom: -70px; width: 150px; height: 150px; }
+[data-layout="phone"] .sf-rest { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; padding: 14px 0 var(--space-2); }
+[data-layout="phone"] .sf-rest a,
+[data-layout="phone"] .sf-legal a { display: flex; align-items: center; min-height: var(--tap-min); padding: 0; }
+[data-layout="phone"] .sf-base { flex-flow: column-reverse nowrap; padding-top: 0; }
+[data-layout="phone"] .sf-base p { padding-right: 100px; }
+[data-layout="phone"] .sf-legal { gap: 0 20px; }
 
 .acct-anchor {
   position: relative;
@@ -2877,7 +2900,6 @@ main.prose {
 .prose img { max-width: 100%; }
 
 @media (max-width: 680px) {
-  .sf-inner { grid-template-columns: 1fr 1fr; }
   .sh-wordmark { font-size: 1.35rem; }
   .sh-inner {
     padding: 12px 14px;

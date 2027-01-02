@@ -140,3 +140,16 @@ test("the /voyages cards say 'Open on the map' first", () => {
   const src = readFileSync(join(ROOT, "app/voyages/page.tsx"), "utf8");
   assert.ok(src.indexOf("Open on the map") > 0 && src.indexOf("Open on the map") < src.indexOf("Read the log"));
 });
+
+test("the footer offers every page of the menu, in its sentence or under it", async () => {
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { default: SiteFooter } = await import("../components/SiteFooter");
+  const { MENU } = await import("../lib/nav");
+  const html = renderToStaticMarkup(createElement(SiteFooter));
+  const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1].replaceAll("&amp;", "&"));
+  // A door with pages behind it is offered through those pages.
+  const pages = MENU.flatMap((e) => (e.items ?? [e]).map((d) => d.href));
+  assert.deepEqual(pages.filter((h) => !hrefs.includes(h)), []);
+  assert.equal(new Set(hrefs).size, hrefs.length, "the footer says a door twice");
+});
