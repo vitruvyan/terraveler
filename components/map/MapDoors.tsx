@@ -35,7 +35,7 @@ export default function MapDoors({ contextLink }: { contextLink?: { href: string
   useEscape(menuOpen, () => setMenuOpen(false), 2);
 
   return (
-    <div className="tr-cluster">
+    <div className="tr-cluster" data-open={menuOpen || acctOpen || undefined}>
       <div style={{ position: "relative" }}>
         <button
           className="tr-btn"

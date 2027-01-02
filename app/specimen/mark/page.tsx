@@ -6,6 +6,7 @@ import BackToTop from "../BackToTop";
 import Ornament from "@/components/Ornament";
 import Icon, { type IconName } from "@/components/Icon";
 import Mark from "@/components/Mark";
+import { TAGLINE } from "@/lib/nav";
 
 /* Capitolo III — il marchio e le icone.
    Le candidate calligrafiche sono rese qui col carattere vero, ai corpi veri
@@ -43,8 +44,6 @@ const RULES: [string, string][] = [
   ["north is up", "The long points sit on the cardinals. The mark is never rotated, mirrored, outlined or set on a filled disc."],
   ["not a control", "It says whose atlas this is. It never stands in for a door, a button or an icon in the navigation set."],
 ];
-
-const TAGLINE = "An atlas of geo-history, written in tandem";
 
 const ICONS: { name: IconName; was: string; role: string }[] = [
   { name: "globe", was: "🌐", role: "The atlas itself — the emblem on the map" },

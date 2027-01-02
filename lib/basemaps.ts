@@ -5,9 +5,11 @@ import type { BodyId } from "./types";
  * basemap. Used verbatim as the `style` of the `new gl.Map({...})` call in
  * components/VoyageExperience.tsx.
  *
- * "earth" requests tiles through the server-side map route. The route keeps
- * the CARTO key out of the browser bundle and falls back to OpenStreetMap
- * when the key is not configured.
+ * Every body requests its tiles through the server-side map route
+ * (app/api/map-tiles). MapLibre loads tiles with fetch(), which the site's
+ * Content-Security-Policy holds to `connect-src 'self'`: a tile URL on another
+ * host is refused by the browser and the map stays blank, even when `img-src`
+ * lists that host. It also keeps readers' addresses away from the tile hosts.
  *
  * "moon" and "mars" use the OpenPlanetary (OPM) basemap tile server: XYZ
  * raster tiles in standard Web-Mercator tiling (`{z}/{x}/{y}.png`), so they
@@ -21,16 +23,13 @@ import type { BodyId } from "./types";
  */
 export function basemapStyle(body: BodyId): { version: 8; sources: any; layers: any[] } {
   if (body === "moon" || body === "mars") {
-    const named = body === "moon" ? "opm-moon-basemap-v0-1" : "opm-mars-basemap-v0-2";
     const bg = body === "moon" ? "#0a0a0c" : "#0d0a08";
     return {
       version: 8,
       sources: {
         opm: {
           type: "raster",
-          tiles: [
-            `https://cartocdn-gusc.global.ssl.fastly.net/opmbuilder/api/v1/map/named/${named}/all/{z}/{x}/{y}.png`,
-          ],
+          tiles: [`/api/map-tiles/${body}/{z}/{x}/{y}.png`],
           tileSize: 256,
           maxzoom: 9,
           attribution: "Map tiles © OpenPlanetary · data NASA/USGS/JPL",
