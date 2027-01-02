@@ -12,6 +12,7 @@
  * is testable offline. Proposer text is shown to the editor as it is shown elsewhere on the Desk: bounded, cleaned,
  * never interpreted.
  */
+import { WORLD_KIND } from "./worldProposal";
 import { stageNow, type Renumbering } from "./waypointRenumbering";
 import { ATLAS } from "./voyages";
 import { INJECTION } from "./gate";
@@ -459,7 +460,8 @@ export async function loadVoyageList(read: Read) {
 export async function loadNewVoyageIdeas(read: Read) {
   const missing = new Set<string>();
   const rows = await read(`submissions?type=eq.idea&status=in.(${OPEN_IDEA.join(",")})&target_voyage=is.null&select=id,type,status,contributor_id,created_at,target_voyage,payload&order=id.asc`);
-  const open = rows.filter((r) => !(typeof r.payload?.voyage === "string" && r.payload.voyage));
+  // A world somebody asked to draw is a map of theirs, not a voyage for the atlas.
+  const open = rows.filter((r) => !(typeof r.payload?.voyage === "string" && r.payload.voyage) && r.payload?.kind !== WORLD_KIND);
   const free = [...open, ...await mergedInto(read, ids(open.map((r) => r.id)), "id,type,status,contributor_id,created_at,target_voyage,payload", missing)];
   const list = ids(free.map((r) => r.id));
   const [dispatches, links] = await Promise.all([

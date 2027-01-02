@@ -40,7 +40,7 @@ https://developers.openai.com/plugins/deploy/submission-errors.
 | They ask | We answer |
 | - | - |
 | A support page over HTTPS | `/support` |
-| Proof that the domain is ours, as plain text at `/.well-known/openai-apps-challenge` | `app/.well-known/openai-apps-challenge/`, with the portal's token in `OPENAI_APPS_CHALLENGE` |
+| Proof that the domain is ours, as plain text at `/.well-known/openai-apps-challenge` | `app/.well-known/openai-apps-challenge/`, which holds the portal's token |
 | `readOnlyHint`, `destructiveHint` and `openWorldHint` on every tool, true to what it does | the catalogue; a tool that sends words or work which can become public is `openWorldHint: true` (`WRITE_PUBLIC`); taking or opening a task stays false |
 | Five positive and three negative test cases, release notes, a recording | in the plugin's manifest, which is not in this repository |
 | A test account that signs in with no second step | made by hand; its password goes in the portal and nowhere else |

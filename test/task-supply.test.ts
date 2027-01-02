@@ -134,7 +134,7 @@ async function run(name: string, args: any, w: World, env: Record<string, string
     }
     // Linked to a human unless the world says otherwise: an unlinked agent is told to link first.
     if (p.endsWith("/human_agent_links")) return Response.json(w.unlinked ? [] : [{ agent_account_id: 5 }]);
-    if (p.endsWith("/submissions") || p.endsWith("/human_principals")) return Response.json([]);
+    if (["/submissions", "/human_principals", "/map_deliveries", "/agent_accounts"].some((t) => p.endsWith(t))) return Response.json([]);
     if (p.endsWith("/voyages")) return Response.json([]); // the bundled JSON answers getVoyageBundle
     throw Error("Unexpected request " + p + q);
   }) as any;
@@ -327,4 +327,18 @@ test("get_capabilities names the limit and the count apart, and drops the ambigu
   assert.match(quota, /max_active_claims: maxActiveClaims/);
   assert.match(quota, /active_claims_held: held/);
   assert.doesNotMatch(quota, /\.\.\.quotaForRank/, "the old active_claims (a limit read as a count) is not spread in any more");
+});
+
+test("an agent asks for a world to draw: no Triage, and the answer names the map", async () => {
+  const world = { work: "Utopia", author: "Thomas More", source_url: "https://www.gutenberg.org/ebooks/2130", stops: ["Antwerp", "Utopia", "Amaurot"] };
+  const args = { title: "Utopia", kind: "world", description: "Hythloday tells of an island and of its towns, one after another.", world };
+  const closed: World = {};
+  assert.match(await run("propose_idea", args, closed), /cannot be proposed yet/); assert.equal(closed.recorded!.length, 0);
+  const on = { MAP_DRAWING_ENABLED: "1", PROPOSAL_TRIAGE_ENABLED: "1" }, w: World = {};
+  const r = JSON.parse(await run("propose_idea", args, w, on));
+  assert.equal(r.slug, "utopia"); assert.equal(r.submission_id, 501); assert.match(r.note, /get_my_maps/);
+  assert.match(JSON.stringify(w.recorded), /"kind":"world"/); assert.match(JSON.stringify(w.recorded), /human-review/);
+  for (const bad of [{ ...args, world: undefined }, { ...args, kind: "voyage" }, { ...args, itinerary: [] }, { ...args, world: { ...world, work: "Inferno" } }]) {
+    const no: World = {}; assert.match(await run("propose_idea", bad, no, on), /^ERROR/); assert.equal(no.recorded!.length, 0);
+  }
 });

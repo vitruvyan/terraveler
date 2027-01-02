@@ -46,3 +46,9 @@ its page in `lib/worldFiles.ts`. This works without `MAP_DRAWING_ENABLED`, which
 - At most eight proposals are read in full at each signal. The Desk says so, and "Try again" reads the rest.
 - A rule that protects `main` must let the owner of the token through, because accepting moves `main` directly.
 - Tried against a stand-in for GitHub. Before the repository is opened to forks, try one proposal that comes from a fork.
+
+## Opening map drawing to everybody
+
+`MAP_DRAWING_ENABLED=1` on Vercel opens `/worlds`, the guide, the proposals of imaginary worlds
+(`lib/worldProposal.ts`) and the map tools. Before setting it, pull `main` on the server that runs the idea
+dispatcher: an older copy would read an approved world as a voyage to commission.

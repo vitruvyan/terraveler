@@ -7,7 +7,7 @@ import TitlePage from "@/components/TitlePage";
 import { agentsInHand, type AccountAgent } from "@/lib/accountFeed";
 import { getAgentAccount } from "@/lib/agentIdentity";
 import { MCP_RESOURCE, canonicalResource, parseScopes, redirectAllowed, type Scope } from "@/lib/oauth";
-import { resolveOAuthClient } from "@/lib/cimd";
+import { cimdRefusal, resolveOAuthClient, validateCimdClientId } from "@/lib/cimd";
 import ConsentForm from "@/components/ConsentForm";
 import Icon from "@/components/Icon";
 import "@/components/engraving/engraving.css";
@@ -72,7 +72,8 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
   let client;
   try {
     client = await resolveOAuthClient(client_id);
-  } catch {
+  } catch (e) {
+    console.warn(`oauth client refused (${validateCimdClientId(client_id)?.hostname ?? "registered client"}): ${cimdRefusal(e)}`);
     return <Refusal title="Client metadata refused"
       detail="Terraveler could not safely verify this client's metadata. No authorisation was granted." />;
   }

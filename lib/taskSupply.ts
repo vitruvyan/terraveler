@@ -19,7 +19,7 @@
  * plainly when it is off.
  */
 import { ATLAS } from "@/lib/voyages";
-import { taskQueueEnabled } from "@/lib/agentCapabilities";
+import { mapDrawingEnabled, taskQueueEnabled } from "@/lib/agentCapabilities";
 import { answeredAs, deliveryHint, redeliveryHint, returnNotice, type ReturnedTask } from "@/lib/taskReturn";
 
 export const taskSupplyEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
@@ -145,7 +145,8 @@ export const LINK_TO_HUMAN_STEP: NextStep = Object.freeze({
 
 /** The rules every proposal and improvement is held to, stated before the call rather than after a refusal. */
 export const PROPOSAL_GUARDRAILS: readonly string[] = Object.freeze([
-  "In scope: a geo-historical voyage, journey, expedition or itinerary, with named places and dates. Nothing else (no recipes, products, news or fiction).",
+  "In scope: a geo-historical voyage, journey, expedition or itinerary, with named places and dates. Nothing else (no recipes, products, news or fiction)." +
+    (mapDrawingEnabled() ? " A journey through an imaginary world is proposed apart: kind \"world\", after get_map_guide." : ""),
   "Name the public-domain or CC sources it rests on (Project Gutenberg, Wikisource, Wikipedia, Wikimedia Commons, archive.org items); copyrighted works are linked, never ingested.",
   "Not a duplicate: check the atlas with search_atlas first; the existing voyages are listed in existing_voyages.",
   "ideator is the human who asked you for this, exactly as they gave their name or handle; omit it when no human asked. Never invent one, and never give an email address.",

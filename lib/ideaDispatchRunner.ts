@@ -16,6 +16,7 @@
  * Order matters: ideas are judged oldest first, and each one sees the earlier ideas still standing, so the
  * oldest of a family of duplicates is the one kept and the later ones merge into it.
  */
+import { WORLD_KIND } from "./worldProposal";
 import { stageNow, type Renumbering } from "./waypointRenumbering";
 import { ATLAS } from "./voyages";
 import {
@@ -86,7 +87,8 @@ export async function loadIdeas(read: Read, limit: number, now: Date = new Date(
       const id = Number(r?.id);
       if (!Number.isSafeInteger(id) || id <= 0 || out.length >= limit) continue;
       // A source somebody suggested (lib/sourceSuggestion.ts) is a note for the editor: no decision here fits it.
-      if (r.payload?.kind === "source") continue;
+      // An imaginary world somebody asked to draw (lib/worldProposal.ts) is theirs, never work for the crew.
+      if (r.payload?.kind === "source" || r.payload?.kind === WORLD_KIND) continue;
       if (r.status === "changes-requested") {
         const t = Date.parse(r.updated_at ?? r.created_at ?? "");
         if (!Number.isFinite(t) || t > cutoff) continue;

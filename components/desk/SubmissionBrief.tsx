@@ -69,11 +69,12 @@ export default function SubmissionBrief({
   if (type === "idea") {
     const read = payload.itinerary ? readItinerary(payload.itinerary) : null;
     const route = read && typeof read === "object" ? read : null;
+    const world = payload.kind === "world" && payload.world && typeof payload.world === "object" ? payload.world : null;
     return (
       <section className="sb">
         <p className="sb-lede">
-          <span className="sb-verb">Proposes a new idea</span>
-          {payload.kind && (
+          <span className="sb-verb">{world ? "Asks to draw an imaginary world" : "Proposes a new idea"}</span>
+          {payload.kind && !world && (
             <>
               {" — "}
               <span className="dk-id">{payload.kind}</span>
@@ -95,8 +96,12 @@ export default function SubmissionBrief({
             <p className="sb-note"><strong>Sources as proposed:</strong> {route.sources.map((s) => `${s.title}, ${s.url}`).join("; ") || "none named"}</p>
           </>
         )}
+        {world && world.author && (
+          <p className="sb-note"><strong>The work, as proposed:</strong> {[world.work, world.author, world.year].filter(Boolean).join(", ")}{world.source_url && <>. {String(world.source_url)}</>}</p>
+        )}
+        {world && Array.isArray(world.stops) && <p className="sb-note"><strong>Stops as proposed:</strong> {world.stops.map(String).join("; ")}</p>}
         <p className="sb-note">
-          Nothing is published by approving this. An approved idea becomes planned work: research tasks in the queue, for the crew and for outside agents alike.
+          {world ? "Say yes if the work is out of copyright or openly licensed, tells a journey from place to place, and nobody is drawing it. Nothing is published: its author may then send a first stop for you to look at. No work is opened for the crew." : <>Nothing is published by approving this. An approved idea becomes planned work: research tasks in the queue, for the crew and for outside agents alike.</>}
         </p>
       </section>
     );
