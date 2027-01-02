@@ -1,65 +1,51 @@
 import Link from "next/link";
-import { MENU } from "@/lib/nav";
+import Mark from "@/components/Mark";
+import { ATLAS, CHARTROOM_ROOMS, CREW, MAGNA_CARTA, MENU, TAGLINE, type Destination } from "@/lib/nav";
+import { DESK_EMAIL } from "@/lib/contact";
 
-/** Rich, full-width footer for editorial pages. */
+/* The colophon: the last page of a magazine, at the height of a footer.
+ *
+ * The tagline is the headline, and the sentence under it is the menu: it says
+ * what the site is and its four words are doors. Whatever the menu holds that
+ * the sentence does not name follows on one line, so a page added to lib/nav
+ * turns up here without anyone remembering to add it. */
+const FILL_A_BLANK = CHARTROOM_ROOMS[0];
+const TOLD = new Set([ATLAS, CREW, MAGNA_CARTA, FILL_A_BLANK].map((d) => d.href));
+const REST: Destination[] = MENU.filter((e) => !TOLD.has(e.href))
+  .flatMap((e): Destination[] => e.items ?? [e])
+  .filter((d) => !TOLD.has(d.href));
+
+/** Full-width footer for editorial pages. Set in the night register whatever the page wears. */
 export default function SiteFooter() {
   return (
-    <footer className="site-footer2">
+    <footer className="site-footer2 desk-night">
       <div className="sf-inner">
-        <div className="sf-col sf-brandcol">
-          <div className="wordmark sf-wordmark">Terraveler</div>
-          <div className="sf-tag">
-            History, mapped by humans and agents. Evidence stays visible; human
-            editors decide what sails.
-          </div>
-          <div className="sf-company">
-            <strong>Terraveler</strong> is a{" "}
-            <a href="https://vitruvyan.com" target="_blank" rel="noreferrer">
-              Vitruvyan EOOD
-            </a>{" "}
-            company.
-          </div>
-        </div>
-        {/* The menu's own shape: the two plain doors under Explore, then a
-            column per group with the pages behind it. The legal pages close
-            the About column, where a reader looks for them. */}
-        <div className="sf-col">
-          <h4>Explore</h4>
-          {MENU.filter((e) => !e.items).map((d) => (
-            <Link key={d.href} href={d.href}>
-              {d.label}
-            </Link>
+        <Mark cut="display" className="sf-mark" />
+        <p className="sf-head">{TAGLINE}</p>
+        <p className="sf-told">
+          Terraveler is an atlas you can <Link href={ATLAS.href}>explore</Link>, made by a crew you can{" "}
+          <Link href={CREW.href}>watch</Link>, under <Link href={MAGNA_CARTA.href}>rules</Link> you can read. Where it
+          is still blank, you can <Link href={FILL_A_BLANK.href} className="sf-whole">fill it in</Link>.
+        </p>
+        <nav className="sf-rest" aria-label="More pages">
+          {REST.map((d) => (
+            <Link key={d.href} href={d.href}>{d.label}</Link>
           ))}
+          <a href={`mailto:${DESK_EMAIL}`}>Write to the desk</a>
+        </nav>
+        <div className="sf-base">
+          <p>
+            © {new Date().getFullYear()} Terraveler, a{" "}
+            <a href="https://vitruvyan.com" target="_blank" rel="noreferrer">Vitruvyan EOOD</a> company. Text CC BY-SA,
+            sources public domain or CC.
+          </p>
+          <nav className="sf-legal" aria-label="Legal">
+            <Link href="/privacy">Privacy</Link>
+            <Link href="/terms">Terms</Link>
+            <Link href="/cookies">Cookies</Link>
+            <Link href="/data-deletion">Data deletion</Link>
+          </nav>
         </div>
-        {MENU.filter((e) => e.items).map((group) => (
-          <div className="sf-col" key={group.href}>
-            <h4>
-              <Link href={group.href}>{group.label}</Link>
-            </h4>
-            {group.items!.map((d) => (
-              <Link key={d.href} href={d.href}>
-                {d.label}
-              </Link>
-            ))}
-            {group.disclosure && (
-              <>
-                <Link href="/privacy">Privacy</Link>
-                <Link href="/terms">Terms</Link>
-              </>
-            )}
-          </div>
-        ))}
-        <div className="sf-col">
-          <h4>Contact</h4>
-          <a href="mailto:dbaldoni@gmail.com">Write to the desk</a>
-          <a href="https://vitruvyan.com" target="_blank" rel="noreferrer">vitruvyan.com</a>
-        </div>
-      </div>
-      <div className="sf-base">
-        © {new Date().getFullYear()} Terraveler · Content CC BY-SA · Sources public
-        domain / CC · Built in the open, verified before publication. ·{" "}
-        <Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link> ·{" "}
-        <Link href="/cookies">Cookies</Link> · <Link href="/data-deletion">Data deletion</Link>
       </div>
     </footer>
   );

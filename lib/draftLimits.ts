@@ -3,7 +3,7 @@
  * writer. Kept together: a limit the writer is not told costs it one of its few tries. Pure, no imports of the
  * checks themselves (lib/stageDraft.ts, lib/taskDelivery.ts read the numbers from here).
  */
-import { TASK_DELIVERY_FAILURE_CAP } from "./agentCapabilities";
+import { TASK_DELIVERY_FAILURE_CAP } from "./taskCaps";
 
 /** Characters of one quoted passage. */
 export const SPAN_MIN = 8, SPAN_MAX = 600;

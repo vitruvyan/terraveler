@@ -5,6 +5,7 @@ import { useEscape } from "@/lib/escape";
 import Icon from "@/components/Icon";
 import AccountPanel from "@/components/AccountPanel";
 import { MENU } from "@/lib/nav";
+import { DESK_EMAIL } from "@/lib/contact";
 
 /* THE DOORS — the top-right cluster: the compass menu and the account.
  *
@@ -34,7 +35,7 @@ export default function MapDoors({ contextLink }: { contextLink?: { href: string
   useEscape(menuOpen, () => setMenuOpen(false), 2);
 
   return (
-    <div className="tr-cluster">
+    <div className="tr-cluster" data-open={menuOpen || acctOpen || undefined}>
       <div style={{ position: "relative" }}>
         <button
           className="tr-btn"
@@ -76,7 +77,7 @@ export default function MapDoors({ contextLink }: { contextLink?: { href: string
             <div className="tr-menu-foot">
               Terraveler — a Vitruvyan EOOD company
               <br />
-              <a href="mailto:dbaldoni@gmail.com">contact</a> ·{" "}
+              <a href={`mailto:${DESK_EMAIL}`}>contact</a> ·{" "}
               <a href="https://vitruvyan.com" target="_blank" rel="noreferrer">
                 vitruvyan.com
               </a>

@@ -139,14 +139,7 @@ export const taskDeliveryEnabled = (env: Record<string, string | undefined> = pr
 export const voyageDraftingEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
   taskDeliveryEnabled(env) && (env.VOYAGE_DRAFTING_ENABLED ?? "").trim() === "1";
 
-/** Failed deliveries one claim may carry before it expires. MUST match editorial_task_failure_cap() in SQL. */
-export const TASK_DELIVERY_FAILURE_CAP = 3;
-
-/**
- * Times one task may go back to its producer after an `unverifiable` crew review before the Desk decides
- * (supabase/agent_task_review_return.sql). MUST match editorial_task_return_cap() in SQL.
- */
-export const TASK_RETURN_CAP = 2;
+export { TASK_DELIVERY_FAILURE_CAP, TASK_RETURN_CAP } from "./taskCaps";
 
 /**
  * Closed loop (docs/AGENT_TASK_QUEUE.md §7): a confirmed dossier compile turns each waypoint

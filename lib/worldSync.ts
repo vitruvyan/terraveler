@@ -118,7 +118,7 @@ async function takePull(t: Tools, world: string, main: string, n: number, before
 
   const files = await t.gh("GET", `pulls/${n}/files?per_page=100`);
   const touched = files.length < 100 ? worldsTouched(files) : null;
-  if (!touched) return stop(note("It changes files that are not part of a map, so it cannot be accepted here. Read it on GitHub.", true));
+  if (!touched) return stop(note("It changes files that are not part of a map, so it cannot be accepted here. Somebody must read it on GitHub.", true));
   if (touched.length > 1) return stop(note("It changes two worlds at once. Its painter must split it in two proposals.", false));
   if (touched[0] !== world) return null;
 
@@ -213,10 +213,10 @@ async function readAll(t: Tools, world: string): Promise<void> {
   await save(notes);
 }
 
-/** Runs `work` while nobody else touches the world. Null when it stayed busy for `patience` seconds. */
+/** Runs `work` while nobody else touches the world. Null when it stayed busy for `patience` seconds. Marks once: every mark makes the one at work read it all again. */
 async function alone<T>(t: Tools, world: string, patience: number, mark: boolean, work: () => Promise<T>): Promise<{ value: T; again: boolean } | null> {
   const token = randomUUID();
-  for (let i = 0; !(await t.rpc("lease_world", { p_world: world, p_token: token, p_seconds: LEASE_S, p_mark: mark })); i++) { if (i >= patience) return null; await t.wait(1000); }
+  for (let i = 0; !(await t.rpc("lease_world", { p_world: world, p_token: token, p_seconds: LEASE_S, p_mark: mark && i === 0 })); i++) { if (i >= patience) return null; await t.wait(1000); }
   let value: T, again = false;
   try { value = await work(); } finally { again = await t.rpc("release_world", { p_world: world, p_token: token }).catch(() => false) === true; }
   return { value, again };
@@ -226,8 +226,9 @@ const BUSY = { ok: false as const, status: 409, error: "The Desk is reading the 
 /** Reads the repository. If somebody is already reading it, they read it once more, and this waits up to `patience` seconds for them. */
 export async function syncWorld(world: string, given: SyncTools, patience = 0): Promise<void> {
   const t = tools(given), end = Date.now() + TIME_MS / 2;
-  for (;;) {
-    const r = await alone(t, world, patience, true, () => readAll(t, world));
+  for (let first = true; ; first = false) {
+    // Reading once more, it waits for its turn without asking others to read again, or two readers would never end.
+    const r = await alone(t, world, patience, first || !patience, () => readAll(t, world));
     if (!r?.again || Date.now() > end) return;
   }
 }

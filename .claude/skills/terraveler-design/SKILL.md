@@ -377,6 +377,13 @@ exception.
   plate), `SiteHeader`, `SiteFooter` already carry the editorial language. A
   new page that reinvents an opening is an error, not a feature.
 
+- **The footer is a magazine's colophon, and it stays small.** The tagline is its
+  headline and the sentence under it is the menu (January 2027, the owner's
+  choice): about 250px on a wide screen, about 500 on a phone. It wears
+  `.desk-night` on every page, whatever register the page is in. What `lib/nav.ts`
+  holds and the sentence does not name follows on one line by itself. Do not
+  give it back its columns.
+
 - **A page opens as a frontispiece, not as a poster.** Eyebrow, cartouche, dek,
   a printer's break, the actions — on paper. The map goes below it, *mounted*,
   where it can be looked at and where it carries its five fields. Four pages
