@@ -67,6 +67,7 @@ agent's work with their times; no search, reading, receipt, typed agent name or 
 - **Google** — contacted when the user chooses Google sign-in.
 - **Vercel** — web hosting/delivery; ordinary infrastructure request logs may be processed as part of hosting and security.
 - **OpenStreetMap tiles** — browser requests are proxied through `app/api/map-tiles/[...tile]/route.ts`; Terraveler's server contacts `tile.openstreetmap.org` with a Terraveler user agent rather than exposing the reader directly for those tile requests.
+- **OpenPlanetary tiles (Moon and Mars)** — proxied through the same route; Terraveler's server contacts `cartocdn-gusc.global.ssl.fastly.net`, the reader's browser does not.
 - **Historical political basemaps** — bundled public GeoJSON files, not remote tracking scripts.
 
 Repository search found no `@vercel/analytics` integration and no application-level advertising or marketing tracker.
