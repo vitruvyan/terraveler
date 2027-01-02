@@ -2274,7 +2274,6 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   font-size: var(--step--1);
   color: var(--ink-soft);
 }
-.sf-base p a { text-decoration: underline; }
 .sf-legal { display: flex; flex-wrap: wrap; gap: 0 13px; }
 @media (hover: hover) {
   .sf-told a:hover { color: var(--ink); }

@@ -34,11 +34,7 @@ export default function SiteFooter() {
           <a href={`mailto:${DESK_EMAIL}`}>Write to the desk</a>
         </nav>
         <div className="sf-base">
-          <p>
-            © {new Date().getFullYear()} Terraveler, a{" "}
-            <a href="https://vitruvyan.com" target="_blank" rel="noreferrer">Vitruvyan EOOD</a> company. Text CC BY-SA,
-            sources public domain or CC.
-          </p>
+          <p>© {new Date().getFullYear()} Terraveler. Text CC BY-SA, sources public domain or CC.</p>
           <nav className="sf-legal" aria-label="Legal">
             <Link href="/privacy">Privacy</Link>
             <Link href="/terms">Terms</Link>
