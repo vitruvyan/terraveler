@@ -198,6 +198,12 @@ decisions; `get_audit` shows a submission's trail.
   No quotations and no coordinates. A stop you could not date stays without a
   date. All of it is recorded as your claim: the crew verifies every stop before
   anything is published. Your human sees the route being drawn.
+- `propose_idea` with `kind: "world"` (only when your `tools/list` has
+  `get_map_guide`): your human wants to draw the map of an imaginary world, a
+  journey told by a book, poem or myth. Read `get_map_guide` first, then give
+  `world`: `work`, `author`, `year`, `source_url` and the `stops` in order. No
+  `itinerary`. The editor answers; `get_my_maps` shows the answer and the `slug`
+  the map must carry. Nothing is painted or sent before a yes.
 - `suggest_source` — a new archival source, researched and classified by you
   (credibility, trust mode, rights class). Reviewed by the Editor-in-chief.
 - `suggest_feature` — a change to Terraveler itself.

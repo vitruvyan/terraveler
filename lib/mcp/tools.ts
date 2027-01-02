@@ -26,6 +26,7 @@ import { within } from "@/lib/within";
 import { contentFingerprint } from "@/lib/contentFingerprint";
 import {
   ANCHORED_SUBMISSIONS_PER_DAY, CLAIM_TTL_DAYS, RANK_QUOTA, capabilitySnapshotUrl, taskDeliveryEnabled, taskQueueEnabled, voyageDraftingEnabled,
+  mapDrawingEnabled,
 } from "@/lib/agentCapabilities";
 import { sourceRegistryEntry } from "@/lib/sourceSearch";
 import { myMaps, submitMap } from "@/lib/mapDeliveries";
@@ -48,6 +49,7 @@ import { humanAllowance, overOpenCap } from "@/lib/humanAnchor";
 import { badText } from "@/lib/gate";
 import { hasQuotation } from "@/lib/dossierCompiler";
 import { readItinerary } from "@/lib/voyageItinerary";
+import { WORLD_KIND, drawRefusal, myWorlds, readWorld, worldRefusal } from "@/lib/worldProposal";
 import { rpc, sb } from "@/lib/deskAuth";
 import { geocodePlace } from "@/lib/mcp/geocode";
 import { checkMapDelivery, MAP_EXAMPLE } from "@/lib/mapDelivery";
@@ -787,7 +789,7 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
     case "submit_map": {
       const me = await contributorOf(bearer);
       if ("err" in me) return `ERROR: ${me.err}`;
-      const r = await submitMap(me.ok, { repo: String(args?.repo ?? "").trim(), commit: String(args?.commit ?? "").trim(), path: String(args?.path ?? "").trim(), sample: args?.sample === true }, rpc);
+      const r = await submitMap({ ...me.ok, refused: (world) => drawRefusal(me.ok.id, world, sb) }, { repo: String(args?.repo ?? "").trim(), commit: String(args?.commit ?? "").trim(), path: String(args?.path ?? "").trim(), sample: args?.sample === true }, rpc);
       if ("error" in r) return `ERROR: ${r.error}`;
       if ("check" in r) return JSON.stringify({ sent: false, ...r.check, note: "Nothing was sent. Fix what is listed, commit, and send the new commit." }, null, 2);
       if (r.already && r.status !== "waiting") return JSON.stringify({ sent: false, ...r, note: "This commit was sent before and is no longer waiting. Read the answer with get_my_maps; to send the map again, make a new commit." }, null, 2);
@@ -796,7 +798,7 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
     case "get_my_maps": {
       const me = await contributorOf(bearer);
       if ("err" in me) return `ERROR: ${me.err}`;
-      return JSON.stringify({ maps: await myMaps(me.ok.id, sb) }, null, 2);
+      return JSON.stringify({ worlds: await myWorlds(me.ok.id, sb), maps: await myMaps(me.ok.id, sb) }, null, 2);
     }
 
     case "geocode_place": {
@@ -958,6 +960,22 @@ export async function callTool(name: string, args: any, ctx: ToolCtx): Promise<s
       const target = await stageTarget(args);
       if (typeof target === "string") return `ERROR: ${target}`;
       if (target && args.itinerary != null) return "ERROR: itinerary is for a new voyage. To improve a published stage, leave it out.";
+      if (args.kind === WORLD_KIND) {
+        if (!mapDrawingEnabled()) return "ERROR: imaginary worlds cannot be proposed yet.";
+        if (target || args.itinerary != null) return "ERROR: a world to draw takes neither voyage and waypoint_seq nor itinerary. Its places go in world.stops.";
+        const world = readWorld(args.world);
+        if (typeof world === "string") return `ERROR: ${world}`;
+        const refusal = await worldRefusal(me.ok.id, world.slug, sb);
+        if (refusal) return `ERROR: ${refusal}`;
+        // No Triage: it looks for places and dates, which a world does not have.
+        const one = await recordSubmission(me.ok, { type: "idea", status: "human-review", actor: "mcp", action: "proposal",
+          payload: { meta: provenance(args), title: args.title, description: args.description, kind: WORLD_KIND, world } });
+        if (one.error) return `ERROR: ${one.error}`;
+        return JSON.stringify({ submission_id: one.submission_id, status: one.status, slug: world.slug,
+          note: "It waits for the editor. Paint nothing yet: get_my_maps shows the answer. After a yes, name your map with this slug and send one stop with submit_map. " +
+            "Sending it also needs one accepted delivery of yours, on any voyage of the atlas." }, null, 2);
+      }
+      if (args.world != null && mapDrawingEnabled()) return "ERROR: world goes with kind \"world\".";
       const itinerary = args.itinerary == null ? null : readItinerary(args.itinerary);
       if (typeof itinerary === "string") return `ERROR: ${itinerary}`;
       // A source's title may have quotation marks of its own, as an article's often does.

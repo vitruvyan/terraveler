@@ -235,6 +235,6 @@ test("the link needs both values, a true signature, and keeps its key to GitHub"
 
 test("a world of our repository is not delivered from anybody else's", async () => {
   const host = (async (url: string) => new Response((url.endsWith(".json") ? JSON.stringify(map) : webp(1)) as BodyInit)) as any;
-  const r = await submitMap({ id: 1, rank: "deckhand" }, { repo: "https://github.com/o/r", commit: "a".repeat(40) }, async () => assert.fail(), { fetchImpl: host, fault: async () => null });
+  const r = await submitMap({ id: 1, rank: "deckhand", refused: async () => null }, { repo: "https://github.com/o/r", commit: "a".repeat(40) }, async () => assert.fail(), { fetchImpl: host, fault: async () => null });
   assert.match((r as any).error, /one repository of its own/);
 });

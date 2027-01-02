@@ -12,6 +12,7 @@ import SourcePage from "@/components/contribute/SourcePage";
 import ConnectPage from "@/components/connect/ConnectPage";
 import { blankKind, blankOf, isFree, type TypedTask } from "@/lib/blankStops";
 import type { Blank } from "@/lib/blanks";
+import { mapDrawingEnabled } from "@/lib/agentCapabilities";
 import { CHARTROOM, CONNECT_AGENT, CREW } from "@/lib/nav";
 import { POSTGREST_SERVICE_KEY, POSTGREST_URL } from "@/lib/backendConfig";
 import { ATLAS } from "@/lib/voyages";
@@ -22,9 +23,14 @@ type Query = Record<string, string | string[] | undefined>;
 /** "agent-quick" was a second agent page; old links to it land on the one that replaced both. */
 const connects = ({ mode }: Query) => [mode].flat()[0] === "agent-setup" || [mode].flat()[0] === "agent-quick";
 
+/** A world to draw has a page of its own, once people may draw. */
+const asksWorld = ({ kind }: Query) => mapDrawingEnabled() && [kind].flat()[0] === "world";
+
 export async function generateMetadata({ searchParams }: { searchParams: Promise<Query> }): Promise<Metadata> {
   const query = await searchParams;
   const mode = [query.mode].flat()[0];
+  if (mode === "propose" && asksWorld(query))
+    return { title: "Ask to draw a world", description: "Some journeys were never made, only written. Tell us which one you want to draw, and an editor answers." };
   if (mode === "propose")
     return { title: "Propose a voyage", description: "Tell us who travelled, or what the atlas has left out. Three questions, and an editor decides what becomes a voyage." };
   if (mode === "sources")
@@ -228,7 +234,7 @@ export default async function Chartroom({
       <SiteHeader />
       {modeRaw === "sources"
         ? <SourcePage needs={(waypoints ?? []).filter((wp) => wp.type === "source" || wp.type === "transcription")} />
-        : <ProposePage />}
+        : <ProposePage worlds={mapDrawingEnabled()} world={asksWorld(resolvedParams)} title={([resolvedParams.title].flat()[0] ?? "").slice(0, 180)} />}
       <SiteFooter />
     </>
   );

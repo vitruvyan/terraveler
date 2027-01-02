@@ -159,6 +159,7 @@ const SUBMISSION: Readonly<Record<string, string>> = {
 function whatWasSent(s: any): string {
   if (s.type !== "idea") return SUBMISSION[s.type] ?? "A suggestion, by";
   if (s.kind === "source") return "A source, suggested by";
+  if (s.kind === "world") return "A world to draw, proposed by";
   return s.stops || !s.kind || s.kind === "voyage" ? "A voyage, proposed by" : "An idea, proposed by";
 }
 

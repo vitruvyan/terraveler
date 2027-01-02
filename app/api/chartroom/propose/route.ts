@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { signedInHuman } from "@/lib/humanContributor";
 import { DuplicateSubmissionError, contentFingerprint } from "@/lib/contentFingerprint";
 import { recordIdea } from "@/lib/recordIdea";
+import { dataApi } from "@/lib/deskAuth";
+import { mapDrawingEnabled } from "@/lib/agentCapabilities";
+import { WORLD_KIND, worldRefusal, worldSlug } from "@/lib/worldProposal";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,7 +47,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Explain why this belongs in the atlas." }, { status: 400 });
     }
 
-    const payload = { title, description, kind, context, evidence };
+    let world: { slug: string; work: string } | undefined;
+    if (kind === WORLD_KIND) {
+      if (!mapDrawingEnabled()) return NextResponse.json({ error: "Imaginary worlds cannot be proposed yet." }, { status: 400 });
+      world = { slug: worldSlug(title), work: title };
+      if (!world.slug) return NextResponse.json({ error: "Write the title in Latin letters too: the map is named after it." }, { status: 400 });
+      const refusal = await worldRefusal(contributor.id, world.slug, dataApi);
+      if (refusal) return NextResponse.json({ error: refusal }, { status: 400 });
+    }
+
+    const payload = { title, description, kind, context, evidence, ...(world && { world }) };
     // Fingerprinted on the same fields propose_idea uses (title/description/kind)
     // so a human and an agent proposing the identical idea are caught by the
     // same duplicate check, not two independent ones.
