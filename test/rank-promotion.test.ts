@@ -20,6 +20,17 @@ test("the 5-level scale is ordered and strictly increasing (a higher tier's mini
   }
 });
 
+test("the thresholds are the Carta's, and none is raised before earned ranks are kept (Carta v0.13 section 7)", async () => {
+  const carta = await read("../MAGNA_CARTA.md");
+  const season: Record<string, number> = { navigator: 3, captain: 5, admiral: 10 };
+  for (const [rank, works] of Object.entries(season)) {
+    const name = rank[0].toUpperCase() + rank.slice(1);
+    assert.ok(carta.includes(`| **${name}** | ${works}+ accepted works,`), `the Carta's row for ${name}`);
+    // A raise demotes whoever earned the rank: recalcHumanRank recomputes from these numbers alone.
+    assert.equal(RANK_THRESHOLDS.ranks.find((t) => t.rank === rank)!.min_accepted, works);
+  }
+});
+
 test("a human with zero history stays cabin-boy", () => {
   assert.equal(
     rankForSignal({ accepted: 0, rejections: 0, reviewsGiven: 0, abandonedClaims: 0 }),
@@ -31,10 +42,10 @@ test("a human with zero history stays cabin-boy", () => {
 // human #1 (dbaldoni@gmail.com)'s one linked contributor today, 'claude-desktop'
 // (contributor #9), stands at 3 accepted, 0 rejections, 1 review given, 0
 // abandoned claims per contributor_standing as of this branch.
-test("real data: human #1's aggregate (3 accepted, 0 rejections, 1 review, 0 abandoned) reaches deckhand", () => {
+test("real data: human #1's aggregate (3 accepted, 0 rejections, 1 review, 0 abandoned) reaches navigator", () => {
   assert.equal(
     rankForSignal({ accepted: 3, rejections: 0, reviewsGiven: 1, abandonedClaims: 0 }),
-    "deckhand",
+    "navigator",
   );
 });
 
@@ -50,9 +61,9 @@ test("Carta v0.9: one accepted delivery makes a Deckhand; reviews count for noth
 });
 
 test("volume alone reaches the higher tiers; reviews never do", () => {
-  assert.equal(rankForSignal({ accepted: 5, rejections: 0, reviewsGiven: 0, abandonedClaims: 0 }), "navigator");
-  assert.equal(rankForSignal({ accepted: 15, rejections: 0, reviewsGiven: 0, abandonedClaims: 0 }), "captain");
-  assert.equal(rankForSignal({ accepted: 40, rejections: 0, reviewsGiven: 0, abandonedClaims: 0 }), "admiral");
+  assert.equal(rankForSignal({ accepted: 3, rejections: 0, reviewsGiven: 0, abandonedClaims: 0 }), "navigator");
+  assert.equal(rankForSignal({ accepted: 5, rejections: 0, reviewsGiven: 0, abandonedClaims: 0 }), "captain");
+  assert.equal(rankForSignal({ accepted: 10, rejections: 0, reviewsGiven: 0, abandonedClaims: 0 }), "admiral");
   assert.equal(rankForSignal({ accepted: 0, rejections: 0, reviewsGiven: 75, abandonedClaims: 0 }), "cabin-boy");
 });
 
@@ -69,7 +80,7 @@ test("rejections alone, without outnumbering accepted work, do not trigger the c
   // 3 rejections but also 10 accepted: rejections (3) is not > accepted (10).
   assert.equal(
     rankForSignal({ accepted: 10, rejections: 3, reviewsGiven: 0, abandonedClaims: 0 }),
-    "navigator",
+    "admiral",
   );
 });
 
@@ -158,13 +169,13 @@ test("vercel.json schedules the reconciliation cron against the same path the ro
   assert.match(job.schedule, /^\S+ \S+ \S+ \S+ \S+$/, "schedule must be a 5-field cron expression");
 });
 
-test("accepted task deliveries count toward accepted at the divisor (5 deliveries to 1 approval)", () => {
+test("accepted task deliveries count toward accepted one for one", () => {
   const base = { rejections: 0, reviewsGiven: 0, abandonedClaims: 0 };
-  assert.equal(RANK_THRESHOLDS.task_delivery.deliveries_per_approval, 5);
-  assert.equal(rankForSignal({ ...base, accepted: 0, acceptedDeliveries: 4 }), "deckhand", "one delivery already makes a Deckhand");
-  assert.equal(rankForSignal({ ...base, accepted: 0, acceptedDeliveries: 5 }), "deckhand");
-  assert.equal(rankForSignal({ ...base, accepted: 0, acceptedDeliveries: 25 }), "navigator");
-  assert.equal(rankForSignal({ ...base, accepted: 3, acceptedDeliveries: 10 }), "navigator");
+  assert.equal(RANK_THRESHOLDS.task_delivery.deliveries_per_approval, 1);
+  assert.equal(rankForSignal({ ...base, accepted: 0, acceptedDeliveries: 2 }), "deckhand");
+  assert.equal(rankForSignal({ ...base, accepted: 0, acceptedDeliveries: 5 }), "captain");
+  assert.equal(rankForSignal({ ...base, accepted: 0, acceptedDeliveries: 10 }), "admiral");
+  assert.equal(rankForSignal({ ...base, accepted: 1, acceptedDeliveries: 2 }), "navigator");
 });
 
 test("zero or absent deliveries leave the rule identical", () => {

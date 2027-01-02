@@ -164,7 +164,9 @@ async function syncMain(t: Tools, world: string, main: string, before: WorldNote
   return null;
 }
 
-const said = (e: unknown): string => e instanceof GithubRefusal && (e.status === 401 || e.status === 403)
+const said = (e: unknown): string => e instanceof GithubRefusal && e.status === 403
+  ? "GitHub does not let our key do this. On GitHub, give it read and write access to Contents and Pull requests of the repository, then press Try again."
+  : e instanceof GithubRefusal && e.status === 401
   ? "GitHub refused the key to the repository. It may have expired: make a new one and put it in Vercel as WORLDS_GITHUB_TOKEN."
   : e instanceof GithubRefusal && e.status === 429 ? "GitHub asked us to slow down. Press Try again in a few minutes."
   : e instanceof GithubRefusal && e.status === 404 ? "GitHub does not show the repository to our key." : "The repository could not be read. Try again in a moment.";
