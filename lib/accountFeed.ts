@@ -173,12 +173,15 @@ const STATUS: Readonly<Record<string, Standing>> = {
   rejected: { step: 2, words: "Not taken", no: true },
   "curator-rejected": { step: 2, words: "Not taken", no: true },
 };
+/** For what an agent wrote or found: the changes may be the crew's to make, so nobody is sent to do them. */
+const CHANGES: Standing = { step: 1, words: "The editor asked for changes" };
 const unknown: Standing = { step: 1, words: "Sent" };
 
 /** `ruled`: where the written voyage itself stands, once there is one. The draft does not hear of the editor's verdict. */
 function draftStanding(d: Draft, printed: Set<number>, ruled?: string): Standing {
   if (d.submission && printed.has(d.submission)) return { step: 3, words: "In the atlas" };
   if (ruled === "rejected" || ruled === "curator-rejected") return STATUS[ruled];
+  if (ruled === "changes-requested") return CHANGES;
   if (ruled === "approved") return { step: 2, words: "Approved. It opens soon" };
   if (d.state === "accepted") return { step: 2, words: "Written. The editor has the last word" };
   if (d.state === "crew") return { step: 2, words: "The crew is finishing it" };
@@ -283,6 +286,7 @@ export async function accountOf(read: Read, person: { humanPrincipalId: number; 
     const standing: Standing = !last ? { step: 1, words: "Being read by the crew" }
       : last.what === "published" ? { step: 3, words: "In the atlas" }
       : last.what === "returned" ? { step: 1, words: "Back with your agent, to correct" }
+      : last.what === "ruled" && last.ruling === "changes-requested" ? CHANGES
       : last.what === "retracted" ? { step: 2, words: "Taken out of the atlas", no }
       : { step: 2, words: no ? "Not taken" : "Accepted", no };
     if (!last && !waiting.has(Number(d.contributor_id))) waiting.set(Number(d.contributor_id), gap.task_type === "write_stage" ? "what it wrote" : placeName(task));

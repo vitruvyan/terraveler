@@ -104,7 +104,16 @@ test("once the voyage is written, the editor's verdict on it is what the person 
   };
   assert.deepEqual(await told("human-review"), ["Written. The editor has the last word", null]);
   assert.deepEqual(await told("rejected"), ["Not taken", "Stage three is not in the source."]);
+  assert.deepEqual(await told("changes-requested"), ["The editor asked for changes", null]);
   assert.deepEqual(await told("approved"), ["Approved. It opens soon", null]);
+});
+
+test("an accepted delivery that the editor wants changed is not called accepted", async () => {
+  const said = async (verdict: string) => {
+    const outcomes = [{ id: 1, submission_id: 120, actor: "editor-in-chief", action: "verdict", verdict, created_at: "2026-12-16T01:00:00Z" }];
+    return (await accountOf(world({ outcomes }), PERSON, NOW)).sent.find((s) => s.id === "d30")!.words;
+  };
+  assert.deepEqual([await said("changes-requested"), await said("reject"), await said("approve")], ["The editor asked for changes", "Not taken", "Accepted"]);
 });
 
 test("what the ship made of older work is told by itself, when that work is no longer among the latest", async () => {
