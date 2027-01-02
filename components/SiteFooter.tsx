@@ -36,6 +36,7 @@ export default function SiteFooter() {
         <div className="sf-base">
           <p>© {new Date().getFullYear()} Terraveler. Text CC BY-SA, sources public domain or CC.</p>
           <nav className="sf-legal" aria-label="Legal">
+            <Link href="/support">Support</Link>
             <Link href="/privacy">Privacy</Link>
             <Link href="/terms">Terms</Link>
             <Link href="/cookies">Cookies</Link>
