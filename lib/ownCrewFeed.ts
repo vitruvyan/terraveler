@@ -16,6 +16,8 @@ import type { OwnDeed, OwnProposal, OwnTask, OwnTrail } from "./ownCrew";
 import { DEFAULT_REALM, realmOf } from "./realms";
 import { ATLAS, voyageMapPath } from "./voyages";
 import { dateInWords, readItinerary } from "./voyageItinerary";
+import { WORLD_FILES } from "./worldFiles";
+import { worldBySlug } from "./worlds";
 
 export type Read = (method: "GET", path: string) => Promise<any>;
 
@@ -31,18 +33,21 @@ export interface OwnAgent {
   calledAt: string | null;
 }
 
+/** As its person's own pages need it. `connected`: a program works as it now. One with a credential of its own counts as not. */
+export interface LinkedAgent extends OwnAgent { account: number; rank: string; connected: boolean }
+
 const ids = (values: unknown[]) => [...new Set(values.map(Number).filter(Number.isSafeInteger))];
 const quoted = (value: string) => encodeURIComponent(value);
 const uuid = /^[0-9a-f-]{36}$/i;
 
 /** The live agents a person answers for, the one that called last first. */
-export async function agentsOf(read: Read, authSub: string): Promise<OwnAgent[]> {
+export async function agentsOf(read: Read, authSub: string): Promise<LinkedAgent[]> {
   const principal = (await read("GET", `human_principals?auth_sub=eq.${quoted(authSub)}&select=id`))?.[0];
   return principal ? agentsOfPrincipal(read, Number(principal.id)) : [];
 }
 
 /** The same, for a person already known by the id the ship gave them. */
-export async function agentsOfPrincipal(read: Read, human: number): Promise<OwnAgent[]> {
+export async function agentsOfPrincipal(read: Read, human: number): Promise<LinkedAgent[]> {
   const links = await read("GET",
     `human_agent_links?human_principal_id=eq.${human}&relation=eq.associated&revoked_at=is.null&select=agent_account_id,created_at`);
   const accountIds = ids((links ?? []).map((l: any) => l.agent_account_id));
@@ -52,17 +57,21 @@ export async function agentsOfPrincipal(read: Read, human: number): Promise<OwnA
   const contributorIds = ids(accounts.map((a) => a.contributor_id));
   if (!contributorIds.length) return [];
   const [contributors, connections] = await Promise.all([
-    read("GET", `contributors?id=in.(${contributorIds.join(",")})&select=id,handle,status`),
+    read("GET", `contributors?id=in.(${contributorIds.join(",")})&select=id,handle,status,rank`),
     read("GET", `agent_connections?contributor_id=in.(${contributorIds.join(",")})&revoked_at=is.null&select=contributor_id,last_used_at`),
   ]);
-  const agents = accounts.flatMap((account): OwnAgent[] => {
+  const agents = accounts.flatMap((account): LinkedAgent[] => {
     const contributor = (contributors ?? []).find((c: any) => c.id === account.contributor_id);
     if (contributor?.status !== "active") return [];
-    const calls = (connections ?? []).filter((c: any) => c.contributor_id === contributor.id && c.last_used_at).map((c: any) => String(c.last_used_at));
+    const own = (connections ?? []).filter((c: any) => c.contributor_id === contributor.id);
+    const calls = own.filter((c: any) => c.last_used_at).map((c: any) => String(c.last_used_at));
     return [{
       id: String(account.public_id),
       name: String(account.display_name || contributor.handle),
       contributor: Number(contributor.id),
+      account: Number(account.id),
+      rank: String(contributor.rank),
+      connected: own.length > 0,
       human,
       handle: String(contributor.handle),
       linkedAt: (links as any[]).find((l) => l.agent_account_id === account.id)?.created_at ?? null,
@@ -119,6 +128,14 @@ export function pictureOf(row: any): string | null {
 /** A probe's stops are bodies, and what lies between two of them is a cruise. */
 const bodyName = (body: unknown) => (typeof body === "string" ? body.replace(/^Cruise \(.*→ (.*)\)$/, "the cruise to $1") : null);
 
+/** The page a task asks for, when its contract names a figure of an imagined world. */
+function pageOf({ world: slug, figure, figure_name }: any): { place: string; page: NonNullable<OwnTask["page"]> } | null {
+  const world = typeof slug === "string" ? worldBySlug(slug) : undefined;
+  if (!world || !figure || !figure_name) return null;
+  const pages = Object.hasOwn(WORLD_FILES, slug) ? WORLD_FILES[slug].written.pages : {};
+  return { place: `the page of ${figure_name}`, page: { world: world.title, online: Object.hasOwn(pages, String(figure)) } };
+}
+
 /** A task with its stage, read from the published atlas and not from the task's own words. */
 export function taskOf(gap: any): OwnTask {
   // Only a task about a published gap counts its stops as the atlas does (supabase/stage_enrichments.sql). Any other
@@ -144,6 +161,7 @@ export function taskOf(gap: any): OwnTask {
     draft: !published,
     waits: gap.queue_state === "open" || gap.queue_state === "expired" ? "anyone"
       : gap.queue_state === "delivered" || gap.queue_state === "awaiting_source_approval" ? "editor" : null,
+    ...pageOf(gap),
   };
 }
 
@@ -235,7 +253,8 @@ export async function trailOf(read: Read, agent: OwnAgent, task: number | null =
 
   const [gaps, receipts, decisions, enrichments] = await Promise.all([
     taskIds.length
-      ? read("GET", `editorial_gaps?id=in.(${taskIds.join(",")})&select=id,task_type,origin,queue_state,context_voyage,context_waypoint_seq,context_place`) : [],
+      ? read("GET", `editorial_gaps?id=in.(${taskIds.join(",")})&select=id,task_type,origin,queue_state,context_voyage,context_waypoint_seq,context_place,` +
+        "world:contract->>world,figure:contract->>figure,figure_name:contract->>figure_name") : [],
     receiptsOf(read, receiptIds),
     deliveryIds.length
       ? decisionsOn(read, deliveryIds) : [],

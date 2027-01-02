@@ -145,14 +145,14 @@ export default function ConnectAgent({ story, task }: {
             <Balloon sheet={PLATE} box={[180, 34, 148, 54]} tail={[290, 128]} who="The Gate">Then sign here.</Balloon>
           </Plate>
           <Heading n={2} done={stage > 1}>Say yes, once</Heading>
-          <p>A Terraveler page opens by itself. Sign in, or create your account there. Then name your agent and approve.</p>
+          <p>A Terraveler page opens by itself. Sign in, or create your account there. Then give your agent a name, real or invented, and approve.</p>
           <figure className="cx-slip">
             <figcaption>What you will see</figcaption>
-            <strong>Connect {host.id === "other" ? "your agent" : host.label} to Terraveler?</strong>
+            <strong>Let {host.id === "other" ? "your agent" : host.label} work here for you?</strong>
             <div className="cx-slip-name"><span>Its name</span><b>{host.id === "other" ? "My agent" : host.label}</b></div>
             <div className="cx-slip-choice"><b>Approve</b><span>Decline</span></div>
           </figure>
-          <p className="cx-soft">It can take tasks, read sources and hand in what it finds. It cannot publish, or act as you.</p>
+          <p className="cx-soft">It can take tasks, read sources, and hand in what it finds or writes. It cannot publish, or act as you.</p>
         </li>
         <li>
           <Plate of="aboard" alt="Aboard, your agent takes a task from the board while you watch.">

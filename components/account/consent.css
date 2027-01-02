@@ -1,0 +1,68 @@
+/* A PROGRAM ASKS TO WORK AS THE READER'S AGENT (app/oauth/authorize). What it may
+   do on one side, whose name it works under on the other, and the answer under
+   the choice. On a narrow sheet: the choice, what it may do, the answer. */
+
+/* The program gives its own name, so the title must be able to break. */
+.tp-page:has(.engraved.cs) .tp-head { display: block; }
+.tp-page:has(.engraved.cs) .tp-title { max-width: none; font-size: var(--step-5); font-weight: 400; line-height: 1.05; letter-spacing: -0.01em; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
+.tp-page:has(.engraved.cs) .tp-dek { max-width: 44em; padding-top: var(--space-3); overflow-wrap: anywhere; }
+.tp-page:has(.engraved.cs) .tp-dek b { font-weight: 500; color: var(--ink); }
+
+.cs { container: consent / inline-size; font-size: var(--step-1); line-height: 1.4; }
+.cs :is(p, h2, ul, fieldset) { margin: 0; }
+.cs h2 { padding-bottom: var(--space-3); font-family: var(--font-display); font-weight: 500; font-size: var(--step-4); line-height: 1.08; }
+.cs-soft, .cs-after { color: var(--ink-soft); }
+.cs-soft { font-size: var(--step-0); }
+.cs .tp-action { min-height: 3rem; cursor: pointer; }
+.cs .tp-action:disabled { opacity: 0.6; cursor: default; }
+.cs .tp-action.is-secondary { border-color: var(--rule-mid); }
+@media (hover: hover) {
+  .cs .tp-action.is-secondary:hover { border-color: var(--brass); }
+}
+.cs :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.cs-sheet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); border: 1px solid var(--ink); background: var(--parchment-raised); }
+.cs-may { display: flex; flex-direction: column; border-inline-end: 1px solid var(--ink); }
+.cs-may > div { padding: var(--space-5) var(--space-5) 0; }
+.cs-may > div:nth-of-type(2) { padding-bottom: var(--space-5); }
+.cs-may ul { padding: 0; list-style: none; }
+.cs-may li { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr); gap: var(--space-3); padding-block: var(--space-1); }
+.cs-may li svg { margin-top: 0.25em; color: var(--accent); }
+.cs-may .is-no svg { color: var(--ink); }
+.cs-may > img { display: block; width: 100%; height: 11rem; min-height: 11rem; flex: 1 1 11rem; object-fit: cover; object-position: 50% 62%; border-top: 1px solid var(--ink); }
+
+.cs-right { display: flex; flex-direction: column; min-width: 0; }
+.cs-who { flex: 1; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5) var(--space-6); }
+.cs-who fieldset { min-width: 0; padding: 0; border: 0; }
+.cs-who legend { padding: 0; }
+.cs-agent { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr); gap: var(--space-4); margin-top: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--rule-mid); border-radius: var(--radius-2); cursor: pointer; }
+.cs-agent:has(:checked) { border-color: var(--accent); outline: 1px solid var(--accent); outline-offset: -2px; }
+.cs-agent input { width: 1.2rem; height: 1.2rem; margin: 0.3em 0 0; accent-color: var(--accent); }
+.cs-agent > span { min-width: 0; overflow-wrap: anywhere; }
+.cs-agent b { display: block; font-weight: 500; }
+.cs-agent em { display: block; font-style: normal; font-size: var(--step-0); color: var(--ink-soft); }
+.cs-mark { font-family: var(--font-mono); font-size: var(--step--1); font-weight: 400; color: var(--ink-soft); }
+.cs-name label { display: block; padding-bottom: var(--space-2); }
+.cs-name input { display: block; width: 100%; min-height: 3rem; padding: var(--space-2) var(--space-4); border: 1px solid var(--ink-faint); border-radius: var(--radius-2); background: var(--field); font: inherit; color: inherit; }
+.cs-name p { padding-top: var(--space-2); }
+
+.cs-sure { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5) var(--space-6); border-top: 1px solid var(--ink); }
+.cs-warning { font-weight: 500; text-wrap: pretty; }
+.cs-facts { padding-top: var(--space-2); font-family: var(--font-mono); font-size: var(--step--1); line-height: 1.5; color: var(--ink-soft); overflow-wrap: anywhere; }
+.cs-acts { display: flex; gap: var(--space-3); }
+.cs-error { color: var(--accent); }
+.cs-after { max-width: 46em; padding-top: var(--space-5); font-size: var(--step-0); }
+
+@container consent (max-width: 52rem) {
+  .cs-sheet { display: flex; flex-direction: column; }
+  .cs-right { display: contents; }
+  .cs-who { order: 1; padding: var(--space-5) var(--space-4); }
+  .cs-may { order: 2; border-inline-end: 0; border-top: 1px solid var(--rule-mid); }
+  .cs-may > div { padding-inline: var(--space-4); }
+  .cs-may > img { display: none; }
+  .cs-sure { order: 3; padding: var(--space-5) var(--space-4); }
+}
+@container consent (max-width: 30rem) {
+  .cs-acts { flex-direction: column; }
+  .cs-acts .tp-action { justify-content: center; }
+}

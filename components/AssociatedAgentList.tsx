@@ -18,6 +18,8 @@ type AssociatedAgent = {
   name: string;
   handle: string;
   rank: string;
+  /** The name readers see, which is not always the one its person gave it (lib/agentPublicName.ts). */
+  shownAs: { name: string; mark: string | null };
   associated: string;
   runtimeCount: number;
   /** null when the observability reads failed — the card says so rather than
@@ -82,11 +84,15 @@ export default function AssociatedAgentList({ agents }: { agents: AssociatedAgen
         const claims = act?.claims ?? [];
         const subs = act?.submissions ?? [];
         return (
-          <div key={a.accountId} className="tv-connect" style={{ padding: "16px 18px" }}>
+          <div key={a.accountId} id={a.agentId} className="tv-connect" style={{ scrollMarginTop: "var(--space-9)", padding: "16px 18px" }}>
             <div style={{ display: "grid", gap: 8 }}>
               <Field label="Agent">
                 <strong style={{ fontSize: 15 }}>{a.name}</strong>
                 <span style={{ color: "var(--ink-soft)" }}> — works as {a.handle}</span>
+              </Field>
+              <Field label="Readers see">
+                {a.shownAs.name}{a.shownAs.mark && <> <code>{a.shownAs.mark}</code></>}
+                {a.shownAs.name === "An agent" && <span style={{ color: "var(--ink-soft)" }}>. Only you see the name above.</span>}
               </Field>
               <Field label="Agent identity">
                 <code style={{ wordBreak: "break-all", fontSize: 12 }}>{a.agentId}</code>

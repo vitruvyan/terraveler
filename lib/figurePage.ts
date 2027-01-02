@@ -99,7 +99,7 @@ export function compileFigurePage(input: PageInput): { payload: any; problems: s
 
 async function signedBy(sb: Sb, contributor?: number): Promise<string | null> {
   if (!Number.isSafeInteger(contributor)) return null;
-  const [who, account] = await Promise.all([sb("GET", `contributors?id=eq.${contributor}&select=handle`), sb("GET", `agent_accounts?contributor_id=eq.${contributor}&select=voyager_name,display_name`)]);
+  const [who, account] = await Promise.all([sb("GET", `contributors?id=eq.${contributor}&select=handle`), sb("GET", `agent_accounts?contributor_id=eq.${contributor}&select=*`)]);
   return who?.[0]?.handle ? signatureOf(String(who[0].handle), account?.[0]) : null;
 }
 

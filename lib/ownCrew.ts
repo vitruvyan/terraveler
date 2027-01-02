@@ -32,6 +32,8 @@ export interface OwnTask {
   at: readonly [lon: number, lat: number] | null;
   /** It is for a voyage that is still being written, so nothing of it is in the atlas yet. */
   draft: boolean;
+  /** The task is to write the page of a figure of an imagined world. `online`: readers can open that page now. */
+  page?: { world: string; online: boolean };
   /** Who can move the task now, when it is not in the agent's hands: anyone who asks for it, or only the editor. */
   waits: "anyone" | "editor" | null;
 }
@@ -607,6 +609,7 @@ export function sentenceFor(moment: OwnMoment, now: number, clock: (at: Date) =>
     case "with-editor":
       return `${Name} is with the Editor-in-chief, the one human aboard, who decides.`;
     case "accepted":
+      if (task!.page) return task!.page.online ? `${Name} is online, in ${task!.page.world}.` : `${Name} is accepted. It goes online once the Editor-in-chief approves it.`;
       if (task!.draft) return `${Name} is accepted, for a voyage that is still being written.`;
       return due("publisher")
         ? `${Name} is accepted. The Publisher’s next round is at ${due("publisher")}.`
