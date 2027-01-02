@@ -3,6 +3,7 @@ import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import TitlePage from "@/components/TitlePage";
+import { DESK_EMAIL } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
@@ -121,7 +122,7 @@ export default function TermsPage() {
 
           <h2>11. Contact</h2>
           <p>
-            Questions about these Terms can be sent to <a href="mailto:dbaldoni@gmail.com">dbaldoni@gmail.com</a>.
+            Questions about these Terms can be sent to <a href={`mailto:${DESK_EMAIL}`}>{DESK_EMAIL}</a>.
             For personal-data matters, see the <Link href="/privacy">Privacy Policy</Link>.
           </p>
         </article>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Mark from "@/components/Mark";
 import { ATLAS, CHARTROOM_ROOMS, CREW, MAGNA_CARTA, MENU, TAGLINE, type Destination } from "@/lib/nav";
+import { DESK_EMAIL } from "@/lib/contact";
 
 /* The colophon: the last page of a magazine, at the height of a footer.
  *
@@ -30,7 +31,7 @@ export default function SiteFooter() {
           {REST.map((d) => (
             <Link key={d.href} href={d.href}>{d.label}</Link>
           ))}
-          <a href="mailto:dbaldoni@gmail.com">Write to the desk</a>
+          <a href={`mailto:${DESK_EMAIL}`}>Write to the desk</a>
         </nav>
         <div className="sf-base">
           <p>
