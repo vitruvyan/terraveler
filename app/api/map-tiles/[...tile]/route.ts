@@ -2,7 +2,16 @@ import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
-const TILE_PATH = /^(\d+)\/(\d+)\/(\d+)\.png$/;
+/* `{z}/{x}/{y}.png` is the Earth; `moon/…` and `mars/…` are OpenPlanetary's.
+   The body is matched against this closed list, never pasted into a URL. */
+const TILE_PATH = /^(?:(moon|mars)\/)?(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.png$/;
+
+const OPENPLANETARY = "https://cartocdn-gusc.global.ssl.fastly.net/opmbuilder/api/v1/map/named";
+const UPSTREAM = {
+  earth: "https://tile.openstreetmap.org",
+  moon: `${OPENPLANETARY}/opm-moon-basemap-v0-1/all`,
+  mars: `${OPENPLANETARY}/opm-mars-basemap-v0-2/all`,
+};
 
 export async function GET(
   _request: Request,
@@ -13,8 +22,8 @@ export async function GET(
   const match = tilePath.match(TILE_PATH);
   if (!match) return new NextResponse("Invalid tile path", { status: 400 });
 
-  const [, zoom, x, y] = match;
-  const upstream = `https://tile.openstreetmap.org/${zoom}/${x}/${y}.png`;
+  const [, body = "earth", zoom, x, y] = match;
+  const upstream = `${UPSTREAM[body as keyof typeof UPSTREAM]}/${zoom}/${x}/${y}.png`;
 
   const response = await fetch(upstream, {
     headers: { "User-Agent": "Terraveler/1.0 basemap proxy" },
