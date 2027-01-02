@@ -6,6 +6,7 @@ import Mark from "@/components/Mark";
 import Icon from "@/components/Icon";
 import { ATLAS as VOYAGES } from "@/lib/voyages";
 import { ORBIS, ORBIS_SMALL, DIVIDERS } from "./marks";
+import { TAGLINE } from "@/lib/nav";
 
 /* Three directions for the header and the lockup, drawn with the site's own
    faces and tokens at the size they would live at. Nothing here is wired: the
@@ -20,8 +21,6 @@ const NAV: { label: string; gloss?: string; here?: boolean }[] = [
   { label: "The Chartroom", gloss: "Contribute", here: true },
   { label: "About" },
 ];
-const TAGLINE = "History, mapped by humans and agents.";
-
 function Actions() {
   return (
     <span className="dir-actions">

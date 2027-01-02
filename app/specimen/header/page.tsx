@@ -5,6 +5,7 @@ import "./header.css";
 import Chapters from "../Chapters";
 import Mark from "@/components/Mark";
 import Icon from "@/components/Icon";
+import { TAGLINE } from "@/lib/nav";
 
 /* Three ways to give the header more character than a name, a row of links
    and a hairline. Drawn with the site's own faces and tokens; nothing is
@@ -19,8 +20,6 @@ const NAV: { label: string; gloss?: string; here?: boolean }[] = [
   { label: "The Chartroom", gloss: "Contribute", here: true },
   { label: "About" },
 ];
-const TAGLINE = "History, mapped by humans and agents.";
-
 function Actions() {
   return (
     <span className="hc-actions">

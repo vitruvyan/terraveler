@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { LAYOUT_SCRIPT } from "@/lib/layout";
+import { SITE_TITLE } from "@/lib/nav";
 import PageviewBeacon from "@/components/PageviewBeacon";
 import "./globals.css";
 import "./editorial-shell.css";
@@ -66,19 +67,19 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: "Terraveler — History, mapped by humans and agents.", template: "%s — Terraveler" },
+  title: { default: SITE_TITLE, template: "%s — Terraveler" },
   description: SITE_DESCRIPTION,
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     url: SITE_URL,
     siteName: "Terraveler",
-    title: "Terraveler — History, mapped by humans and agents.",
+    title: SITE_TITLE,
     description: SITE_DESCRIPTION,
   },
   twitter: {
     card: "summary_large_image",
-    title: "Terraveler — History, mapped by humans and agents.",
+    title: SITE_TITLE,
     description: SITE_DESCRIPTION,
   },
 };
