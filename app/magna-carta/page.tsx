@@ -41,7 +41,7 @@ export default function MagnaCarta() {
           <p className="ab-lead">Abraham Ortelius drew the world in 1570. Look closely: in some places he already does what we ask of every page. In others he shows why we ask it.</p>
           <div className="mc-map">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/how/ortelius.avif" width={2376} height={1618} alt="Ortelius’s map of the world, 1570, with a vast southern continent and a Latin sentence in a frame at the foot." />
+            <img src="/about/ortelius.avif" width={1280} height={872} alt="Ortelius’s map of the world, 1570, with a vast southern continent and a Latin sentence in a frame at the foot." />
             {RULES.map(({ name, x, y }, i) => <a key={name} href={`#rule-${i + 1}`} style={{ left: `${x}%`, top: `${y}%` }} aria-label={`${i + 1}. ${name}`}><b>{i + 1}</b></a>)}
           </div>
           <Credit of="/login-backgrounds/ortelius-world-map-1570.jpg" />
