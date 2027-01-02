@@ -336,6 +336,10 @@ export default function VoyageExperience({
 
       map.on("load", () => {
         if (!map) return;
+        /* MapLibre skips its first resize notice, so a window that changes size
+           while the page opens (Chrome applying a site's zoom) left a bare
+           strip along the right and bottom edges. Measure once more. */
+        map.resize();
         /* MapLibre builds its own attribution, so it is reachable only after
            the map says it is ready — the same reason useEdgeStack has to
            measure that element rather than be told its height. */

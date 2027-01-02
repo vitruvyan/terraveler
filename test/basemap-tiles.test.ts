@@ -39,7 +39,7 @@ test("every body's basemap tiles come from our own origin, and the route serves 
         assert.equal(status, 200, body);
         const expected = { earth: "tile.openstreetmap.org", moon: "opm-moon-basemap", mars: "opm-mars-basemap" };
         assert.ok(upstream?.includes(expected[body]), `${body}: ${upstream}`);
-        assert.ok(upstream?.endsWith("/2/2/1.png"), `${body}: ${upstream}`);
+        assert.equal(new URL(upstream!).pathname.endsWith("/2/2/1.png"), true, `${body}: ${upstream}`);
       }
     }
   }
