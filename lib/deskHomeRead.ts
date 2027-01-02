@@ -138,7 +138,7 @@ async function readMaps(read: Read): Promise<DeskDecision[]> {
   const notes = (states ?? []).flatMap((s: any): DeskDecision[] => (s.notes as WorldNote[]).filter(n => n.you).map((n, i) => ({ kind: "map", id: `world-${s.world}-${i}`,
     title: n.pull ? `Proposal ${n.pull} for ${s.world}` : `The repository of ${s.world}`, waiting_since: s.checked_at, href: `/desk/worlds/${s.world}`,
     action: "See what happened", question: n.text, record: "what readers see has not changed" })));
-  return [...notes, ...maps.map((m): DeskDecision => ({ kind: "map", id: `map-${m.id}`, title: m.title, waiting_since: m.created_at, href: `/desk/maps/${m.id}`,
+  return [...notes, ...maps.map((m): DeskDecision => ({ kind: "map", id: `map-${m.id}`, title: m.from ? `${m.title}, ${m.from}` : m.title, waiting_since: m.created_at, href: `/desk/maps/${m.id}`,
     action: m.kind === "sample" ? "Look at the first stop" : "Look at the map",
     question: m.kind === "sample" ? "The first stop of an imaginary world. Its author paints the rest only if you accept it."
       : "The map of an imaginary world. It enters Terraveler only if you accept it.",
