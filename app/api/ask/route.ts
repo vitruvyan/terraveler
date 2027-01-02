@@ -7,7 +7,9 @@ export const dynamic = "force-dynamic";
 // pipeline — embed → retrieve → evaluate → generate — runs there as an Axis
 // graph, producing an auditable trace per answer. This route only forwards
 // (keeping the bearer token server-side; the browser never sees it).
-const RAG_URL = process.env.TERRAVELER_RAG_URL ?? "http://161.97.140.157:6003";
+// The VPS answers only over TLS, through nginx (ops/nginx/README.md): port 6003 is bound to localhost, and the
+// bearer token must never cross the wire in the clear.
+const RAG_URL = process.env.TERRAVELER_RAG_URL ?? "https://rag.terraveler.com";
 const RAG_TOKEN = process.env.TERRAVELER_RAG_TOKEN ?? "";
 const DEFAULT_VOYAGE = "boudeuse-1766";
 
