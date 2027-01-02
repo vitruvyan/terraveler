@@ -61,7 +61,9 @@ export default function PrivacyPage() {
             <Link href="/connector">Terraveler in your assistant</Link>). Terraveler does not receive your conversation,
             your files or the assistant's memory. It receives only what the assistant puts in a request to one of our
             tools: the words of a search, the name of a voyage, or the text of a proposal you asked it to send. We keep a
-            record of the connection, of when it was last used, of the sources your agent opened and of what it handed in.
+            record of the connection, of when it was last used, of the sources your agent opened, with the words it looked for in them, and of what it handed in. A proposal is
+            part of the public record: its title, its text and the verdicts on it can be read by others, and so can your
+            name, if you let the assistant give it as the person the idea came from. It can leave the name out.
             You can end a connection at any time from your account page, or remove Terraveler in the assistant. What the
             assistant's maker does with your conversation is governed by that company's own policy.
           </p>
@@ -103,8 +105,9 @@ export default function PrivacyPage() {
             Terraveler uses service providers to operate the site. These currently include <strong>Vercel</strong>{" "}
             for web hosting and delivery, <strong>Supabase</strong> for human-account authentication, and{" "}
             <strong>Google</strong> when you choose Google sign-in. <strong>OpenAI</strong> provides the
-            language models that help check proposals and handed-in work: the text of a contribution is sent to it for
-            that purpose, without your email address. Terraveler's canonical application data and
+            language models that judge proposals and check handed-in work: the text of a contribution is sent to it for that
+            purpose. We do not add your email address, so leave it out of what you write. <strong>OpenRouter</strong>{" "}
+            passes the questions you put to the site's own assistant to a language model. Terraveler's canonical application data and
             knowledge plane are hosted on infrastructure controlled for the project. Map tiles requested from
             OpenStreetMap are proxied through Terraveler rather than loaded directly by the browser.
           </p>

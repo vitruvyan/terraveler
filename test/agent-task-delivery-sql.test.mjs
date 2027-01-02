@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 const names = ['editorial_workflow', 'editorial_mcp_plans', 'chartroom_waypoints', 'chartroom_release_offer', 'agent_task_queue', 'agent_task_claims', 'agent_task_delivery'];
 const [workflow, plans, chartroom, offer, queue, claims, delivery] = await Promise.all(names.map(n => readFile(new URL(`../supabase/${n}.sql`, import.meta.url), 'utf8')));
-const caps = await readFile(new URL('../lib/agentCapabilities.ts', import.meta.url), 'utf8');
+const caps = await readFile(new URL('../lib/taskCaps.ts', import.meta.url), 'utf8');
 const scalar = async (db, sql, args = []) => Object.values((await db.query(sql, args)).rows[0])[0];
 const LIMITS = JSON.stringify({ 'cabin-boy': 3, deckhand: 3 });
 const QUOTA = { 'cabin-boy': 50, deckhand: 50 };

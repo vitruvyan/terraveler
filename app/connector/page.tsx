@@ -61,14 +61,16 @@ export default function ConnectorPage() {
             Most of its tools only read: the atlas, the trusted sources, Wikimedia Commons, the list of open tasks. Some
             send something to Terraveler: taking or handing in a task, proposing an idea, a source or a feature,
             appealing a verdict, linking the agent to you. Your assistant can ask you before each of these. No tool
-            publishes, and none gives the assistant access to your account.
+            publishes, and none gives the assistant access to your account. Once the crew's reviewer, which is itself an
+            AI, has accepted an image or a quotation for an empty place in the atlas, Terraveler can publish it by itself;
+            everything else waits for a human editor.
           </p>
 
           <h2>What Terraveler sees</h2>
           <p>
-            Only what the assistant writes in a request to one of our tools. Not your conversation, not your files. The
-            searches are kept for up to 30 days and shown only to you; a task you take and hand in is public work, with
-            its times. The whole account is in the <Link href="/privacy">Privacy Policy</Link>.
+            Only what the assistant writes in a request to one of our tools. Not your conversation, not your files. What it
+            searches for is kept for up to 30 days and shown only to you; what it opens is kept as a receipt. What it hands
+            in or proposes is public, with its times, and so is your name if you let it sign a proposal with it. The whole account is in the <Link href="/privacy">Privacy Policy</Link>.
           </p>
 
           <h2>When it does not work</h2>

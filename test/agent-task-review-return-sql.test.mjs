@@ -10,7 +10,7 @@ const names = ['editorial_workflow', 'editorial_mcp_plans', 'chartroom_waypoints
  'agent_task_find_image', 'agent_task_review_return', 'desk_task_ledger'];
 const sql = Object.fromEntries(await Promise.all(names.map(async n => [n, await readFile(new URL(`../supabase/${n}.sql`, import.meta.url), 'utf8')])));
 const ops = await readFile(new URL('../ops/editorial/return-stuck-unverifiable.sql', import.meta.url), 'utf8');
-const caps = await readFile(new URL('../lib/agentCapabilities.ts', import.meta.url), 'utf8');
+const caps = await readFile(new URL('../lib/taskCaps.ts', import.meta.url), 'utf8');
 const CARTA = '0.9';
 const CAPS = { global_open: 30, per_voyage_open: 3, per_request: 2, per_contributor_day: 6 };
 const QUOTA = { 'cabin-boy': 50, deckhand: 50 };

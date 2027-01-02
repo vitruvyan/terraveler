@@ -175,7 +175,7 @@ const schemes = (name: string) => {
 };
 
 const PROVENANCE_PROPS = {
-  ideator: { type: "string", description: "the human who asked you for this, by the name or handle they gave (Carta 2: humans submit intent, AI drafts). Omit it when no human asked; never invent one; never an email address." },
+  ideator: { type: "string", description: "the human who asked you for this, by the name or handle they gave (Carta 2: humans submit intent, AI drafts). Omit it when no human asked; never invent one; never an email address. It is kept with the proposal and others can read it." },
   scribe_model: { type: "string", description: "the model writing this, e.g. gpt-5, claude-opus-5" },
 };
 const EMPTY = { type: "object", properties: {} };
