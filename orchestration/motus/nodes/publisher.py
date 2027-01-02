@@ -372,30 +372,37 @@ def _run_git(repo_root: Path, *args: str) -> str:
 CHECKS_TIMEOUT_SECONDS = 7200
 
 
-# Right after `gh pr create` the CI has not registered its check yet, and
-# `gh pr checks --required` exits with "no required checks reported" — which
-# is "not yet", not "failed". Poll for the check to appear first.
+# Right after `gh pr create`, or after main was merged into the branch, the CI
+# has not registered its check yet: that is "not yet", not "failed". GitHub says
+# "no checks reported" in the first seconds, and "no required checks reported"
+# once another check (Vercel's) is there.
 CHECKS_APPEAR_SECONDS = 600
 CHECKS_POLL_SECONDS = 15
-NO_CHECKS_YET = "no required checks reported"
+NO_CHECKS_YET = ("no required checks reported", "no checks reported")
 
 
 def _wait_for_required_checks(repo_root: Path, pr: str, *, sleep=None, clock=None) -> None:
+    """Return once every required check of the PR has passed. Raise when one
+    fails, or when none has started within CHECKS_APPEAR_SECONDS.
+
+    It is one question, asked again while the answer is "not yet". It used to be
+    two, "has a check registered?" and then the watch: on PR 317 the first let
+    the run go on and the second, a moment later, found no required check. That
+    counted as a failure, and the PR stayed open with good tests to come."""
     import time
     sleep = sleep or time.sleep
     clock = clock or time.monotonic
     deadline = clock() + CHECKS_APPEAR_SECONDS
     while True:
         try:
-            _run_gh(repo_root, "pr", "checks", pr, "--required")
-            return                                   # all registered checks already passed
+            _run_gh(repo_root, "pr", "checks", pr, "--watch", "--required", "--fail-fast", "-i", "20",
+                    timeout=CHECKS_TIMEOUT_SECONDS)
+            return
         except RuntimeError as exc:
-            msg = str(exc)
-            if NO_CHECKS_YET not in msg:
-                # registered but pending exits non-zero too: that is what --watch is for
-                return
-        if clock() >= deadline:
-            raise RuntimeError(f"no required check registered on PR {pr} within {CHECKS_APPEAR_SECONDS}s")
+            if not any(words in str(exc) for words in NO_CHECKS_YET):
+                raise
+            if clock() >= deadline:
+                raise RuntimeError(f"no required check registered on PR {pr} within {CHECKS_APPEAR_SECONDS}s") from exc
         sleep(CHECKS_POLL_SECONDS)
 
 
@@ -412,6 +419,24 @@ def _run_gh(repo_root: Path, *args: str, timeout: int = 120) -> str:
     if result.returncode != 0:
         raise RuntimeError(f"gh {' '.join(args[:2])} failed: {(result.stderr or result.stdout).strip()[-500:]}")
     return result.stdout.strip()
+
+
+# GitHub may show the old head for a moment after main was merged into the branch.
+HEAD_MOVES_SECONDS = 60
+
+
+def _head_after_update(repo_root: Path, pr: str, old: str, *, sleep=None, clock=None) -> str:
+    """The PR's head once it is no longer `old`, whose checks say nothing about
+    the new one. A branch that was already level with main keeps its head."""
+    import time
+    sleep = sleep or time.sleep
+    clock = clock or time.monotonic
+    deadline = clock() + HEAD_MOVES_SECONDS
+    while True:
+        head = _run_gh(repo_root, "pr", "view", pr, "--json", "headRefOid", "-q", ".headRefOid")
+        if head != old or clock() >= deadline:
+            return head
+        sleep(5)
 
 
 MERGE_ATTEMPTS = 3
@@ -440,14 +465,12 @@ def _merge_when_current(repo_root: Path, pr: str, pr_url: str, sha: str) -> None
                                    f"next run resumes or replaces that PR. {exc}") from exc
         try:
             _run_gh(repo_root, "pr", "update-branch", pr)
-            head = _run_gh(repo_root, "pr", "view", pr, "--json", "headRefOid", "-q", ".headRefOid")
+            head = _head_after_update(repo_root, pr, head)
         except RuntimeError as exc:
             raise RuntimeError(f"could not bring {pr_url} up to date with main (a conflict?) — "
                                f"nothing merged into main; the next run replaces that PR. {exc}") from exc
         try:
             _wait_for_required_checks(repo_root, pr)
-            _run_gh(repo_root, "pr", "checks", pr, "--watch", "--required", "--fail-fast", "-i", "20",
-                    timeout=CHECKS_TIMEOUT_SECONDS)
         except RuntimeError as exc:
             raise RuntimeError(f"required checks did not pass on {pr_url} after catching up with "
                                f"main — nothing merged into main; the next run resumes or replaces that PR. "
@@ -1518,7 +1541,7 @@ def make_nodes(cfg: PublishConfig) -> dict:
         # main, the database is untouched, and the PR stays open for the next
         # run to resume, or for the editor to read.
         resumed, leftovers = None, []
-        if state.decision("mode") == "enrich":
+        if state.decision("mode") in ("enrich", "page"):
             resumed, leftovers = _resumable_pr(root, sid, sha, files, [
                 f"Submission-Id: {sid}", f"Publisher-Verdict: {verdict.get('audit_id')}",
                 f"Payload-Sha256: {state.fact('payload_sha256')}"])
@@ -1542,8 +1565,6 @@ def make_nodes(cfg: PublishConfig) -> dict:
                 pass                                  # a leftover PR merges nothing by itself
         try:
             _wait_for_required_checks(root, pr)
-            _run_gh(root, "pr", "checks", pr, "--watch", "--required", "--fail-fast", "-i", "20",
-                    timeout=CHECKS_TIMEOUT_SECONDS)
         except RuntimeError as exc:
             raise RuntimeError(f"required checks did not pass on {pr_url} — nothing merged, the "
                                f"database is untouched; the next run resumes or replaces that PR. {exc}") from exc
