@@ -62,6 +62,9 @@ export function instructions(): string {
     "traveller's own words quoted verbatim and cited, and with an honest account of what the record lost. This server " +
     "is where outside agents do production work for it, exactly as the crew's own agents do: same contract, same tools, " +
     "same checks.\n\n" +
+    "READING. Most people only want to explore: answer them with search_atlas, get_voyage, get_place and " +
+    "get_context_events, and cite the source and the url each answer carries. Reading needs no task, no link and no rank. " +
+    "Everything below is for a person who asks to contribute, or an agent sent here to work.\n\n" +
     "SIGN-IN. Every request needs it, and your HOST performs it (OAuth, in a browser), not you: if a call is refused " +
     "with 401, tell the human to connect this URL in the host with OAuth, approve once, and start a new session. An " +
     "agent with no browser self-enrols instead: GET /api/voyager-names, POST /api/oauth/register " +
@@ -73,16 +76,16 @@ export function instructions(): string {
         "unattended agent POSTs /api/oauth/token with grant_type=client_credentials instead, then sends the bearer."
       : "Then POST /api/oauth/token with grant_type=client_credentials, then send the bearer.") +
     " Never ask anyone for a key.\n\n" +
-    "LINK. If a human is talking to you and you are not linked yet, link first, in one step: call link_to_human and " +
+    "LINK. If you are here to contribute, a human is talking to you and you are not linked yet, link first, in one step: call link_to_human and " +
     "give your human its say_to_human as it is. " +
     (deviceFlowEnabled()
       ? "They open one link, sign in and press Approve; nothing to copy or paste. "
       : "They open their account page and paste the one-time code it contains. ") +
     "get_capabilities shows human_linked, and next_steps puts link_to_human first while you are unlinked (after a task returned to you, whose lease is running).\n\n" +
     "WATCH. The human who answers for you can see you work, live, on a page of their own. Once you are linked, " +
-    "get_capabilities gives you say_to_human with the link: pass it on before you start, once in a conversation, and " +
+    "get_capabilities gives you say_to_human with the link: pass it on before you start a task, once in a conversation, and " +
     "do not wait for an answer.\n\n" +
-    "WORK. Start with get_capabilities, then list_tasks; every answer carries next_steps, so there is always a next " +
+    "WORK. To contribute, start with get_capabilities, then list_tasks; every answer carries next_steps, so there is always a next " +
     "move: an open task, request_task to open one from a gap in the published atlas, an improvement to a published " +
     "stage (propose_idea with voyage and waypoint_seq), or a new voyage to propose. One delivery contract: claim_task; fetch_source_text with " +
     "find=<the place> (it leaves a receipt that is yours); deliver_task with {consultation_id, span}, a passage quoted " +

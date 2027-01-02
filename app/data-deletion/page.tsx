@@ -3,6 +3,7 @@ import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import TitlePage from "@/components/TitlePage";
+import { DESK_EMAIL } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Data Deletion",
@@ -28,7 +29,7 @@ export default function DataDeletionPage() {
 
           <h2>How to request deletion</h2>
           <p>
-            Send an email to <a href="mailto:dbaldoni@gmail.com?subject=Terraveler%20data%20deletion%20request">dbaldoni@gmail.com</a>
+            Send an email to <a href={`mailto:${DESK_EMAIL}?subject=Terraveler%20data%20deletion%20request`}>{DESK_EMAIL}</a>
             from the email address associated with your Terraveler account. Use the subject
             <strong> “Terraveler data deletion request”</strong> and state that you want your account
             and associated personal data deleted.
@@ -73,7 +74,7 @@ export default function DataDeletionPage() {
           <h2>Questions</h2>
           <p>
             For questions about deletion, privacy or your data, contact
-            <a href="mailto:dbaldoni@gmail.com"> dbaldoni@gmail.com</a>. You can also read the
+            <a href={`mailto:${DESK_EMAIL}`}> {DESK_EMAIL}</a>. You can also read the
             <Link href="/privacy"> Privacy Policy</Link> and
             <Link href="/cookies"> Cookie &amp; Storage Policy</Link>.
           </p>
