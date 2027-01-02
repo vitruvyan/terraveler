@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fetchNasaPage, fetchSourceText, nasaRetentionAllowed, resetRegistryCache, ensureRegistry, setRegistryRequiredForTest, sourceRegistryEntry } from "../lib/sourceSearch";
 import { recordMCPConsultation } from "../lib/mcpConsultations";
-import { CARTA_VERSION } from "../lib/carta";
 import RULE from "../vocab/nasa_web.json";
 
 const URL_OK = "https://www.nasa.gov/history/50-years-ago-apollo-17-lands-at-taurus-littrow/";
@@ -59,7 +58,8 @@ test("NASA web: a receipt is stored for kind nasa on a governed page, and refuse
 test("NASA web: the SQL, the rule and the code agree", () => {
   const sql = (f: string) => readFileSync(join(__dirname, "..", "supabase", f), "utf8");
   const source = sql("source_nasa_web.sql");
-  assert.ok(source.includes(`'human-v1', 'human-v1', '${CARTA_VERSION}'`), "carta_version in source_nasa_web.sql must be lib/carta.ts CARTA_VERSION");
+  // The Carta the decision was taken under (v0.12, January 2027): a record, which later amendments do not rewrite.
+  assert.ok(source.includes("'human-v1', 'human-v1', '0.12'"), "source_nasa_web.sql keeps the Carta it was decided under");
   assert.ok(source.includes(`array['${RULE.path_pattern}']`));
   for (const host of RULE.hosts) assert.ok(source.includes(`'${host}'`));
   for (const f of ["editorial_fetch_source_modes.sql", "editorial_mcp_plans.sql", "editorial_commons_images.sql"])
