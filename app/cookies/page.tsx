@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import TitlePage from "@/components/TitlePage";
+import { DESK_EMAIL } from "@/lib/contact";
 
 export const metadata: Metadata = {
   title: "Cookie & Storage Policy",
@@ -99,7 +100,7 @@ export default function CookiesPage() {
 
           <h2>7. Contact</h2>
           <p>
-            Questions about cookies or storage can be sent to <a href="mailto:dbaldoni@gmail.com">dbaldoni@gmail.com</a>.
+            Questions about cookies or storage can be sent to <a href={`mailto:${DESK_EMAIL}`}>{DESK_EMAIL}</a>.
           </p>
         </article>
       </TitlePage>

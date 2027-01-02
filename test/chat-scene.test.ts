@@ -342,3 +342,14 @@ test("a card that is told nothing asks once, and one taken away asks no more", a
   await it.pass(600_000);
   assert.equal(it.calls, 2);
 });
+
+test("the card's script asks for nothing a browser does not have: no server settings reach it", async () => {
+  // The chat's sandbox has no `process`. One import of a module that reads it as it loads leaves the card empty.
+  const { build } = await import("esbuild");
+  const { outputFiles } = await build({
+    entryPoints: [join(ROOT, "components/chatScene/main.tsx")], bundle: true, write: false, outdir: "/none", format: "esm",
+    splitting: true, jsx: "automatic", alias: { "@": ROOT }, define: { "process.env.NODE_ENV": '"production"' }, logLevel: "silent",
+    loader: { ".woff2": "empty", ".css": "empty" }, external: ["/orrery/*"],
+  });
+  for (const f of outputFiles) assert.doesNotMatch(f.text, /\bprocess\.env\b/, f.path);
+});

@@ -100,6 +100,26 @@ test("tools/list is exactly the catalogue, in order, each tool declaring its sco
   }
 });
 
+test("every tool has a title a person can read and says whether it writes: connector directories refuse it otherwise", () => {
+  for (const t of TOOLS) {
+    assert.ok(t.title.length > 5 && t.title.length <= 60 && !t.title.includes("_"), `${t.name}: "${t.title}"`);
+    assert.equal(t.annotations.title, t.title, t.name);
+    assert.equal(typeof t.annotations.readOnlyHint, "boolean", t.name);
+    assert.equal(typeof t.annotations.destructiveHint, "boolean", t.name);
+    assert.ok(t.name.length <= 64, t.name);
+    // A description says what the tool does; it does not steer the conversation.
+    assert.doesNotMatch(t.description, /call it first|not for you|give your human/i, t.name);
+  }
+  assert.equal(new Set(TOOLS.map((t) => t.title)).size, TOOLS.length, "no two tools read the same");
+});
+
+test("the instructions put reading before work: a person who wants to explore is not sent to the task queue", async () => {
+  const { instructions } = await import("../lib/mcp/server");
+  const text = instructions();
+  assert.ok(text.indexOf("READING.") > 0 && text.indexOf("READING.") < text.indexOf("WORK."));
+  assert.match(text, /Reading needs no task, no link and no rank/);
+});
+
 test("every removed tool is refused as an unknown tool, with and without scope", async () => {
   for (const name of REMOVED) {
     const res = await callTool(name, {});
