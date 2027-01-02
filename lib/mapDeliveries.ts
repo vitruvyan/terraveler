@@ -75,6 +75,8 @@ export async function previousDelivery(d: MapDelivery, read: Read): Promise<Pick
 }
 
 export interface WaitingMap { id: number; title: string; kind: MapKind; created_at: string; handle: string | null; /** Which of several maps of the same world this is. */ from: string | null; /** An earlier version of this proposal was opened in the Desk. */ seen: boolean }
+/** Whether the site shows an accepted map from its author's own repository. Asked apart: its column is newer than the table. */
+export const isWithdrawn = async (id: number, read: Read): Promise<boolean> => !!(await read("GET", `map_deliveries?id=eq.${id}&select=withdrawn_at`))?.[0]?.withdrawn_at;
 /** What waits for the editor, oldest first. Before the migration there is nothing to wait. */
 export async function waitingMaps(read: Read): Promise<WaitingMap[]> {
   try {
@@ -99,7 +101,7 @@ export async function myMaps(contributorId: number, read: Read) {
 }
 
 /** One stop as the Desk shows it. On a sheet every stop shares the one picture. */
-export interface StopView { id: string; n: number; name: string; place: string; by: string; made_with: string; picture: MapPicture; quotation?: MapStop["quotation"]; /** Where the verse can be checked. */ edition?: MapManifest["texts"][number]; marks: { name: string; x: number; y: number }[]; change: "new" | "changed" | null }
+export interface StopView { id: string; n: number; name: string; place: string; by: string; made_with: string; picture: MapPicture; quotation?: MapStop["quotation"]; /** Where the verse can be checked. */ edition?: MapManifest["texts"][number]; /** And its translation. */ translation?: MapManifest["texts"][number]; name_english?: string; figures: { name: string; note: string }[]; marks: { name: string; x: number; y: number }[]; change: "new" | "changed" | null }
 /** The same content gives the same text, whatever the order of its keys. */
 const plain = (v: unknown): string => JSON.stringify(v, (_k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a < b ? -1 : 1)) : x);
 export function stopViews(d: Pick<MapDelivery, "manifest" | "files">, before: Pick<MapDelivery, "manifest" | "files"> | null): StopView[] {
@@ -112,7 +114,8 @@ export function stopViews(d: Pick<MapDelivery, "manifest" | "files">, before: Pi
     const same = was && before && hash(d, picture) === hash(before, shown) &&
       plain({ ...was, seq: 0, image: { ...shown, file: "" } }) === plain({ ...s, seq: 0, image: { ...picture, file: "" } });
     return { id: s.id, n: i + 1, name: s.name, place: [s.where, s.locus].filter(Boolean).join(", "), by: s.drawn_by?.name ?? m.author.name, made_with: s.drawn_by?.made_with ?? m.made_with, picture,
-      quotation: s.quotation, edition: m.texts.find((t) => t.id === s.quotation?.original_from), marks: [...(m.layout === "sheet" && s.pointer ? [{ name: s.name, x: s.pointer.x, y: s.pointer.y }] : []), ...(s.figures ?? []).map((f) => ({ name: f.name, x: f.pointer.x, y: f.pointer.y }))],
+      quotation: s.quotation, edition: m.texts.find((t) => t.id === s.quotation?.original_from), translation: m.texts.find((t) => t.id === s.quotation?.english_from), name_english: s.name_english,
+      figures: (s.figures ?? []).map((f) => ({ name: f.name, note: [f.subtitle, f.locus].filter(Boolean).join(", ") })), marks: [...(m.layout === "sheet" && s.pointer ? [{ name: s.name, x: s.pointer.x, y: s.pointer.y }] : []), ...(s.figures ?? []).map((f) => ({ name: f.name, x: f.pointer.x, y: f.pointer.y }))],
       change: !before ? null : !was ? "new" : same ? null : "changed" };
   });
 }

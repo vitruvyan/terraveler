@@ -11,7 +11,7 @@ import "./MapJudge.css";
 
 type Answer = Partial<Pick<MapAnswer, "yes" | "stops" | "note">>;
 interface Source { label: string; url: string }
-export interface MapFacts { author: string; authorUrl?: string; work: string; license: string; madeWith: string; repo: string; commit: string; megabytes: number; texts: Source[]; borrowed: Source[] }
+export interface MapFacts { author: string; authorUrl?: string; work: string; license: string; madeWith: string; invented?: string; repo: string; commit: string; megabytes: number; texts: Source[]; borrowed: Source[] }
 export interface MapJudgeProps {
   id: number; status: MapStatus; kind: "sample" | "whole"; sheet: boolean; title: string; questions: MapQuestion[]; stops: StopView[];
   /** Stops of the version before that are gone. */
@@ -28,6 +28,8 @@ export interface MapJudgeProps {
   since: { changed: string[]; missing: string[]; words: number } | null;
   /** Everything a reader can read that differs from what they read now: an author or a licence changes no picture. */
   words: WordChange[];
+  /** Where readers see an accepted map from its author's own repository, unless it was taken off. */
+  page: { href: string; off: boolean } | null;
   letter: MapLetter | null; facts: MapFacts;
 }
 
@@ -35,7 +37,7 @@ const NUMBER = ["no", "one", "two", "three", "four", "five"];
 const ready = (a: Answer | undefined) => a?.yes === true || (a?.yes === false && !!a.stops?.length && !!a.note?.trim());
 
 const END: Record<Exclude<MapStatus, "waiting">, { title: string; what: string }> = {
-  accepted: { title: "Map accepted.", what: "Terraveler keeps a copy of this version. Readers will see it once its voyage is written." },
+  accepted: { title: "Map accepted.", what: "Terraveler keeps a copy of this version, and readers see it from now on." },
   changes: { title: "Suggestions sent.", what: "When the new version arrives, you will see which stops changed." },
   rejected: { title: "Map rejected.", what: "The author gets your reason." },
   replaced: { title: "There is a newer version.", what: "The author sent this map again before you answered. The new one waits under Today." },
@@ -49,7 +51,7 @@ const WORLD_END: Partial<Record<MapStatus, { title: string; what: string }>> = {
   replaced: { title: "This proposal moved on.", what: "It was changed or closed before you answered. If there is a newer version, it waits under Today." },
 };
 
-export default function MapJudge({ id, status, kind, sheet, title, questions, stops, missing, again, world, pull, problems, ours, since, words, letter, facts }: MapJudgeProps) {
+export default function MapJudge({ id, status, kind, sheet, title, questions, stops, missing, again, world, pull, problems, ours, since, words, page, letter, facts }: MapJudgeProps) {
   const router = useRouter();
   const [at, setAt] = useState(0);
   const [seen, setSeen] = useState(() => Math.max(0, stops.findIndex((s) => s.change)));
@@ -79,12 +81,28 @@ export default function MapJudge({ id, status, kind, sheet, title, questions, st
     setSending(false);
   }
 
+  async function put(action: "take-off" | "put-back") {
+    setSending(true); setError("");
+    const r = await fetch(`/api/desk/maps/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) }).catch(() => null);
+    if (r?.ok) { setRejecting(false); router.refresh(); }
+    else setError((await r?.json().catch(() => null))?.error ?? "The Desk did not answer. Load the page again to see where things stand.");
+    setSending(false);
+  }
+
   if (status !== "waiting") {
     const end = kind === "sample" && status === "accepted" ? { title: "First stop accepted.", what: "The author can now paint the rest." } : (world && WORLD_END[status]) || END[status];
     return <main className="mj"><section className="mj-end">
       <p className="mj-label">{title}</p>
       <h1 className="mj-title">{end.title}</h1>
-      <p className="mj-lede">{warning || end.what}</p>
+      <p className="mj-lede">{warning || (page?.off ? "You took it off the site. Readers do not see it, and its copy is kept." : end.what)}</p>
+      {page && <div>
+        {!page.off && <p><a className="mj-link" href={page.href}>See its page</a></p>}
+        {page.off ? <button type="button" className="mj-btn" disabled={sending} onClick={() => put("put-back")}>Put it back on the site</button>
+          : !rejecting ? <button type="button" className="mj-reject" onClick={() => setRejecting(true)}>Take it off the site</button>
+          : <><p>Its page and its pictures leave the site. A copy already opened by a reader can last a day.</p>
+            <div className="mj-yesno"><button type="button" className="mj-no" disabled={sending} onClick={() => put("take-off")}>Take it off</button><button type="button" disabled={sending} onClick={() => setRejecting(false)}>Cancel</button></div></>}
+        {error && <p className="mj-error" role="alert">{error}</p>}
+      </div>}
       {letter && <div className="mj-letter">
         <h2>{world && !pull ? "Your notes" : "What the author reads"}</h2>
         <p>{letter.opening}</p>
@@ -104,9 +122,12 @@ export default function MapJudge({ id, status, kind, sheet, title, questions, st
     faithful: <div className="mj-pair">
       <Picture key={stop.id} className="mj-page" src={src(stop)} stop={stop} marks={stop.marks} label="The stop with the places a reader can touch" />
       <div>
-        <h3 className="mj-stop">{stop.name}</h3>
+        <h3 className="mj-stop">{stop.name}</h3>{stop.name_english && <p className="mj-soft">{stop.name_english}</p>}
         {stop.quotation ? <><p className="mj-label">The verse, {stop.quotation.locus}{stop.edition && <>. <a href={stop.edition.source_url} target="_blank" rel="noopener noreferrer nofollow">Check it</a></>}</p><p className="mj-verse">{stop.quotation.original.join("\n")}</p>
+          {stop.quotation.english && <p className="mj-label">In English{stop.translation && <>, {stop.translation.title}. <a href={stop.translation.source_url} target="_blank" rel="noopener noreferrer nofollow">Check it</a></>}</p>}
           {stop.quotation.english && <p className="mj-lines mj-soft">{stop.quotation.english.join("\n")}</p>}</> : <p className="mj-label">{stop.place}. No verse is quoted.</p>}
+        {stop.figures.length > 0 && <><p className="mj-label">What readers can touch</p>{stop.figures.map((f, i) => <p key={i}>{f.name}{f.note && <span className="mj-soft">, {f.note}</span>}</p>)}</>}
+        {facts.invented && <><p className="mj-label">What the author says the map invents</p><p className="mj-soft">{facts.invented}</p></>}
         <p className="mj-label">What the author says the picture shows</p><p className="mj-soft">{stop.picture.alt}</p>
         <p className="mj-label">Drawn by {stop.by}</p><p className="mj-soft">{stop.made_with}</p>
       </div>

@@ -1,0 +1,86 @@
+/* A map somebody drew, as readers see it (components/worlds/ReaderMapPage.tsx). The picture on one side, the atlas's own
+   margin on the other. The page answers to its own width, as /worlds does: no viewport is named here. */
+.rm { --rm-clear: calc(var(--space-8) + var(--space-3)); container-type: inline-size; font-size: var(--step-1); line-height: 1.45; }
+.rm :is(h1, h2, p, ol, ul, figure, blockquote) { margin: 0; }
+.rm button { font: inherit; color: inherit; cursor: pointer; }
+.rm :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.rm a { color: inherit; text-decoration: underline; text-decoration-color: var(--brass); text-underline-offset: 3px; }
+.rm-in { max-width: 77.5rem; margin: 0 auto; padding: var(--space-7) var(--space-7) var(--space-8); }
+.rm-fact { font-family: var(--font-mono); font-size: var(--step--1); line-height: 1.5; color: var(--ink-soft); font-variant-numeric: tabular-nums lining-nums; overflow-wrap: anywhere; }
+.rm-soft { color: var(--ink-soft); }
+
+.rm-open { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-5) var(--space-7); align-items: end; padding-bottom: var(--space-7); }
+.rm-open h1 { font-size: clamp(var(--step-6), 11cqi, 8.5rem); font-weight: 400; line-height: 0.88; text-wrap: balance; overflow-wrap: break-word; }
+.rm-open p { max-width: 34em; padding-top: var(--space-5); font-size: var(--step-2); }
+.rm-open summary { min-height: var(--tap-min); line-height: var(--tap-min); border-block: 1px solid var(--rule-mid); cursor: pointer; }
+.rm-open ol { columns: 2; column-gap: var(--space-5); padding: var(--space-3) 0 0 1.6em; font-size: var(--step-0); line-height: 1.9; }
+
+.rm-scroll section { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-5) var(--space-7); scroll-margin-top: var(--rm-clear); }
+.rm-stay { position: sticky; top: var(--rm-clear); padding-bottom: var(--space-8); }
+.rm-sheet { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-6) var(--space-7); align-items: start; }
+.rm-sheet[data-wide] { grid-template-columns: minmax(0, 1fr); }
+.rm-sheet:not([data-wide]) .rm-board { position: sticky; top: var(--rm-clear); }
+.rm-sheet[data-wide] .rm-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 0 var(--space-7); }
+.rm-list section { padding-bottom: var(--space-7); scroll-margin-top: var(--rm-clear); }
+
+.rm h2 { font-size: var(--step-5); font-weight: 400; line-height: 1; }
+.rm-fact + h2 { padding-top: var(--space-1); }
+.rm h2 + .rm-soft { padding-top: var(--space-2); }
+.rm figure { padding-top: var(--space-5); }
+.rm blockquote { padding-left: var(--space-4); border-left: 2px solid var(--brass); font-style: normal; }
+.rm blockquote span { display: block; }
+.rm blockquote p:first-child { font-size: var(--step-2); font-style: italic; line-height: 1.4; }
+.rm blockquote .rm-soft { padding-top: var(--space-3); }
+.rm figcaption { padding: var(--space-3) 0 0 var(--space-4); }
+.rm-stay ul, .rm-list ul { list-style: none; margin-top: var(--space-5); padding: 0; border-top: 1px solid var(--rule-mid); }
+.rm li button { display: block; width: 100%; min-height: var(--tap-min); padding: var(--space-2) 0; border: 0; border-bottom: 1px solid var(--rule-hair); background: none; text-align: left; }
+.rm li button b { display: block; font-weight: 500; }
+.rm li button span { display: block; font-size: var(--step-0); color: var(--ink-soft); }
+.rm li button[aria-pressed="true"] { border-bottom-color: var(--accent); }
+.rm li button[aria-pressed="true"] b { color: var(--accent); }
+.rm-stay > .rm-fact:last-child, .rm-list section > .rm-fact:last-child { padding-top: var(--space-3); }
+
+.rm-board { scroll-margin-top: var(--rm-clear); }
+.rm-frame { position: relative; overflow: clip; align-self: start; }
+.rm-plane { position: relative; }
+.rm-plane img { display: block; width: 100%; height: 100%; }
+.rm-area { position: absolute; cursor: pointer; }
+.rm-area[data-on], .rm-ring { border: 2px solid var(--door-ink); outline: 1px solid var(--ink); }
+.rm-ring { position: absolute; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.rm-mark { position: absolute; display: grid; place-items: center; width: var(--tap-min); height: var(--tap-min); padding: 0; border: 0; background: none; transform: translate(-50%, -50%); }
+.rm-mark span { display: grid; place-items: center; min-width: 18px; height: 18px; border: 1px solid var(--ink); border-radius: var(--radius-pill); background: var(--door-ink); color: var(--ink); font: 400 var(--step--2)/1 var(--font-mono); }
+.rm-mark span:empty::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
+.rm-mark span:not(:empty) { min-width: 26px; height: 26px; }
+.rm-mark[aria-pressed="true"] span { background: var(--accent); color: var(--door-ink); }
+.rm-mark[aria-pressed="true"] span:empty::before { background: var(--door-ink); }
+.rm-mark:focus-visible { outline-color: var(--door-ink); outline-offset: -4px; }
+/* What was touched, named. Beside a scroll the margin lights the same name, so there it only speaks; on a sheet, whose list
+   may be far off, and on a phone, where the margin is below, it stands at the foot of the screen while the picture is in
+   view and under the picture at its end, where it covers nothing. */
+.rm-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.rm-sheet .rm-said:not(:empty) { position: sticky; bottom: 0; width: auto; height: auto; clip-path: none; padding: var(--space-3) var(--space-4); background: var(--parchment-raised); border-top: 1px solid var(--ink); font-size: var(--step-0); }
+.rm-said b { display: block; font-weight: 500; font-size: var(--step-1); }
+
+.rm-end { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6) var(--space-8); margin-top: var(--space-7); padding-top: var(--space-6); border-top: 2px solid var(--ink); }
+.rm-end section p { max-width: 32em; padding-top: var(--space-3); }
+.rm-end h2.is-small { font-size: var(--step-3); }
+.rm-end ul + h2 { padding-top: var(--space-5); }
+.rm-end ul { list-style: none; margin-top: var(--space-3); padding: 0; }
+.rm-end li { padding: var(--space-2) 0; border-top: 1px solid var(--rule-hair); }
+.rm-link { display: inline-flex; align-items: center; min-height: var(--tap-min); }
+.rm-ask { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); padding-top: var(--space-5); border-top: 1px solid var(--rule-hair); }
+.rm-ask p { flex: 1 1 18rem; font: italic 500 var(--step-3)/1.15 var(--font-display); }
+.rm-ask a { display: inline-flex; align-items: center; min-height: 48px; }
+.rm-ask .rm-go { padding: 0 var(--space-5); border-radius: var(--radius-2); background: var(--accent); color: var(--door-ink); text-decoration: none; }
+
+@container (max-width: 760px) {
+  .rm-in { padding: var(--space-5) var(--space-4) var(--space-7); }
+  .rm-open, .rm-scroll section, .rm-sheet, .rm-end { grid-template-columns: minmax(0, 1fr); }
+  .rm-open { padding-bottom: var(--space-5); }
+  .rm-stay, .rm-sheet:not([data-wide]) .rm-board { position: static; }
+  .rm-stay { padding-bottom: var(--space-7); }
+  /* The slice its author chose for a phone. */
+  .rm-plane { width: var(--wide); margin-left: var(--left); }
+  .rm-scroll .rm-said:not(:empty) { position: sticky; bottom: 0; width: auto; height: auto; clip-path: none; padding: var(--space-3) var(--space-4); background: var(--parchment-raised); border-top: 1px solid var(--ink); font-size: var(--step-0); }
+}
+@media (hover: hover) { .rm-ask .rm-go:hover { background: var(--accent-deep); } .rm li button:hover b { color: var(--accent); } }

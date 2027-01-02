@@ -106,9 +106,13 @@ exception.
   human wrote is serif at reading size; the *record* around it is mono. If both
   look the same, the reader cannot tell which one to read.
 
-- **Paper does not have rounded corners.** `--radius-1`/`--radius-2`/
-  `--radius-pill`, and the largest real radius is 3px. Above ~6px a rectangle
-  stops reading as a cut sheet and starts reading as a widget.
+- **A sheet on a page is cut square; a box that floats has a light curve.**
+  `--radius-1` and `--radius-2` (1 and 3px) are for what lies on the page.
+  `--radius-3` (8px) is for the boxes that float over the map, for the sign-in
+  panel and for the buttons and fields inside it: the owner's choice, January
+  2027, "light, not too pronounced". A rule drawn inside a rounded box takes the
+  smaller radius, so the two curves stay parallel. Cards, plates and tables on a
+  page do not take it, and nothing goes above it except a pill.
 
 - **Paper is flat.** `--elev-0` by default. `--elev-1` only for things that
   genuinely float above the page — lightbox, dropdown, floating panel. Cards,

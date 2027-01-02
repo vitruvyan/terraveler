@@ -39,6 +39,12 @@ test("the author hears everything at once, and where", () => {
   for (const w of [/work\.nature/, /^license/m, /stops\[1\]\.image\.alt/, /stops\[2\]\.image\.height/, /stops\[0\]\.figures\[0\]\.areas\[0\]/, /original_from/, /img\/2\.webp: weighs 2\.0 MB/]) assert.match(said, w);
 });
 
+test("what passes reads the same further on", () => {
+  assert.match(problems((m) => { m.license = " CC-BY-4.0"; m.stops[0].quotation.original_from = "ed "; m.texts[0].language = "Italian"; m.stops[0].figures[0].centre = { x: -9, y: 5, r: 1 }; }),
+    /license: must not begin[^]*language: must be a language code[^]*original_from: must not begin[^]*centre: falls outside/);
+  assert.equal(problems((m) => { m.invented = "The bridge."; }), "");
+});
+
 test("marks must be reachable and apart on a phone", () => {
   assert.match(problems((m) => { m.stops[0].figures.push({ id: "g", name: "G", areas: [{ x: 1, y: 1, w: 5, h: 5 }], pointer: { x: 250, y: 200 } }); }), /too close to stops\[0\]\.figures\[0\]/);
   assert.match(problems((m) => { m.stops[0].image.phone_crop = { x: 400, w: 500 }; }), /outside phone_crop/);

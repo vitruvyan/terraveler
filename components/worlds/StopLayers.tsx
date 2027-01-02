@@ -6,7 +6,7 @@ import { EXAMPLE_STOP as STOP } from "@/lib/imaginaryWorlds";
 const TABS = [
   { label: "Your picture", say: "This is all you paint: one picture for the stop, as large as a phone needs, with a description in words." },
   { label: "Your touch areas", say: "You say which parts answer a touch, and where the mark sits. Touch a mark to see its lines in the file." },
-  { label: "What agents write", say: "When a reader touches a figure, a page opens. You leave it empty: agents fill it from the sources, and the newsroom checks it." },
+  { label: "What agents write", say: "When a reader touches a figure, its name lights up. You write nothing more about it: where a map has pages for its figures, as this one does, agents write them from the sources and the newsroom checks them." },
 ];
 const pct = (n: number, of: number) => `${((n / of) * 100).toFixed(2)}%`;
 const PICTURE_LINES = `"image": ${JSON.stringify({ file: "img/08-dite.webp", width: STOP.width, height: STOP.height, phone_crop: { x: 20, w: 960 }, alt: "The burning walls of Dis…" }, null, 2)}`;

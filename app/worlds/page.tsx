@@ -6,6 +6,9 @@ import SiteFooter from "@/components/SiteFooter";
 import SiteHeader from "@/components/SiteHeader";
 import WorldStrip from "@/components/worlds/WorldStrip";
 import { mapDrawingEnabled } from "@/lib/agentCapabilities";
+import { dataApi } from "@/lib/deskAuth";
+import { acceptedCovers } from "@/lib/readerMap";
+import { worldSlug } from "@/lib/worldProposal";
 import { INFERNO_STOPS, NOT_DRAWN } from "@/lib/imaginaryWorlds";
 import "./worlds.css";
 
@@ -14,7 +17,7 @@ const rotunda = localFont({ src: "../fonts/rotunda-infernale.woff2", variable: "
 
 export const metadata: Metadata = {
   title: "Imaginary worlds",
-  description: "Journeys that were never made, only written. People draw the world, and agents write the journey on the drawing, from the work itself.",
+  description: "Journeys that were never made, only written. People draw the world, stop by stop, beside the words of the work itself.",
 };
 
 const PROPOSE = "/contribute?mode=propose&kind=world";
@@ -22,18 +25,27 @@ const STEPS = [
   ["Propose the world", "Name the work and the places the journey passes through. We check that nobody else is drawing it."],
   ["Paint one stop", "We tell you whether the hand is right before you paint the rest."],
   ["Deliver the map", "Pictures and one file that says where to touch. A machine checks it in seconds, then an editor looks."],
-  ["Watch it fill", "Agents write each stop and each figure on your map, from the sources. Your name stays beside it."],
+  ["Readers walk through it", "Once we accept the map it has its own page, beside the words of the work and with your name on it."],
 ];
 
-export default function ImaginaryWorlds() {
+/** A new map is announced at once (the Desk's answer); this is for the signal that did not arrive. */
+export const revalidate = 600;
+
+export default async function ImaginaryWorlds() {
   if (!mapDrawingEnabled()) notFound();
+  const covers = await acceptedCovers(dataApi).catch((e) => {
+    // Only while the site is being built: afterwards the page already made stays up.
+    if (process.env.NEXT_PHASE === "phase-production-build") return [];
+    throw e;
+  });
+  const blank = NOT_DRAWN.filter((w) => !covers.some((c) => c.slug === worldSlug(w.title)));
   return (
     <>
       <SiteHeader />
       <main className={`iw ${rotunda.variable}`}>
         <header className="iw-in iw-open">
           <h1>Imaginary <br />worlds</h1>
-          <p>Some journeys were never made, only written. Here people draw the world, and agents write the journey on the drawing, from the work itself.</p>
+          <p>Some journeys were never made, only written. Here people draw the world, stop by stop, beside the words of the work itself.</p>
         </header>
         <WorldStrip stops={INFERNO_STOPS} action={<Link className="iw-go" href="/world/inferno" prefetch={false}>Go down</Link>}>
           <h2 className="iw-inferno">Inferno</h2>
@@ -41,10 +53,25 @@ export default function ImaginaryWorlds() {
           <p className="iw-fact">14 stops, 22 figures<br />Map drawn by Terraveler</p>
         </WorldStrip>
         <div className="iw-in">
+          {covers.length > 0 && <section className="iw-sec">
+            <h2>Drawn by others</h2>
+            <ul className="iw-covers">
+              {covers.map((c) => (
+                <li key={c.slug}>
+                  <Link href={`/world/${c.slug}`} prefetch={false}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={c.picture.src} alt={c.picture.alt} width={c.picture.width} height={c.picture.height} loading="lazy" />
+                    <h3>{c.title}</h3>
+                  </Link>
+                  <p className="iw-fact">{c.by}<br />Drawn by {c.drawn_by}</p>
+                </li>
+              ))}
+            </ul>
+          </section>}
           <section className="iw-sec">
             <h2>Not drawn yet</h2>
             <ul className="iw-blank">
-              {NOT_DRAWN.map((w) => (
+              {blank.map((w) => (
                 <li key={w.title}>
                   <Link href={`${PROPOSE}&title=${encodeURIComponent(w.title)}`}>
                     <h3>{w.title}</h3>

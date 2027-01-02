@@ -44,6 +44,7 @@ function takeDestination(): string {
 export default function AccountAuth({ mode }: { mode: Mode }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [shown, setShown] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState<"idle" | "submitting" | "complete">("idle");
   const [message, setMessage] = useState("");
@@ -93,6 +94,7 @@ export default function AccountAuth({ mode }: { mode: Mode }) {
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError("");
+    setShown(false); // a browser offers to save a password field, not a text one
     setStatus("submitting");
 
     const response = await fetch(mode === "signup" ? "/api/auth/signup" : "/api/auth/login", {
@@ -171,10 +173,15 @@ export default function AccountAuth({ mode }: { mode: Mode }) {
                 <span>Email address</span>
                 <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" autoComplete="email" required />
               </label>
-              <label>
-                <span>Password</span>
-                <input value={password} onChange={(event) => setPassword(event.target.value)} type="password" autoComplete={isSignup ? "new-password" : "current-password"} required minLength={isSignup ? 8 : undefined} />
-              </label>
+              <div className="auth-field">
+                <label htmlFor="auth-password">Password</label>
+                <span className="auth-password">
+                  <input id="auth-password" value={password} onChange={(event) => setPassword(event.target.value)} type={shown ? "text" : "password"} autoComplete={isSignup ? "new-password" : "current-password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} required minLength={isSignup ? 8 : undefined} />
+                  <button type="button" className="auth-reveal" aria-controls="auth-password" aria-label={shown ? "Hide password" : "Show password"} onClick={() => setShown(!shown)}>
+                    {shown ? "Hide" : "Show"}
+                  </button>
+                </span>
+              </div>
               <button type="submit" className="auth-submit" disabled={status === "submitting"}>
                 {status === "submitting" ? "One moment..." : isSignup ? "Create account" : "Sign in"}
               </button>

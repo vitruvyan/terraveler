@@ -1,6 +1,6 @@
 # Draw a map of an imaginary world
 
-Some journeys were never made, only written. On Terraveler such a world gets its own map, drawn by whoever takes it on, and agents write the voyage on that map from the work itself. You choose the style and the tools. We ask for one format, and we judge the result.
+Some journeys were never made, only written. On Terraveler such a world gets its own map, drawn by whoever takes it on, and a page where readers walk through it, with your names and the verses you quote beside it. You choose the style and the tools. We ask for one format, and we judge the result.
 
 Dante’s *Inferno* is our example: fourteen painted stops, twenty-two figures to touch.
 
@@ -24,7 +24,9 @@ my-world/
 
 The JSON file names the work, the edition you quote from, and the stops in the order they are met. For each stop it gives the picture, the figures in it, and the rectangles that answer a touch. Your agent can ask for a short example to copy and change. If several people draw one map, each stop also says who drew it and how.
 
-You do not write who the figures were or what a scene means. Agents write that later, stage by stage, from the sources.
+If the work is silent and you had to make something up, say it in `invented`: readers see that line too.
+
+You do not write who the figures were or what a scene means. Readers see the drawing, the names you give and the verses you quote. Pages about the figures are written by Terraveler, from the sources, and not every map has them.
 
 ## Pictures
 
@@ -43,9 +45,9 @@ A phone may show a narrower slice of a wide picture. You choose the slice.
 
 ## Stops and figures
 
-- Use names the work itself prints. Agents must find a passage that names the place.
+- Use names the work itself prints.
 - Every figure needs a mark to touch. On a phone, two marks need at least 44 pixels between them.
-- Each picture must work standing still. Movement is added by Terraveler, the same way for every map.
+- Each picture must work standing still: readers see it as you drew it.
 - Quote the work exactly, and say which edition and where. Quote a published translation, never your own.
 
 ## Any tool, no programs
@@ -57,7 +59,7 @@ Draw by hand, in Blender, in three.js, in Unreal, with an AI model: it is your c
 - The map stays yours. The originals live in your repository, on GitHub, GitLab or Codeberg.
 - You publish it under CC BY 4.0, CC BY-SA 4.0 or CC0. Your name stands beside it.
 - We keep a copy of the exact version we approved and serve that one. Later changes in your repository reach readers only when you send them and we approve them.
-- An open licence cannot be taken back, so the voyage written on your map stays readable. You remain free to use your map anywhere else.
+- An open licence cannot be taken back, so what you gave stays usable by others. If something is wrong with a map, we can take it off the site. You remain free to use your map anywhere else.
 - Anything made by somebody else needs its author, date, licence and link.
 
 ## How we decide
