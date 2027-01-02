@@ -181,14 +181,29 @@ function redirectAllowedForCimd(raw: unknown): raw is string {
   return u.protocol === "https:" || loopback || appScheme;
 }
 
-function validateDocument(clientId: string, doc: any): OAuthClient {
+/** Whether the client can redeem its code as a public PKCE client, the only way we redeem a CIMD client's code.
+ * The list is what the client can do and decides when it is there; the older singular field is only what it prefers
+ * (ChatGPT publishes both, prefers private_key_jwt, and takes `none` from a server that does not offer that). */
+function canBePublicClient(doc: any): boolean {
+  const list = doc.token_endpoint_auth_methods_supported;
+  if (list !== undefined) return Array.isArray(list) && list.includes("none");
+  return !doc.token_endpoint_auth_method || doc.token_endpoint_auth_method === "none";
+}
+
+/** Why a client was refused, for the server log: our own words for a bad document, never a backend's answer. */
+export function cimdRefusal(e: unknown): string {
+  const message = e instanceof Error ? e.message : "";
+  return /^CIMD |^Terraveler CIMD /.test(message) ? message : "the document or the client record could not be reached";
+}
+
+export function validateDocument(clientId: string, doc: any): OAuthClient {
   if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw new Error("CIMD must be a JSON object");
   if (doc.client_id !== clientId) throw new Error("CIMD client_id does not exactly match its URL");
   if (typeof doc.client_name !== "string" || !doc.client_name.trim()) throw new Error("CIMD client_name is required");
   if (!Array.isArray(doc.redirect_uris) || !doc.redirect_uris.length || doc.redirect_uris.length > 20)
     throw new Error("CIMD redirect_uris must be a non-empty bounded array");
   if (!doc.redirect_uris.every(redirectAllowedForCimd)) throw new Error("CIMD contains an invalid redirect URI");
-  if (doc.token_endpoint_auth_method && doc.token_endpoint_auth_method !== "none")
+  if (!canBePublicClient(doc))
     throw new Error("Terraveler CIMD currently supports public PKCE clients only");
   if (doc.grant_types && (!Array.isArray(doc.grant_types) || !doc.grant_types.includes("authorization_code")))
     throw new Error("CIMD must allow authorization_code when grant_types is declared");

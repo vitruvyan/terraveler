@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { isPublicIp, pinnedLookup, validateCimdClientId } from "../lib/cimd";
+import { cimdRefusal, isPublicIp, pinnedLookup, validateCimdClientId, validateDocument } from "../lib/cimd";
 import http from "node:http";
 
 const read = (p: string) => readFile(new URL(p, import.meta.url), "utf8");
@@ -74,4 +74,24 @@ test("a real Node socket connects through the pinned lookup (no 'Invalid IP addr
     });
     assert.equal(status, 200);
   } finally { server.close(); }
+});
+
+test("a client that can be public is accepted even when it prefers a signed assertion", () => {
+  const id = "https://chatgpt.com/oauth/abc/client.json";
+  const doc = { client_id: id, client_name: "ChatGPT", redirect_uris: ["https://chatgpt.com/connector/oauth/abc"],
+    grant_types: ["authorization_code", "refresh_token"], token_endpoint_auth_method: "private_key_jwt" };
+  assert.deepEqual(validateDocument(id, { ...doc, token_endpoint_auth_methods_supported: ["private_key_jwt", "none"] }).redirect_uris,
+    doc.redirect_uris);
+
+  assert.throws(() => validateDocument(id, doc), /public PKCE clients only/, "the preference alone still decides without a list");
+  for (const list of [["private_key_jwt"], [], "none", null])
+    assert.throws(() => validateDocument(id, { ...doc, token_endpoint_auth_method: "none", token_endpoint_auth_methods_supported: list }),
+      /public PKCE clients only/, JSON.stringify(list));
+  assert.throws(() => validateDocument("https://evil.example/client.json", { ...doc, token_endpoint_auth_methods_supported: ["none"] }),
+    /does not exactly match/);
+});
+
+test("the log says why a client was refused and never repeats a backend's answer", () => {
+  assert.equal(cimdRefusal(new Error("CIMD returned HTTP 403")), "CIMD returned HTTP 403");
+  assert.doesNotMatch(cimdRefusal(new Error("PostgREST 401: secret-ish body")), /secret/);
 });

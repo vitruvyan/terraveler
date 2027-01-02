@@ -74,17 +74,10 @@ test("every public way to write to us reaches the desk, never a person", async (
   }
 });
 
-test("the plugin portal's proof of domain is served bare, and only when it is set", async () => {
+test("the plugin portal's proof of domain is served bare", async () => {
   const { GET } = await import("../app/.well-known/openai-apps-challenge/route");
-  const before = process.env.OPENAI_APPS_CHALLENGE;
-  try {
-    delete process.env.OPENAI_APPS_CHALLENGE;
-    assert.equal(GET().status, 404);
-    process.env.OPENAI_APPS_CHALLENGE = "token-123\n";
-    const served = GET();
-    assert.match(served.headers.get("content-type") ?? "", /^text\/plain/);
-    assert.equal(await served.text(), "token-123");
-  } finally {
-    if (before === undefined) delete process.env.OPENAI_APPS_CHALLENGE; else process.env.OPENAI_APPS_CHALLENGE = before;
-  }
+  const served = GET();
+  assert.equal(served.status, 200);
+  assert.match(served.headers.get("content-type") ?? "", /^text\/plain/);
+  assert.match(await served.text(), /^[\w-]{43}$/);
 });

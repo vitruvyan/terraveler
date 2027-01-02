@@ -45,7 +45,7 @@ const text = (value: unknown) => typeof value === "string" && value.trim() ? val
 const host = (url: unknown) => { try { return new URL(String(url)).hostname.replace(/^www\./, ""); } catch { return text(url) ?? "Unknown host"; } };
 
 async function readSubmissions(read: Read) {
-  const subs = await rows(`submissions?status=in.(${QUEUE_STATUSES.join(",")})&select=id,type,target_voyage,status,created_at,contributor_id,title:payload->>title,meta_title:payload->meta->>title&order=id.asc`, read);
+  const subs = await rows(`submissions?status=in.(${QUEUE_STATUSES.join(",")})&select=id,type,target_voyage,status,created_at,contributor_id,title:payload->>title,kind:payload->>kind,meta_title:payload->meta->>title&order=id.asc`, read);
   if (!subs.length) return { decisions: [] as DeskDecision[], proposed: 0 };
   const ids = subs.map(s => s.id).join(",");
   const [audit, contributors] = await Promise.all([
@@ -68,7 +68,7 @@ async function readSubmissions(read: Read) {
       question: "A contributor appeals a verdict. Under the Carta an appeal is settled by the Editor-in-chief alone.",
       record: `#${s.id} · ${type} · appealed by ${who}` });
     else if (s.status === "human-review") decisions.push({ ...base, kind: "verdict", action: "Read and rule", waiting_since: text(s.created_at) ?? "",
-      question: type === "idea" ? "An idea. It becomes a project only if you approve it." : `A contribution of type ${type} that skips crew review and waits for your verdict.`,
+      question: s.kind === "world" ? "Somebody asks to draw an imaginary world. They send a first stop only if you say yes." : type === "idea" ? "An idea. It becomes a project only if you approve it." : `A contribution of type ${type} that skips crew review and waits for your verdict.`,
       record: `#${s.id} · ${type} · ${who}` });
     else if (escalated) decisions.push({ ...base, kind: "verdict", action: "Read the finding",
       waiting_since: text(substantive[substantive.length - 1]?.created_at) ?? text(s.created_at) ?? "",

@@ -112,7 +112,7 @@ export default function SubmissionQueue({
       if (!result.error)
         setSuccess(
           verdict === "approve"
-            ? INTENT_TYPES.has(s.type)
+            ? isWorld(s) ? "Approval recorded. Whoever asked can now send a first stop of this map." : INTENT_TYPES.has(s.type)
               ? "Approval recorded. Nothing was created and nothing was published: an image or a quotation reaches a stage through a task or an enrichment, not through an approved idea."
               : "Your authorization was recorded. The Publisher must still publish and deploy the content."
             : "Decision recorded.",
@@ -227,7 +227,9 @@ export default function SubmissionQueue({
                 : "Your publication authorization"}
             </h3>
             <p>
-              {INTENT_TYPES.has(s.type)
+              {isWorld(s)
+                ? "Approving lets whoever asked send a first stop of this map. It publishes nothing: every picture comes back here for your yes."
+                : INTENT_TYPES.has(s.type)
                 ? "Approving records this idea as accepted, and does nothing else. It creates no task and publishes nothing, even when the idea names a specific image or quotation: those reach a stage through a task or an enrichment."
                 : "Authorization is recorded by the existing verdict service. Publication and deployment are separate steps."}
             </p>
@@ -413,7 +415,7 @@ export default function SubmissionQueue({
                   {rowTitle(s)}
                 </button>
                 <p className="ec-meta">
-                  #{s.id} · {TYPE_LABEL[s.type] ?? s.type}{s.target_voyage && rowTitle(s) !== s.target_voyage ? ` · ${s.target_voyage}` : ""} ·{" "}
+                  #{s.id} · {isWorld(s) ? "imaginary world to draw" : TYPE_LABEL[s.type] ?? s.type}{s.target_voyage && rowTitle(s) !== s.target_voyage ? ` · ${s.target_voyage}` : ""} ·{" "}
                   {s.contributor?.handle ?? "Contributor not recorded"} ·{" "}
                   {new Date(s.created_at).toLocaleDateString()}
                 </p>
@@ -471,6 +473,8 @@ export function ReviewFindings({ findings }: { findings: unknown }) {
    with no title of its own takes the voyage's title rather than its slug, and
    its type is said in words; the slug stays in the machine's line. */
 const VOYAGE_TITLE: ReadonlyMap<string, string> = new Map(ATLAS.map((v) => [v.slug, v.title]));
+/** Somebody asks to draw an imaginary world (lib/worldProposal.ts). */
+const isWorld = (s: { type: string; payload?: any }) => s.type === "idea" && s.payload?.kind === "world";
 export const TYPE_LABEL: Record<string, string> = {
   idea: "idea for a voyage", "content-suggestion": "content suggestion", "feature-suggestion": "feature suggestion",
   "waypoint-enrichment": "stage added to a voyage", "new-voyage": "new voyage", "world-page": "page on a painted map", correction: "correction",

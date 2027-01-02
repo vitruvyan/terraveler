@@ -33,7 +33,7 @@ const REFUSED: Record<string, string> = {
 
 /** Checks a commit and, if it is sound, puts it in front of the editor. */
 export async function submitMap(
-  by: { id: number; rank: string }, d: { repo: string; commit: string; path?: string; sample?: boolean },
+  by: { id: number; rank: string; /** Whether the editor said yes to this world (lib/worldProposal.ts). */ refused: (world: string) => Promise<string | null> }, d: { repo: string; commit: string; path?: string; sample?: boolean },
   rpc: Rpc, { fetchImpl = fetch, fault, shared = SHARED_WORLDS }: { fetchImpl?: typeof fetch; fault?: (b: Uint8Array) => Promise<string | null>; shared?: ReadonlySet<string> } = {},
 ): Promise<{ error: string } | { check: Extract<Awaited<ReturnType<typeof checkMapDelivery>>, { ok: boolean }> } | { id: number; status: MapStatus; already: boolean; kind: MapKind }> {
   const keep: { manifest?: unknown; files: MapFile[] } = { files: [] };
@@ -43,6 +43,8 @@ export async function submitMap(
   if (LINKED_WORLDS.includes((keep.manifest as MapManifest).slug)) return { error: "This world is painted by several people in one repository of its own. Propose your stop there, or choose another world." };
   const m = keep.manifest as MapManifest, open = shared.has(m.slug);
   if (!open && by.rank === "cabin-boy") return { error: "Drawing a world needs one accepted delivery first, on any voyage of the atlas. list_tasks shows what is open." };
+  const refusal = open ? null : await by.refused(m.slug);
+  if (refusal) return { error: refusal };
   const kind: MapKind = d.sample ? "sample" : "whole";
   const r = await rpc("submit_map_delivery", {
     p_contributor_id: by.id, p_world: m.slug, p_title: m.title, p_kind: kind, p_shared: open,

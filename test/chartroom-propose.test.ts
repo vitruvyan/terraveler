@@ -111,6 +111,24 @@ test("Chartroom human proposal endpoint", async (t) => {
     assert.equal(auditCall!.body.action, "proposal");
   });
 
+  await t.test("a world to draw carries the name its map must have, once drawing is open", async () => {
+    const calls: { url: string; body: any }[] = [], drawn: unknown[] = [];
+    mockHumanAuth(calls, (url, init) => ({ ok: true, status: 200, text: async () => JSON.stringify(init?.method === "POST" ? [{ id: 502 }] : url.includes("map_deliveries?") ? drawn : []) }) as any);
+    const ask = () => POST(req({ title: "Gulliver’s Travels", category: "world", why: "Lilliput, Brobdingnag, Laputa, the Houyhnhnms." }));
+    const old = process.env.MAP_DRAWING_ENABLED;
+    try {
+      delete process.env.MAP_DRAWING_ENABLED;
+      assert.equal((await ask()).status, 400);
+      process.env.MAP_DRAWING_ENABLED = "1";
+      assert.equal((await ask()).status, 200);
+      const sent = () => calls.filter((c) => c.url.endsWith("/rest/v1/submissions"));
+      assert.deepEqual([sent().length, sent()[0].body.payload.kind, sent()[0].body.payload.world], [1, "world", { slug: "gullivers-travels", work: "Gulliver’s Travels" }]);
+      drawn.push({ contributor_id: 3, status: "waiting", kind: "sample", decided_at: null });
+      const res = await ask();
+      assert.equal(res.status, 400); assert.match((await res.json()).error, /already drawing/); assert.equal(sent().length, 1);
+    } finally { if (old === undefined) delete process.env.MAP_DRAWING_ENABLED; else process.env.MAP_DRAWING_ENABLED = old; }
+  });
+
   await t.test("reports a duplicate as 409, not a raw 500", async () => {
     const calls: { url: string; body: any }[] = [];
     mockHumanAuth(calls, (url) => {
