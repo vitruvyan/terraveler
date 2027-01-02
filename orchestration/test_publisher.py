@@ -475,8 +475,7 @@ class AtlasEntryIsComplete(unittest.TestCase):
         self.assertEqual(push[0][:2], ("push", "origin"))
         self.assertTrue(push[0][2].startswith("HEAD:refs/heads/publish/submission-1-"), push[0])
         verbs = [c[:3] for c in calls if c[0] == "gh" and c[2] != "list"]
-        self.assertEqual([v[1:3] for v in verbs[:4]],
-                         [("pr", "create"), ("pr", "checks"), ("pr", "checks"), ("pr", "merge")])
+        self.assertEqual([v[1:3] for v in verbs[:3]], [("pr", "create"), ("pr", "checks"), ("pr", "merge")])
         merge = next(c for c in calls if c[:3] == ("gh", "pr", "merge"))
         self.assertIn("--match-head-commit", merge)
 
@@ -950,6 +949,21 @@ class PageOfAnImaginedWorld(unittest.TestCase):
         self.assertTrue(any("insert into audit_log" in q for q in db.sql))
         self.assertFalse(any("into voyages" in q or "into waypoints" in q for q in db.sql))
 
+    def test_the_pr_an_earlier_run_left_open_is_taken_up_again(self):
+        self.addCleanup(setattr, P, "_resumable_pr", P._resumable_pr)
+        asked = []
+        P._resumable_pr = lambda root, sid, sha, files, trailers: asked.append((sid, files)) or (
+            {"number": 5, "url": "https://x/pull/5", "headRefName": "publish/submission-1-r1",
+             "headRefOid": "head5", "content": "content5"}, [])
+        with tempfile.TemporaryDirectory() as tmp:
+            result, _nodes, git, _changed, _pages, _db = self._run(tmp)
+        calls = [c[1] for c in git]
+        self.assertEqual(asked, [(1, ["data/worlds/inferno/pages.json"])])
+        self.assertFalse([c for c in calls if c[0] == "push" or c[:3] == ("gh", "pr", "create")])
+        self.assertIn(("gh", "pr", "merge", "5", "--merge", "--match-head-commit", "head5"), calls)
+        self.assertEqual(result.state.fact("commit_sha"), "content5")
+        self.assertTrue(result.state.fact("published"))
+
     def test_a_dry_run_writes_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
             result, _nodes, git, changed, _pages, _db = self._run(tmp, dry_run=True)
@@ -1379,8 +1393,23 @@ class WaitForRequiredChecks(unittest.TestCase):
         return calls
 
     def test_waits_until_the_check_registers(self):
-        calls = self._run(["no required checks reported on the 'b' branch"] * 3 + ["some pending"])
+        calls = self._run(["no required checks reported on the 'b' branch"] * 3 + ["ok"])
         self.assertEqual(len(calls), 4)
+
+    def test_a_commit_without_any_check_yet_is_waited_for_too(self):
+        # The first seconds after update-branch: not even Vercel has answered.
+        calls = self._run(["no checks reported on the 'b' branch", "no required checks reported on the 'b' branch", "ok"])
+        self.assertEqual(len(calls), 3)
+
+    def test_every_question_waits_for_the_outcome(self):
+        # PR 317: a question that did not watch let the run go on, and the one that did was asked only once.
+        for call in self._run(["no required checks reported on the 'b' branch", "ok"]):
+            self.assertIn("--watch", call)
+            self.assertIn("--required", call)
+
+    def test_a_failed_check_is_a_failure_at_once(self):
+        with self.assertRaisesRegex(RuntimeError, "jenkins"):
+            self._run(["continuous-integration/jenkins/pr-head\tfail\t0\turl"])
 
     def test_a_check_that_never_registers_fails(self):
         with self.assertRaises(RuntimeError):
@@ -1406,7 +1435,7 @@ class MergeWhenCurrent(unittest.TestCase):
             if a[:2] == ("pr", "update-branch") and getattr(self, "fail_update", False):
                 raise RuntimeError("gh pr update-branch failed: merge conflict")
             if a[:2] == ("pr", "view"):
-                return "newhead"
+                return f"newhead{len(calls)}"         # each update makes another head
             return ""
         P._run_gh, P._wait_for_required_checks = gh, lambda *a, **kw: None
         try:
@@ -1424,9 +1453,17 @@ class MergeWhenCurrent(unittest.TestCase):
         calls = self._run(["Pull request is not mergeable: the head branch is not up to date "
                            "with the base branch", None])
         self.assertEqual([c[:2] for c in calls],
-                         [("pr", "merge"), ("pr", "update-branch"), ("pr", "view"),
-                          ("pr", "checks"), ("pr", "merge")])
-        self.assertIn("newhead", calls[-1])
+                         [("pr", "merge"), ("pr", "update-branch"), ("pr", "view"), ("pr", "merge")])
+        self.assertIn("newhead3", calls[-1])
+
+    def test_the_old_head_is_not_taken_for_the_new_one(self):
+        t, heads = [0.0], ["old", "old", "new"]
+        self.addCleanup(setattr, P, "_run_gh", P._run_gh)
+        P._run_gh = lambda *a, **kw: heads.pop(0) if len(heads) > 1 else heads[0]
+        later = dict(sleep=lambda s: t.__setitem__(0, t[0] + s), clock=lambda: t[0])
+        self.assertEqual(P._head_after_update(Path("/tmp/x"), "7", "old", **later), "new")
+        heads[:] = ["old"]                            # it was level with main already
+        self.assertEqual(P._head_after_update(Path("/tmp/x"), "7", "old", **later), "old")
 
     def test_other_merge_errors_are_not_retried(self):
         with self.assertRaises(RuntimeError) as ctx:
