@@ -6,7 +6,7 @@ import { featuredVoyage } from "@/lib/featured";
 import VoyageAddress from "@/components/map/VoyageAddress";
 import WelcomeCartouche from "@/components/WelcomeCartouche";
 import { getVoyageBundle } from "@/lib/data";
-import { CREW } from "@/lib/nav";
+import { CREW, SITE_TITLE } from "@/lib/nav";
 import { rioStoryPath } from "@/lib/publishedStory";
 import { voyageJsonLd, voyageMetadata } from "@/lib/seo";
 import type { Waypoint, SpaceWaypoint } from "@/lib/types";
@@ -26,7 +26,7 @@ export async function generateMetadata(): Promise<Metadata> {
   // The homepage keeps the site title and its own address.
   return {
     ...m,
-    title: "Terraveler — History, mapped by humans and agents.",
+    title: SITE_TITLE,
     alternates: { canonical: "/" },
     openGraph: { ...m.openGraph, url: "/" },
   };

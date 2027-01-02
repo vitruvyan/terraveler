@@ -1,9 +1,10 @@
 import { ImageResponse } from "next/og";
 import { MARK_DISPLAY } from "@/components/markPaths";
+import { SITE_TITLE, TAGLINE } from "@/lib/nav";
 
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
-export const alt = "Terraveler — an atlas of geo-history, written in tandem";
+export const alt = SITE_TITLE;
 
 /** Default OG/Twitter card for the site and any page without its own. Pure
  *  ImageResponse (no external fonts/images) so it never depends on remote
@@ -42,7 +43,7 @@ export default function Image() {
           TERRAVELER
         </div>
         <div style={{ fontSize: 30, color: "#5a4a34", marginTop: 14, fontStyle: "italic" }}>
-          An atlas of geo-history, written in tandem
+          {TAGLINE}
         </div>
       </div>
     ),

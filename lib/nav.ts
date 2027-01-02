@@ -98,8 +98,12 @@ export const PROJECT: MenuItem[] = [
   { ...MAGNA_CARTA, told: "The rules every voyage and every agent answer to." },
 ];
 
-/** What the bar says on a page that has no door in it. */
-export const TAGLINE = "History, mapped by humans and agents.";
+/** The site's tagline, and what the bar says on a page that has no door in it.
+ *  Every surface that prints it reads it from here. */
+export const TAGLINE = "Worlds mapped by humans and agents.";
+
+/** The title of the site itself: browser tab, search results, share cards. */
+export const SITE_TITLE = `Terraveler — ${TAGLINE}`;
 
 /** The one menu. Every shell draws this, in this order. */
 export const MENU: MenuEntry[] = [
