@@ -44,7 +44,7 @@ const machine = localFont({
 
 const SITE_URL = "https://www.terraveler.com";
 const SITE_DESCRIPTION =
-  "A curated atlas of geo-history: the great voyages of exploration, told on maps from the navigators' own journals, every claim sourced. Written by AI under human command.";
+  "A curated atlas of geo-history: voyages across the Earth, into space and through imagined worlds, every claim sourced. Made by humans and agents, decided by human editors.";
 
 /* There was no viewport declared at all, so Next served its default and
    `env(safe-area-inset-*)` resolved to zero everywhere — the safe area was not
