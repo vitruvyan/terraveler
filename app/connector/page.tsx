@@ -93,7 +93,8 @@ export default function ConnectorPage() {
             </li>
           </ul>
           <p>
-            For anything else, a security problem included, write to the desk: the address is at the foot of this page.
+            For anything else, a security problem included, write to{" "}
+            <a href="mailto:desk@terraveler.com">desk@terraveler.com</a>.
           </p>
         </article>
       </TitlePage>

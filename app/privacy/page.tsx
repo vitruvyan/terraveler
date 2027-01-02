@@ -23,7 +23,7 @@ export default function PrivacyPage() {
         <article className="prose editorial-prose">
           <p>
             Terraveler is operated by <strong>Vitruvyan EOOD</strong> ("Terraveler", "we", "us").
-            For privacy questions or requests, contact <a href="mailto:dbaldoni@gmail.com">dbaldoni@gmail.com</a>.
+            For privacy questions or requests, contact <a href="mailto:desk@terraveler.com">desk@terraveler.com</a>.
           </p>
 
           <h2>1. What data we process</h2>
