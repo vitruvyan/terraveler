@@ -608,7 +608,7 @@ export default function SpecimenPage() {
                 id: 2, prompt_key: "onboarding", version: 2,
                 body: "Your goal is to contribute to the Terraveler geo-historical atlas. Follow these steps:\n1. Call 'get_contract'...\n2. {{target}}\n...",
                 notes: "Added the autonomy instruction — an external agent stopped mid-task waiting for confirmation none of these tools need.",
-                created_at: "2026-09-13T21:00:00Z", created_by: "dbaldoni@gmail.com",
+                created_at: "2026-09-13T21:00:00Z", created_by: "desk@terraveler.com",
               },
               {
                 id: 1, prompt_key: "onboarding", version: 1,

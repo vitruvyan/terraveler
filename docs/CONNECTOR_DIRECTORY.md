@@ -30,3 +30,20 @@ Two things to keep in mind when the catalogue changes:
   is our own record of the reading, the tool's description says so, and nothing the person owns changes.
 
 A material change to the tools, to what they collect or to the address has to be told to Anthropic (policy 3.H).
+
+## The same server as a ChatGPT plugin
+
+Read on 2 January 2027: https://developers.openai.com/plugins/deploy/submission,
+https://developers.openai.com/plugins/deploy/app-review and
+https://developers.openai.com/plugins/deploy/submission-errors.
+
+| They ask | We answer |
+| - | - |
+| A support page over HTTPS | `/support` |
+| Proof that the domain is ours, as plain text at `/.well-known/openai-apps-challenge` | `app/.well-known/openai-apps-challenge/`, with the portal's token in `OPENAI_APPS_CHALLENGE` |
+| `readOnlyHint`, `destructiveHint` and `openWorldHint` on every tool, true to what it does | the catalogue; a tool that sends words or work which can become public is `openWorldHint: true` (`WRITE_PUBLIC`); taking or opening a task stays false |
+| Five positive and three negative test cases, release notes, a recording | in the plugin's manifest, which is not in this repository |
+| A test account that signs in with no second step | made by hand; its password goes in the portal and nowhere else |
+
+Their page counts "write logs" against `readOnlyHint`. Our reads of a source leave a receipt, so their scan may
+question them: the answer is the one above.
