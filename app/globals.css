@@ -2643,31 +2643,6 @@ button.vt-seg:focus-visible { outline: 2px solid var(--brass); outline-offset: 2
   border-left: var(--space-1) solid var(--brass);
   background: var(--parchment-raised);
 }
-.account-workspace-grid {
-  display: grid;
-  gap: var(--space-5);
-}
-.account-workspace-section {
-  scroll-margin-top: var(--space-9);
-  padding: var(--space-5);
-  border: 1px solid var(--rule-hair);
-  border-radius: var(--radius-2);
-  background: var(--parchment-raised);
-}
-.account-workspace-section h2 { margin-top: 0; }
-.account-workspace-section > p { color: var(--ink-soft); }
-.account-agents-secondary { border-style: dashed; }
-.account-work-list { display: grid; gap: var(--space-3); margin: var(--space-4) 0; }
-.account-work-item {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: start;
-  gap: var(--space-3);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--rule-hair);
-}
-.account-work-item:first-child { padding-top: 0; border-top: 0; }
-.account-work-item p { margin: var(--space-1) 0 0; color: var(--ink-soft); }
 .ed-index-section {
   margin-bottom: 42px;
 }
@@ -7198,7 +7173,7 @@ a.dk-demand:focus-visible { outline: 2px solid var(--accent); outline-offset: va
   cursor: pointer;
 }
 
-/* --- the consent page and My agents: labels, notes and rows on the scale --- */
+/* --- /link, the page that answers for an agent: labels, notes and rows on the scale --- */
 .tv-consent { margin-top: var(--space-5); }
 .tv-consent-field { margin-bottom: var(--space-5); }
 .tv-consent-field > label {
@@ -7207,9 +7182,7 @@ a.dk-demand:focus-visible { outline: 2px solid var(--accent); outline-offset: va
   font-weight: 600;
   margin-bottom: var(--space-2);
 }
-.tv-consent-field > label.is-secondary { font-weight: 400; font-size: var(--step--1); color: var(--ink-soft); }
-.tv-consent-field input,
-.tv-consent-field select {
+.tv-consent-field input {
   width: 100%;
   padding: var(--space-2) var(--space-3);
   font: inherit;
@@ -7239,11 +7212,6 @@ a.dk-demand:focus-visible { outline: 2px solid var(--accent); outline-offset: va
   text-transform: uppercase;
   font-size: var(--step--2);
   color: var(--brass-text);
-}
-.tv-consent-facts {
-  font-family: var(--font-mono);
-  font-size: var(--step--2);
-  color: var(--ink-soft);
 }
 /* /link: the device code is the machine speaking, so it is set in the mono voice */
 .tv-consent-field input.tv-link-code {

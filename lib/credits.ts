@@ -12,7 +12,7 @@ export const NO_CREDIT: Credit = { kind: "none", words: null };
 export const CREDIT_MAX = 40;
 
 /** Voices of the ship: a pen name must not speak for it. */
-const TAKEN = /terraveler|vitruvyan|editor|reviewer|curator|publisher|pigafetta|admin|moderator|^(an? )?(agent|gate|guest)$|no name|anonymous/i;
+const TAKEN = /terraveler|vitruvyan|editor|reviewer|curator|publisher|pigafetta|admin|moderator|^(an? |the )?(agent|gate|guest|crew)$|no name|anonymous/i;
 
 /** The credit as it will be kept, or the sentence that says why not. */
 export function readCredit(kind: unknown, words: unknown): Credit | { error: string } {

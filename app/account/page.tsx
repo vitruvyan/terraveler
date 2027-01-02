@@ -4,13 +4,15 @@ import { redirect } from "next/navigation";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import TitlePage from "@/components/TitlePage";
-import AccountWorkspace from "@/components/AccountWorkspace";
+import AccountWorkspace, { accountSentence } from "@/components/AccountWorkspace";
+import { accountOf } from "@/lib/accountFeed";
+import type { CreditKind } from "@/lib/credits";
 import { COOKIE, dataApi, getUser } from "@/lib/deskAuth";
 import { ensureHumanContributor } from "@/lib/humanContributor";
 
 export const metadata: Metadata = {
-  title: "Contributor workspace",
-  description: "Your tasks, contributions, followed work and independently associated agents.",
+  title: "Your account",
+  description: "What is waiting for you, what you sent, your agents and how you sign.",
 };
 
 export const dynamic = "force-dynamic";
@@ -26,45 +28,28 @@ export default async function AccountPage() {
   if (!user) redirect(`/login?next=${encodeURIComponent("/account")}`);
 
   const contributor = await ensureHumanContributor(user);
+  const now = Date.now();
   const fields = "id,title,description,kind,priority,status,claimed_by,claimed_at,context_voyage,context_waypoint_seq,context_place";
-  // Reviewing a delivery is the crew's work and is never offered to a contributor.
-  const notCrewOnly = "&or=(task_type.is.null,task_type.neq.review_evidence)";
-  const offerFields = [
-    "id", "title", "type", "status", "context_voyage", "context_waypoint_seq", "context_place",
-    "requested_agent_id", "requested_agent_name", "requested_agent_handle", "requested_agent_offered_at",
-  ].join(",");
+  const offerFields = "id,title,context_voyage,context_waypoint_seq,context_place,requested_agent_id,requested_agent_name,requested_agent_handle";
 
-  const [mine, recommended, submitted, archives, follows, associated, offers] = await Promise.all([
+  const [account, mine, follows, offers, kind] = await Promise.all([
+    // Null is said on the page: an empty account would tell somebody with work in hand that they have none.
+    accountOf((_, path) => dataApi("GET", path), contributor, now).catch((error) => { console.error("account: not read", error); return null; }),
     safeData(
       `editorial_gaps?claimed_by=eq.${encodeURIComponent(contributor.handle)}` +
         `&status=eq.claimed&order=claimed_at.desc&select=${fields}`,
-    ),
-    safeData(`editorial_gaps?status=eq.open${notCrewOnly}&order=priority.asc,id.asc&limit=6&select=${fields}`),
-    safeData(
-      `submissions?contributor_id=eq.${contributor.id}` +
-        `&order=created_at.desc&limit=12&select=id,type,target_voyage,status,created_at,title:payload->>title`,
-    ),
-    // A new archive goes to source governance, which keeps its own list (lib/sourceSuggestion.ts).
-    safeData(
-      `source_proposals?proposed_by_actor_type=eq.human&proposed_by_actor_id=eq.${contributor.id}` +
-        `&order=created_at.desc&limit=12&select=id,status,created_at,title:target_url`,
     ),
     safeData(
       `chartroom_follows?contributor_id=eq.${contributor.id}` +
         `&order=created_at.desc&select=editorial_gap_id`,
     ),
     safeData(
-      `human_agent_links?human_principal_id=eq.${contributor.humanPrincipalId}` +
-        `&relation=eq.associated&revoked_at=is.null&select=agent_account_id`,
-    ),
-    safeData(
       `chartroom_waypoints?requested_agent_offered_by_contributor_id=eq.${contributor.id}` +
         `&status=eq.open&order=requested_agent_offered_at.desc&select=${offerFields}`,
     ),
+    dataApi("GET", `contributor_credits?human_principal_id=eq.${contributor.humanPrincipalId}&select=kind`)
+      .then((rows): CreditKind | null => rows?.[0]?.kind ?? "none").catch(() => null),
   ]);
-
-  const contributions = [...submitted, ...archives.map((row) => ({ ...row, id: `source-${row.id}`, type: "source", target_voyage: null }))]
-    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 12);
 
   const followedIds = follows.map((row) => Number(row.editorial_gap_id)).filter(Number.isInteger);
   const followed = followedIds.length
@@ -75,28 +60,10 @@ export default async function AccountPage() {
     <>
       <SiteHeader />
       <TitlePage
-        eyebrow="Your contributor account"
-        title="Chartroom workspace"
-        dek="Your knowledge work is the centre of this account. Agents may be associated, but remain independent contributors with their own authority and standing."
-        actions={[
-          { href: "/contribute", label: "Find tasks" },
-          { href: "/account/agents", label: "My agents", variant: "secondary" },
-        ]}
-        meta={[
-          `Your own rank: ${String(contributor.rank).replaceAll("-", " ")}`,
-          `${mine.length} active`,
-          `${offers.length} offer${offers.length === 1 ? "" : "s"} to an agent`,
-          `${contributions.length} recent contributions`,
-        ]}
+        title="Your account"
+        dek={account ? accountSentence(account, { mine: mine.length, others: offers.length + followed.length }, kind) : "Your account cannot be read just now. Nothing is lost: open this page again in a while."}
       >
-        <AccountWorkspace
-          mine={mine}
-          recommended={recommended}
-          contributions={contributions}
-          followed={followed}
-          offers={offers}
-          associatedCount={associated.length}
-        />
+        {account && <AccountWorkspace account={account} mine={mine} offers={offers} followed={followed} now={now} />}
       </TitlePage>
       <SiteFooter />
     </>

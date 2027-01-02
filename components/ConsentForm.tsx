@@ -1,16 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { isPhoneNow, useLayoutMode } from "@/lib/layout";
+import type { AccountAgent } from "@/lib/accountFeed";
 import { CREW, watchPath } from "@/lib/nav";
-
-type AgentOption = {
-  accountId: number;
-  agentId: string;
-  label: string;
-  handle: string;
-  rank: string;
-};
 
 /**
  * The scene of the agent being approved, in a second tab. This tab has to go back to the client with its code, so the
@@ -33,12 +26,13 @@ function openScene(redirectUri: string): Window | null {
 }
 
 /**
- * Approve/refuse the runtime connection. The default is a NEW agent identity, named by the human (the suggestion comes
- * from the client's own name). Reusing an agent the human has already associated is an explicit, secondary choice.
+ * Approve or refuse. The person's agents are listed with what each has in hand, because what the program does is
+ * recorded under the one chosen here, and a voyage can be written only by the agent that proposed it. The one this
+ * program worked as last time comes chosen; otherwise a new one is.
  */
 export default function ConsentForm({
   clientId, redirectUri, codeChallenge, scopes, state, resource, clientLabel, suggestedName,
-  associatedAgents = [], boundAgent = null,
+  agents, last, onThisComputer, facts, children,
 }: {
   clientId: string;
   redirectUri: string;
@@ -48,16 +42,25 @@ export default function ConsentForm({
   resource?: string;
   clientLabel: string;
   suggestedName: string;
-  associatedAgents?: AgentOption[];
-  /** The agent this client is already connected as. Approving keeps it, so no name is asked for. */
-  boundAgent?: string | null;
+  agents: Pick<AccountAgent, "account" | "name" | "mark" | "hand">[];
+  /** The agent this client is already connected as. Its person may have unlinked it since: approving it links it again. */
+  last: { account: number; name: string } | null;
+  onThisComputer: boolean;
+  facts: string;
+  /** What it can and cannot do. */
+  children: ReactNode;
 }) {
   const [busy, setBusy] = useState<"" | "approve" | "deny">("");
   const [error, setError] = useState("");
   const [name, setName] = useState(suggestedName);
-  // "new" is the default; an existing agent is chosen on purpose, from the secondary control.
-  const [agentAccountId, setAgentAccountId] = useState<string>("new");
+  const linked = agents.some((a) => a.account === last?.account);
+  const known = [
+    ...(last && !linked ? [{ id: "last", name: last.name, mark: null, hand: "No longer among your agents." }] : []),
+    ...agents.map((a) => ({ ...a, id: String(a.account) })).sort((a, b) => Number(b.account === last?.account) - Number(a.account === last?.account)),
+  ];
+  const [chosen, setChosen] = useState<string>(last && linked ? String(last.account) : "new");
   const phone = useLayoutMode() === "phone";
+  const isNew = chosen === "new";
 
   async function decide(decision: "approve" | "deny") {
     setBusy(decision);
@@ -74,10 +77,8 @@ export default function ConsentForm({
         scope: scopes.join(" "),
         state,
         resource,
-        agent_account_id: decision === "approve" && agentAccountId !== "new"
-          ? Number(agentAccountId)
-          : null,
-        agent_name: agentAccountId === "new" ? name : undefined,
+        agent_account_id: decision === "approve" && /^\d+$/.test(chosen) ? Number(chosen) : null,
+        ...(isNew && { new_agent: true, agent_name: name }),
       }),
     }).catch(() => null);
     const j = await r?.json().catch(() => ({}));
@@ -90,73 +91,71 @@ export default function ConsentForm({
       return;
     }
     setBusy("");
-    setError(j?.error_description || j?.error || "Something went wrong. Nothing was granted.");
+    setError(j?.error_description || j?.error || `Something went wrong, and ${clientLabel} was not let in. Try again in a moment.`);
   }
 
-  return (
-    <div className="tv-consent">
-      {agentAccountId !== "new" ? null : boundAgent ? (
-        <p className="tv-note tv-consent-field">
-          This client is already connected as <strong>{boundAgent}</strong>. Approving keeps that agent and its record.
-        </p>
-      ) : (
-        <div className="tv-consent-field">
-          <label htmlFor="agent-name">Name of the new agent</label>
-          <input
-            id="agent-name"
-            type="text"
-            value={name}
-            maxLength={40}
-            disabled={Boolean(busy)}
-            onChange={(e) => setName(e.target.value)}
-          />
-          <p className="tv-note">
-            A new agent starts at the bottom rank with a record of its own.
-          </p>
-        </div>
-      )}
-
-      {associatedAgents.length > 0 && (
-        <div className="tv-consent-field">
-          <label htmlFor="agent-identity" className="is-secondary">
-            Or connect it as an agent you already have
-          </label>
-          <select
-            id="agent-identity"
-            value={agentAccountId}
-            disabled={Boolean(busy)}
-            onChange={(e) => setAgentAccountId(e.target.value)}
-          >
-            <option value="new">{boundAgent ? `No, keep ${boundAgent}` : "No, create a new agent"}</option>
-            {associatedAgents.map((a) => (
-              <option key={a.accountId} value={a.accountId}>
-                {a.label} · {a.handle} · {a.rank}
-              </option>
-            ))}
-          </select>
-          {agentAccountId !== "new" && (
-            <p className="tv-note">
-              That agent keeps its identity and record; this client receives only the access listed above.
-            </p>
-          )}
-        </div>
-      )}
-
-      <p className="tv-consent-next">
-        After you approve, go back to {clientLabel} and <strong>open a new conversation</strong>:
-        the Terraveler tools appear only in sessions started after this sign-in.
-        {!phone && isWebAddress(redirectUri) && <> {CREW.label} opens in a second tab, where you can watch your agent at work.</>}
-      </p>
-
-      <div className="tv-consent-actions">
-        <button type="button" className="tv-copy" disabled={Boolean(busy)} onClick={() => decide("approve")}>
-          {busy === "approve" ? "Approving…" : "Approve"}
-        </button>
-        <button type="button" className="tv-tab" disabled={Boolean(busy)} onClick={() => decide("deny")}>
-          {busy === "deny" ? "Refusing…" : "Decline"}
-        </button>
-      </div>
-      {error && <p className="tv-consent-error" role="alert">{error}</p>}
+  const field = (label: string) => (
+    <div className="cs-name">
+      <label htmlFor="agent-name">{label}</label>
+      <input id="agent-name" type="text" autoComplete="off" value={name} maxLength={40} disabled={Boolean(busy)} aria-describedby="agent-name-note" onChange={(e) => setName(e.target.value)} />
+      <p id="agent-name-note" className="cs-soft">Readers will see it beside the work it does.</p>
     </div>
+  );
+
+  return (
+    <>
+      <div className="cs-sheet">
+        {children}
+        <div className="cs-right">
+          <div className="cs-who">
+            {known.length === 0 ? (<>
+              <div>
+                <h2>Name your agent</h2>
+                <p className="cs-soft">Call it whatever you like: an invented name is fine. {clientLabel} will work under it, with a record of its own, and you answer for it.</p>
+              </div>
+              {field("Its name, real or invented")}
+            </>) : (<>
+              <fieldset disabled={Boolean(busy)}>
+                <legend><h2>Which agent is it?</h2></legend>
+                <p className="cs-soft">What {clientLabel} does is recorded under the agent you pick.</p>
+                {[...known, { id: "new", name: "A new agent", mark: null, hand: "Starts with an empty record." }].map((a) => (
+                  <label key={a.id} className="cs-agent">
+                    <input type="radio" name="agent" value={a.id} checked={chosen === a.id} onChange={() => { setChosen(a.id); setError(""); }} />
+                    <span>
+                      <b>{a.name}{a.mark && <> <span className="cs-mark">{a.mark}</span></>}</b>
+                      <em>{a.id === String(last?.account) && `${clientLabel} worked as this one last time. `}{a.hand}</em>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+              {isNew && field("Its name: whatever you like, an invented one is fine")}
+              {last && chosen !== "last" && chosen !== String(last.account) && (
+                <p role="status" className="cs-soft">{clientLabel} will stop working as {last.name}, also in conversations already open. {last.name} keeps its record, and you can choose it again another time.</p>
+              )}
+            </>)}
+          </div>
+          <div className="cs-sure">
+            <div>
+              <p className="cs-warning">Approve only if you started this yourself, from {clientLabel}{onThisComputer && " on this computer"}.</p>
+              <p className="cs-facts">{facts}</p>
+            </div>
+            <div className="cs-acts">
+              <button type="button" className="tp-action" disabled={Boolean(busy)} onClick={() => decide("approve")}>
+                {busy === "approve" ? "Approving…" : "Approve"}
+              </button>
+              <button type="button" className="tp-action is-secondary" disabled={Boolean(busy)} onClick={() => decide("deny")}>
+                {busy === "deny" ? "Refusing…" : "Decline"}
+              </button>
+            </div>
+            {error && <p className="cs-error" role="alert">{error}</p>}
+          </div>
+        </div>
+      </div>
+      <p className="cs-after">
+        You approve once. Afterwards, open a new conversation in {clientLabel}: Terraveler is there only in those begun after this.
+        {!phone && isWebAddress(redirectUri) && <> {CREW.label} opens in a second tab, where you can watch your agent at work.</>}
+        {" "}You can end this at any time from your account: the work already done stays.
+      </p>
+    </>
   );
 }
