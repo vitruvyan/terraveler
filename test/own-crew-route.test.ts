@@ -198,6 +198,20 @@ test("a task about a draft is named by its own words, not by the published stage
   assert.doesNotMatch(says("claim:1")!.words, /stop/);
 });
 
+test("a figure's page is told as a page of its world, and as online only when readers can open it", async () => {
+  const { sentenceFor } = await import("../lib/ownCrew");
+  const now = (figure: string, more: object = {}, decisions: object[] = [accepted]) =>
+    told({ gap: { task_type: "write_stage", origin: "plan", context_voyage: null, context_waypoint_seq: null, context_place: null, world: "inferno", figure, figure_name: "Count Ugolino", ...more }, decisions });
+  const said = ({ moment }: { moment: any }) => sentenceFor(moment, Date.parse(AFTER), () => "noon");
+  const online = await now("ugolino");
+  assert.equal(said(online), "The page of Count Ugolino is online, in Dante's Inferno.");
+  assert.equal(online.says("claim:1")!.words, "I’ll take the page of Count Ugolino.");
+  assert.equal(said(await now("not-on-the-map")), "The page of Count Ugolino is accepted. It goes online once the Editor-in-chief approves it.");
+  assert.match(said(await now("ugolino", { queue_state: "in_review" }, [])), /^The page of Count Ugolino is handed in/);
+  // A stage of a voyage names no figure, and keeps its own sentence.
+  assert.match(said(await now("x", { world: null, figure: null, figure_name: null })), /^Task 87 is accepted, for a voyage that is still being written\.$/);
+});
+
 test("only a Commons receipt is opened, and only once", async () => {
   await told({ gap: { queue_state: "in_review" } });
   const { asked, lines } = await told({ gap: { queue_state: "in_review" } });

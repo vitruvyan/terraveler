@@ -16,6 +16,8 @@ import type { OwnDeed, OwnProposal, OwnTask, OwnTrail } from "./ownCrew";
 import { DEFAULT_REALM, realmOf } from "./realms";
 import { ATLAS, voyageMapPath } from "./voyages";
 import { dateInWords, readItinerary } from "./voyageItinerary";
+import { WORLD_FILES } from "./worldFiles";
+import { worldBySlug } from "./worlds";
 
 export type Read = (method: "GET", path: string) => Promise<any>;
 
@@ -119,6 +121,14 @@ export function pictureOf(row: any): string | null {
 /** A probe's stops are bodies, and what lies between two of them is a cruise. */
 const bodyName = (body: unknown) => (typeof body === "string" ? body.replace(/^Cruise \(.*→ (.*)\)$/, "the cruise to $1") : null);
 
+/** The page a task asks for, when its contract names a figure of an imagined world. */
+function pageOf({ world: slug, figure, figure_name }: any): { place: string; page: NonNullable<OwnTask["page"]> } | null {
+  const world = typeof slug === "string" ? worldBySlug(slug) : undefined;
+  if (!world || !figure || !figure_name) return null;
+  const pages = Object.hasOwn(WORLD_FILES, slug) ? WORLD_FILES[slug].written.pages : {};
+  return { place: `the page of ${figure_name}`, page: { world: world.title, online: Object.hasOwn(pages, String(figure)) } };
+}
+
 /** A task with its stage, read from the published atlas and not from the task's own words. */
 export function taskOf(gap: any): OwnTask {
   // Only a task about a published gap counts its stops as the atlas does (supabase/stage_enrichments.sql). Any other
@@ -144,6 +154,7 @@ export function taskOf(gap: any): OwnTask {
     draft: !published,
     waits: gap.queue_state === "open" || gap.queue_state === "expired" ? "anyone"
       : gap.queue_state === "delivered" || gap.queue_state === "awaiting_source_approval" ? "editor" : null,
+    ...pageOf(gap),
   };
 }
 
@@ -235,7 +246,8 @@ export async function trailOf(read: Read, agent: OwnAgent, task: number | null =
 
   const [gaps, receipts, decisions, enrichments] = await Promise.all([
     taskIds.length
-      ? read("GET", `editorial_gaps?id=in.(${taskIds.join(",")})&select=id,task_type,origin,queue_state,context_voyage,context_waypoint_seq,context_place`) : [],
+      ? read("GET", `editorial_gaps?id=in.(${taskIds.join(",")})&select=id,task_type,origin,queue_state,context_voyage,context_waypoint_seq,context_place,` +
+        "world:contract->>world,figure:contract->>figure,figure_name:contract->>figure_name") : [],
     receiptsOf(read, receiptIds),
     deliveryIds.length
       ? decisionsOn(read, deliveryIds) : [],
